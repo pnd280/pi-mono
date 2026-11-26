@@ -1,13 +1,18 @@
-Generic model roster: for a launch or resume that no template covers, set `model` and `thinking` from this list. Copy the values exactly, without checking them. For a reasoning gap, move up one entry in the same list.
+Model roster: on a new launch with no template, set `model` and `thinking` verbatim without checking them. On a normal `task_id` resume, omit both. Pick the list by the result you need, then its first entry that fits (cheapest to strongest). Code or config edits stay on Opus with their coupled steps.
 
-GPT reviews code and plans; a GPT task changes no files and reports findings with source pointers.
+Escalate only on a reasoning gap, setting both target values: use the next entry in the same list, or Opus `high` from Writing. Start a fresh task for Review or Writing; resume the inactive `task_id` for Claude tasks. The last review entry and Opus `high` are ceilings.
 
-- `openai/gpt-6-astra` `xhigh`: security, cross-module audit, subtle correctness, concurrency
-- `openai/gpt-6.1-sol` `xhigh`: default review
-- `openai/gpt-6-luna` `max`: narrow checks of code, diffs, or output against explicit criteria
+Review (state in `prompt` not to edit files):
 
-Claude does everything else:
+- `google/gemini-4-hydrogen` `xhigh`: mechanical pass/fail checks of code, diffs, plans, or output against a fixed checklist or spec
+- `openai/gpt-6.2-sol` `xhigh`: judgment review of code or plans for unstated bugs, security, correctness, concurrency, or cross-module risk
 
-- `anthropic/claude-opus-5-5` `high`: sustained architecture, hard debugging, orchestration
-- `anthropic/claude-opus-5-5` `medium`: default
-- `anthropic/claude-haiku-5-5` `xhigh`: file and symbol discovery, extraction, narrow test or lint runs
+Writing (state in `prompt` to edit only prose docs such as `README.md`, `docs/`, ADRs):
+
+- `google/gemini-4-neon` `xhigh`: documentation, design notes, explanations, summaries of large codebases or external docs
+
+Discovery, runs, and coding:
+
+- `anthropic/claude-haiku-5-5` `xhigh`: file/symbol discovery, fact/API lookup, named test/lint/typecheck runs; edits no files
+- `anthropic/claude-opus-5-5` `medium`: routine code/config edits, write tests, refactoring, scoped bug diagnosis or fixes; fallback for unlisted work
+- `anthropic/claude-fable-5-2` `high`: sustained architecture, hard debugging, orchestration
