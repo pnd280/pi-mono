@@ -2,8 +2,6 @@
 name: audit-tests
 description: Audit tests against listed high and critical invariants; prune only when requested.
 disable-model-invocation: true
-metadata:
-  opencode/autoinvoke: false
 ---
 
 # Test audit

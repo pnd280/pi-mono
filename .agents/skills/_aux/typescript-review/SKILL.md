@@ -2,8 +2,6 @@
 name: typescript-review
 description: "Review TypeScript code"
 disable-model-invocation: true
-metadata:
-  opencode/autoinvoke: false
 references:
   - ../code-review-expert/SKILL.md
   - ../typescript-advanced-types/SKILL.md

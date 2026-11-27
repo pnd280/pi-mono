@@ -2,8 +2,6 @@
 name: audit-coding-style
 description: Make equivalent code follow the repository's established conventions while preserving behaviour.
 disable-model-invocation: true
-metadata:
-  opencode/autoinvoke: false
 ---
 
 # Coding style audit

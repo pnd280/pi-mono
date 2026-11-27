@@ -2,8 +2,6 @@
 name: audit-docs-v2
 description: Audit a repository's documentation for readability, navigation, audience mix-ups, broken references, and stock phrasing, then report findings as before → after examples. Also reviews a documentation revision for lost facts and regressions. Use for documentation sweeps, README or AGENTS.md reviews, or checking a docs rewrite.
 disable-model-invocation: true
-metadata:
-  opencode/autoinvoke: false
 references:
   - references/checklist.md
   - ../show-me/SKILL.md

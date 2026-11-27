@@ -2,8 +2,6 @@
 name: changelog
 description: Write a version changelog in changelog/<version>.md from its commit range, checked against the code.
 disable-model-invocation: true
-metadata:
-  opencode/autoinvoke: false
 ---
 
 # Write changelog

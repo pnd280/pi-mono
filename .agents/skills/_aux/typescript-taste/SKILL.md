@@ -2,8 +2,6 @@
 name: typescript-taste
 description: Personal TypeScript preferences
 disable-model-invocation: true
-metadata:
-  opencode/autoinvoke: false
 ---
 
 # TypeScript taste
