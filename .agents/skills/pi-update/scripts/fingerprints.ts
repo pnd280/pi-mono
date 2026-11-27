@@ -1,4 +1,4 @@
-// Hash every fingerprinted private Pi method in the workspace API build and the bundled CLI build, then report whether each owner file already lists the hash. It also fails when a workspace source file lists a hash that no method in `owners` produces, so a new or stale fingerprint cannot go unnoticed. Version-aware hook owners must also pin the public version reported by both builds.
+// Hash every fingerprinted private Pi method in the workspace API build and the bundled CLI build, then report whether each owner file already lists the hash. It also fails when a workspace source file lists a hash that no method in `owners` produces, so a new or stale fingerprint cannot go unnoticed. Version-aware hook owners must also pin the public version reported by both builds, and owners in `inspectedRecords` must list each build's hashes together in one record.
 // Usage: node .agents/skills/pi-update/scripts/fingerprints.ts
 // Keep this file TypeScript: the bundled CLI maps Pi imports in .ts extensions to its bundled classes, but loads .mjs natively, which would hash the API build twice.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -13,6 +13,10 @@ import { Editor, TuiAltScreen, TuiMainScreen } from "@earendil-works/pi-tui";
 import { z } from "zod";
 
 import { inspectedPiVersion as widgetVersion } from "../../../../packages/extensions/pi-editor-widgets/src/host.ts";
+import {
+  inspectedFingerprints as smartCompactRecords,
+  inspectedPiVersion as smartCompactVersion
+} from "../../../../packages/extensions/pi-smart-compact/src/compatibility.ts";
 import { inspectedPiVersion as displayVersion } from "../../../../packages/extensions/pi-tool-display/src/host/compatibility.ts";
 
 type Methods = Record<string, unknown>;
@@ -86,8 +90,20 @@ const owners = {
 
 const inspectedVersions: Partial<Record<string, string>> = {
   "packages/extensions/pi-editor-widgets/src/host.ts": widgetVersion,
-  "packages/extensions/pi-tool-display/src/host/compatibility.ts": displayVersion
+  "packages/extensions/pi-tool-display/src/host/compatibility.ts": displayVersion,
+  "packages/extensions/pi-smart-compact/src/compatibility.ts": smartCompactVersion
 } satisfies Partial<Record<keyof typeof owners, string>>;
+
+// Owners whose runtime gate requires every method of a build to match one record, not any listed hash per method.
+const inspectedRecords: Partial<Record<string, readonly Readonly<Record<string, string>>[]>> = {
+  "packages/extensions/pi-smart-compact/src/compatibility.ts": smartCompactRecords
+} satisfies Partial<Record<keyof typeof owners, readonly Readonly<Record<string, string>>[]>>;
+
+function matchesRecord(hashes: Record<string, string>, record: Readonly<Record<string, string>>): boolean {
+  const names = Object.keys(hashes);
+
+  return names.length === Object.keys(record).length && names.every((name) => record[name] === hashes[name]);
+}
 
 // Every 64-hex string literal in non-test TypeScript under packages/, by file.
 function listedHashes(): Map<string, Set<string>> {
@@ -201,6 +217,7 @@ if (import.meta.main) {
   let unclaimed = 0;
   let missing = 0;
   let versionMismatches = 0;
+  let recordMismatches = 0;
 
   console.log(`Pi API ${builds.api.version}, bundled CLI ${builds.cli.version}`);
 
@@ -224,6 +241,13 @@ if (import.meta.main) {
         console.log(`  VERSION   ${build.padEnd(3)} inspected ${pin}, installed ${version}: review the version pin and fingerprints.`);
       }
 
+      const records = inspectedRecords[owner];
+
+      if (records !== undefined && !records.some((record) => matchesRecord(hashes[owner] ?? {}, record))) {
+        recordMismatches++;
+        console.log(`  RECORD    ${build.padEnd(3)} no listed record matches every method hash of this build: list the build's hashes together in one record.`);
+      }
+
       for (const [name, hash] of Object.entries(hashes[owner] ?? {})) {
         const known = inFile.has(hash);
 
@@ -244,7 +268,7 @@ if (import.meta.main) {
   }
 
   console.log(
-    `\n${changed} changed, ${unclaimed} unclaimed fingerprint(s), ${missing} missing owner file(s), ${versionMismatches} version mismatch(es).`
+    `\n${changed} changed, ${unclaimed} unclaimed fingerprint(s), ${missing} missing owner file(s), ${versionMismatches} version mismatch(es), ${recordMismatches} record mismatch(es).`
   );
 
   if (changed) {
@@ -257,5 +281,5 @@ if (import.meta.main) {
     console.log("Unclaimed: add the hooked method to `owners`, or remove the stale hash.");
   }
 
-  process.exitCode = changed || unclaimed || missing || versionMismatches ? 1 : 0;
+  process.exitCode = changed || unclaimed || missing || versionMismatches || recordMismatches ? 1 : 0;
 }

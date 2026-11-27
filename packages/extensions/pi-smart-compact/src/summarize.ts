@@ -1,4 +1,9 @@
-import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
+import {
+  clampThinkingLevel,
+  getSupportedThinkingLevels,
+  type Api,
+  type Model
+} from "@earendil-works/pi-ai";
 // Pi compares the session stream with this export of the same entry.
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import {
@@ -7,6 +12,7 @@ import {
   type ModelRegistry
 } from "@earendil-works/pi-coding-agent";
 import { OwnedHooks } from "@pi-mono/libs/owned-hooks";
+import { findModelReference } from "@pi-mono/utils/model-reference";
 
 import {
   virtualModelApi,
@@ -14,13 +20,38 @@ import {
   type DefaultCompaction,
   type NativeSession
 } from "./compatibility.ts";
-import { findConfiguredModel, selectRule, type CompactConfig } from "./config.ts";
+import { selectRule, type CompactConfig } from "./config.ts";
 import type { SummaryModelEntry } from "./summary-model-entry.ts";
 
 export type CompactionModelOptions = {
   config: CompactConfig;
   registry: Pick<ModelRegistry, "find" | "streamSimple">;
 };
+
+/**
+ * The summary model and its effective thinking level, shared by the `compact` acknowledgement, the request, and the saved entry. The model is undefined when the rule's configured model is unavailable; the attempt reports that failure. An explicit level is kept as configured, and the attempt rejects it when unsupported. An inherited level is `off` for a model without reasoning, and a configured physical model clamps it to its supported levels.
+ */
+export function selectSummaryModel<M extends Model<Api>>(
+  rule: ReturnType<typeof selectRule>,
+  registry: CompactionModelOptions["registry"] | undefined,
+  conversation: { model: M; thinkingLevel: SummaryModelEntry["thinkingLevel"] }
+) {
+  const reference = rule?.model;
+  const configured = reference !== undefined;
+  const model = configured
+    ? registry && findModelReference(registry, reference)
+    : conversation.model;
+  let thinkingLevel: SummaryModelEntry["thinkingLevel"] =
+    rule?.thinkingLevel ?? conversation.thinkingLevel;
+
+  if (model && rule?.thinkingLevel === undefined) {
+    if (!model.reasoning) thinkingLevel = "off";
+    else if (configured && model.api !== virtualModelApi)
+      thinkingLevel = clampThinkingLevel(model, thinkingLevel);
+  }
+
+  return { model, thinkingLevel };
+}
 
 export async function summarizeWithOverrides(
   session: NativeSession,
@@ -35,16 +66,15 @@ export async function summarizeWithOverrides(
   const rule = overrides && selectRule(overrides.config, args[1]);
   const reference = rule?.model;
   const inputThinkingLevel = rule?.thinkingLevel;
-  let selectedModel = args[1];
+  const { model: selectedModel, thinkingLevel } = selectSummaryModel(rule, overrides?.registry, {
+    model: args[1],
+    thinkingLevel: session.thinkingLevel
+  });
 
-  if (overrides && reference !== undefined) {
-    const model = findConfiguredModel(overrides.registry, reference);
-    if (!model)
-      throw new Error(
-        "The configured compaction model is unavailable. Check ext.pi-smart-compact.rules."
-      );
-    selectedModel = model;
-  }
+  if (!selectedModel)
+    throw new Error(
+      "The configured compaction model is unavailable. Check ext.pi-smart-compact.rules."
+    );
 
   if (
     inputThinkingLevel !== undefined &&
@@ -55,13 +85,15 @@ export async function summarizeWithOverrides(
   // Snapshot selection before routing or generation can change session thinking. Virtual routing owns the physical request, not the persisted selected identity.
   const selection = {
     model: `${selectedModel.provider}/${selectedModel.id}`,
-    thinkingLevel: selectedModel.reasoning ? (inputThinkingLevel ?? session.thinkingLevel) : "off"
+    thinkingLevel
   } satisfies Pick<SummaryModelEntry, "model" | "thinkingLevel">;
   if (reference === undefined && inputThinkingLevel === undefined)
     return { result: await summarize(...args), selection };
 
   let requestModel = selectedModel;
-  let requestThinkingLevel = inputThinkingLevel;
+  // A physical model gets the selected level; the router owns a virtual model's level unless one is configured.
+  let requestThinkingLevel =
+    requestModel.api === virtualModelApi ? inputThinkingLevel : thinkingLevel;
 
   if (inputThinkingLevel !== undefined && requestModel.api === virtualModelApi) {
     // Apply the selected level to routing; the router owns the physical level.

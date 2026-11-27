@@ -27,6 +27,10 @@ export type Occurrence = {
   key: string;
 };
 
+/** A snapshot warning that the browser names before a deletion can drop the records. */
+export const unusableRecordsWarning =
+  "Unusable records were ignored; a successful mutation may omit them.";
+
 export type Snapshot = {
   status: "ready";
   collection: Collection;

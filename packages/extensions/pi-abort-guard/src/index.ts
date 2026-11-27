@@ -1,18 +1,14 @@
 import { CustomEditor, keyText, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { EditorComponent } from "@earendil-works/pi-tui";
 import { TimedConfirmation } from "@pi-mono/libs/timed-confirmation";
-import { overrideWorkingMessage } from "@pi-mono/libs/working-message";
 
 const interrupt = "app.interrupt";
+const widgetKey = "pi-abort-guard";
 // Long enough to read the hint before the second press.
 const confirmationMs = 1500;
 
 /** Holds back interrupt presses in an editor that Pi or an earlier extension built. */
 function guardEditor(editor: EditorComponent, holdInterrupt: () => boolean): void {
-  // An earlier extension's editor can draw the working status in the top border.
-  if ("embedWorkingStatus" in editor)
-    Object.assign(editor, { embedWorkingStatus: false } satisfies Partial<CustomEditor>);
-
   const handleInput = editor.handleInput.bind(editor);
   const guarded: EditorComponent & Partial<Pick<CustomEditor, "onEscape">> = editor;
 
@@ -34,13 +30,15 @@ function guardEditor(editor: EditorComponent, holdInterrupt: () => boolean): voi
 }
 
 export default function abortGuard(pi: ExtensionAPI): void {
-  const hint = overrideWorkingMessage(pi);
   let confirmation: TimedConfirmation<typeof interrupt> | undefined;
+
+  let clearHint = () => {};
 
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
 
-    const clearHint = () => hint.setText();
+    // Retry, compaction, and branch-summary indicators ignore setWorkingMessage, so the hint is a widget.
+    clearHint = () => ctx.ui.setWidget(widgetKey, undefined);
     const pending = new TimedConfirmation<typeof interrupt>({
       durationMs: confirmationMs,
       expired: clearHint
@@ -56,7 +54,9 @@ export default function abortGuard(pi: ExtensionAPI): void {
         return false;
       }
 
-      hint.setText(ctx.ui.theme.fg("warning", `${keyText(interrupt)} again to interrupt`));
+      ctx.ui.setWidget(widgetKey, [
+        ctx.ui.theme.fg("warning", `${keyText(interrupt)} again to interrupt`)
+      ]);
 
       return true;
     };
@@ -65,7 +65,8 @@ export default function abortGuard(pi: ExtensionAPI): void {
     const previous = ctx.ui.getEditorComponent();
     ctx.ui.setEditorComponent((tui, theme, keybindings) => {
       const editor =
-        previous?.(tui, theme, keybindings) ?? new CustomEditor(tui, theme, keybindings);
+        previous?.(tui, theme, keybindings) ??
+        new CustomEditor(tui, theme, keybindings, { embedWorkingStatus: true });
       guardEditor(editor, holdInterrupt);
 
       return editor;
@@ -76,7 +77,7 @@ export default function abortGuard(pi: ExtensionAPI): void {
   const clearConfirmation = () => {
     if (!confirmation?.armed) return;
     confirmation.cancel();
-    hint.setText();
+    clearHint();
   };
 
   // A failed branch summary emits no terminal event, so also clear when the next operation starts.

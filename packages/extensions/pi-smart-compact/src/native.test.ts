@@ -215,35 +215,35 @@ it("does not publish an outcome after its session binding is disposed", async ()
 
 // Each row breaks a separate comparison in the conflict check (bindNativeCompaction, src/native.ts).
 it.each([boundary, "_runDefaultCompaction", "_runAutoCompaction", "compact"])(
-  "does not overwrite a later %s wrapper and restores ownership after it is removed",
+  "does not overwrite a later %s wrapper and restores the hooks it still owns",
   (method) => {
     const prototype = AgentSession.prototype;
+    const patched = [boundary, "_runDefaultCompaction", "_runAutoCompaction", "compact"];
+    const originals = patched.map((name): unknown => Reflect.get(prototype, name));
     const original: unknown = Reflect.get(prototype, method);
     const binding = bindNativeCompaction({}, unexpectedSummary);
-    const wrapper: unknown = Reflect.get(prototype, method);
     const foreign = async () => context;
     Reflect.set(prototype, method, foreign);
-    let next: ReturnType<typeof bindNativeCompaction> | undefined;
 
     try {
-      binding.dispose();
-      assert.equal(Reflect.get(prototype, method), foreign);
       assert.throws(
         () => bindNativeCompaction({}, unexpectedSummary),
         /another extension replaced/
       );
-      Reflect.set(prototype, method, wrapper);
-      next = bindNativeCompaction({}, unexpectedSummary);
-      next.dispose();
-      assert.equal(Reflect.get(prototype, method), original);
+      binding.dispose();
+      assert.deepEqual(
+        patched.map((name): unknown => Reflect.get(prototype, name)),
+        originals.map((value, index) => (patched[index] === method ? foreign : value))
+      );
+      Reflect.set(prototype, method, original);
+      bindNativeCompaction({}, unexpectedSummary).dispose();
+      assert.deepEqual(
+        patched.map((name): unknown => Reflect.get(prototype, name)),
+        originals
+      );
     } finally {
-      if (Reflect.get(prototype, method) !== original) {
-        Reflect.set(prototype, method, wrapper);
-        next?.dispose();
-        // Restore through a fresh binding if an assertion interrupted cleanup.
-        if (Reflect.get(prototype, method) !== original)
-          bindNativeCompaction({}, unexpectedSummary).dispose();
-      }
+      binding.dispose();
+      patched.forEach((name, index) => Reflect.set(prototype, name, originals[index]));
     }
   }
 );

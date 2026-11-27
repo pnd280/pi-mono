@@ -351,7 +351,9 @@ export async function openMenu({ ui, signal, data, onSwitch, notify }: MenuOptio
             }
       )
     }),
-    details: (item) => item.details
+    details: (item) => item.details,
+    // Ctrl+P shows the details that the pane cuts.
+    preview: (item) => ({ text: item.details })
   };
 
   await openBrowser({

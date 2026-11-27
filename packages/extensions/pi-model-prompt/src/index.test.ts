@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -8,24 +7,11 @@ import {
   getCurrentSystemPrompt,
   type FauxResponseFactory
 } from "@earendil-works/pi-ai";
-import {
-  createAgentSession,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-  type ExtensionContext
-} from "@earendil-works/pi-coding-agent";
-import { isolateEnvironment } from "@pi-mono/libs/validation/pi-process";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { createSdkSession, createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
+import { expect, it, vi } from "vite-plus/test";
 
 import modelPrompt from "../index.ts";
-
-const cleanups: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  vi.unstubAllEnvs();
-});
 
 /** Pi's prompt section for the append text, as the model receives it. */
 const addendum = (text: string) => `<addendum>\n${text}\n</addendum>`;
@@ -42,12 +28,9 @@ async function host({
   projectTrusted?: boolean;
   rules?: unknown[];
 } = {}) {
-  const directory = await mkdtemp(join(tmpdir(), "pi-model-prompt-test-"));
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
-  const cwd = join(directory, "work");
-  const agentDir = join(directory, "agent");
-  await mkdir(join(cwd, ".pi"), { recursive: true });
-  await mkdir(agentDir);
+  const workspace = await createSdkWorkspace("pi-model-prompt-test-");
+  const { cwd, agentDir } = workspace;
+  await mkdir(join(cwd, ".pi"));
 
   for (const [name, text] of Object.entries(projectFiles)) {
     await writeFile(join(cwd, ".pi", name), text);
@@ -59,34 +42,6 @@ async function host({
   await write("shared.md", "SHARED-APPEND");
   await write("fallback.md", "FALLBACK-APPEND");
   await write("settings.json", JSON.stringify({ "ext.pi-model-prompt": { rules } }));
-  isolateEnvironment(directory);
-
-  const settingsManager = SettingsManager.inMemory({
-    compaction: { enabled: false },
-    retry: { enabled: false }
-  });
-  settingsManager.setProjectTrusted(projectTrusted);
-  const resourceLoader = new DefaultResourceLoader({
-    cwd,
-    agentDir,
-    settingsManager,
-    noExtensions: true,
-    noSkills: true,
-    noThemes: true,
-    noContextFiles: true,
-    noPromptTemplates: true,
-    extensionFactories: [
-      (pi) => {
-        pi.on("before_agent_start", (event) => {
-          if (earlierAppend !== undefined)
-            event.systemPromptOptions.appendSystemPrompt = earlierAppend;
-        });
-      },
-      modelPrompt
-    ]
-  });
-  await resourceLoader.reload();
-  expect(resourceLoader.getExtensions().errors).toEqual([]);
 
   const requests: string[] = [];
   const faux = fauxProvider({
@@ -100,38 +55,23 @@ async function host({
       return fauxAssistantMessage("Offline response");
     })
   );
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: null,
-    modelsStorePath: join(agentDir, "models-store.json"),
-    refreshOnCreate: false,
-    allowModelNetwork: false
-  });
-  modelRuntime.registerNativeProvider(faux.provider);
   const [claude, gpt] = faux.models;
-  const { session } = await createAgentSession({
-    cwd,
-    agentDir,
-    settingsManager,
-    resourceLoader,
-    modelRuntime,
-    model: claude,
-    thinkingLevel: "off",
-    sessionManager: SessionManager.inMemory(cwd),
-    noTools: "all"
-  });
-  cleanups.push(async () => {
-    await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
-    session.dispose();
-  });
   const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
-  const errors: unknown[] = [];
-  await session.bindExtensions({
+  const { session, errors } = await createSdkSession(workspace, {
+    extensions: [
+      (pi) => {
+        pi.on("before_agent_start", (event) => {
+          if (earlierAppend !== undefined)
+            event.systemPromptOptions.appendSystemPrompt = earlierAppend;
+        });
+      },
+      modelPrompt
+    ],
+    provider: faux.provider,
+    model: claude,
+    projectTrusted,
     mode: "rpc",
-    uiContext: { ...session.extensionRunner.createContext().ui, notify },
-    onError: (error) => {
-      errors.push(error);
-    }
+    ui: { notify }
   });
 
   return { session, requests, notify, errors, write, agentDir, claude, gpt: gpt! };

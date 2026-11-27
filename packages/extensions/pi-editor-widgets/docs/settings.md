@@ -52,7 +52,7 @@ Each region is a list of rows, and each row is a list of these entries:
 - Unknown IDs keep their positions, so a widget reappears where you put it once its extension loads.
 - A row can contain each ID once and at most one `flex`. The same ID can appear in several rows, but an ID in `hidden` can't also be placed.
 - The default layout leaves the regions above and below the editor empty. Its first footer row shows `builtin:cwd`, `builtin:git-branch`, and `builtin:session-title`, with dividers between them. Its second footer row shows `builtin:tokens`, a divider, and `builtin:context`, then `builtin:model` right-aligned by `flex`. It hides `builtin:git-changes`.
-- A layout that lists `builtin:git-changes` nowhere keeps it hidden. Every other unlisted built-in gets a footer row.
+- Unlisted built-ins appear together in their default footer groups. Unlisted `builtin:git-changes` stays hidden.
 
 ## Limits
 

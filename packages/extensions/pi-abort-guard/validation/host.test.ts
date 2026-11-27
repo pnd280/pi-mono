@@ -66,7 +66,6 @@ async function fixture(before: ExtensionFactory[] = []) {
     const paste = vi.fn();
     // Do not read the machine clipboard. CustomEditor still owns paste-key dispatch.
     host.defaultEditor.onPasteImage = paste;
-    const workingMessage = vi.spyOn(result.ui, "setWorkingMessage");
     await result.bind();
     host.setupExtensionShortcuts(result.session.extensionRunner);
     // Overlap the existing shortcut and paste binding with interrupt to exercise editor precedence.
@@ -80,7 +79,8 @@ async function fixture(before: ExtensionFactory[] = []) {
     });
     const abort = vi.spyOn(result.session, "abort");
     const press = (data = "\u001b") => host.ui.getFocusedComponent()?.handleInput?.(data);
-    const hint = () => workingMessage.mock.lastCall?.[0];
+    // Observe the rendered screen: retry, compaction, and branch-summary indicators hide working-message text.
+    const hint = () => host.ui.render(120).some((line) => line.includes("again to interrupt"));
 
     const response = (
       kind: "run" | "compact" | "failed-compact" | "tree" | "failed-tree" = "run"
@@ -139,10 +139,10 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     await run.started();
     current.press("\u0011");
     expect(current.shortcut).toHaveBeenCalledTimes(1);
-    expect(current.hint()).toBeUndefined();
+    expect(current.hint()).toBe(false);
     current.press("\u0016");
     expect(current.paste).toHaveBeenCalledTimes(1);
-    expect(current.hint()).toBeUndefined();
+    expect(current.hint()).toBe(false);
 
     current.press("/");
     await vi.waitFor(() => expect(current.host.editor.isShowingAutocomplete()).toBe(true), {
@@ -150,7 +150,7 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     });
     current.press();
     expect(current.host.editor.isShowingAutocomplete()).toBe(false);
-    expect(current.hint()).toBeUndefined();
+    expect(current.hint()).toBe(false);
     current.host.editor.setText("");
 
     const dialog = current.ui.confirm("Continue?", "The dialog owns Escape");
@@ -160,12 +160,12 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     );
     current.press();
     expect(await dialog).toBe(false);
-    expect(current.hint()).toBeUndefined();
+    expect(current.hint()).toBe(false);
 
     dispatch.mockClear();
     current.press();
     expect(dispatch).toHaveBeenCalledExactlyOnceWith("\u001b");
-    expect(current.hint()).toBeDefined();
+    expect(current.hint()).toBe(true);
     expect(current.session.isStreaming).toBe(true);
     expect(current.abort).not.toHaveBeenCalled();
     dispatch.mockClear();
@@ -188,7 +188,7 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     current.abort.mockClear();
     current.press();
     expect(current.abort).not.toHaveBeenCalled();
-    expect(current.hint()).toBeDefined();
+    expect(current.hint()).toBe(true);
     later.finish();
     await laterPrompt;
 
@@ -206,7 +206,7 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
       );
       await summary.started();
       current.press();
-      expect(current.hint()).toBeDefined();
+      expect(current.hint()).toBe(true);
       summary.finish();
       if (operation === "failed-compact" || operation === "failed-tree")
         await expect(pending).rejects.toThrow("Offline summary failure");
@@ -217,7 +217,7 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
       current.abort.mockClear();
       current.press();
       expect(current.abort).not.toHaveBeenCalled();
-      expect(current.hint()).toBeDefined();
+      expect(current.hint()).toBe(true);
       next.finish();
       await nextPrompt;
     }
@@ -233,7 +233,7 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
       );
       await failed.started();
       current.press();
-      expect(current.hint()).toBeDefined();
+      expect(current.hint()).toBe(true);
       failed.finish();
       await expect(failedNavigation).rejects.toThrow("Offline summary failure");
 
@@ -248,7 +248,7 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
       );
       await summary.started();
       current.press();
-      expect(current.hint()).toBeDefined();
+      expect(current.hint()).toBe(true);
       summary.finish();
       await pending;
     }
@@ -263,7 +263,7 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     );
     await reloadSummary.started();
     current.press();
-    expect(current.hint()).toBeDefined();
+    expect(current.hint()).toBe(true);
     reloadSummary.finish();
     await expect(navigation).rejects.toThrow("Offline summary failure");
     await current.session.reload({ beforeSessionStart: () => current.host.resetExtensionUI() });
@@ -273,7 +273,7 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     current.abort.mockClear();
     current.press();
     expect(current.abort).not.toHaveBeenCalled();
-    expect(current.hint()).toBeDefined();
+    expect(current.hint()).toBe(true);
     afterReload.finish();
     await reloadedPrompt;
 
@@ -281,7 +281,7 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     void current.track(current.session.prompt("Leave this session armed"));
     await old.started();
     current.press();
-    expect(current.hint()).toBeDefined();
+    expect(current.hint()).toBe(true);
     await current.dispose();
     current = await fixture();
     const fresh = current.response();
@@ -289,7 +289,7 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     await fresh.started();
     current.press();
     expect(current.abort).not.toHaveBeenCalled();
-    expect(current.hint()).toBeDefined();
+    expect(current.hint()).toBe(true);
     fresh.finish();
     await freshPrompt;
   } finally {
@@ -328,7 +328,7 @@ it("guards interrupts in an editor that an earlier extension set", async () => {
     dispatch.mockClear();
     current.press();
     expect(dispatch).toHaveBeenCalledExactlyOnceWith("\u001b");
-    expect(current.hint()).toBeDefined();
+    expect(current.hint()).toBe(true);
     expect(current.abort).not.toHaveBeenCalled();
     dispatch.mockClear();
     current.press();

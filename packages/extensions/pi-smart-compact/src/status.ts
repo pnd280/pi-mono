@@ -1,23 +1,37 @@
 import {
   calculateContextTokens,
   type ContextUsage,
-  type SessionEntry
+  type SessionEntry,
+  type SessionManager
 } from "@earendil-works/pi-coding-agent";
 
 import { contextStatusSchema, contextStatusType, type ContextStatusDetails } from "./result.ts";
 
-/** The model of the latest completed response with usage on the saved branch. */
-function countingModel(branch: readonly SessionEntry[]) {
-  for (let index = branch.length - 1; index >= 0; index--) {
-    const entry = branch[index];
-    if (entry?.type !== "message" || entry.message.role !== "assistant") continue;
-    const { message } = entry;
+type Projection = ReturnType<SessionManager["buildSessionProjection"]>;
+
+/** The model whose response supplies Pi's usage count: the latest projected response with usage, unless a later context edit or compaction made Pi estimate instead. */
+function countingModel(projection: Projection, branch: readonly SessionEntry[]) {
+  const messages = projection.entries.flatMap(({ sourceEntry, messages }) =>
+    messages.map((message) => ({ sourceEntry, message }))
+  );
+
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const projected = messages[index];
+    if (projected?.message.role !== "assistant") continue;
+    const { sourceEntry, message } = projected;
     if (
-      message.stopReason !== "aborted" &&
-      message.stopReason !== "error" &&
-      calculateContextTokens(message.usage) > 0
+      message.stopReason === "aborted" ||
+      message.stopReason === "error" ||
+      !(calculateContextTokens(message.usage) > 0)
     )
-      return `${message.provider}/${message.model}`;
+      continue;
+
+    const source = branch.findIndex((entry) => entry.id === sourceEntry.id);
+    const invalidated = branch
+      .slice(source + 1)
+      .some((entry) => entry.type === "context_edit" || entry.type === "compaction");
+
+    return !invalidated ? `${message.provider}/${message.model}` : undefined;
   }
 
   return undefined;
@@ -46,18 +60,18 @@ function reportedStep(
 }
 
 /**
- * The status message to append when usage is past a `step` boundary that the branch has not reported, in the shape of a `before_agent_start` message. The text is the `context_window` result.
+ * The status message to append when usage is past a positive `step` boundary that the branch has not reported, in the shape of a `before_agent_start` message. The text is the `context_window` result.
  */
 export function contextStatus(
-  branch: readonly SessionEntry[],
+  session: Pick<SessionManager, "buildSessionProjection" | "getBranch">,
   usage: ContextUsage | undefined,
   model: { provider: string; id: string } | undefined,
   step: number
 ) {
-  if (!step || !model || !usage || usage.tokens === null || usage.percent === null)
-    return undefined;
+  if (!model || !usage || usage.tokens === null || usage.percent === null) return undefined;
   const reference = `${model.provider}/${model.id}`;
-  const countedBy = countingModel(branch);
+  const branch = session.getBranch();
+  const countedBy = countingModel(session.buildSessionProjection(), branch);
   if (Math.floor(usage.tokens / step) <= reportedStep(branch, step, reference, countedBy))
     return undefined;
 

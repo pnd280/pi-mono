@@ -8,11 +8,11 @@ For the settings example and the top-level fields, see [configuration](../README
 
 When compaction starts, the extension tests each rule in order against the conversation model as `provider/id`. The first matching rule decides both of its fields, and later rules are ignored. When no rule matches, compaction uses _native selection_: the session's current model and Pi's native thinking behaviour. Rules choose only the summary model and its thinking level; the conversation model and its thinking level never change.
 
-| Field           | Default            | Effect                                                                                                                                         |
-| --------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `match`         | Required           | JavaScript regular expression tested against `provider/id`. Unanchored and case-sensitive; add `^` or `$` as needed. `""` matches every model. |
-| `model`         | Conversation model | Summary model. Must be a model Pi knows; the ID may contain slashes.                                                                           |
-| `thinkingLevel` | Native             | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. A level the model doesn't support is rejected, not adjusted.                     |
+| Field           | Default            | Effect                                                                                                                                                                                                       |
+| --------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `match`         | Required           | JavaScript regular expression tested against `provider/id`. Unanchored and case-sensitive; add `^` or `$` as needed. `""` matches every model.                                                               |
+| `model`         | Conversation model | Summary model. Must be a model Pi knows; the ID may contain slashes.                                                                                                                                         |
+| `thinkingLevel` | Native             | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. An unsupported explicit level fails. If a physical summary-model override inherits the conversation level, Pi's supported-level clamp applies. |
 
 - A rule with only `match` keeps native selection for its models and stops later rules from matching, like `^local/` in the README example.
 - After a `/model` change, the next compaction uses the rule that matches the new model.
@@ -62,6 +62,7 @@ A change of conversation model reports again, because each provider counts token
 Edge cases:
 
 - The check before a run excludes the prompt that starts it, so a large prompt is reported after the first response.
+- After a context edit, Pi estimates usage from the edited text until the next response counts it. When that estimate passes a boundary, the next response's count in the same step adds a second status.
 - While Pi does not know the usage, such as right after a compaction, no status is added. The same holds after a response for which another extension adds a compaction.
 - Earlier statuses stay in the session, where later models still read them, until a compaction summarises them.
 - After you change `statusStep`, the boundaries apply to the usage in the latest status.

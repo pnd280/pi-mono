@@ -56,9 +56,12 @@ export default function nullArgs(pi: ExtensionAPI): void {
       const args = Object.entries(block.arguments).filter(
         ([name, value]) => value !== "null" || names.includes(name)
       );
+      if (args.length === Object.keys(block.arguments).length) return block;
 
       return { ...block, arguments: Object.fromEntries(args) };
     });
+
+    if (content.every((block, index) => block === message.content[index])) return;
 
     return { message: { ...message, content } };
   });

@@ -180,7 +180,7 @@ function ExtensionCard({ extension }: { extension: Extension }) {
       <span className="mt-2 text-sm leading-6 text-text">{extension.summary}</span>
       {extension.sample ? (
         <div className="mt-auto pt-4">
-          <pre className="border-t border-panel-line pt-3 text-[12px] leading-[18px] break-words whitespace-pre-wrap text-dim">
+          <pre className="border-t border-panel-line pt-3 text-[12px] leading-[18px] wrap-anywhere whitespace-pre-wrap text-dim">
             {extension.sample.kind === "input" ? <span className="text-accent">› </span> : null}
             {extension.sample.text}
           </pre>

@@ -6,7 +6,7 @@ Naming needs the `auto-title` [configuration](../README.md#configuration); savin
 
 ## Attempts
 
-- An unnamed session gets at most one automatic attempt per load, made silently when a user message with non-empty text arrives. Loading or reloading allows another attempt, at the next user message.
+- An unnamed session gets at most one automatic attempt per load, made silently when Pi prepares the model request after saving a user message, if the saved session projection holds non-empty user text. Loading or reloading allows another attempt, at the next user message.
 - An automatic title is saved only when the agent finishes running without an abort.
 - `/sesh auto-name` generates a new title at any time, even while the agent is running.
 - Setting or clearing a name yourself stops automatic naming. [Cancellation and retries](#cancellation-and-retries) says when naming resumes.
@@ -14,12 +14,12 @@ Naming needs the `auto-title` [configuration](../README.md#configuration); savin
 
 ## What is sent
 
-| Trigger           | Text from the current branch's model context sent to the model                  |
+| Trigger           | Text from the current branch's saved session projection sent to the model       |
 | ----------------- | ------------------------------------------------------------------------------- |
 | Automatic         | The first 4,000 characters of the first non-empty user request.                 |
 | `/sesh auto-name` | The newest 4,000 characters of user and assistant text, in chronological order. |
 
-Text that a context edit omitted or replaced is not sent, nor is text that a compaction replaced. Images, tool output, and thinking are never sent. Titles are at most 80 characters.
+Naming reads the saved session projection of the current branch, which Pi builds from saved messages, message replacements, context edits, and compaction. It does not see per-request transforms, such as filtering by another extension's `context` handler or a provider hook, and an automatic attempt starts even if the conversation request then fails. Images, tool output, and thinking are never sent. Titles are at most 80 characters.
 
 ## Cancellation and retries
 

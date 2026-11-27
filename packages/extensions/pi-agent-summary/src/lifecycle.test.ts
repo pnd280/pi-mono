@@ -114,14 +114,21 @@ it("saves one summary per settled run, also when quit cancels it, and none for a
     expect(summaries(session)).toHaveLength(1);
     expect(summaries(session)[0]).toHaveProperty("milestones");
     expect(summaries(session)[0]).toHaveProperty("counters");
-    // The saved summary stays out of the model's context.
-    expect(JSON.stringify(session.sessionManager.buildSessionContext().messages)).not.toContain(
-      summaryEntryType
-    );
+    // The next run starts without the settled run's milestones and counters, and its provider request omits the saved summary.
+    let secondRequest = "";
+    faux.setResponses([
+      (context) => {
+        secondRequest = JSON.stringify(context.messages);
 
-    // The next run starts without the settled run's milestones and counters.
-    faux.setResponses([fauxAssistantMessage("Second response")]);
+        return fauxAssistantMessage("Second response");
+      }
+    ]);
     await start("Second run");
+    expect(secondRequest).toContain("First run");
+    expect(secondRequest).toContain("Held response");
+    expect(secondRequest).not.toContain("Published v1.2.0");
+    expect(secondRequest).not.toContain("delegated");
+    expect(secondRequest).not.toContain(summaryEntryType);
     expect(summaries(session)).toHaveLength(2);
     expect(summaries(session)[1]).not.toHaveProperty("milestones");
     expect(summaries(session)[1]).not.toHaveProperty("counters");

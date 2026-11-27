@@ -114,9 +114,26 @@ posixIt(
 
 it("bounds file reads before parsing and never overwrites corruption", async () => {
   const path = join(fixture.storage, "drafts.json");
-  await writeFile(path, Buffer.from([0xff]));
-  expect((await fixture.repository.mutate("drafts", add("new"), session())).status).toBe("failed");
-  expect(await readFile(path)).toEqual(Buffer.from([0xff]));
+  expect(await drafts()).toMatchObject({ status: "ready", entries: [] });
+  const document = (version: number, cwd: string, entries: unknown) =>
+    Buffer.from(JSON.stringify({ version, cwd, entries }));
+
+  for (const raw of [
+    Buffer.from(""),
+    Buffer.from("{"),
+    Buffer.from([0xff]),
+    document(2, fixture.realCwd, []),
+    document(1, "/wrong", []),
+    document(1, fixture.realCwd, null)
+  ]) {
+    await writeFile(path, raw);
+    expect((await fixture.repository.read("drafts")).status).toBe("unavailable");
+    expect((await fixture.repository.mutate("drafts", add("new"), session())).status).toBe(
+      "failed"
+    );
+    expect(await readFile(path)).toEqual(raw);
+  }
+
   await truncate(path, limits.read + 1);
   const result = await fixture.repository.read("drafts");
   expect(result.status).toBe("unavailable");

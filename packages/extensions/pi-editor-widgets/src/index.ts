@@ -1,14 +1,14 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { lazyImport } from "@pi-mono/libs/lazy-import";
 
 import { WidgetCoordinator } from "./coordinator.ts";
 import { findWidgetHost, inspectedPiVersion } from "./host.ts";
 import { widgetSettings, type Preferences } from "./settings.ts";
 
-// The menu loads on first use to keep it out of startup. Sessions share one import: under jiti a concurrent import can return a partly evaluated module.
-const importMenu = () =>
-  Promise.all([import("@pi-mono/libs/tui/responsive-custom-ui"), import("./menu/widget-menu.ts")]);
-let menu: ReturnType<typeof importMenu> | undefined;
-const loadMenu = () => (menu ??= importMenu());
+// The menu loads on first use to keep it out of startup.
+const loadMenu = lazyImport(() =>
+  Promise.all([import("@pi-mono/libs/tui/responsive-custom-ui"), import("./menu/widget-menu.ts")])
+);
 
 export default function editorWidgets(pi: ExtensionAPI): void {
   let binding: ReturnType<typeof findWidgetHost>;

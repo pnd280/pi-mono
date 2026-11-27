@@ -110,7 +110,7 @@ The extension's restoration rules are in [internals](internals.md#restoration); 
 
 The [menu](../src/menu.ts) relies on these contracts. The libs package owns the Pi checks of the shared [browser host](../../../libs/src/tui/open-browser/README.md).
 
-- [ ] `session_shutdown` fires before a session ends or is replaced, so an open menu closes without a switch.
+- [ ] When Pi ends or replaces a session, `session_shutdown` closes the terminal menu and settles unanswered RPC selections without applying a switch or toggle.
 - [ ] `pi.getAllTools()` returns each tool's `description` and `sourceInfo.path`.
 - [ ] `pi.getActiveTools()` returns only registered tools.
 

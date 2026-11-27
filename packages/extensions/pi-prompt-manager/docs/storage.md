@@ -61,7 +61,7 @@ console.log(createHash("sha256").update(realpathSync(process.argv[1])).digest("h
 ' /absolute/path/to/project
 ```
 
-Backup commands:
+Backup commands, for Linux, macOS, and WSL:
 
 ```sh
 collection='/absolute/path/to/history.json'
@@ -69,6 +69,8 @@ umask 077
 cp -- "$collection" "$collection.backup"
 chmod 600 "$collection.backup"
 ```
+
+- On native Windows, copy the file inside the same private user profile, check its inherited ACL, and edit the original only after the copy is complete.
 
 ### Locks and temporary files
 
@@ -128,7 +130,7 @@ Collections are UTF-8 JSON with the canonical `cwd` and entries in newest-first 
 | Read-only          | Usable records with invalid UUIDs, or numbers that parse as non-finite.  | Inspecting, copying, and [safe restoring](../README.md#restore-text). Changes need a repair.                                 |
 | Ambiguous deletion | Usable records with duplicate UUIDs.                                     | Every occurrence is kept, but those IDs can't be deleted. Unique IDs can still be deleted if the file is otherwise writable. |
 
-- Records with unusable text produce a warning and are ignored, including when UUIDs are checked for duplicates. A successful change may drop them.
+- The browser warns about unusable records before a change can drop them. These records are ignored, including when UUIDs are checked for duplicates.
 - "History" also ignores oversized records.
 - Each collection fails independently of the other.
 

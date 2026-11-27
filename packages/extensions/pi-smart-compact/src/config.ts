@@ -1,13 +1,12 @@
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 
-import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import {
   readScopedSections,
   readSettingsFile,
   type ScopedSection
 } from "@pi-mono/libs/settings-file";
-import { modelReferenceSchema, splitModelReference } from "@pi-mono/utils/model-reference";
+import { modelReferenceSchema } from "@pi-mono/utils/model-reference";
 import { expandHomePath } from "@pi-mono/utils/paths";
 import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
@@ -57,13 +56,6 @@ export function selectRule(
   model: { provider: string; id: string }
 ) {
   return config.rules?.find((rule) => rule.match.test(`${model.provider}/${model.id}`));
-}
-
-/** Resolve a validated `provider/model-id` reference; the model ID may contain slashes. */
-export function findConfiguredModel(registry: Pick<ModelRegistry, "find">, reference: string) {
-  const { provider, id } = splitModelReference(reference);
-
-  return registry.find(provider, id);
 }
 
 function readSection(section: ScopedSection): ParsedSettings {

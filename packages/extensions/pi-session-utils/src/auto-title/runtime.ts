@@ -1,14 +1,8 @@
-import { contentText, type UserMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 
 import { raceWithAbortSignal } from "./abort-race.ts";
 import { TitleError } from "./generate.ts";
-import {
-  conversationSource,
-  firstRequestSource,
-  requestSource,
-  type ModelContext
-} from "./source.ts";
+import { conversationSource, firstRequestSource, type ModelContext } from "./source.ts";
 
 export type TitleHost = Pick<ExtensionAPI, "getSessionName" | "setSessionName"> & {
   getContext(): ModelContext;
@@ -28,11 +22,12 @@ export class SessionTitle {
     this.attempted = Boolean(host.getSessionName());
   }
 
-  async automatic(message: UserMessage, run: TitleRun): Promise<void> {
+  /** Call only after Pi has finalised and saved the user message, so the saved session projection holds its final text. */
+  async automatic(run: TitleRun): Promise<void> {
     if (this.disposed || this.attempted || this.host.getSessionName()) return;
-    const source = requestSource(contentText(message.content));
+    const source = firstRequestSource(this.host.getContext());
     if (!source) return;
-    await this.run(firstRequestSource(this.host.getContext()) || source, false, run);
+    await this.run(source, false, run);
   }
 
   async command(args: string): Promise<void> {

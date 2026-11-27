@@ -37,7 +37,7 @@ Tool-display row and assistant source checks stay strict. Mode hooks also requir
 | [`pi-skills/src/editor.ts`](../../../../packages/extensions/pi-skills/src/editor.ts)                                                               | `Editor` (`@earendil-works/pi-tui`, `components/editor.js`)                           |
 | [`libs/src/tui/responsive-custom-ui/fullscreen-input.ts`](../../../../packages/libs/src/tui/responsive-custom-ui/fullscreen-input.ts)               | `TuiBase` (`@earendil-works/pi-tui`, `tui.js`)                                        |
 
-Run `vpr fingerprints:check` from the workspace root; `vpr check` and CI also run it. It hashes the methods in both builds of the installed Pi and checks them, and the version pins, against the owner files.
+Run `vpr fingerprints:check` from the workspace root; `vpr check` and CI also run it. It hashes the methods in both builds of the installed Pi and checks them, and the version pins, against the owner files. Smart compaction matches a whole build against one record, so each build's hashes must be listed together in one `inspectedFingerprints` record.
 
 A failed compatibility gate must disable only the affected feature without breaking Pi startup or leaving partial hooks for that feature installed. Check replacement instances before attaching their private hooks too.
 

@@ -13,7 +13,7 @@ import { Type } from "typebox";
 import { expect, it } from "vite-plus/test";
 
 import smartCompact from "../index.ts";
-import { contextStatusType } from "../src/result.ts";
+import { contextStatusSchema, contextStatusType } from "../src/result.ts";
 import { sdkSessionFixture } from "./sdk-session.ts";
 
 const step = 50_000;
@@ -87,6 +87,17 @@ function shape(session: AgentSession) {
 
     return entry.type === "compaction" ? ["compaction"] : [];
   });
+}
+
+/** The model credited with each context status's count on the branch, or `undefined` for an estimate. */
+function countedBy(session: AgentSession) {
+  return session.sessionManager
+    .getBranch()
+    .flatMap((entry) =>
+      entry.type === "custom_message" && entry.customType === contextStatusType
+        ? [contextStatusSchema.parse(entry.details).countedBy]
+        : []
+    );
 }
 
 function statusTexts(messages: Message[]) {
@@ -188,6 +199,7 @@ it("reports a boundary once per branch, and again after a compaction or a model 
     const beforeOwnStatus = [...reported];
     reported.push("status");
     expect(shape(session)).toEqual(reported);
+    expect(countedBy(session).slice(-2)).toEqual(["status-branch/first", "status-branch/second"]);
 
     // This tool result passes the second boundary, but its count predates the compaction that another extension adds.
     compactNext = true;

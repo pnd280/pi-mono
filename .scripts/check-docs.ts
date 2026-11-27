@@ -8,6 +8,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { z } from "zod";
 
+import { workspacePackages } from "./workspace-packages.ts";
+
 const root = resolve(import.meta.dirname, "..");
 const { version: piVersion } = z
   .object({ version: z.string() })
@@ -445,10 +447,7 @@ function checkFile(file: string): string[] {
 
 // A new extension must raise the count in the README and in the hero image source.
 function checkExtensionCount(): string[] {
-  const directory = join(root, "packages/extensions");
-  const count = readdirSync(directory).filter((entry) =>
-    existsSync(join(directory, entry, "package.json"))
-  ).length;
+  const count = workspacePackages().filter(({ area }) => area === "extension").length;
 
   return ["README.md", "docs/assets/hero.html"].flatMap((file) => {
     const text = readFileSync(join(root, file), "utf8");

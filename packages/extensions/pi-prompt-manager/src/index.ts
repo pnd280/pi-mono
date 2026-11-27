@@ -1,8 +1,8 @@
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { joinInputChain } from "@pi-mono/libs/input-chain";
+import { lazyImport } from "@pi-mono/libs/lazy-import";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
 
-import type * as BrowserModule from "./browser.ts";
 import { copyNative } from "./clipboard.ts";
 import { completions } from "./commands.ts";
 import { PromptManager } from "./manager.ts";
@@ -10,9 +10,8 @@ import { errorMessage, type Repository } from "./model.ts";
 import { loadSettings } from "./settings.ts";
 import { FileRepository } from "./storage/repository.ts";
 
-// The browser and its shared TUI components load on first use, not at session start. Concurrent opens share one import: under jiti a concurrent import can return a partly evaluated module.
-let browserModule: Promise<typeof BrowserModule> | undefined;
-const loadBrowser = () => (browserModule ??= import("./browser.ts"));
+// The browser and its shared TUI components load on first use, not at session start.
+const loadBrowser = lazyImport(() => import("./browser.ts"));
 
 export default function promptManager(pi: ExtensionAPI): void {
   const lifecycle = joinLifecycle(pi, { id: "pi-prompt-manager" });

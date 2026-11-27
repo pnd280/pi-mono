@@ -10,6 +10,8 @@ export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticip
   let title: SessionTitle | undefined;
   // ctx.signal belongs to the low-level agent loop. Pi can still abort the run after that loop ends, for example while agent_before_settle handlers wait, and reports it only in agent_settled. So an automatic title is saved only after its run settles without an abort.
   let run: { controller: AbortController; settled: PromiseWithResolvers<void> } | undefined;
+  // A message_end handler can still replace or drop a user message after message_start, so an attempt waits for the next model request, when Pi has saved the final message.
+  let delivered = false;
 
   pi.on("session_start", (_event, ctx) => {
     title?.dispose();
@@ -26,11 +28,15 @@ export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticip
       }
     });
   });
-  pi.on("message_start", (event, ctx) => {
-    if (event.message.role !== "user") return;
+  pi.on("message_start", (event) => {
+    if (event.message.role === "user") delivered = true;
+  });
+  pi.on("context", (_event, ctx) => {
+    if (!delivered) return;
+    delivered = false;
     run ??= { controller: new AbortController(), settled: Promise.withResolvers() };
     const { signal } = run.controller;
-    void title?.automatic(event.message, {
+    void title?.automatic({
       signal: ctx.signal ? AbortSignal.any([ctx.signal, signal]) : signal,
       settled: run.settled.promise
     });

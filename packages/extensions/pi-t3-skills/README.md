@@ -22,7 +22,7 @@ Pick skills with T3 Code's composer as usual. Every chip that matches a register
 
 The reference stays plain prompt text. The model isn't guaranteed to read the file. A chip changes only when it is separated by whitespace and matches a registered skill exactly.
 
-Skills picked from T3 Code's `$` or `/` menu become `$<name>` chips and work. A `/skill:<name>` that you type yourself doesn't change; for it, install [pi-skills](../pi-skills/README.md).
+Skills picked from T3 Code's `$` or `/` menu become `$<name>` chips and work. pi-t3-skills changes only the chips. Pi still pastes the skill contents when a typed `/skill:<name>` starts the prompt. Install [pi-skills](../pi-skills/README.md) to use file links for those tokens.
 
 ## Configuration
 

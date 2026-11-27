@@ -11,7 +11,7 @@ The extension works only when the `T3_PI_MCP_EXTENSION_PATH` environment variabl
 - A chip is a `$<name>` token separated by whitespace, as T3 Code reads it. This applies inside fenced code too.
 - The name must match a registered skill exactly. Punctuation attached to a token, such as `$review,`, stops it from matching.
 - Every matching chip changes, also when the same chip occurs more than once.
-- Only `$<name>` chips change. A typed `/skill:<name>` stays; [pi-skills](../../pi-skills/README.md) handles it.
+- Only `$<name>` chips change. A typed `/skill:<name>` reaches Pi unchanged, and Pi pastes the skill contents when it starts the prompt ([usage](../README.md#usage)); [pi-skills](../../pi-skills/README.md) turns it into a file link.
 - Paths are inserted exactly as registered. References already in the current format, with the registered path, aren't changed again.
 - An existing reference must be complete. If the format ends in a placeholder, the reference must be followed by whitespace or the end of the prompt.
 

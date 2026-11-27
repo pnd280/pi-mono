@@ -1,4 +1,4 @@
-import { Worker } from "node:worker_threads";
+import { SerialWorkerQueue } from "@pi-mono/libs/worker-queue";
 
 import { PromptError, type Snapshot } from "../model.ts";
 import { readCollection, updateCollection } from "./collection.ts";
@@ -30,43 +30,15 @@ export type CollectionResponse =
 
 const workerThreshold = 1024 * 1024;
 
-/** One lazy, serialized worker; idle threads neither keep Pi alive nor retain a session. */
-class CollectionWorker {
-  private worker: Worker | undefined;
-  private idle: ReturnType<typeof setTimeout> | undefined;
-  private queue: Promise<void> = Promise.resolve();
+const queue = new SerialWorkerQueue(new URL("./collection-worker.ts", import.meta.url));
 
-  run(request: CollectionRequest, signal?: AbortSignal) {
-    const result = this.queue.then(() => this.execute(request, signal));
-    this.queue = result.then(
-      () => {},
-      () => {}
-    );
-
-    return result;
-  }
-
-  private stop(worker: Worker) {
-    if (this.worker === worker) this.worker = undefined;
-    void worker.terminate();
-  }
-
-  private execute(
-    request: CollectionRequest,
-    signal?: AbortSignal
-  ): Promise<Snapshot | UpdateResult> {
+/** Process one request on the shared collection worker, after earlier requests. */
+function processRequest(request: CollectionRequest, signal?: AbortSignal) {
+  return queue.run(async (slot): Promise<Snapshot | UpdateResult> => {
     signal?.throwIfAborted();
-    clearTimeout(this.idle);
-    const worker = (this.worker ??= new Worker(new URL("./collection-worker.ts", import.meta.url), {
-      execArgv: ["--experimental-strip-types", "--disable-warning=ExperimentalWarning"]
-    })
-      .on("error", () => {
-        this.stop(worker);
-      })
-      .on("exit", () => {
-        if (this.worker === worker) this.worker = undefined;
-      }));
-    worker.ref();
+    const worker = await slot.acquire();
+    // An abort while acquiring fired before the listener below exists.
+    signal?.throwIfAborted();
 
     return new Promise((resolve, reject) => {
       const finish = (error: unknown, value?: Snapshot | UpdateResult) => {
@@ -74,14 +46,12 @@ class CollectionWorker {
         worker.off("message", received);
         worker.off("error", failed);
         worker.off("exit", exited);
-        worker.unref();
-        if (this.worker === worker) this.idle = setTimeout(() => this.stop(worker), 30000).unref();
         if (value !== undefined) resolve(value);
         else reject(error);
       };
 
       const aborted = () => {
-        this.stop(worker);
+        void slot.retire();
         finish(signal?.reason);
       };
 
@@ -108,15 +78,13 @@ class CollectionWorker {
         raw ? [raw.buffer] : []
       );
     });
-  }
+  });
 }
-
-const processor = new CollectionWorker();
 
 export async function readCollectionAsync({ signal, ...options }: ReadOptions): Promise<Snapshot> {
   signal?.throwIfAborted();
   if ((options.raw?.length ?? 0) < workerThreshold) return readCollection(options);
-  const result = await processor.run({ kind: "read", options }, signal);
+  const result = await processRequest({ kind: "read", options }, signal);
   if (result.status !== "ready") throw new PromptError("Unexpected collection processing result.");
 
   return result;
@@ -128,7 +96,7 @@ export async function updateCollectionAsync({
 }: UpdateOptions): Promise<UpdateResult> {
   signal?.throwIfAborted();
   if ((options.raw?.length ?? 0) < workerThreshold) return updateCollection(options);
-  const result = await processor.run({ kind: "update", options }, signal);
+  const result = await processRequest({ kind: "update", options }, signal);
   if (result.status === "ready") throw new PromptError("Unexpected collection processing result.");
 
   return result;

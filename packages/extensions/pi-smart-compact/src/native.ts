@@ -284,17 +284,10 @@ export function bindNativeCompaction(
       registration.clearSummary?.();
       patch.registrations.delete(manager);
 
-      if (
-        patch.registrations.size === 0 &&
-        prototype._compactBeforeNextAssistantResponse === patch.wrapper &&
-        prototype._runDefaultCompaction === patch.summaryWrapper &&
-        prototype._runAutoCompaction === patch.autoWrapper &&
-        prototype.compact === patch.manualWrapper
-      ) {
-        // Empty registrations deactivate retained wrappers before restoration.
+      if (patch.registrations.size === 0) {
+        // Empty registrations deactivate retained wrappers; restoration skips hooks that another extension replaced.
         patch.hooks.restore();
-        if (prototype._compactBeforeNextAssistantResponse === patch.original)
-          delete prototype[patchKey];
+        if (prototype[patchKey] === patch) delete prototype[patchKey];
       }
     }
   };

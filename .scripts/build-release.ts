@@ -3,7 +3,6 @@
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -16,33 +15,25 @@ import { join, posix, resolve } from "node:path";
 
 import { z } from "zod";
 
+import { workspacePackages } from "./workspace-packages.ts";
+
 const root = resolve(import.meta.dirname, "..");
 const output = join(root, ".tmp/release");
 
 rmSync(output, { recursive: true, force: true });
 
-function packageNames(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true })
-    .filter(
-      (entry) => entry.isDirectory() && existsSync(join(directory, entry.name, "package.json"))
-    )
-    .map((entry) => entry.name)
-    .sort();
-}
-
-// Shared packages go under lib/ and extensions under extensions/. Package names stay the same, so imports between packages resolve through the links that the package manager creates.
-const sources = [
-  ...packageNames(join(root, "packages")).map((name) => ({
-    directory: join(root, "packages", name),
-    target: posix.join("lib", name),
-    extension: false
-  })),
-  ...packageNames(join(root, "packages/extensions")).map((name) => ({
-    directory: join(root, "packages/extensions", name),
-    target: posix.join("extensions", name),
-    extension: true
-  }))
-];
+// Apps are not released. Shared packages go under lib/ and extensions under extensions/. Package names stay the same, so imports between packages resolve through the links that the package manager creates.
+const sources = workspacePackages().flatMap(({ area, name, directory }) =>
+  area === "app"
+    ? []
+    : [
+        {
+          directory,
+          target: posix.join(area === "extension" ? "extensions" : "lib", name),
+          extension: area === "extension"
+        }
+      ]
+);
 
 function readObject(path: string): object {
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));

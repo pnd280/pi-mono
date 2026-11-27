@@ -53,8 +53,10 @@ export type AutoCompaction = NativeSession["_runAutoCompaction"];
 
 export type ManualCompaction = AgentSession["compact"];
 
-// Reviewed Pi 1.6.1 API modules and installed bundled CLI, respectively. Never learn fingerprints from the running host: an unknown implementation must fail closed.
-const fingerprints = [
+export const inspectedPiVersion = "1.6.1";
+
+/** Complete records for the reviewed API modules and installed bundled CLI, respectively. Never learn fingerprints from the running host: an unknown implementation must fail closed. */
+export const inspectedFingerprints: readonly Readonly<Record<string, string>>[] = [
   {
     _compactBeforeNextAssistantResponse:
       "aaffb7a932c8ec50b67bb2f42d94d2295d37b431850fe4a9dbf2c3299f6318ca",
@@ -93,13 +95,13 @@ export function assertCompatible(
     compact,
     manualCompact: manual
   };
-  const inspected = fingerprints.some((expected) =>
+  const inspected = inspectedFingerprints.some((expected) =>
     Object.entries(expected).every(([key, hash]) => inspectedSource(actual[key], new Set([hash])))
   );
 
-  if (VERSION !== "1.6.1" || !inspected) {
+  if (VERSION !== inspectedPiVersion || !inspected) {
     throw new Error(
-      "pi-smart-compact: requires the inspected Pi 1.6.1 compaction implementation; unsupported version or conflicting runtime patch."
+      `pi-smart-compact: requires the inspected Pi ${inspectedPiVersion} compaction implementation; unsupported version or conflicting runtime patch.`
     );
   }
 }

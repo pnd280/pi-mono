@@ -46,12 +46,23 @@ jobs:
           git --work-tree=.tmp/release add --all
           tree=$(git write-tree)
           refs=()
-          git fetch --depth=1 origin release
-          if [ "$tree" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+          parent=()
+          # ls-remote exits 2 when the ref is absent: the first publication creates the branch with a parentless commit. Other failures stop the job.
+          lookup=0
+          git ls-remote --exit-code --heads origin refs/heads/release >/dev/null || lookup=$?
+          case $lookup in
+            0)
+              git fetch --depth=1 origin release
+              parent=(-p FETCH_HEAD)
+              ;;
+            2) echo "Creating the release branch." ;;
+            *) exit "$lookup" ;;
+          esac
+          if [ "${#parent[@]}" -gt 0 ] && [ "$tree" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
             echo "The release branch already has this build."
             commit=$(git rev-parse FETCH_HEAD)
           else
-            commit=$(git commit-tree "$tree" -p FETCH_HEAD -m "chore(release): build $GITHUB_SHA")
+            commit=$(git commit-tree "$tree" "${parent[@]}" -m "chore(release): build $GITHUB_SHA")
             refs+=("$commit:refs/heads/release")
           fi
           # Tag the first build of each version. One atomic push publishes the branch and the tag together, so a failed tag push cannot leave that build untagged. Tags never move: the push without --force fails instead of replacing a tag. An unchanged tree pushes only a missing tag, so a rerun adds a tag that an earlier run did not push.

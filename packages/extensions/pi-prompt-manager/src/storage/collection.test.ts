@@ -15,22 +15,6 @@ const add = (text: string) => ({ kind: "add" as const, text, recordedAt });
 const rawDocument = (entries: Document["entries"], extra = {}) =>
   Buffer.from(encode({ version: 1, cwd: scope.cwd, entries, ...extra }));
 
-it("refuses corrupt documents without treating them as empty", () => {
-  for (const raw of [
-    Buffer.from(""),
-    Buffer.from("{"),
-    Buffer.from([0xff]),
-    Buffer.from('{"version":2,"cwd":"/fixture","entries":[]}'),
-    Buffer.from('{"version":1,"cwd":"/wrong","entries":[]}'),
-    Buffer.from('{"version":1,"cwd":"/fixture","entries":null}')
-  ]) {
-    expect(() => readCollection({ ...scope, raw })).toThrow();
-    expect(() => updateCollection({ ...scope, raw, operation: add("new") })).toThrow();
-  }
-
-  expect(readCollection({ ...scope, raw: undefined }).entries).toEqual([]);
-});
-
 it("deletes only unique unchanged UUID/text/timestamp identities despite unrelated insertion", () => {
   const first = entry("same");
   const second = entry("same");

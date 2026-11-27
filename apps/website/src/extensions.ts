@@ -111,7 +111,7 @@ export const extensionGroups: ExtensionGroup[] = [
       {
         name: "pi-profiles",
         summary:
-          "Switches the model, thinking level, tools, and instructions together with one key.",
+          "Switches the model, thinking level, tools, instructions, and MCP servers together with one key.",
         sample: { kind: "output", text: "Profile plan: tools removed edit, write" }
       }
     ]
@@ -133,7 +133,7 @@ export const extensionGroups: ExtensionGroup[] = [
           'Drops optional tool arguments that a model sent as the text "null", so Pi doesn\'t reject the call.',
         sample: {
           kind: "output",
-          text: 'Validation failed for tool "subagent":\n  - thinking: expected one of ["off","minimal","low","medium","high","xhigh","max"]'
+          text: 'Without pi-null-args:\nValidation failed for tool "subagent":\n  - thinking: expected one of ["off","minimal","low","medium","high","xhigh","max"]'
         }
       }
     ]

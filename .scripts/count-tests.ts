@@ -1,10 +1,12 @@
 // Count the collected tests of each workspace package, without running them.
 // Usage: node .scripts/count-tests.ts
 import { execFileSync } from "node:child_process";
-import { globSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 
 import { z } from "zod";
+
+import { workspacePackages } from "./workspace-packages.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const manifestSchema = z.object({ name: z.string() });
@@ -12,21 +14,20 @@ const collectionSchema = z.array(z.object({ file: z.string() }));
 
 type Owner = { name: string; directory: string; tests: number };
 
-function manifestOwner(manifest: string): Owner {
+function manifestOwner(directory: string): Owner {
   return {
-    name: manifestSchema.parse(JSON.parse(readFileSync(join(root, manifest), "utf8"))).name,
-    directory: join(root, dirname(manifest)) + sep,
+    name: manifestSchema.parse(JSON.parse(readFileSync(join(directory, "package.json"), "utf8")))
+      .name,
+    directory: directory + sep,
     tests: 0
   };
 }
 
-const packages = globSync(["packages/*/package.json", "packages/extensions/*/package.json"], {
-  cwd: root
-})
-  .map(manifestOwner)
+const packages = workspacePackages()
+  .map(({ directory }) => manifestOwner(directory))
   .sort((a, b) => a.name.localeCompare(b.name));
 // The root owns the rest of the root test include, such as the pi-update scripts.
-const workspace = manifestOwner("package.json");
+const workspace = manifestOwner(root);
 const owners = [...packages, workspace];
 const output = join(root, ".tmp/count-tests.json");
 

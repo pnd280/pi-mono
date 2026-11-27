@@ -32,7 +32,7 @@ export const contextUsageSchema = z.object({
 /** The custom message that reports context usage to the model when usage passes a `statusStep` boundary. */
 export const contextStatusType = "pi-smart-compact.context-usage";
 
-/** Context status details: the reported usage, the conversation model, and the model whose response supplied the count, absent while no response on the branch has usage. Only the usage is in the message text. Both models are `provider/id` as Pi names them, which the settings reference pattern can reject. */
+/** Context status details: the reported usage, the conversation model, and the model whose response supplied the count, absent when Pi estimated the count because no projected response has usage or a later context edit or compaction invalidated it. Only the usage is in the message text. Both models are `provider/id` as Pi names them, which the settings reference pattern can reject. */
 export const contextStatusSchema = contextUsageSchema.extend({
   tokens: z.number().nonnegative(),
   percent: z.number().nonnegative(),

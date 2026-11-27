@@ -110,6 +110,21 @@ it("cancels active and queued processing, then accepts another operation", async
     { status: "rejected", reason: { name: "AbortError" } }
   ]);
   posted.mockRestore();
+
+  const acquiring = new AbortController();
+  // oxlint-disable-next-line typescript/unbound-method
+  const ref = Worker.prototype.ref;
+  const referenced = vi.spyOn(Worker.prototype, "ref").mockImplementationOnce(function (
+    this: Worker
+  ) {
+    ref.apply(this);
+    // Abort after the job has started but before acquisition returns the worker.
+    acquiring.abort();
+  });
+  await expect(
+    readCollectionAsync({ ...options, raw: bytes, signal: acquiring.signal })
+  ).rejects.toMatchObject({ name: "AbortError" });
+  referenced.mockRestore();
   expect(await readCollectionAsync({ ...options, raw: bytes })).toMatchObject({ status: "ready" });
 });
 

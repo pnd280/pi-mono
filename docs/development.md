@@ -29,7 +29,7 @@ Workspace commands:
 | `vpr check`              | Formatting, linting, type checking, `docs:check`, `fingerprints:check`, and `lockfile:check`                                |
 | `vpr docs:check`         | Markdown links, anchors, and the conventions that [check-docs.ts](../.scripts/check-docs.ts) lists in its header            |
 | `vpr fingerprints:check` | [Host fingerprints](../.agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints) of private Pi methods |
-| `vpr lockfile:check`     | One lockfile snapshot for each Pi host package                                                                              |
+| `vpr lockfile:check`     | Fails if a Pi host package has multiple lockfile snapshots, or if the lockfile has no snapshots                             |
 | `vpr test`               | All tests in one Vitest invocation                                                                                          |
 | `vpr test:count`         | The number of tests in each package, without running them                                                                   |
 | `vpr lint`               | Linting and type checking                                                                                                   |
@@ -78,7 +78,7 @@ Users [install](../README.md#install) the generated `release` branch.
 
 Pull requests run [check.yml](../.github/workflows/check.yml). On each push to `master`, [release.yml](../.github/workflows/release.yml) runs the same checks first.
 
-When they pass, its `release` job builds the tree with [build-release.ts](../.scripts/build-release.ts) and commits it to `release` when the tree changed.
+When they pass, its `release` job builds the tree with [build-release.ts](../.scripts/build-release.ts) and commits it to `release` when the tree changed. The first publication creates the branch.
 
 - Workflow runs can reach the `release` job out of order, so the job publishes only when its commit is still the head of `master`.
 - The job's concurrency group keeps all pending jobs (`queue: max`), so a late older run cannot cancel the pending job for the current commit.

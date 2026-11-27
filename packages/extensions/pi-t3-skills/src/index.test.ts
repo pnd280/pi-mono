@@ -1,28 +1,18 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
 import {
   CONFIG_DIR_NAME,
-  createAgentSession,
-  DefaultResourceLoader,
-  ModelRuntime,
   SessionManager,
-  SettingsManager,
   type ExtensionFactory
 } from "@earendil-works/pi-coding-agent";
-import { createValidationWorkspace, isolateEnvironment } from "@pi-mono/libs/validation/pi-process";
+import { createSdkSession, createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
 import skills from "pi-skills";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import t3Skills from "../index.ts";
 import t3InputHook from "../validation/t3-input-hook.ts";
-
-const cleanups: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  vi.unstubAllEnvs();
-});
 
 interface HostOptions {
   /** File contents keyed by path relative to the workspace, which holds `agent` and `work`. */
@@ -35,46 +25,20 @@ async function host(
   extensions: ExtensionFactory[],
   { files = {}, projectTrusted = true, t3ExtensionPath }: HostOptions = {}
 ) {
-  const directory = await createValidationWorkspace("pi-t3-skills-test-");
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
-  const cwd = join(directory, "work");
-  const agentDir = join(directory, "agent");
-  await mkdir(cwd, { recursive: true });
+  const workspace = await createSdkWorkspace("pi-t3-skills-test-");
+  const { directory, cwd } = workspace;
 
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(directory, path)), { recursive: true });
     await writeFile(join(directory, path), content);
   }
 
-  isolateEnvironment(directory);
   vi.stubEnv("T3_PI_MCP_EXTENSION_PATH", t3ExtensionPath);
   const skillPath = join(directory, "review notes.md");
   await writeFile(
     skillPath,
     "---\nname: review\ndescription: Fixture skill\n---\nSECRET SKILL BODY\nRun /skill:review again.\n"
   );
-  const settingsManager = SettingsManager.inMemory(
-    { compaction: { enabled: false }, retry: { enabled: false } },
-    { projectTrusted }
-  );
-  const resourceLoader = new DefaultResourceLoader({
-    cwd,
-    agentDir,
-    settingsManager,
-    noExtensions: true,
-    noSkills: true,
-    noThemes: true,
-    noContextFiles: true,
-    noPromptTemplates: true,
-    extensionFactories: [
-      ...extensions,
-      (pi) => {
-        pi.on("resources_discover", () => ({ skillPaths: [skillPath] }));
-      }
-    ]
-  });
-  await resourceLoader.reload();
-  expect(resourceLoader.getExtensions().errors).toEqual([]);
   const requests: string[] = [];
   const faux = fauxProvider();
   faux.setResponses(
@@ -84,36 +48,19 @@ async function host(
       return fauxAssistantMessage("Offline response");
     })
   );
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: null,
-    modelsStorePath: join(agentDir, "models-store.json"),
-    refreshOnCreate: false,
-    allowModelNetwork: false
-  });
-  modelRuntime.registerNativeProvider(faux.provider);
   const sessionManager = SessionManager.create(cwd, join(directory, "sessions"));
-  const { session } = await createAgentSession({
-    cwd,
-    agentDir,
-    settingsManager,
-    resourceLoader,
-    modelRuntime,
+  const { session, errors } = await createSdkSession(workspace, {
+    extensions: [
+      ...extensions,
+      (pi) => {
+        pi.on("resources_discover", () => ({ skillPaths: [skillPath] }));
+      }
+    ],
+    provider: faux.provider,
     model: faux.getModel(),
-    thinkingLevel: "off",
+    projectTrusted,
     sessionManager,
-    noTools: "all"
-  });
-  cleanups.push(async () => {
-    await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
-    session.dispose();
-  });
-  const errors: unknown[] = [];
-  await session.bindExtensions({
-    mode: "rpc",
-    onError: (error) => {
-      errors.push(error);
-    }
+    mode: "rpc"
   });
 
   return {

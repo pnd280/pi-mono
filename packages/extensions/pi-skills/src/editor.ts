@@ -71,12 +71,12 @@ export function completeInlineSlash(editor: EditorComponent): boolean {
     const lines = editor.getLines();
     const after = editor.getCursor();
     // Compare text, not key data: terminals can encode a typed slash in more than one way. Pasting, yanking, or undoing a single slash counts too.
-    const typedSlash =
+    const insertedSlash =
       after.line === before.line &&
       after.col === before.col + 1 &&
       lines[after.line] === `${line.slice(0, before.col)}/${line.slice(before.col)}`;
 
-    if (typedSlash && startsInlineCompletion(lines, after.line, after.col)) trigger();
+    if (insertedSlash && startsInlineCompletion(lines, after.line, after.col)) trigger();
   };
 
   return true;

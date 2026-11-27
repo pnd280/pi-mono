@@ -6,7 +6,7 @@ import {
 } from "@earendil-works/pi-ai";
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
-import { splitModelReference } from "@pi-mono/utils/model-reference";
+import { findModelReference } from "@pi-mono/utils/model-reference";
 
 import { raceWithAbortSignal } from "./abort-race.ts";
 import type { TitleSettings } from "./config.ts";
@@ -47,8 +47,7 @@ async function completeTitle({ settings, registry, source, signal }: GenerationR
   if ("problem" in settings) throw new TitleError(settings.problem);
   const { config } = settings;
   if (!source.trim()) throw new TitleError("No conversation text to name.");
-  const { provider, id } = splitModelReference(config.model);
-  const model = registry.find(provider, id);
+  const model = findModelReference(registry, config.model);
   if (!model)
     throw new TitleError(
       "The configured title model is unavailable. Check ext.pi-session-utils.auto-title.model."

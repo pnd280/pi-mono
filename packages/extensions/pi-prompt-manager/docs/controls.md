@@ -104,6 +104,8 @@ Text is shown as terminal-safe plain text, never Markdown. [Copying](../README.m
 
 - Tabs are labelled "History" and "Saved drafts". Compact layouts keep the labels above the recovery status.
 - "Read-only" still allows copying and restoring. "Recovery: additions disabled" also allows deletion.
+- When the collection has unusable records, the status says that a deletion can drop them: "Delete can drop unusable records.", or "Recovery: delete can drop unusable records." for oversized drafts.
+- Each collection warning, with its cause and repair, also shows once as a notification in the transcript while the browser is open, also after a deletion refreshes the tab. An overlay browser can cover these notifications until it closes.
 - Restore-then-delete still attempts both steps. A deletion failure is reported without undoing the restore.
 
 ### Entries

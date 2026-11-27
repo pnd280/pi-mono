@@ -1,64 +1,37 @@
-import { rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
-import {
-  createAgentSession,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-  type ExtensionUIContext,
-  type SlashCommandInfo
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionUIContext, SlashCommandInfo } from "@earendil-works/pi-coding-agent";
 import { CombinedAutocompleteProvider } from "@earendil-works/pi-tui";
-import { createValidationWorkspace, isolateEnvironment } from "@pi-mono/libs/validation/pi-process";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { createSdkSession, createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
+import { expect, it, vi } from "vite-plus/test";
 
 import skills from "../index.ts";
-
-const cleanups: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  vi.unstubAllEnvs();
-});
 
 async function host({
   enabled = true,
   format,
   template = false
 }: { enabled?: boolean; format?: string; template?: boolean } = {}) {
-  const directory = await createValidationWorkspace("pi-skills-test-");
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
-  const cwd = join(directory, "work");
-  const agentDir = join(directory, "agent");
+  const workspace = await createSdkWorkspace("pi-skills-test-");
+  const { directory, agentDir } = workspace;
   const templatePath = join(directory, "outline.md");
   if (template) await writeFile(templatePath, "OUTLINE TEMPLATE");
   const settingsPath = join(agentDir, "settings.json");
   const setExpansionFormat = (expansionFormat: string) =>
     writeFile(settingsPath, JSON.stringify({ "ext.pi-skills": { expansionFormat } }));
   if (format !== undefined) await setExpansionFormat(format);
-  isolateEnvironment(directory);
   let skillPath = join(directory, "review notes.md");
   const writeSkill = (path: string, name = "review") =>
     writeFile(path, `---\nname: ${name}\ndescription: Fixture skill\n---\nSECRET SKILL BODY\n`);
   await writeSkill(skillPath);
   let getCommands: (() => SlashCommandInfo[]) | undefined;
-  const settingsManager = SettingsManager.inMemory({
-    enableSkillCommands: enabled,
-    compaction: { enabled: false },
-    retry: { enabled: false }
-  });
-  const resourceLoader = new DefaultResourceLoader({
-    cwd,
-    agentDir,
-    settingsManager,
-    noExtensions: true,
-    noSkills: true,
-    noThemes: true,
-    noContextFiles: true,
-    noPromptTemplates: true,
-    extensionFactories: [
+  const faux = fauxProvider();
+  faux.setResponses(Array.from({ length: 20 }, () => fauxAssistantMessage("Offline response")));
+  const addAutocompleteProvider = vi.fn<ExtensionUIContext["addAutocompleteProvider"]>();
+  const { session, errors } = await createSdkSession(workspace, {
+    extensions: [
       skills,
       (pi) => {
         getCommands = () => pi.getCommands();
@@ -67,43 +40,12 @@ async function host({
           promptPaths: template ? [templatePath] : []
         }));
       }
-    ]
-  });
-  await resourceLoader.reload();
-  expect(resourceLoader.getExtensions().errors).toEqual([]);
-  const faux = fauxProvider();
-  faux.setResponses(Array.from({ length: 20 }, () => fauxAssistantMessage("Offline response")));
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: null,
-    modelsStorePath: join(agentDir, "models-store.json"),
-    refreshOnCreate: false,
-    allowModelNetwork: false
-  });
-  modelRuntime.registerNativeProvider(faux.provider);
-  const { session } = await createAgentSession({
-    cwd,
-    agentDir,
-    settingsManager,
-    resourceLoader,
-    modelRuntime,
+    ],
+    provider: faux.provider,
     model: faux.getModel(),
-    thinkingLevel: "off",
-    sessionManager: SessionManager.inMemory(cwd),
-    noTools: "all"
-  });
-  cleanups.push(async () => {
-    await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
-    session.dispose();
-  });
-  const addAutocompleteProvider = vi.fn<ExtensionUIContext["addAutocompleteProvider"]>();
-  const errors: unknown[] = [];
-  await session.bindExtensions({
+    settings: { enableSkillCommands: enabled },
     mode: "tui",
-    uiContext: { ...session.extensionRunner.createContext().ui, addAutocompleteProvider },
-    onError: (error) => {
-      errors.push(error);
-    }
+    ui: { addAutocompleteProvider }
   });
 
   return {

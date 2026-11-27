@@ -7,11 +7,13 @@ import {
   type SessionStartEvent,
   type ToolInfo
 } from "@earendil-works/pi-coding-agent";
+import type { AutocompleteItem } from "@earendil-works/pi-tui";
+import { lazyImport } from "@pi-mono/libs/lazy-import";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
 import { joinPromptParts } from "@pi-mono/libs/prompt-parts";
 import { compactDisplayText, displayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
-import { splitModelReference } from "@pi-mono/utils/model-reference";
+import { findModelReference } from "@pi-mono/utils/model-reference";
 
 import { labelBorder } from "./editor-label.ts";
 import type { MenuData } from "./menu.ts";
@@ -55,10 +57,8 @@ const PROMPT_RANK = 200;
 /** After pi-nested-instructions (`100`), so the selection entry follows its startup messages. */
 const STARTUP_RANK = 200;
 
-// The menu and its shared TUI components load on first use, not at startup. Concurrent opens share one import: under jiti a concurrent import can return a partly evaluated module.
-const importMenu = () => import("./menu.ts");
-let menuModule: ReturnType<typeof importMenu> | undefined;
-const loadMenu = () => (menuModule ??= importMenu());
+// The menu and its shared TUI components load on first use, not at startup.
+const loadMenu = lazyImport(() => import("./menu.ts"));
 
 /**
  * How a switch changes the active presets: to the profile's `mcpPresets` when it has them, not at all, or to the given presets.
@@ -66,6 +66,19 @@ const loadMenu = () => (menuModule ??= importMenu());
 type PresetPolicy = { kind: "profile" } | { kind: "keep" } | { kind: "set"; presets: McpPreset[] };
 
 const PROFILE_PRESETS: PresetPolicy = { kind: "profile" };
+
+/** Completes names that start with the typed prefix, and none for an exact name, so that Enter submits it rather than accepting an identical completion. */
+function nameCompletions(
+  prefix: string,
+  choices: readonly { name: string; description: string }[]
+): AutocompleteItem[] | null {
+  const typed = prefix.trim();
+  if (choices.some(({ name }) => name === typed)) return null;
+
+  return choices
+    .filter(({ name }) => name.startsWith(typed))
+    .map(({ name, description }) => ({ value: name, label: name, description }));
+}
 
 /** Without a UI, errors go to stderr, so a run with an unusable `--profile` does not fail silently. */
 function reportError(ctx: ExtensionContext, message: string): void {
@@ -180,8 +193,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
 
   /** The model of a profile, when it is known and has credentials. */
   function profileModel(reference: string, ctx: ExtensionContext) {
-    const { provider, id } = splitModelReference(reference);
-    const model = ctx.modelRegistry.find(provider, id);
+    const model = findModelReference(ctx.modelRegistry, reference);
 
     return model && ctx.modelRegistry.hasConfiguredAuth(model) ? model : undefined;
   }
@@ -528,16 +540,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
 
   pi.registerCommand("profile", {
     description: "Switch profile",
-    getArgumentCompletions: (prefix) => {
-      const typed = prefix.trim();
-      const list = choices();
-      // An exact argument must submit, rather than accepting an identical completion first.
-      if (list.some(({ name }) => name === typed)) return null;
-
-      return list
-        .filter(({ name }) => name.startsWith(typed))
-        .map(({ name, description }) => ({ value: name, label: name, description }));
-    },
+    getArgumentCompletions: (prefix) => nameCompletions(prefix, choices()),
     handler: async (args, ctx) => {
       let name = args.trim();
 
@@ -575,7 +578,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
           (choice) =>
             `${choice.name}${isCurrent(choice.profile, selection) ? " (current)" : ""}: ${choice.description}`
         );
-        const choice = await ctx.ui.select("Profile", options);
+        const choice = await ctx.ui.select("Profile", options, { signal: session.signal });
         if (choice === undefined) return;
         name = list[options.indexOf(choice)]?.name ?? "";
       }
@@ -655,16 +658,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
 
   pi.registerCommand("mcp-presets", {
     description: "Turn MCP presets on or off",
-    getArgumentCompletions: (prefix) => {
-      const typed = prefix.trim();
-      const list = presetChoices();
-      // An exact argument must submit, rather than accepting an identical completion first.
-      if (list.some(({ name }) => name === typed)) return null;
-
-      return list
-        .filter(({ name }) => name.startsWith(typed))
-        .map(({ name, description }) => ({ value: name, label: name, description }));
-    },
+    getArgumentCompletions: (prefix) => nameCompletions(prefix, presetChoices()),
     handler: async (args, ctx) => {
       let name = args.trim();
       const all = config?.mcpPresets ?? [];
