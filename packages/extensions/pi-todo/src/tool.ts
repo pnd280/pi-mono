@@ -1,24 +1,27 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { withCodemodeNotice } from "@pi-mono/libs/codemode-notice";
+import { codemodeNoticeHook } from "@pi-mono/libs/codemode-notice";
 
 import type { TodoController } from "./state/controller.ts";
 import type { TaskDetails } from "./state/model.ts";
 import { TodoParamsSchema } from "./tool-schema.ts";
 
+const description = "Manage a todo hierarchy.";
+
 export function createTodoTool(controller: TodoController) {
-  return withCodemodeNotice({
+  return {
     name: "todo",
     exposure: "model-only",
     label: "Todos",
-    description: "Manage a todo hierarchy.",
+    description,
     promptGuidelines: [
       "Use todo for multi-step or user-listed work; skip trivial work and chat-only requests.",
       "With todo, mark work in_progress before starting and completed immediately after finishing."
     ],
     executionMode: "sequential",
     parameters: TodoParamsSchema,
+    prepareLoadout: codemodeNoticeHook("todo", description),
     async execute(_id, raw) {
       return controller.apply(raw);
     }
-  } satisfies ToolDefinition<typeof TodoParamsSchema, TaskDetails>);
+  } satisfies ToolDefinition<typeof TodoParamsSchema, TaskDetails>;
 }

@@ -1,4 +1,4 @@
-import { keyText, type Theme } from "@earendil-works/pi-coding-agent";
+import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { CodeHighlightOptions } from "@pi-mono/libs/tui/components/code-highlight";
 import { renderTree, type TreeItem } from "@pi-mono/libs/tui/components/tree";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
@@ -10,7 +10,12 @@ const MAX_HIGHLIGHT_BYTES = 512 * 1024;
 
 export const COMPACT_OUTPUT_CHARACTERS = 16 * 1024;
 
-export const expansionHint = () => `${keyText("app.tools.expand")} to expand`;
+/** The omission notice's shortcut suffix, from the renderer's keybinding labels; empty when expansion has no key. */
+export function expansionHint(p: Pick<Projection, "context">): string {
+  const key = p.context.keyText("app.tools.expand");
+
+  return key ? ` (${key} to expand)` : "";
+}
 
 export const codeHighlightLimits = {
   maxBytes: MAX_HIGHLIGHT_BYTES,
@@ -59,8 +64,8 @@ export function output(text: string, p: Projection, maximum = 5, expanded = p.ex
           p.theme.fg(
             "dim",
             omitted === undefined
-              ? `… more output (${expansionHint()})`
-              : `… ${omitted} more rows (${expansionHint()})`
+              ? `… more output${expansionHint(p)}`
+              : `… ${omitted} more rows${expansionHint(p)}`
           )
       });
 }

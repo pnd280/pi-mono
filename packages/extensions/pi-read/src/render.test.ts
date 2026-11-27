@@ -52,7 +52,9 @@ it("keeps source with malformed preview provenance visible", () => {
       { type: "text", text: "source" },
       { type: "text", text: "retained unowned text" }
     ],
-    details: { selectiveRead: { sourceBlocks: 9 } }
+    details: {
+      selectiveRead: { sourceBlocks: 9, selection: { startLine: 2, startColumn: 1, endLine: 2 } }
+    }
   };
   const output = tool
     .renderResult(result, { expanded: true, isPartial: false }, theme, context(args))

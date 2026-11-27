@@ -10,7 +10,8 @@ import type {
   SummaryItem,
   ToolDisplayAdapter
 } from "../../contracts.ts";
-import { nativeFilePath, nativeInvocationParts, pathSummaryItem } from "./invocation.ts";
+import { pathSummaryItem } from "../../run-summary.ts";
+import { nativeFilePath, nativeInvocationParts } from "./invocation.ts";
 import {
   nativeImageCaption,
   nativeResultNotices,

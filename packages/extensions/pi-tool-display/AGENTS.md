@@ -24,4 +24,4 @@ The transcript owns call state and boundaries. [Display adapters](GLOSSARY.md#in
 
 ### Rows
 
-Grouped calls and notices stay in their original Pi rows. Change [row chrome](GLOSSARY.md#transcript-structure) only in `layoutRow`, which owns rendering and click targets. Keep diagnostics and images attached to their source call, following the [mode visibility rules](README.md#usage).
+Grouped calls and notices stay in their original Pi rows. Draw [row chrome](GLOSSARY.md#transcript-structure) and its click targets together in `layoutRow`. Keep diagnostics and images attached to their source call, following the [mode visibility rules](README.md#usage).

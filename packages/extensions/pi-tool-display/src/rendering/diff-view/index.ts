@@ -18,6 +18,9 @@ const INLINE_DIFF_WORK_LIMIT = 250_000;
 /** Work per line character for fast-diff's cleanup passes, in middle-search units. */
 const CLEANUP_WORK_PER_CHARACTER = 12;
 
+/** Narrower cells drop line numbers, so the number gutter cannot crowd out the source. */
+const MIN_NUMBERED_SOURCE_COLUMNS = 12;
+
 /** How far strips and changed rows move from the panel surface toward a foreground colour. */
 const STRIP_TINT = 0.08;
 const CHANGE_TINT = 0.2;
@@ -68,6 +71,7 @@ export type DiffViewOptions = {
   /** At least two changed display rows in compact mode; context and structure are additional. */
   compactRows: number;
   contextRows: number;
+  /** Appended to the compact notice, such as ` (Ctrl+O to expand)`; empty when expansion has no key. */
   expansionHint: string;
   theme: DiffViewTheme;
   highlight: (text: string) => string;
@@ -314,9 +318,12 @@ function excerptLine(
 ): string {
   const total = visibleWidth(source);
   if (total <= width) return styled;
-  const available = Math.max(1, width - 4);
+  // Below five columns the ellipsis markers would leave no source.
+  const marked = width >= 5;
+  const available = marked ? width - 4 : width;
   const start = Math.max(0, Math.min(focus - Math.floor(available / 4), total - available));
   const excerpt = sliceByColumn(styled, start, available, true);
+  if (!marked) return excerpt + "\x1b[0m";
 
   return (
     (start ? theme.fg("dim", "… ") : "") +
@@ -392,6 +399,14 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
   const presentations = new Map<PatchLine, { source: string; styled: string }>();
   const sources = new Map<PatchLine, string>();
 
+  // Layout and height accounting share this split: number, space, and sign; then the sign alone; then source only.
+  const gutter = (cellWidth: number) => {
+    const numbered = cellWidth - digits - 2 >= MIN_NUMBERED_SOURCE_COLUMNS;
+    const width = numbered ? digits + 2 : Math.max(0, Math.min(1, cellWidth - 1));
+
+    return { numbered, width, content: Math.max(1, cellWidth - width) };
+  };
+
   const sourceText = (line: PatchLine) => {
     let source = sources.get(line);
 
@@ -434,16 +449,18 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
   ): Cell[] => {
     if (!line) return [];
     const { source, styled } = presentation(line);
-    const contentWidth = Math.max(1, cellWidth - digits - 2);
+    const layout = gutter(cellWidth);
     const content = excerpt
-      ? excerptLine(source, styled, contentWidth, columns.get(line) ?? 0, theme)
+      ? excerptLine(source, styled, layout.content, columns.get(line) ?? 0, theme)
       : styled;
     const number = String(side === "old" ? line.oldLine : line.newLine).padStart(digits);
-    const sign = { added: "+", removed: "-", context: " " }[line.kind];
-    const gutter = `${theme.fg("dim", number)} ${theme.fg(token(line), sign)}`;
-    const wrapped = wrapRows(content, contentWidth);
+    const sign = layout.width
+      ? theme.fg(token(line), { added: "+", removed: "-", context: " " }[line.kind])
+      : "";
+    const prefix = layout.numbered ? `${theme.fg("dim", number)} ${sign}` : sign;
+    const wrapped = wrapRows(content, layout.content);
     const rows = (wrapped.length ? wrapped : [""]).map((row, index) =>
-      shadeRow((index ? " ".repeat(digits + 2) : gutter) + row, line, cellWidth, theme, palette)
+      shadeRow((index ? " ".repeat(layout.width) : prefix) + row, line, cellWidth, theme, palette)
     );
     if (line.noNewline)
       rows.push(
@@ -516,7 +533,7 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
   // Missing-newline markers are structural rows, not source changes. Charging them here could prevent even the first replacement from being selected.
   const lineHeight = (line: PatchLine | undefined, cellWidth: number, excerpt: boolean) => {
     if (!line) return 0;
-    const contentWidth = Math.max(1, cellWidth - digits - 2);
+    const contentWidth = gutter(cellWidth).content;
     const cache = excerpt ? excerptHeights : heights;
     const cached = cache.get(line);
     let height = cached?.width === contentWidth ? cached.height : undefined;
@@ -640,7 +657,7 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
       .join("; ");
 
     // A preview can select every row of a single hunk; then nothing is hidden.
-    return panel(rows, notice ? `… ${notice} (${options.expansionHint})` : undefined);
+    return panel(rows, notice ? `… ${notice}${options.expansionHint}` : undefined);
   };
 
   if (fits(first)) {

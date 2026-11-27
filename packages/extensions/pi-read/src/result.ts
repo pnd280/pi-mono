@@ -43,7 +43,8 @@ const detailsSchema = z
       .object({
         sourceBlocks: z.int().positive(),
         offset: z.number().optional(),
-        limit: z.number().optional()
+        limit: z.number().optional(),
+        selection: selectionSchema
       })
       .optional(),
     truncation: z.object({ outputLines: z.int().nonnegative() }).optional()
@@ -56,9 +57,12 @@ export type ReadWindow = {
 };
 
 export type SelectiveReadDetails = ReadToolDetails & {
-  /** The window is the one the tool executed with, after Pi's argument coercion. */
-  selectiveRead?: { sourceBlocks: number } & ReadWindow;
+  /** The window and selection are the ones the tool executed with, after Pi's argument coercion. */
+  selectiveRead?: { sourceBlocks: number; selection: Selection } & ReadWindow;
 };
+
+/** Raw call arguments; the selection is the one that validated, if any. */
+export type ReadArguments = ReadWindow & { selection?: Selection | undefined };
 
 export type ReadResult = AgentToolResult<SelectiveReadDetails | undefined>;
 
@@ -94,6 +98,8 @@ export type ReadInterpretation = {
   sourceContent: ReadResultView["content"];
   /** The recorded window for a valid preview, otherwise the window the caller passed. */
   window: ReadWindow;
+  /** The recorded selection for a valid preview, otherwise the selection the caller passed. Never inferred from preview text. */
+  selection: Selection | undefined;
   document: ReadDocument | undefined;
   /** Indexed by original content position, without flattening text or images. */
   blocks: readonly (ReadTextWindow | undefined)[];
@@ -119,31 +125,38 @@ function selectReadSource(lines: readonly string[], firstLine: number, selection
   };
 }
 
-/** Pure interpretation shared by preview production and both renderers. See docs/result.md. */
-export function interpretReadResult(
+/** A marker is valid when its validated count leaves exactly one trailing preview in an all-text result. */
+function markedPreview(
   result: ReadResultView,
-  args: ReadWindow = {}
-): ReadInterpretation {
-  const parsed = detailsSchema.safeParse(result.details);
-  const recorded = parsed.data?.selectiveRead;
-  const count = recorded?.sourceBlocks;
+  count: number | undefined
+): ReadInterpretation["preview"] {
   const marked =
     typeof result.details === "object" &&
     result.details !== null &&
     "selectiveRead" in result.details &&
     result.details.selectiveRead !== undefined;
-  let preview: ReadInterpretation["preview"] = { kind: "absent" };
-  if (marked)
-    preview =
-      count !== undefined &&
-      count === result.content.length - 1 &&
-      result.content.every((block) => block.type === "text")
-        ? { kind: "valid", contentIndex: count }
-        : { kind: "invalid" };
+  if (!marked) return { kind: "absent" };
+
+  return count !== undefined &&
+    count === result.content.length - 1 &&
+    result.content.every((block) => block.type === "text")
+    ? { kind: "valid", contentIndex: count }
+    : { kind: "invalid" };
+}
+
+/** Pure interpretation shared by preview production and both renderers. See docs/result.md. */
+export function interpretReadResult(
+  result: ReadResultView,
+  args: ReadArguments = {}
+): ReadInterpretation {
+  const parsed = detailsSchema.safeParse(result.details);
+  const recorded = parsed.data?.selectiveRead;
+  const preview = markedPreview(result, recorded?.sourceBlocks);
   const sourceContent =
     preview.kind === "valid" ? result.content.slice(0, preview.contentIndex) : result.content;
   const window =
     preview.kind === "valid" ? { offset: recorded?.offset, limit: recorded?.limit } : args;
+  const selection = preview.kind === "valid" ? recorded?.selection : args.selection;
   const start = Math.max(0, (window.offset ?? 1) - 1);
   const firstLine = Math.trunc(start) + 1;
   const end = window.limit === undefined ? Infinity : Math.trunc(start + window.limit);
@@ -168,6 +181,7 @@ export function interpretReadResult(
     preview,
     sourceContent,
     window,
+    selection,
     // Recognition and notices need no source splitting. Interpret only the requested view.
     get document(): ReadDocument | undefined {
       if (!allText) return undefined;
@@ -224,7 +238,8 @@ export function appendPreview(
       selectiveRead: {
         sourceBlocks: interpreted.sourceContent.length,
         offset: interpreted.window.offset,
-        limit: interpreted.window.limit
+        limit: interpreted.window.limit,
+        selection
       }
     }
   };

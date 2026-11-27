@@ -9,7 +9,8 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
-    "./text": "./src/text.ts"
+    "./text": "./src/text.ts",
+    "./result": "./src/result.ts"
   },
   "scripts": {
     "format": "vp fmt .",

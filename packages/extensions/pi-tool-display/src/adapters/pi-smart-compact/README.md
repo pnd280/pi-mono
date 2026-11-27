@@ -2,7 +2,7 @@
 
 [pi-tool-display](../../../README.md) · [Adapter development](../../../docs/adapters.md)
 
-Calls to the `compact` and `context_window` tools from [`pi-smart-compact`](../../../../pi-smart-compact/README.md) appear as cards with the compaction focus and readable context usage, and its context status messages appear as one-line usage rows. See [smart compact cards](../../../docs/tools.md#smart-compact).
+Calls to the `compact` and `context_window` tools from [`pi-smart-compact`](../../../../pi-smart-compact/README.md) appear as cards with the compaction focus and readable context usage. Its context status messages appear as [compact status rows](../../../docs/tools.md#context-status-rows). See [smart compact cards](../../../docs/tools.md#smart-compact).
 
 ## Compatibility and selection
 

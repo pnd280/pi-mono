@@ -24,7 +24,12 @@ import type {
   ResultTextPart,
   ToolFamily
 } from "../contracts.ts";
-import { changeReasonText, parseRetainedPatch } from "../diff.ts";
+import {
+  changeReasonText,
+  firstRetainedPatch,
+  patchCandidates,
+  type PatchCandidate
+} from "../diff.ts";
 import { record, stringField } from "../values.ts";
 import { renderDiffPanel } from "./diff-view/index.ts";
 import {
@@ -186,7 +191,7 @@ export class PreparedResult {
                   theme.fg(
                     "dim",
                     truncateToWidth(
-                      `… ${truncated ? "more output" : `${hidden} more lines`} (${expansionHint()})`,
+                      `… ${truncated ? "more output" : `${hidden} more lines`}${expansionHint(p)}`,
                       width,
                       "…"
                     )
@@ -289,7 +294,7 @@ function nestedCallItems(result: BorrowedToolResult, p: Projection): TreeItem[] 
   if (shown.length < calls.length)
     rows.push(
       truncateToWidth(
-        p.theme.fg("dim", `… ${calls.length - shown.length} earlier calls (${expansionHint()})`),
+        p.theme.fg("dim", `… ${calls.length - shown.length} earlier calls${expansionHint(p)}`),
         bodyWidth(p.width),
         "…"
       )
@@ -331,7 +336,7 @@ function patchPanel(change: PatchChange, p: Projection, footer: readonly string[
     expanded: p.expanded,
     compactRows: 30,
     contextRows: 2,
-    expansionHint: expansionHint(),
+    expansionHint: expansionHint(p),
     theme: p.theme,
     highlight: (source) =>
       highlightCodeBounded(source, {
@@ -360,40 +365,24 @@ function applicationFailure(p: Projection): string[] {
   return message(text, p, p.outcome === "cancelled" ? "warning" : "error");
 }
 
-type PatchCandidate = { patch: string; observed: boolean };
-
-function patchCandidates(result: BorrowedToolResult, p: Projection): PatchCandidate[] {
-  const suppliedPatch = record(result.details).patch;
-  const published =
-    p.adapter.patch && !p.context.isError && typeof suppliedPatch === "string" ? suppliedPatch : "";
-  const observed = p.call?.change?.patch ?? "";
-
-  return [
-    ...(published ? [{ patch: published, observed: false }] : []),
-    ...(observed && observed !== published ? [{ patch: observed, observed: true }] : [])
-  ];
-}
-
 function selectPatch(
-  candidates: PatchCandidate[],
+  candidates: readonly PatchCandidate[],
   p: Projection
 ): { rows: string[]; patch: PatchChange | undefined } {
-  let fallbackAnnotations: string[] = [];
-
-  for (const candidate of candidates) {
-    const annotations =
-      candidate.observed && p.call?.operation?.outcome !== "success"
-        ? message("Proposed change; application not confirmed.", p, "warning")
-        : [];
-    const parsed = parseRetainedPatch(candidate.patch);
-    fallbackAnnotations = annotations;
-
-    if (parsed) return { rows: [], patch: { parsed, annotations } };
-  }
+  const unconfirmed = (observed: boolean | undefined) =>
+    observed && p.call?.operation?.outcome !== "success"
+      ? message("Proposed change; application not confirmed.", p, "warning")
+      : [];
+  const selected = firstRetainedPatch(candidates);
+  if (selected)
+    return {
+      rows: [],
+      patch: { parsed: selected.parsed, annotations: unconfirmed(selected.observed) }
+    };
 
   return {
     rows: [
-      ...fallbackAnnotations,
+      ...unconfirmed(candidates.at(-1)?.observed),
       ...message("Patch display unavailable: invalid or oversized patch.", p, "warning")
     ],
     patch: undefined
@@ -405,7 +394,10 @@ function changeRows(
   result: BorrowedToolResult,
   p: Projection
 ): { rows: string[]; patch: PatchChange | undefined } {
-  const candidates = patchCandidates(result, p);
+  const candidates = patchCandidates(
+    p.adapter.patch && !p.context.isError ? record(result.details).patch : undefined,
+    p.call?.change
+  );
   const selected = candidates.length ? selectPatch(candidates, p) : { rows: [], patch: undefined };
   const rows = [...selected.rows];
 
@@ -619,7 +611,7 @@ function resultPartRows(
   const headRows = Math.ceil((maximum - 1) / 2);
   const tailRows = Math.floor((maximum - 1) / 2);
   const omission = truncateToWidth(
-    p.theme.fg("dim", `… more output (${expansionHint()})`),
+    p.theme.fg("dim", `… more output${expansionHint(p)}`),
     width,
     "…"
   );

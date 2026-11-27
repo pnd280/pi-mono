@@ -6,7 +6,7 @@ import type {
   ResultSummary
 } from "../../contracts.ts";
 import { record } from "../../values.ts";
-import { mcpContent } from "../builtin/mcp/index.ts";
+import { mcpContent } from "../mcp-content.ts";
 import { truncationNotices } from "../truncation.ts";
 import {
   callIdentitySchema,

@@ -1,7 +1,6 @@
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 import { relativeDisplayPath } from "@pi-mono/utils/paths";
 
-import { pathSummaryItem } from "./adapters/native/invocation.ts";
 import type {
   ChangeFact,
   DisplayCall,
@@ -14,6 +13,7 @@ import type {
 } from "./contracts.ts";
 import { changedLines } from "./diff.ts";
 import type { CallInterpretation } from "./interpretation.ts";
+import { resolveInvocationPath } from "./invocation.ts";
 import { record } from "./values.ts";
 
 /** Category IDs with this prefix count calls per tool name. */
@@ -34,6 +34,21 @@ const builtinCategories: ReadonlyMap<string, SummaryCategory> = new Map(
 /** Observed creation counts as created; modifications and unknown history count as edits. */
 export function writeCategory(change: ChangeFact | undefined): "create" | "edit" {
   return change?.change === "creation" ? "create" : "edit";
+}
+
+/** Files and directories are identified by their lexically resolved path, never by lookup. */
+export function pathSummaryItem(
+  category: string,
+  path: string,
+  cwd: string
+): SummaryItem & { identity: string } {
+  const resolved = resolveInvocationPath(path, cwd);
+
+  return {
+    category,
+    identity: `path\0${resolved ?? path}`,
+    ...(resolved === undefined ? {} : { path: resolved })
+  };
 }
 
 /** Adapters without summary items count each call once in their family's category. */

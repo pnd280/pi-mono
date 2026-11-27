@@ -139,7 +139,7 @@ export function createReadRenderers(base: NativeRead): ReadRenderers {
         context.isError ||
         options.isPartial ||
         !document ||
-        (!args.selection && !readWindow(interpreted.window))
+        (!interpreted.selection && !readWindow(interpreted.window))
       ) {
         return (
           base.renderResult?.(source, options, theme, { ...context, lastComponent: undefined }) ??
@@ -150,7 +150,7 @@ export function createReadRenderers(base: NativeRead): ReadRenderers {
       return renderDocument({
         document,
         path: args.path,
-        selection: args.selection,
+        selection: interpreted.selection,
         theme,
         expanded: options.expanded,
         hints: context

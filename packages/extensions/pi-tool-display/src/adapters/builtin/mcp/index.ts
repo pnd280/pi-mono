@@ -7,6 +7,7 @@ import type {
   McpFacts,
   ToolDisplayAdapter
 } from "../../../contracts.ts";
+import { mcpContent } from "../../mcp-content.ts";
 import { truncationNotices } from "../../truncation.ts";
 
 const SOURCE_PATH = "builtin:mcp";
@@ -29,15 +30,6 @@ const resultDetailsSchema = z.union([detailsSchema, z.strictObject({})]).optiona
 
 function details(result: BorrowedToolResult | undefined) {
   return detailsSchema.safeParse(result?.details).data;
-}
-
-/** Ordered text and media labels of published content; Pi keeps the image bytes. */
-export function mcpContent(content: BorrowedToolResult["content"]): McpFacts["content"] {
-  return content.map((block) =>
-    block.type === "text"
-      ? { type: "text", text: block.text }
-      : { type: "media", mimeType: block.mimeType }
-  );
 }
 
 function mcpFacts(_args: unknown, result?: BorrowedToolResult): McpFacts | undefined {

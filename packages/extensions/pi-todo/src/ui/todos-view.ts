@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { renderHintFooter } from "@pi-mono/libs/tui/components/hint-footer";
 import { renderOverflowBorder } from "@pi-mono/libs/tui/components/text-preview";
-import { KeyControls } from "@pi-mono/libs/tui/keybindings";
+import { KeyControls, requireCancelKey } from "@pi-mono/libs/tui/keybindings";
 import { wrapRows } from "@pi-mono/libs/tui/text-budget";
 
 import {
@@ -108,10 +108,7 @@ export class TodosView implements Component {
         ...(action === "cancel" ? { exclude: (key: KeyId) => key === "ctrl+c" } : {})
       }))
     );
-    if (!this.controls.label("cancel"))
-      throw new Error(
-        "Todo browser requires a cancel binding other than Ctrl+C. Fix tui.select.cancel, then /reload."
-      );
+    requireCancelKey(this.controls.label("cancel"), "Todo browser");
     this.entries = projectTaskTreeEntries(
       deriveTaskHierarchy(options.tasks)?.entries.filter(
         (entry) => entry.task.status !== "deleted"

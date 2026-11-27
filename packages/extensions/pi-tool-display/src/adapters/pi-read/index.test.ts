@@ -10,7 +10,15 @@ function result(text = "source", preview?: string): AgentToolResult<unknown> {
       type: "text",
       text
     })),
-    details: preview === undefined ? undefined : { selectiveRead: { sourceBlocks: 1 } }
+    details:
+      preview === undefined
+        ? undefined
+        : {
+            selectiveRead: {
+              sourceBlocks: 1,
+              selection: { startLine: 2, startColumn: 1, endLine: 2 }
+            }
+          }
   };
 }
 
@@ -57,7 +65,12 @@ it("keeps multi-block selected-read results unchanged during interpretation", ()
       { type: "text", text: "model preview" }
     ],
     details: {
-      selectiveRead: { sourceBlocks: 2, offset: 10, limit: 1 },
+      selectiveRead: {
+        sourceBlocks: 2,
+        offset: 10,
+        limit: 1,
+        selection: { startLine: 12, startColumn: 2, endLine: 20 }
+      },
       truncation: { outputLines: 4, truncated: true }
     }
   };

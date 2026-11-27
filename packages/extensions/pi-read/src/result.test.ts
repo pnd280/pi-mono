@@ -23,7 +23,10 @@ describe("preview provenance", () => {
         { type: "text", text: "more source\n" },
         { type: "text", text: "preview" }
       ],
-      details: { selectiveRead: { sourceBlocks: 2 }, unrelated: { retained: true } }
+      details: {
+        selectiveRead: { sourceBlocks: 2, selection: span(1) },
+        unrelated: { retained: true }
+      }
     };
     // This round trip originates from the explicit typed fixture, not an external result.
     // oxlint-disable-next-line typescript/no-unsafe-assignment
@@ -68,7 +71,7 @@ describe("preview provenance", () => {
     ({ sourceBlocks, texts }) => {
       const retained: ReadResultView = {
         content: texts.map((text) => ({ type: "text", text })),
-        details: { selectiveRead: { sourceBlocks } }
+        details: { selectiveRead: { sourceBlocks, selection: span(1) } }
       };
       const interpreted = interpretReadResult(retained);
       expect(interpreted.valid).toBe(false);
@@ -95,7 +98,10 @@ describe("preview provenance", () => {
         { type: "text", text: "preview" }
       ]
     ] satisfies ReadResultView["content"][]) {
-      const retained = { content, details: { selectiveRead: { sourceBlocks: 1 } } };
+      const retained = {
+        content,
+        details: { selectiveRead: { sourceBlocks: 1, selection: span(1) } }
+      };
       const interpreted = interpretReadResult(retained);
       expect(interpreted.valid).toBe(false);
       expect(interpreted.preview.kind).toBe("invalid");
@@ -121,7 +127,10 @@ describe("preview provenance", () => {
         { type: "text", text: "source" },
         { type: "text", text: "preview" }
       ],
-      details: { selectiveRead: { sourceBlocks: 1 }, truncation: { outputLines: -1 } }
+      details: {
+        selectiveRead: { sourceBlocks: 1, selection: span(1) },
+        truncation: { outputLines: -1 }
+      }
     } satisfies ReadResultView;
     const interpreted = interpretReadResult(retained);
 
@@ -136,7 +145,7 @@ it("preserves invalid details when appending, and replaces only a validated prev
       { type: "text", text: "source" },
       { type: "text", text: "retained unknown block" }
     ],
-    details: { selectiveRead: { sourceBlocks: 9 } }
+    details: { selectiveRead: { sourceBlocks: 9, selection: span(1) } }
   };
   expect(appendPreview(retained, { path: "a.ts" }, span(1))).toBe(retained);
   const invalidNative: ReadResult = {
@@ -158,7 +167,10 @@ it("preserves invalid details when appending, and replaces only a validated prev
     }
   };
   expect(appendPreview(invalidNative, { path: "a.ts" }, span(1))).toBe(invalidNative);
-  const details = { selectiveRead: { sourceBlocks: 1 }, unrelated: { retained: true } };
+  const details = {
+    selectiveRead: { sourceBlocks: 1, selection: span(2) },
+    unrelated: { retained: true }
+  };
   const valid: ReadResult = {
     content: [
       { type: "text", text: "source" },
@@ -173,7 +185,10 @@ it("preserves invalid details when appending, and replaces only a validated prev
   ]);
   expect(updated.content[0]).toBe(valid.content[0]);
   expect(valid.content[1]).toEqual({ type: "text", text: "old preview" });
-  expect(updated.details).toEqual({ ...details, selectiveRead: { sourceBlocks: 1 } });
+  expect(updated.details).toEqual({
+    ...details,
+    selectiveRead: { sourceBlocks: 1, selection: span(1) }
+  });
 });
 
 it.each([
@@ -240,7 +255,10 @@ describe("native source windows", () => {
         },
         { type: "text", text: "preview" }
       ],
-      details: { selectiveRead: { sourceBlocks: 3 }, truncation: { outputLines: 5 } }
+      details: {
+        selectiveRead: { sourceBlocks: 3, selection: span(1) },
+        truncation: { outputLines: 5 }
+      }
     };
     const interpreted = interpretReadResult(retained, { offset: 10, limit: 1 });
     expect(interpreted.document?.lines).toEqual(["alpha", "", "", "\t😀界tail", "next"]);

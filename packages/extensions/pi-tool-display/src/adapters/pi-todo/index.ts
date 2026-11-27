@@ -1,4 +1,5 @@
 import type { ToolInfo } from "@earendil-works/pi-coding-agent";
+import { matchesTodoList } from "pi-todo/result";
 import {
   formatTodosSummary,
   presentCompactTaskText,
@@ -162,16 +163,16 @@ function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[
     }
 
     case "list": {
-      const parts: InvocationPart[] =
-        parsed.status === undefined
-          ? [{ kind: "annotation", text: "all todos" }]
-          : [
-              { kind: "value", text: TASK_STATUS_TEXT[parsed.status] },
-              { kind: "annotation", text: " todos" }
-            ];
-      if (parsed.includeDeleted) parts.push({ kind: "annotation", text: " including deleted" });
+      if (parsed.status !== undefined)
+        return [
+          { kind: "value", text: TASK_STATUS_TEXT[parsed.status] },
+          { kind: "annotation", text: " todos" }
+        ];
 
-      return parts;
+      // Like the tool, an unfiltered list omits deleted todos unless asked.
+      return [
+        { kind: "annotation", text: parsed.includeDeleted ? "todos including deleted" : "todos" }
+      ];
     }
 
     case "get":
@@ -227,11 +228,7 @@ export const todoDisplayAdapter: ToolDisplayAdapter = {
       return { text: `#${task.id} ${TASK_STATUS_TEXT[task.status]} · ${progress}` };
 
     if (parsed.action === "list" && (parsed.status !== undefined || parsed.includeDeleted)) {
-      const matching = tasks.filter(
-        (task) =>
-          (parsed.includeDeleted || parsed.status === "deleted" || task.status !== "deleted") &&
-          (parsed.status === undefined || task.status === parsed.status)
-      ).length;
+      const matching = tasks.filter((task) => matchesTodoList(task.status, parsed)).length;
 
       return {
         text: `${matching} matching ${matching === 1 ? "todo" : "todos"} · ${progress}`,

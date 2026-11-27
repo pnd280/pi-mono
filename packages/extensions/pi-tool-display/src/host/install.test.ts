@@ -40,7 +40,6 @@ import { CALL_TYPE } from "../transcript/metadata.ts";
 import { DisplaySession } from "../transcript/session.ts";
 import { DisplayCollectors } from "./collection.ts";
 import { hostHook, interactivePrototype, type Host } from "./compatibility.ts";
-import { displaySettings } from "./configuration.ts";
 import { installHostIntegration as installHostHooks } from "./install.ts";
 
 function installHostIntegration(): (() => void) | undefined {
@@ -199,7 +198,9 @@ async function withSession(
   displayConfiguration?: unknown,
   baseToolsOverride?: ConstructorParameters<typeof AgentSession>[0]["baseToolsOverride"],
   builtinExtensions: readonly InlineExtension[] = [],
-  persisted = false
+  persisted = false,
+  /** Written to the project's settings file, which starts untrusted. */
+  projectDisplay?: unknown
 ): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "pi-tool-display-"));
   const agentDir = join(directory, "agent");
@@ -233,12 +234,25 @@ async function withSession(
           mode: 0o755
         }
       );
-    const settingsManager = SettingsManager.inMemory({
+    const settings = {
       ...(process.platform === "win32" ? {} : { shellPath }),
       shellCommandPrefix: "export TOOL_DISPLAY_TEST=preserved",
       images: { autoResize: false },
       ...display
-    });
+    };
+    let settingsManager = SettingsManager.inMemory(settings);
+
+    if (projectDisplay !== undefined) {
+      await mkdir(join(directory, ".pi"), { recursive: true });
+      await mkdir(agentDir, { recursive: true });
+      await writeFile(join(agentDir, "settings.json"), JSON.stringify(settings));
+      await writeFile(
+        join(directory, ".pi", "settings.json"),
+        JSON.stringify({ "ext.pi-tool-display": projectDisplay })
+      );
+      settingsManager = SettingsManager.create(directory, agentDir, { projectTrusted: false });
+    }
+
     const resourceLoader = new DefaultResourceLoader({
       cwd: directory,
       agentDir,
@@ -390,65 +404,65 @@ it("preserves live and restored cards and native registries through initializati
   });
 });
 
-it("selects project display settings only while trusted, including invalid project sections", async () => {
+it("ignores an invalid untrusted project section until the project is trusted", async () => {
   await withSession(
     async ({ session }) => {
-      const manager = session.settingsManager;
-      // Keep source values available independently of trust to exercise this adapter's gate.
-      const project = {
-        ...manager.getProjectSettings(),
-        "ext.pi-tool-display": {
-          collapsedMode: "summary",
-          showParameters: true,
-          rendererOverrides: { read: "auto" }
+      const tui = interactiveHost(session);
+      const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
+      const history = [
+        assistantMessage([fauxToolCall("read", { path: "example.txt" }, { id: "trusted-read" })]),
+        {
+          role: "toolResult",
+          toolCallId: "trusted-read",
+          toolName: "read",
+          content: [{ type: "text", text: "retained file content" }],
+          isError: false,
+          timestamp: 2
         }
-      };
-      const projectRead = vi.spyOn(manager, "getProjectSettings").mockReturnValue(project);
-      const global = {
-        valid: true,
-        collapsedMode: "compact",
-        showParameters: false,
-        rendererOverrides: { read: "original", bash: "generic" },
-        warnings: []
+      ];
+
+      // Reconstruction renders the row through the host binding's collector settings.
+      const attachedRow = () => {
+        tui.chatContainer.clear();
+        tui.renderSessionItems(history);
+        const rows = tui.chatContainer.children.filter(
+          (child) => child instanceof ToolExecutionComponent
+        );
+        expect(rows).toHaveLength(1);
+
+        return text(rows[0]!);
       };
 
       try {
-        manager.setProjectTrusted(false);
-        expect(displaySettings(session)).toEqual(global);
-        expect(projectRead).not.toHaveBeenCalled();
-        manager.setProjectTrusted(true);
-        expect(displaySettings(session)).toEqual({
-          valid: true,
-          collapsedMode: "summary",
-          showParameters: true,
-          rendererOverrides: { read: "auto", bash: "generic" },
-          warnings: []
+        tui.renderSessionItems([]);
+        await session.bindExtensions({
+          mode: "tui",
+          uiContext: { ...session.extensionRunner.createContext().ui, notify },
+          onError: (error) => {
+            throw new Error(error.error);
+          }
         });
-        const invalidProject = {
-          ...project,
-          "ext.pi-tool-display": { showParameters: "invalid" }
-        };
-        projectRead.mockReturnValue(invalidProject);
-        expect(displaySettings(session)).toEqual({
-          valid: false,
-          collapsedMode: "summary",
-          showParameters: false,
-          rendererOverrides: {},
-          warnings: [
-            expect.stringContaining(
-              `${join(session.sessionManager.getCwd(), ".pi", "settings.json")}: invalid ext.pi-tool-display.showParameters`
-            )
-          ]
-        });
-        projectRead.mockClear();
-        manager.setProjectTrusted(false);
-        expect(displaySettings(session)).toEqual(global);
-        expect(projectRead).not.toHaveBeenCalled();
+        // The valid global settings activate display cards.
+        expect(attachedRow()).toContain("• Read example.txt");
+        expect(notify).not.toHaveBeenCalled();
+        session.settingsManager.setProjectTrusted(true);
+        await session.reload();
+        expect(attachedRow()).not.toContain("• Read example.txt");
+        expect(notify).toHaveBeenCalledWith(
+          expect.stringContaining(
+            `${join(session.sessionManager.getCwd(), ".pi", "settings.json")}: invalid ext.pi-tool-display.showParameters`
+          ),
+          "warning"
+        );
       } finally {
-        projectRead.mockRestore();
+        tui.footerDataProvider.dispose();
       }
     },
-    { rendererOverrides: { read: "original", bash: "generic" } }
+    undefined,
+    undefined,
+    [],
+    false,
+    { showParameters: "invalid" }
   );
 });
 
@@ -1883,8 +1897,14 @@ it("replays session facts and Pi's duration after a fork and reload without reru
           ),
           fauxAssistantMessage("done")
         ]);
-        await session.prompt("Run the native command");
         const manager = session.sessionManager;
+        // Pi loads historical assistant messages without content; replay of later calls must not depend on it.
+        const empty = manager.appendMessage({
+          ...fauxAssistantMessage(""),
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
+          content: null as unknown as []
+        });
+        await session.prompt("Run the native command");
         const cwd = manager.getCwd();
         // Replay shows the saved creation, not the file as it is now.
         await writeFile(join(cwd, "replayed.txt"), "changed on disk\n");
@@ -1892,6 +1912,7 @@ it("replays session facts and Pi's duration after a fork and reload without reru
           .getEntries()
           .find(
             (entry) =>
+              entry.id !== empty &&
               entry.type === "message" &&
               entry.message.role === "assistant" &&
               entry.message.content.some((part) => part.type === "toolCall" && part.id === "kept")

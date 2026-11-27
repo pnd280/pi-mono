@@ -6,6 +6,7 @@ import {
   AgentSession,
   createEditToolDefinition,
   createWriteToolDefinition,
+  type ExtensionContext,
   type ToolDefinition
 } from "@earendil-works/pi-coding-agent";
 import { parsePatch } from "@pi-mono/utils/patch";
@@ -241,7 +242,8 @@ class SharedMutations {
     let active = true;
 
     return {
-      bind: (manager: object) => this.native.bindSessionManager(manager),
+      bind: (manager: ExtensionContext["sessionManager"]) =>
+        this.native.bindSessionManager(manager),
       dispose: () => {
         if (!active) return;
         active = false;

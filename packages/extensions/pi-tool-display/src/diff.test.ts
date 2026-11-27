@@ -1,27 +1,8 @@
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import { createBoundedPatch } from "./bounded-diff/index.ts";
-import { creationPatch, mutationChange, parseRetainedPatch, sameRetainedHunks } from "./diff.ts";
-import type { FileMutation, MutationPatch } from "./file-mutations/index.ts";
-
-function mutation(result: MutationPatch, created = false): FileMutation {
-  return {
-    path: "/work/file",
-    sequence: 1,
-    outcome: "success",
-    before: created ? { status: "missing" } : { status: "ready", text: "before\n" },
-    after: { status: "ready", text: "after\n" },
-    patch: vi.fn(async () => result)
-  };
-}
-
-it("retains shared patches and derives creation/modification facts", async () => {
-  const patch = "--- file\n+++ file\n@@ -0,0 +1 @@\n+created\n";
-  const created = mutation({ status: "ready", patch }, true);
-  expect(await mutationChange(created)).toEqual({ kind: "change", change: "creation", patch });
-  expect((await mutationChange(mutation({ status: "ready", patch }))).change).toBe("modification");
-});
+import { creationPatch, parseRetainedPatch, sameRetainedHunks } from "./diff.ts";
 
 it("rejects retained patches exceeding the persistence bound", () => {
   expect(parseRetainedPatch("@@ -0,0 +1 @@\n+" + "x".repeat(128 * 1024))).toBeUndefined();

@@ -73,7 +73,14 @@ it("keeps a selected-source result unchanged through public cards", () => {
       },
       { type: "text", text: "Selected source preview:\n界" }
     ],
-    details: { selectiveRead: { sourceBlocks: 1, offset: 8, limit: 2 } }
+    details: {
+      selectiveRead: {
+        sourceBlocks: 1,
+        offset: 8,
+        limit: 2,
+        selection: { startLine: 9, startColumn: 2, endLine: 9, endColumn: 3 }
+      }
+    }
   };
   const before = structuredClone(result);
 
@@ -97,7 +104,13 @@ it("keeps a selected-source result unchanged through public cards", () => {
     };
     const renderers = createToolDisplayRenderers("read", selectiveReadDisplayAdapter);
     renderers.renderCall(args, theme, context).render(100);
-    renderers.renderResult(result, context, theme, context).render(100);
+    const output = renderers.renderResult(result, context, theme, context).render(100).join("\n");
+
+    // The selected-source path renders the source without the model-only preview.
+    if (expanded) {
+      expect(output).toContain("界tail");
+      expect(output).not.toContain("Selected source preview");
+    }
   }
 
   expect(result).toEqual(before);
