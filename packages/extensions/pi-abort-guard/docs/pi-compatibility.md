@@ -12,14 +12,15 @@
 - [ ] `CustomEditor.handleInput` still sends interrupt presses to `onEscape` only when autocomplete is hidden.
 - [ ] `setEditorComponent` still sets `onEscape` after the factory returns, on an editor with `actionHandlers` and no `onEscape`, to call the default editor's current handler.
 - [ ] `setEditorComponent` still copies the action handlers, padding, and autocomplete settings.
-- [ ] Pi's default editor is still a `CustomEditor` with `embedWorkingStatus: true`, and sets no other option that `setEditorComponent` does not copy.
-- [ ] `ctx.ui.setWidget` still shows a string-array widget above the editor while a retry, compaction, or branch-summary status indicator is active, and reload and session switches still remove extension widgets.
+- [ ] Pi's default editor still sets only `embedWorkingStatus` among the options that `setEditorComponent` does not copy.
+- [ ] Pi still reads `embedWorkingStatus` from the editor instance only when it places a status indicator, after the factory returns, so that the extension can turn it off on an editor that another extension built.
 - [ ] Session replacement and `/reload` still clear the editor factory before `session_start`.
 - [ ] `ctx.isIdle()` is still `false` during agent runs, retries, compaction, and branch summaries.
 - [ ] `agent_settled` still marks the end of a run and its automatic continuations.
 - [ ] Manual compaction still emits `session_compact` or `session_compact_failed`, and successful tree navigation still emits `session_tree`, so pending confirmation can be cleared. A failed branch summary emits no terminal event.
 - [ ] `agent_start`, `session_before_compact`, and `session_before_tree` still fire before each new run, compaction, and tree navigation, so confirmation from an operation without a terminal event is cleared.
 - [ ] `keyText("app.interrupt")` still names the active interrupt keys.
+- [ ] Retries, compactions, and branch summaries still show their own status indicators instead of the working message, as the [README](../README.md#usage) states.
 
 ## Limitations
 
