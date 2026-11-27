@@ -81,7 +81,7 @@ export class BrowserController<Item> {
   get searching() {
     return this.searchTask.pending;
   }
-  /** True while a pending search replaces the results and their action hints. */
+  /** True while a pending search replaces the results. */
   get searchNotice() {
     return this.searchNoticeShown;
   }

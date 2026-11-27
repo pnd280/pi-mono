@@ -172,6 +172,27 @@ export function resolveKeybindings<Action extends string>(
 
 export type KeybindingSource = Pick<KeybindingsManager, "getKeys">;
 
+/** A view refused to open because no key closes it. Its message tells the user how to fix the binding. */
+export class MissingCancelKeyError extends Error {
+  override name = "MissingCancelKeyError";
+}
+
+/**
+ * Refuse to open a view whose cancel action has no key. Ctrl+C stays with the host, so it never counts; `shadowedBy` names a binding that takes precedence over cancel in the view.
+ */
+export function requireCancelKey(
+  label: string | undefined,
+  view: string,
+  shadowedBy?: Keybinding
+): void {
+  if (label) return;
+  const unshadowed = shadowedBy ? ` that ${shadowedBy} does not also use` : "";
+
+  throw new MissingCancelKeyError(
+    `${view} requires a tui.select.cancel key other than Ctrl+C${unshadowed}. Fix the binding, then /reload.`
+  );
+}
+
 /** An action bound to the keys of Pi keybinding `id`, or to one fixed `key`. */
 export type KeyControl<Action extends string> =
   | { action: Action; id: Keybinding; exclude?: (key: KeyId) => boolean }

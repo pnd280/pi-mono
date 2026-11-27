@@ -92,7 +92,7 @@ Own data, search, and effects, following the [shared TUI ownership rule](../../R
 - Use the removal signal only to cancel replacement-snapshot preparation, never effects already started.
 - Supply useful messages for errors from loading and the initial search. The browser sanitises them before display.
 - Handle errors from actions and searches in `onError`.
-- Bind cancel to a key other than **Ctrl+C** that is not also bound to copy. Otherwise construction throws `cancelError`, or a default error when you supply none.
+- Bind cancel to a key other than **Ctrl+C** that is not also bound to copy. Otherwise construction throws a [`MissingCancelKeyError`](../../keybindings/README.md) with recovery instructions. Show its message when the open fails.
 
 ### Mounting
 

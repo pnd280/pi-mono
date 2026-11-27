@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { modelReferenceSchema, splitModelReference } from "./model-reference.ts";
+import { findModelReference, modelReferenceSchema } from "./model-reference.ts";
 
 describe("model references", () => {
   it("trims settings and keeps slashes in the model ID", () => {
     expect(modelReferenceSchema.parse("  openrouter/anthropic/claude-sonnet \n")).toBe(
       "openrouter/anthropic/claude-sonnet"
     );
-    expect(splitModelReference("openrouter/anthropic/claude-sonnet")).toStrictEqual({
+    const registry = { find: (provider: string, id: string) => ({ provider, id }) };
+    expect(findModelReference(registry, "openrouter/anthropic/claude-sonnet")).toStrictEqual({
       provider: "openrouter",
       id: "anthropic/claude-sonnet"
     });

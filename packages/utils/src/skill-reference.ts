@@ -7,7 +7,7 @@ export const skillReferenceFormatSchema = z.string().max(512).includes("{path}")
 export const defaultSkillReferenceFormat = "[{command}](<{path}>)";
 
 /** The fields of Pi's `SlashCommandInfo` that skill references use. */
-export type SkillCommandInfo = {
+type SkillCommandInfo = {
   readonly name: string;
   readonly source: string;
   readonly sourceInfo: { readonly path: string };

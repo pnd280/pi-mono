@@ -9,22 +9,21 @@ import { Type } from "typebox";
 import { expect, it } from "vite-plus/test";
 
 import { hostFixture } from "../validation/interactive-host/index.ts";
-import { withCodemodeNotice } from "./index.ts";
+import { codemodeNoticeHook } from "./index.ts";
 
 it("adds the codemode notice to a model-only tool's declared description exactly while codemode is declared", async () => {
   const fixture = await hostFixture([
     createCodemodeExtension(),
     (pi) => {
-      pi.registerTool(
-        withCodemodeNotice({
-          name: "probe",
-          exposure: "model-only",
-          label: "Probe",
-          description: "Offline fixture",
-          parameters: Type.Object({}),
-          execute: () => Promise.resolve({ content: [], details: undefined })
-        })
-      );
+      pi.registerTool({
+        name: "probe",
+        exposure: "model-only",
+        label: "Probe",
+        description: "Offline fixture",
+        parameters: Type.Object({}),
+        prepareLoadout: codemodeNoticeHook("probe", "Offline fixture"),
+        execute: () => Promise.resolve({ content: [], details: undefined })
+      });
     }
   ]);
   const { session } = fixture;

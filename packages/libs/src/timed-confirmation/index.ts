@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const durationSchema = z.number().nonnegative().max(2_147_483_647);
 
-export type TimedConfirmationOptions = {
+type TimedConfirmationOptions = {
   durationMs: number;
   expired(): void;
 };

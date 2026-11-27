@@ -67,7 +67,7 @@ export async function createValidationWorkspace(
 }
 
 /** Resolve and validate the executable declared by the installed Pi package. */
-export async function resolvePiExecutable(): Promise<string> {
+async function resolvePiExecutable(): Promise<string> {
   const packageDirectory = dirname(
     dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")))
   );

@@ -20,7 +20,7 @@ Each scope keeps its own draft. An unset project draft inherits saved global ord
 
 **Up**, **Down**, and **Escape** follow Pi's `tui.select.up`, `tui.select.down`, and `tui.select.cancel` keybindings. If you remap one of them onto another menu key, such as **Tab**, the remapped action takes that key. Remapped selection actions cannot replace **Ctrl+S** save or **Ctrl+C** close. The hints follow the resolved menu bindings.
 
-In fullscreen mode, Pi handles transcript controls before this menu. A menu key that overlaps a transcript binding does not reach the menu, even when the hint lists it.
+While the menu has focus in fullscreen mode, its resolved keys run before transcript controls. If priority routing is unavailable, the menu reports it; ordinary Pi routing can still take overlapping keys.
 
 - Only saved drafts affect the message.
 - An unset scope shows "(not set)" until it is saved, even when its draft is unchanged. **Ctrl+S** also saves an unchanged draft.

@@ -8,7 +8,7 @@ import {
   type TUI
 } from "@earendil-works/pi-tui";
 
-import type { KeybindingSource } from "../../keybindings/index.ts";
+import { requireCancelKey, type KeybindingSource } from "../../keybindings/index.ts";
 import { displayText } from "../../terminal-text/index.ts";
 import { wrapRows } from "../../text-budget/index.ts";
 import { renderHintFooter } from "../hint-footer/index.ts";
@@ -44,11 +44,7 @@ export class Browser<Item> implements Component, Focusable {
     private readonly environment: BrowserEnvironment
   ) {
     this.controls = new BrowserControls(environment.keys);
-    if (!this.controls.label("cancel"))
-      throw (
-        options.cancelError ??
-        new Error("Browser requires an unshadowed cancel binding other than Ctrl+C.")
-      );
+    requireCancelKey(this.controls.label("cancel"), "Browser", "tui.input.copy");
     this.controller = new BrowserController(options, {
       changed: () => environment.tui.requestRender(),
       close: environment.close,
@@ -150,7 +146,7 @@ export class Browser<Item> implements Component, Focusable {
         style: (text) => theme.fg("dim", text)
       });
 
-    const hasSelection = state.status === "ready" && state.selected !== undefined;
+    const hasSelection = this.resultActionsReady() && state.selected !== undefined;
     const primary: string[] = [];
     if (inspection) primary.push(this.controls.hint("confirm", "close"));
     else if (hasSelection && state.section.confirm)
@@ -183,6 +179,11 @@ export class Browser<Item> implements Component, Focusable {
     });
   }
 
+  /** Matches the controller, which rejects result actions while a search is pending. */
+  private resultActionsReady(): boolean {
+    return this.controller.status === "ready" && !this.controller.searching;
+  }
+
   private secondaryHints(): string[] {
     const state = this.controller;
     if (this.options.inspection) return [];
@@ -192,7 +193,7 @@ export class Browser<Item> implements Component, Focusable {
         this.controls.hint(this.controls.label("switch") ? "switch" : "switchBack", "view")
       );
     const selected = state.selected;
-    if (state.status !== "ready" || selected === undefined) return hints;
+    if (!this.resultActionsReady() || selected === undefined) return hints;
     if (!state.preview && this.options.preview)
       hints.push(this.controls.hint("preview", "preview"));
     if (state.section.remove?.enabled(selected))

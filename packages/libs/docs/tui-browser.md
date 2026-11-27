@@ -6,8 +6,8 @@ This guide is for callers who tune search and action timing, remap browser keys,
 
 ## Searches and pending actions
 
-- After a query edit, the previous results stay visible while the search is pending.
-- If that search takes longer than 200 ms, a loading message replaces the results and their action hints.
+- After a query edit, the previous results stay visible without their action hints while the search is pending.
+- If that search takes longer than 200 ms, a loading message replaces the results.
 - Other searches show the loading message at once.
 - While a search is pending, only query editing, section switching, and cancellation are available.
 - While a removal or selection action is pending, only cancellation is allowed.
@@ -46,7 +46,7 @@ Configured actions take precedence over the fixed keys below, in this order: `co
 
 ## Cancellation
 
-**Ctrl+C** never cancels. Construction throws when no cancel binding remains after validation, exclusion of **Ctrl+C**, and copy-key precedence.
+**Ctrl+C** never cancels. When no cancel binding remains after validation, exclusion of **Ctrl+C**, and copy-key precedence, construction throws [`requireCancelKey`](../src/tui/keybindings/README.md)'s `MissingCancelKeyError`, which tells the user to fix `tui.select.cancel` and `/reload`.
 
 - Cancel returns from preview to the list, or closes from the list.
 - While loading or an action is pending, cancel closes immediately.

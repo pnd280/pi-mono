@@ -18,12 +18,9 @@ import {
 export type PromptPartsAPI = Pick<ExtensionAPI, "events" | "on">;
 
 /** Returns text to append for this run, or `undefined` or `""` to add nothing. */
-export type PromptPart = (
-  ctx: ExtensionContext,
-  event: BeforeAgentStartEvent
-) => string | undefined;
+type PromptPart = (ctx: ExtensionContext, event: BeforeAgentStartEvent) => string | undefined;
 
-export type PromptPartsParticipant = {
+type PromptPartsParticipant = {
   /** Delays every part until `pending` settles. Its result and errors stay with the caller. */
   hold(pending: PromiseLike<unknown>): void;
   /** Appends text in ascending rank. Returns a function that removes the part. */

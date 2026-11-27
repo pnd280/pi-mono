@@ -11,18 +11,10 @@ import { errorMessage } from "@pi-mono/utils/errors";
 import { rendezvous } from "../coordination/index.ts";
 import { LifecycleCoordinator, type StartupHandler } from "./coordinator.ts";
 
-export type { StartupAction, StartupArrival, StartupHandler } from "./coordinator.ts";
-
-export type { ShortcutOptions } from "./shortcuts.ts";
-
 export type LifecycleAPI = Pick<ExtensionAPI, "events" | "on" | "registerShortcut">;
 
 /** `at` is the earliest `performance.now()` mark that any participant took for this event. */
-export type RunHandler<Event> = (
-  event: Event,
-  ctx: ExtensionContext,
-  at: number
-) => Promise<void> | void;
+type RunHandler<Event> = (event: Event, ctx: ExtensionContext, at: number) => Promise<void> | void;
 
 export type LifecycleParticipant = {
   /** Registers a `session_start` handler that takes part in the startup barrier. */

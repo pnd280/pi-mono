@@ -2,9 +2,9 @@
  * The model-facing text of subagent task results and background job results, written by pi-subagents and read by its display adapter.
  */
 
-export type TaskState = "queued" | "running" | "completed" | "failed" | "cancelled";
+type TaskState = "queued" | "running" | "completed" | "failed" | "cancelled";
 
-export type TaskEnvelope = {
+type TaskEnvelope = {
   id?: string | undefined;
   state: TaskState;
   /** Escaped inside the summary element; omitted when empty. */
@@ -13,7 +13,7 @@ export type TaskEnvelope = {
   body: string;
 };
 
-export type JobOutcome = "completed" | "failed" | "cancelled";
+type JobOutcome = "completed" | "failed" | "cancelled";
 
 /** An active job has no outcome; `exit_code` is omitted when it is unknown. */
 type JobAttributes = { id: string } & (
@@ -21,7 +21,7 @@ type JobAttributes = { id: string } & (
   | { state: "inactive"; outcome: JobOutcome; exit_code?: number | null | undefined }
 );
 
-export type JobEnvelope = JobAttributes & {
+type JobEnvelope = JobAttributes & {
   /** Escaped inside the summary element; omitted when empty. */
   summary?: string | undefined;
   /** Written unescaped, so it may contain any text, including closing tags. */

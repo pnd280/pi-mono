@@ -44,8 +44,8 @@ This package tests reusable protocols with I/O, scheduling, or terminal output; 
 ## Not tested
 
 - Model-facing schema projection is not tested because consumers reject invalid domain input before side effects, and only live provider checks prove that providers accept a schema.
-- Output retention, working-message contributions and ordering, scripted provider streams, and the interactive host fixture are below the severity bar.
-- [Coordinator](../src/coordination/README.md) liveness, coordinator version-mismatch behaviour, working-message command ownership, and the timed-confirmation deadline are not tested because no invariant is approved for them yet.
+- Output retention, working-message contributions and ordering, scripted provider streams, and the interactive host and SDK session fixtures are below the severity bar.
+- [Coordinator](../src/coordination/README.md) liveness, coordinator version-mismatch behaviour, working-message command ownership, the timed-confirmation deadline, shared lazy imports, and the worker queue's idle retirement are not tested because no invariant is approved for them yet.
 - TUI layout and settings-frame presentation are below the severity bar. Use the [shared TUI validation](../src/tui/README.md#validation) for them.
 - Extensions own their collection formats and tool-card policies, and the validation, unreadable-file policy, and scope merge of their `readScopedSections` results.
 

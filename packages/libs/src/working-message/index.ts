@@ -7,6 +7,7 @@ import type {
 import { z } from "zod";
 
 import { Emissions, rendezvous, report, type Host, type Notify } from "../coordination/index.ts";
+import { lazyImport } from "../lazy-import/index.ts";
 import {
   settingsSection,
   type SettingsScope,
@@ -20,9 +21,9 @@ import {
 } from "./coordinator.ts";
 import type { OrderSettingsScope } from "./order-view.ts";
 
-export type { WorkingMessageComponent, WorkingMessageHandle } from "./coordinator.ts";
+export type { WorkingMessageHandle } from "./coordinator.ts";
 
-export type WorkingMessageRegistration = WorkingMessageComponent & {
+type WorkingMessageRegistration = WorkingMessageComponent & {
   /**
    * Lower ranks take priority to host `/working-message`. See `command-owner.md`.
    */
@@ -33,7 +34,7 @@ export type WorkingMessageContext = Pick<ExtensionContext, "cwd" | "mode" | "isP
   ui: Pick<ExtensionUIContext, "setWorkingMessage" | "notify">;
 };
 
-export type WorkingMessageAPI = Pick<ExtensionAPI, "events" | "registerCommand"> & {
+type WorkingMessageAPI = Pick<ExtensionAPI, "events" | "registerCommand"> & {
   on(
     event: "session_start" | "session_shutdown",
     handler: (event: unknown, ctx: WorkingMessageContext) => void
@@ -58,7 +59,7 @@ type Shared = {
 };
 
 // Increase when the shared object's shape or behaviour changes.
-const protocol = { name: "working-message", version: 1 };
+const protocol = { name: "working-message", version: 2 };
 
 const ownerRankSchema = z.number();
 const orderSchema = z
@@ -69,15 +70,13 @@ const orderSchema = z
 const probeChannel = "pi-mono:coordinator:probe";
 
 // Every participant evaluates this module at startup; only the command needs the menu.
-let menuModules: ReturnType<typeof importMenuModules> | undefined;
-
-function importMenuModules() {
-  return Promise.all([
+const loadMenuModules = lazyImport(() =>
+  Promise.all([
     import("./order-view.ts"),
     import("../tui/components/settings-menu/index.ts"),
     import("../tui/responsive-custom-ui/index.ts")
-  ]);
-}
+  ])
+);
 
 /** Call during the extension factory. All participants on Pi's event bus share one coordinator. */
 export function registerWorkingMessage(
@@ -168,11 +167,16 @@ function installCoordinator(host: Host): Shared {
 
       try {
         const [{ OrderSettingsView }, { settingsSaveFeedback }, { openResponsiveCustomUI }] =
-          await (menuModules ??= importMenuModules());
+          await loadMenuModules();
         if (signal.aborted || settings !== store) return;
         await openResponsiveCustomUI({
           ui,
           signal,
+          onInputRoutingUnavailable: () =>
+            ui.notify(
+              "/working-message fullscreen input routing is unavailable on this host. Use regular mode if controls do not respond.",
+              "warning"
+            ),
           useOverlay: () => false,
           create: (tui, theme, keys, close) => {
             const view = new OrderSettingsView({

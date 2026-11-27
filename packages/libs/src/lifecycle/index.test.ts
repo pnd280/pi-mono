@@ -76,11 +76,9 @@ it("registers no overlapping shortcut claim, warns once per conflict, and runs o
     ])
   );
   expect(registered).toEqual({ "ctrl+alt+u": "<inline:b>", "ctrl+alt+y": "<inline:a>" });
-  expect(notify.mock.calls).toEqual([
-    [expect.stringContaining('"ctrl+alt+x" is'), "warning"],
-    [expect.stringContaining('"alt++", "shift+alt+=" is'), "warning"],
-    [expect.stringContaining('"ctrl+[", "escape" is'), "warning"]
-  ]);
+  expect(notify).toHaveBeenCalledTimes(3);
+  for (const conflict of ['"ctrl+alt+x" is', '"alt++", "shift+alt+=" is', '"ctrl+[", "escape" is'])
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining(conflict), "warning");
 
   const pressAll = async () => {
     const context = session.extensionRunner.createContext();

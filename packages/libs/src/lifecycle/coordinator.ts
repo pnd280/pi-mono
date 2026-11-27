@@ -19,9 +19,9 @@ import {
 } from "../coordination/index.ts";
 import { resolveShortcutClaims, type ShortcutClaim, type ShortcutOptions } from "./shortcuts.ts";
 
-export type StartupAction = (ctx: ExtensionContext) => Promise<void> | void;
+type StartupAction = (ctx: ExtensionContext) => Promise<void> | void;
 
-export type StartupArrival = {
+type StartupArrival = {
   /** Runs after every `session_start` handler, in ascending rank. */
   commit(rank: number, action: StartupAction): void;
   /** Registers `key` through this participant unless another claim overlaps it. */

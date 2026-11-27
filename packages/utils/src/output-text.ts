@@ -1,4 +1,4 @@
-export type OutputOmission = {
+type OutputOmission = {
   count: number;
   unit: "bytes" | "lines" | "retained-lines";
 };
@@ -14,7 +14,7 @@ export type OutputText = {
   omissions?: readonly { readonly start: number; readonly end: number }[];
 };
 
-export type OutputFragment = { kind: "output" | "omission"; text: string };
+type OutputFragment = { kind: "output" | "omission"; text: string };
 
 function assertValidOmissions(output: OutputText): void {
   let end = 0;
