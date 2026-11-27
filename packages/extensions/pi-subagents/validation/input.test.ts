@@ -2,13 +2,13 @@ import { readFile } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
 
 import { contentText } from "@earendil-works/pi-ai";
+import { parseSessionEntries } from "@earendil-works/pi-coding-agent";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, test as caseTest } from "vite-plus/test";
-import { z } from "zod";
 
 import { RESULT_MESSAGE } from "../src/constants.ts";
 import { detailsSchema } from "../src/details.ts";
-import { isResult, release, taskList, withFixture } from "./background-fixture.ts";
+import { isResult, release, taskList, withFixture } from "./fixture.ts";
 import type { Supervisor } from "./supervisor.ts";
 
 // Each test owns its workspace and processes.
@@ -104,23 +104,13 @@ test.each(["follow_up", "steer", "settling", "exiting"] as const)(
           );
         const tasks = await taskList(host);
         expect(tasks).toHaveLength(1);
-        const session = await readFile(tasks[0]!.session_file, "utf8");
-        const messages = session
-          .trim()
-          .split("\n")
-          .map((line) =>
-            z
-              .object({
-                type: z.string(),
-                message: z.object({ role: z.string(), content: z.unknown() }).optional()
-              })
-              .parse(JSON.parse(line))
-          );
+        const childEntries = parseSessionEntries(await readFile(tasks[0]!.session_file, "utf8"));
         expect(
-          messages.filter(
+          childEntries.filter(
             (entry) =>
-              entry.message?.role === "user" &&
-              JSON.stringify(entry.message.content).includes("input-payload")
+              entry.type === "message" &&
+              entry.message.role === "user" &&
+              contentText(entry.message.content) === "input-payload"
           )
         ).toHaveLength(1);
       },
@@ -169,7 +159,14 @@ test.for(["stopped", "live"])(
       expect(rejected.isError).toBe(true);
       expect(contentText(rejected.content)).toContain("Only direct tasks can be resumed");
       expect(await readFile(child!.session_file, "utf8")).toBe(saved);
-      if (mode === "live") await host.wait(isResult);
+
+      // Both owners are inactive after a restart, so only the stopped row continues.
+      if (mode === "live") {
+        await host.wait(isResult);
+
+        return;
+      }
+
       const state = await host.state();
       await host.stop();
       host = await start({ sessionId: state.sessionId });
@@ -187,9 +184,7 @@ test.for(["stopped", "live"])(
 
       expect(await readFile(child!.session_file, "utf8")).toBe(saved);
       await host.prompt(`owner-resume ${owner!.task_id} ${child!.task_id}`);
-      expect(contentText((await host.results()).at(-1)!.content)).toContain(
-        `Input occurrences: ${mode === "live" ? 1 : 2}`
-      );
+      expect(contentText((await host.results()).at(-1)!.content)).toContain("Input occurrences: 2");
       expect((await readFile(child!.session_file, "utf8")).startsWith(saved)).toBe(true);
     });
   }

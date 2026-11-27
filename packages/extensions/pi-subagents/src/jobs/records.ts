@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { JOB_END_ENTRY, JOB_ENTRY } from "../constants.ts";
 import { jobEntrySchema, jobOutcomeSchema, type JobRecord } from "../details.ts";
-import { withinRecordLimit } from "../tasks/records.ts";
+import { withinRecordLimit } from "../history/record-limit.ts";
 
 export const jobInputSchema = z.strictObject({
   command: z.string().min(1).describe("The shell command to run in the background."),
@@ -58,17 +58,29 @@ export function stoppedJob(entry: JobEntry): JobRecord {
   return { ...entry, state: "inactive", outcome: "cancelled", exit_code: null, ended_at: null };
 }
 
+/** A job's start entry, within the record limit. */
+function jobStart(entry: SessionEntry): JobEntry | undefined {
+  if (entry.type !== "custom" || entry.customType !== JOB_ENTRY || !withinRecordLimit(entry.data))
+    return undefined;
+
+  return jobEntrySchema.safeParse(entry.data).data;
+}
+
+/** Whether a job's start entry is on one supervisor ancestry. */
+export function hasJobStart(entries: readonly SessionEntry[], jobId: string): boolean {
+  return entries.some((entry) => jobStart(entry)?.job_id === jobId);
+}
+
 /** The jobs whose entries are on one supervisor ancestry, in start order. */
 export function jobHistory(entries: readonly SessionEntry[]): Map<string, JobRecord> {
   const jobs = new Map<string, JobRecord>();
 
   for (const entry of entries) {
-    if (entry.type !== "custom" || !withinRecordLimit(entry.data)) continue;
+    if (entry.type !== "custom") continue;
+    const job = jobStart(entry);
 
-    if (entry.customType === JOB_ENTRY) {
-      const job = jobEntrySchema.safeParse(entry.data).data;
-      if (job) jobs.set(job.job_id, stoppedJob(job));
-    } else if (entry.customType === JOB_END_ENTRY) {
+    if (job) jobs.set(job.job_id, stoppedJob(job));
+    else if (entry.customType === JOB_END_ENTRY && withinRecordLimit(entry.data)) {
       const end = jobEndEntrySchema.safeParse(entry.data).data;
       const job = end && jobs.get(end.job_id);
 

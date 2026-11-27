@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { END_ENTRY } from "../src/constants.ts";
 import { detailsSchema } from "../src/details.ts";
-import { isResult, taskList, withFixture } from "./background-fixture.ts";
+import { isResult, taskList, withFixture } from "./fixture.ts";
 import { fixtureProcesses } from "./processes.ts";
 
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
@@ -80,17 +80,20 @@ test("pages tool summaries on the selected ancestry once without modifying the c
       (entry) => entry.type !== "session"
     )!.id;
     const pages = [];
+    let more: boolean | undefined = true;
 
-    for (let index = 0; index < 10; index++) {
+    for (let index = 0; more && index < 10; index++) {
       const page = await show(`--since ${pageCursor} --limit 1`);
       expect(page.items).toHaveLength(1);
+      expect(page.cursor).not.toBeNull();
+      expect(page.cursor).not.toBe(pageCursor);
       pages.push(...page.items);
       pageCursor = page.cursor!;
-      if (!page.more) break;
+      more = page.more;
     }
 
-    expect(pages).toEqual(completed.items.slice(completed.items.length - pages.length));
-    expect(pages).toContainEqual({ type: "tools", text: "read ×1" });
+    expect(more).toBe(false);
+    expect(pages).toEqual(completed.items);
 
     await host.prompt(`digest-compact ${id}`);
     const compacted = await show();

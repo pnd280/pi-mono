@@ -26,6 +26,7 @@ import { boundedText, firstLine } from "../result.ts";
 import { formatLogTail, JobLog } from "./log.ts";
 import { jobOperations } from "./process.ts";
 import {
+  hasJobStart,
   jobHistory,
   stoppedJob,
   type JobEndEntry,
@@ -390,7 +391,7 @@ export class Jobs {
       ...(ended.error ? { error: ended.error } : {})
     };
     // A session change gives the job no end entry and no result: it shows as cancelled. An earlier `session_tree` handler can run after the leaf moved and before this binding ends.
-    if (this.closed || !jobHistory(this.options.branch()).has(record.job_id)) return done;
+    if (this.closed || !hasJobStart(this.options.branch(), record.job_id)) return done;
     this.records.set(record.job_id, done);
     const end: JobEndEntry = {
       job_id: done.job_id,
@@ -422,7 +423,7 @@ export class Jobs {
   }
 
   /**
-   * Cancel an active job. With `drop`, its cancellation result goes to nobody; a job that exited before the abort keeps its own outcome and result.
+   * Cancel an active job. With `drop`, its cancellation result goes to nobody; a job that completes or fails during its cleanup keeps its own outcome and result.
    */
   async abort(jobId: string, { drop = false }: { drop?: boolean } = {}): Promise<JobRecord> {
     const record = this.owned(jobId);

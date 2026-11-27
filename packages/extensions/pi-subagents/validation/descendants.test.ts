@@ -17,7 +17,7 @@ import {
   LONG_GRACE_LIMIT,
   taskList,
   withFixture
-} from "./background-fixture.ts";
+} from "./fixture.ts";
 import { fixtureProcesses, remainingProcesses } from "./processes.ts";
 import { Supervisor } from "./supervisor.ts";
 

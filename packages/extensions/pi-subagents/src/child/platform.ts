@@ -1,5 +1,6 @@
 import { execFileSync, spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";
+import type { Readable } from "node:stream";
 import { setTimeout } from "node:timers/promises";
 
 import { hasErrorCode } from "@pi-mono/utils/errors";
@@ -13,6 +14,15 @@ const GROUP_CHECK_MS = 50;
 
 /** How long a group can remain after SIGKILL, such as zombies that their new parent reaps. */
 const KILL_CHECK_MS = 1_000;
+
+/** The interval of checks for output after a stop; each check follows a poll for input. */
+const OUTPUT_CHECK_MS = 10;
+
+/** Checks without data after which the wait for output pipes that another process holds ends. */
+const OUTPUT_IDLE_CHECKS = 10;
+
+/** How long the wait for output lasts when data keeps arriving. */
+const OUTPUT_DRAIN_MS = 2_000;
 
 export const asError = (error: unknown) =>
   error instanceof Error ? error : new Error(String(error));
@@ -206,4 +216,32 @@ async function stopGroup(pgid: number): Promise<void> {
   if (state === "sent") throw new Error(`Process group ${pgid} still has members after SIGKILL`);
   if (state === "denied")
     throw new Error(`Process group ${pgid} cannot be checked after SIGKILL (EPERM)`);
+}
+
+/**
+ * Wait for the output of an exited process to end. A process that outlived it can hold the output pipes, so the wait also ends once no data arrived from `streams` over several checks, or at the bound. It returns whether `closed` became true. The caller starts the wait and then closes the streams.
+ */
+export async function drainOutput(
+  streams: readonly Readable[],
+  closed: () => boolean
+): Promise<boolean> {
+  let chunks = 0;
+
+  const receive = () => {
+    chunks++;
+  };
+
+  for (const stream of streams) stream.on("data", receive);
+  const end = Date.now() + OUTPUT_DRAIN_MS;
+  let idle = 0;
+
+  while (!closed() && idle < OUTPUT_IDLE_CHECKS && Date.now() < end) {
+    const before = chunks;
+    await setTimeout(OUTPUT_CHECK_MS);
+    idle = chunks === before ? idle + 1 : 0;
+  }
+
+  for (const stream of streams) stream.off("data", receive);
+
+  return closed();
 }

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vite-plus/test";
 
 import type { RpcRecord } from "../src/child/connection.ts";
-import { withFixture } from "./background-fixture.ts";
+import { withFixture } from "./fixture.ts";
 import type { Supervisor } from "./supervisor.ts";
 
 function notifies(text: string): (record: RpcRecord) => boolean {

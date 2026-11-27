@@ -1,13 +1,15 @@
-import { rm } from "node:fs/promises";
+import { access, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { test as caseTest, type ExpectStatic } from "vite-plus/test";
 import { z } from "zod";
 
 import type { RpcRecord } from "../src/child/connection.ts";
 import { JOB_END_ENTRY } from "../src/constants.ts";
-import { release, replies, taskList, withFixture } from "./background-fixture.ts";
+import { release, replies, taskList, withFixture } from "./fixture.ts";
+import { RUN_HELD } from "./provider.ts";
 import type { Supervisor } from "./supervisor.ts";
 
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
@@ -121,6 +123,20 @@ test("keeps tasks and delivers waiting job results once after cancelled navigati
       // After this reply, the run waits for the held job, which waits for its barrier.
       await host.reply("held-job-barrier");
       expect(host.records.slice(after).some(replies("background results 0"))).toBe(true);
+      // The provider marks the first wait that the held job holds; the run has not settled since.
+      await expect
+        .poll(
+          () =>
+            access(join(directory, "work", RUN_HELD)).then(
+              () => true,
+              () => false
+            ),
+          { timeout: STEP_TIMEOUT_MS }
+        )
+        .toBe(true);
+      expect(host.records.slice(after).some((record) => record.type === "agent_settled")).toBe(
+        false
+      );
       await host.request({ type: "prompt", message: `/fixture-parent-fork ${anchor}` });
       await host.wait((record) => record.type === "agent_settled", after);
       expect(host.records.slice(after).some(isJobEnd)).toBe(false);

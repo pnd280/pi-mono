@@ -8,8 +8,9 @@ import {
 import { z } from "zod";
 
 import { lateUsageOf } from "../background-result.ts";
-import { END_ENTRY, RECORD_MAX_BYTES, RUN_ENTRY } from "../constants.ts";
+import { END_ENTRY, RUN_ENTRY } from "../constants.ts";
 import { usageSchema } from "../details.ts";
+import { withinRecordLimit } from "../history/record-limit.ts";
 import { detailsUsage, firstLine, sumUsage } from "../result.ts";
 
 const id = z.string().min(1).max(1024);
@@ -87,15 +88,6 @@ export const taskRecordSchema = z.discriminatedUnion("state", [
 ]);
 
 export type TaskRecord = z.infer<typeof taskRecordSchema>;
-
-/** Check the original payload before stripping unknown fields from received data. */
-export function withinRecordLimit(value: unknown): boolean {
-  try {
-    return Buffer.byteLength(JSON.stringify(value)) <= RECORD_MAX_BYTES;
-  } catch {
-    return false;
-  }
-}
 
 /** The record field for the child's reported context use, if any. */
 function contextOf(stats: SessionStats | undefined): Pick<TaskRecord, "context"> {
@@ -251,7 +243,12 @@ export function taskHistory(
   const tasks = new Map<string, TaskRecord>();
 
   for (const entry of entries) {
-    if (entry.type !== "custom" || !withinRecordLimit(entry.data)) continue;
+    if (
+      entry.type !== "custom" ||
+      (entry.customType !== RUN_ENTRY && entry.customType !== END_ENTRY) ||
+      !withinRecordLimit(entry.data)
+    )
+      continue;
 
     if (entry.customType === RUN_ENTRY) {
       const run = runRecordSchema.safeParse(entry.data).data;
@@ -264,7 +261,7 @@ export function taskHistory(
       )
         continue;
       tasks.set(run.task_id, startRun(run, parent, previous));
-    } else if (entry.customType === END_ENTRY) {
+    } else {
       const end = endRecordSchema.safeParse(entry.data).data;
       const task = end && [...tasks.values()].find((item) => item.run_id === end.run_id);
       if (end && task?.ended_at === null) tasks.set(task.task_id, endRun(task, end));

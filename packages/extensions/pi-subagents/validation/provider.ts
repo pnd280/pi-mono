@@ -43,8 +43,8 @@ let resultPending = false;
 /** The `pi.events` channel on which `extension.ts` reports that a result source holds the run. */
 export const HOLD_CHANNEL = "pi-subagents-fixture:hold";
 
-/** A `held-job-<kind>` supervisor creates this file when delivery first waits for its job. */
-const RUN_HELD = "run-held";
+/** A `held-job-<kind>` or `background-settle-error` supervisor creates this file when delivery first waits for its job or task. */
+export const RUN_HELD = "run-held";
 
 /** A `background-idle` supervisor creates this file after its final turn for its child. */
 const IDLE_RELEASE = "idle-release";
@@ -104,7 +104,7 @@ const GROUP_ZOMBIE_SCRIPT =
 /**
  * Fixed job commands; prompt text never becomes a command. They run in the supervisor's working directory, where the tests create the barrier files.
  */
-const JOB_COMMANDS = new Map<string, { command: string; timeout?: number }>([
+export const JOB_COMMANDS = new Map<string, { command: string; timeout?: number }>([
   ["fast", { command: "printf 'Fixture job output'" }],
   // Leaves `job-ran`, so a test can tell whether the command ran.
   ["marker", { command: ": > job-ran" }],
@@ -208,13 +208,17 @@ function continuationPlan(scenario: string): Call[] | undefined {
     return [
       { description: "Compact child conversation", task_id: compact, prompt: "digest-compact" }
     ];
-  const history = /^(extend|history)-id ([0-9a-f-]{36})$/.exec(scenario);
+  const history = /^(extend|history|length)-id ([0-9a-f-]{36})$/.exec(scenario);
   if (history?.[2])
     return [
       {
         description: "Resumed history",
         task_id: history[2],
-        prompt: history[1] === "extend" ? "nested-background" : "history-context"
+        prompt:
+          new Map([
+            ["extend", "nested-background"],
+            ["length", "length"]
+          ]).get(history[1] ?? "") ?? "history-context"
       }
     ];
   const command = /^command-id ([0-9a-f-]{36})$/.exec(scenario)?.[1];
@@ -446,9 +450,11 @@ function supervisorPlan(scenario: string, completed = 0): Call[] | undefined {
     ["background-late", "finite-late"],
     ["background-error", "finite"],
     ["background-busy-error", "finite"],
+    ["background-settle-error", "finite-settle"],
     ["background-retry", "finite-late"],
     ["background-slow", "slow"],
     ["background-stubborn", "ignore-abort"],
+    ["background-nested-stubborn", "background-stubborn"],
     ["background-group-zombie", "group-zombie"],
     ["background-nested-zombie", "background-group-zombie"],
     ["background-abort-tool", "abort-tool"],
@@ -574,7 +580,7 @@ async function holdToolTurn(
 }
 
 /**
- * Keeps a child running: `finite` briefly; `finite-idle` until `idle-release`; `finite-late` and `input-hold` until `run-release`; `capacity-hold-<n>` until `capacity-release-<n>`.
+ * Keeps a child running: `finite` briefly; `finite-idle` until `idle-release`; `finite-late` and `input-hold` until `run-release`; `finite-settle` until `run-held`; `capacity-hold-<n>` until `capacity-release-<n>`.
  */
 async function holdChildReply(scenario: string, signal: AbortSignal | undefined): Promise<void> {
   const held = /^capacity-hold-(\d)$/.exec(scenario)?.[1];
@@ -583,6 +589,8 @@ async function holdChildReply(scenario: string, signal: AbortSignal | undefined)
   // The result reaches the supervisor only after its final turn, so that turn cannot take it.
   if (scenario === "finite-idle") await runRelease(signal, IDLE_RELEASE);
   if (["finite-late", "input-hold"].includes(scenario)) await runRelease(signal);
+  // The result arrives only once the supervisor's settlement waits for it.
+  if (scenario === "finite-settle") await runRelease(signal, RUN_HELD);
 }
 
 /**
@@ -604,6 +612,11 @@ async function releaseLateTask(scenario: string, completions: number): Promise<v
  */
 async function runRelease(signal: AbortSignal | undefined, file = "run-release"): Promise<void> {
   while (!existsSync(join(process.cwd(), file))) await setTimeout(25, undefined, { signal });
+}
+
+/** Whether a supervisor that runs `prompt` creates `RUN_HELD` when delivery first waits. */
+function reportsHold(prompt: string | undefined): boolean {
+  return (prompt?.startsWith("held-job-") ?? false) || prompt === "background-settle-error";
 }
 
 /** Resolves when an RPC `prompt` command reaches this child's stdin, or stdin ends. */
@@ -643,7 +656,10 @@ function nextPromptCommand(): Promise<void> {
 /** A final reply without results fails: once without retry, or once with a retryable error. */
 function failFinalReply(scenario: string, completions: number): void {
   // `background-busy-error` fails after its held reply, when the result is already ready.
-  if (["background-error", "background-busy-error"].includes(scenario) && !completions)
+  if (
+    ["background-error", "background-busy-error", "background-settle-error"].includes(scenario) &&
+    !completions
+  )
     throw new Error("Fixture provider error");
 
   if (scenario === "background-retry" && !retried) {
@@ -714,6 +730,7 @@ function plainResponse(
     "finite",
     "finite-idle",
     "finite-late",
+    "finite-settle",
     "shutdown-blocked",
     "group-survivor"
   ].includes(scenario)
@@ -744,6 +761,9 @@ function createStream(
         signal,
         run: async (stream) => abortToolResponse(stream)
       });
+    // A reply that the output limit cut before any text.
+    if (scenario === "length")
+      return createFixtureStream({ model, signal, run: async () => "length" });
     if (scenario === "late-dialogs")
       return createFixtureStream({
         model,
@@ -1014,12 +1034,12 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
   let digestHold = false;
   let idleWake = false;
   let idleRelease = false;
-  let heldJob = false;
+  let reportHold = false;
   pi.events.on(PENDING_RESULT_CHANNEL, () => {
     resultPending = true;
   });
   pi.events.on(HOLD_CHANNEL, () => {
-    if (heldJob) writeFileSync(join(process.cwd(), RUN_HELD), "");
+    if (reportHold) writeFileSync(join(process.cwd(), RUN_HELD), "");
   });
   pi.on("before_agent_start", async (event, ctx) => {
     // Only delivery starts runs with a custom message: the idle wake with background results.
@@ -1031,7 +1051,7 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
       retried = false;
     }
 
-    heldJob = prompt?.startsWith("held-job-") ?? false;
+    reportHold = reportsHold(prompt);
     idleRelease = prompt === "background-idle";
     if (idleRelease) await rm(join(ctx.cwd, IDLE_RELEASE), { force: true });
     digestCompact = prompt === "digest-compact";

@@ -1,4 +1,5 @@
-import { rm } from "node:fs/promises";
+import type { ChildProcess } from "node:child_process";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -33,25 +34,71 @@ import {
 } from "@earendil-works/pi-tui";
 import { hasUnsafeTerminalControls } from "@pi-mono/libs/tui/terminal-text";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
+import { hasErrorCode } from "@pi-mono/utils/errors";
 import { expect, test as caseTest, vi } from "vite-plus/test";
 import { z } from "zod";
 
 import { ResultSource, type ResultEvent } from "../src/background-result.ts";
+import type * as Platform from "../src/child/platform.ts";
 import { ChildRun } from "../src/child/run.ts";
-import { DEPTH_ENV, OPEN_EVENT, RESULT_MESSAGE, TASK_ID_ENV } from "../src/constants.ts";
+import {
+  DEPTH_ENV,
+  JOB_RESULT_MESSAGE,
+  OPEN_EVENT,
+  RESULT_MESSAGE,
+  TASK_ID_ENV
+} from "../src/constants.ts";
 import type { ChildMessage } from "../src/coordination/protocol.ts";
 import { detailsSchema, jobDetailsSchema } from "../src/details.ts";
 import { WriterLease } from "../src/history/lease.ts";
 import { branchTo } from "../src/history/sessions.ts";
 import subagents from "../src/index.ts";
+import { Jobs } from "../src/jobs/registry.ts";
 import { taskHistory, taskRecordSchema, type TaskRecord } from "../src/tasks/records.ts";
-import { bounded, release as releaseBarrier } from "./background-fixture.ts";
-import { killFixtureProcesses, remainingProcesses } from "./processes.ts";
-import { CONTROL_TEXT, FIXTURE_MODEL } from "./provider.ts";
+import { bounded, release as releaseBarrier } from "./fixture.ts";
+import { killFixtureProcesses, processStat, remainingProcesses } from "./processes.ts";
+import { CONTROL_TEXT, FIXTURE_MODEL, JOB_COMMANDS } from "./provider.ts";
 import { createFixtureWorkspace, fixtureLaunch } from "./workspace.ts";
 
 const test = caseTest.skipIf(process.platform !== "linux");
 const WAIT_MS = STEP_TIMEOUT_MS;
+
+/**
+ * A test sets `hold` to run each forced stop of a live process through it; unset, the stop runs as is. `stop` runs the real stop, or the stop of the remaining group once the process has exited.
+ */
+const stops = vi.hoisted(() => ({
+  hold: undefined as ((child: ChildProcess, stop: () => Promise<void>) => Promise<void>) | undefined
+}));
+
+vi.mock("../src/child/platform.ts", async (importOriginal) => {
+  const platform = await importOriginal<typeof Platform>();
+
+  return {
+    ...platform,
+    forceStop: (...args: Parameters<typeof platform.forceStop>) => {
+      const [child, onError] = args;
+
+      return stops.hold
+        ? stops.hold(child, async () =>
+            platform.isAlive(child)
+              ? platform.forceStop(...args)
+              : platform.stopRemainingGroup(child, onError)
+          )
+        : platform.forceStop(...args);
+    }
+  };
+});
+
+function groupAlive(group: number): boolean {
+  try {
+    process.kill(-group, 0);
+
+    return true;
+  } catch (error) {
+    if (hasErrorCode(error, "ESRCH")) return false;
+    throw error;
+  }
+}
 
 function savedResults(session: AgentSession) {
   return session.sessionManager
@@ -112,16 +159,17 @@ type SDKFixture = {
 };
 
 /**
- * Without `tui`, the supervisor binds in RPC mode. With it, it binds in TUI mode with `tui`'s dialogs and custom UI, and with jobs turned on.
+ * Without `tui`, the supervisor binds in RPC mode. With it, it binds in TUI mode with `tui`'s dialogs and custom UI. Jobs are on with `tui` unless `jobs` says otherwise.
  */
 async function fixture(
   body: (host: SDKFixture) => Promise<void>,
   release: () => void,
   afterSubagents?: ExtensionFactory,
-  tui?: Pick<ExtensionUIContext, "select" | "custom">
+  tui?: Pick<ExtensionUIContext, "select" | "custom">,
+  jobs = tui !== undefined
 ): Promise<void> {
   const directory = await createFixtureWorkspace({
-    settings: { "ext.pi-subagents": { maxConcurrent: 2, maxDepth: 2, jobs: tui !== undefined } }
+    settings: { "ext.pi-subagents": { maxConcurrent: 2, maxDepth: 2, jobs } }
   });
   let session: AgentSession | undefined;
 
@@ -465,10 +513,11 @@ test("rejects abort after process exit and retains the real failed completion", 
   );
 });
 
-// S9: the owner confirms cancellation, then rejects a stale ancestor's second abort.
+// S9/R2: the owner confirms cancellation, then rejects a stale ancestor's second abort and its input.
 test("confirms descendant cancellation and propagates the owner's inactive error", async () => {
   const abortTarget = Promise.withResolvers<string>();
   const staleTarget = Promise.withResolvers<string>();
+  const inputTarget = Promise.withResolvers<string>();
 
   await fixture(
     async (host) => {
@@ -485,6 +534,15 @@ test("confirms descendant cancellation and propagates the owner's inactive error
           fauxAssistantMessage(
             fauxToolCall("subagent_abort", {
               task_id: await bounded(staleTarget.promise, "inactive descendant target")
+            }),
+            { stopReason: "toolUse" }
+          ),
+        async () =>
+          fauxAssistantMessage(
+            fauxToolCall("subagent", {
+              description: "Stale descendant input",
+              prompt: "reply",
+              task_id: await bounded(inputTarget.promise, "inactive descendant input target")
             }),
             { stopReason: "toolUse" }
           ),
@@ -549,6 +607,26 @@ test("confirms descendant cancellation and propagates the owner's inactive error
       expect(contentText(result.content)).toContain("Task is inactive");
       expect(await history("unchanged descendant in the real owner")).toEqual(before);
       expect(await record(ownerId)).toMatchObject({ state: "active" });
+      // Only the owner resumes its inactive task: input that an ancestor routes on its stale record starts no run.
+      const saved = await readFile(before!.session_file);
+      inputTarget.resolve(descendant.task_id);
+      const inputs = () =>
+        host.session.sessionManager
+          .getEntries()
+          .flatMap((entry) =>
+            entry.type === "message" &&
+            entry.message.role === "toolResult" &&
+            entry.message.toolName === "subagent"
+              ? [entry.message]
+              : []
+          );
+      // The first result is the owner's launch.
+      await vi.waitFor(() => expect(inputs()).toHaveLength(2), { timeout: WAIT_MS, interval: 10 });
+      expect(inputs()[1]!.isError).toBe(true);
+      expect(contentText(inputs()[1]!.content)).toContain("Task is inactive");
+      expect(await history("descendant without a new run in the real owner")).toEqual(before);
+      expect(await readFile(before!.session_file)).toEqual(saved);
+      expect(await record(ownerId)).toMatchObject({ state: "active" });
       // The owner holds its final reply until now.
       await releaseBarrier(host.directory, "run-release");
       await bounded(prompt, "owner completion settlement");
@@ -560,6 +638,7 @@ test("confirms descendant cancellation and propagates the owner's inactive error
     () => {
       abortTarget.resolve("00000000-0000-0000-0000-000000000000");
       staleTarget.resolve("00000000-0000-0000-0000-000000000000");
+      inputTarget.resolve("00000000-0000-0000-0000-000000000000");
     }
   );
 });
@@ -865,3 +944,139 @@ test("keeps terminal controls of child and job text out of cards, dialogs, the p
   // The session's end closes the panel.
   await bounded(opened!, "panel close");
 });
+
+// J1: the first stop cause stays fixed. The held stop sends its first SIGTERM and runs the rest of the stop only once the abort reaches the job, so the abort lands while the job's process group is live under any load.
+test.for([
+  { kind: "timeout", when: "after the shell exited" },
+  { kind: "trapped", when: "before the shell exits" }
+] as const)(
+  "delivers a timed-out job as failed after an abort during its stop $when",
+  async ({ kind }) => {
+    const requested = Promise.withResolvers<void>();
+    const ready = Promise.withResolvers<void>();
+    const admitted = Promise.withResolvers<void>();
+
+    stops.hold = async (child, rest) => {
+      requested.resolve();
+      await ready.promise;
+      process.kill(-child.pid!, "SIGTERM");
+      await admitted.promise;
+      await rest();
+    };
+
+    // The spy calls the real method with each registry as its receiver.
+    // oxlint-disable-next-line typescript/unbound-method
+    const abort = Jobs.prototype.abort;
+    vi.spyOn(Jobs.prototype, "abort").mockImplementation(function (this: Jobs, ...args) {
+      // The real method aborts the job's signal before it waits for the job.
+      const done = abort.apply(this, args);
+      admitted.resolve();
+
+      return done;
+    });
+    const toolResults = (session: AgentSession, tool: string) =>
+      session.sessionManager
+        .getEntries()
+        .flatMap((entry) =>
+          entry.type === "message" &&
+          entry.message.role === "toolResult" &&
+          entry.message.toolName === tool
+            ? [entry.message]
+            : []
+        );
+    const jobResults = (session: AgentSession) =>
+      session.sessionManager
+        .getEntries()
+        .flatMap((entry) =>
+          entry.type === "custom_message" && entry.customType === JOB_RESULT_MESSAGE ? [entry] : []
+        );
+
+    try {
+      await fixture(
+        async (host) => {
+          const { session } = host;
+          host.queue(
+            fauxAssistantMessage(
+              fauxToolCall("job", { description: "Timed job", ...JOB_COMMANDS.get(kind)! }),
+              { stopReason: "toolUse" }
+            ),
+            fauxAssistantMessage("Job started")
+          );
+          await bounded(session.prompt("Start the timed job"), "job start");
+          const job = jobDetailsSchema.parse(toolResults(session, "job")[0]?.details);
+          // The shell writes its process group once it is ready for the stop.
+          const marker = join(host.directory, "work", "job-group");
+          await vi.waitFor(
+            async () => expect((await readFile(marker, "utf8")).trim()).not.toBe(""),
+            { timeout: WAIT_MS }
+          );
+          const group = Number((await readFile(marker, "utf8")).trim());
+          await bounded(requested.promise, "timeout stop");
+          ready.resolve();
+
+          if (kind === "timeout")
+            // The shell exits on SIGTERM; its member ignores it.
+            await vi.waitFor(async () => expect(await processStat(group)).toBeUndefined(), {
+              timeout: WAIT_MS
+            });
+          else {
+            // The shell records the SIGTERM and runs on.
+            await vi.waitFor(
+              () =>
+                expect(readFile(join(host.directory, "work", "job-term"))).resolves.toBeDefined(),
+              { timeout: WAIT_MS }
+            );
+            expect(await processStat(group)).toBeDefined();
+          }
+
+          expect(groupAlive(group)).toBe(true);
+
+          const before = host.requests.length;
+          host.queue(
+            fauxAssistantMessage(fauxToolCall("job_abort", { job_id: job.job_id }), {
+              stopReason: "toolUse"
+            }),
+            fauxAssistantMessage("Job result received")
+          );
+          await bounded(session.prompt("Abort the timed job"), "job abort");
+          await bounded(session.waitForIdle(), "job result delivery");
+          expect(
+            jobDetailsSchema.parse(toolResults(session, "job_abort")[0]?.details)
+          ).toMatchObject({ outcome: "failed", error: "timed out after 1 s" });
+          const results = jobResults(session);
+          expect(results).toHaveLength(1);
+          expect(results[0]).toMatchObject({
+            details: { state: "inactive", outcome: "failed", exit_code: null }
+          });
+          // The run that took the abort consumes the result in its next request, which ends it.
+          const text = contentText(results[0]!.content);
+          const requests = host.requests.slice(before);
+          expect(
+            requests.map(
+              (context) =>
+                context.messages.filter(
+                  (message) => message.role === "user" && contentText(message.content) === text
+                ).length
+            )
+          ).toEqual([0, 1]);
+          expect(requests[1]!.messages.at(-1)).toMatchObject({ role: "user" });
+          expect(contentText(requests[1]!.messages.at(-1)!.content)).toBe(text);
+          expect(session.isIdle).toBe(true);
+          expect(session.messages.at(-1)).toMatchObject({
+            role: "assistant",
+            content: [{ type: "text", text: "Job result received" }]
+          });
+        },
+        () => {
+          ready.resolve();
+          admitted.resolve();
+        },
+        undefined,
+        undefined,
+        true
+      );
+    } finally {
+      stops.hold = undefined;
+    }
+  }
+);

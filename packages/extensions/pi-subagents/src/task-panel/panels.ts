@@ -1,16 +1,16 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { OverlayOptions } from "@earendil-works/pi-tui";
+import { lazyImport } from "@pi-mono/libs/lazy-import";
+import { MissingCancelKeyError } from "@pi-mono/libs/tui/keybindings";
 import { openResponsiveCustomUI } from "@pi-mono/libs/tui/responsive-custom-ui";
 
 import type { RunReader } from "../history/reader.ts";
 import type { Jobs } from "../jobs/registry.ts";
 import type { Tasks } from "../tasks/registry.ts";
-import type * as PanelModule from "./panel.ts";
 import type { TaskPanel } from "./panel.ts";
 
-// The panel and its viewers load at the first open. Concurrent opens share one import.
-let panel: Promise<typeof PanelModule> | undefined;
-const loadPanel = () => (panel ??= import("./panel.ts"));
+// The panel and its viewers load at the first open.
+const loadPanel = lazyImport(() => import("./panel.ts"));
 
 const detailOverlay = {
   anchor: "center",
@@ -97,6 +97,11 @@ export class Panels {
             return panel;
           }
         });
+      })
+      .catch((error: unknown) => {
+        // Every open path reports the same binding fix; other failures keep their callers' handling.
+        if (!(error instanceof MissingCancelKeyError)) throw error;
+        this.ctx.ui.notify(error.message, "error");
       })
       .finally(() => {
         this.opened = undefined;

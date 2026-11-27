@@ -7,17 +7,23 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
 import { formatJobEnvelope, formatTaskEnvelope } from "@pi-mono/utils/task-envelope";
+import { utf8Prefix } from "@pi-mono/utils/utf8";
 
 import type { JobRecord, ToolDetails } from "./details.ts";
 
+/** Text within the limits; unlike Pi's `truncateHead`, a first line over the byte limit keeps its start. */
 export function boundedText(
   text: string,
   maxLines = DEFAULT_MAX_LINES,
   maxBytes = DEFAULT_MAX_BYTES
 ): string {
   const result = truncateHead(text, { maxLines, maxBytes });
+  if (!result.truncated) return result.content;
+  const content = result.firstLineExceedsLimit
+    ? utf8Prefix(text.split("\n", 1)[0] ?? "", maxBytes)
+    : result.content;
 
-  return result.truncated ? `${result.content}\n[Text truncated]` : result.content;
+  return `${content}\n[Text truncated]`;
 }
 
 export function usageDifference(start: SessionStats, end: SessionStats): Usage {

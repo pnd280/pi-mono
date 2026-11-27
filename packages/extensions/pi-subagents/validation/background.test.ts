@@ -26,7 +26,7 @@ import {
   replies,
   taskList,
   withFixture
-} from "./background-fixture.ts";
+} from "./fixture.ts";
 import { processStat } from "./processes.ts";
 
 // Each test owns its workspace and processes.

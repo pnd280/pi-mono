@@ -3,17 +3,15 @@ import {
   buildSessionProjection,
   DEFAULT_MAX_BYTES,
   DEFAULT_MAX_LINES,
-  truncateHead,
   type SessionEntry
 } from "@earendil-works/pi-coding-agent";
-import { utf8Prefix } from "@pi-mono/utils/utf8";
 import { z } from "zod";
 
 import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT } from "./constants.ts";
 import type { ToolDetails } from "./details.ts";
 import { parseFlags } from "./flags.ts";
 import type { RunReader } from "./history/reader.ts";
-import { detailsUsage, sumUsage } from "./result.ts";
+import { boundedText, detailsUsage, sumUsage } from "./result.ts";
 import type { TaskRecord } from "./tasks/records.ts";
 
 type Item = { type: "user" | "assistant" | "tools"; text: string };
@@ -45,16 +43,8 @@ function options(tokens: string[]): Options {
   };
 }
 
-/** Shown text within the limits; unlike Pi's `truncateHead`, a first line over the byte limit keeps its start. */
-function shown(value: string, maxLines = 2000, maxBytes = 2000): string {
-  const result = truncateHead(value, { maxLines, maxBytes });
-  if (!result.truncated) return result.content;
-  const content = result.firstLineExceedsLimit
-    ? utf8Prefix(value.split("\n", 1)[0] ?? "", maxBytes)
-    : result.content;
-
-  return `${content}\n[Text truncated]`;
-}
+/** The byte limit of one paged item. */
+const ITEM_MAX_BYTES = 2000;
 
 function usage(entries: readonly SessionEntry[]): ToolDetails["usage"] {
   let total = detailsUsage();
@@ -81,7 +71,11 @@ function summary(names: readonly string[]): string {
   const counts = new Map<string, number>();
   for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
 
-  return shown([...counts].map(([name, count]) => `${name} ×${count}`).join(", "));
+  return boundedText(
+    [...counts].map(([name, count]) => `${name} ×${count}`).join(", "),
+    DEFAULT_MAX_LINES,
+    ITEM_MAX_BYTES
+  );
 }
 
 /**
@@ -108,7 +102,11 @@ function items(entries: readonly SessionEntry[]): { id: string; index: number; i
     if (message.role !== "user" && message.role !== "assistant") continue;
     const value = contentText(message.content);
     if (value)
-      result.push({ id: entry.id, index, item: { type: message.role, text: shown(value) } });
+      result.push({
+        id: entry.id,
+        index,
+        item: { type: message.role, text: boundedText(value, DEFAULT_MAX_LINES, ITEM_MAX_BYTES) }
+      });
     if (message.role !== "assistant") continue;
     const calls = message.content.filter((block) => block.type === "toolCall");
     const group = { names: calls.map((call) => call.name), pending: new Set<string>() };
@@ -129,13 +127,12 @@ function lastText(entries: readonly SessionEntry[]): {
   const projected = buildSessionProjection([...entries], entries.at(-1)?.id ?? null);
 
   for (const entry of projected.entries.slice().reverse()) {
-    // A stopped or failed request can end with an empty message, also after an abort.
-    const last = entry.messages
-      .slice()
-      .reverse()
-      .find((message) => message.role === "assistant" && message.content.length > 0);
-    if (last?.role === "assistant")
-      return { cursor: entry.sourceEntry.id, text: contentText(last.content, "") };
+    // A stopped or failed request can end without text, such as an empty, tool-only, or thinking-only message.
+    for (const message of entry.messages.slice().reverse()) {
+      if (message.role !== "assistant") continue;
+      const text = contentText(message.content, "");
+      if (text.trim()) return { cursor: entry.sourceEntry.id, text };
+    }
   }
 
   return { cursor: null, text: null };
@@ -159,7 +156,7 @@ function lastResponse(run: ReturnType<typeof runFields>, entries: readonly Sessi
     const response = {
       ...run,
       cursor,
-      text: text === null ? null : shown(text, DEFAULT_MAX_LINES, maxBytes)
+      text: text === null ? null : boundedText(text, DEFAULT_MAX_LINES, maxBytes)
     };
 
     // Escaped control characters can make the JSON text larger than the text.

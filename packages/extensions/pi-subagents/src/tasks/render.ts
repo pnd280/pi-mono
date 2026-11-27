@@ -143,10 +143,7 @@ function lastLine(result: Result | undefined): string {
 function taskStatus(details: ToolDetails, time: string): Pick<Facts, "status" | "color"> {
   if (details.returned === "background")
     return {
-      status:
-        details.state === "queued"
-          ? `${TUI_GLYPHS.returned.background} returned; task waits for capacity in background`
-          : `${TUI_GLYPHS.returned.background} returned; task continues in background`,
+      status: `${TUI_GLYPHS.returned.background} returned; task continues in background`,
       color: "accent"
     };
   if (details.returned === "input")

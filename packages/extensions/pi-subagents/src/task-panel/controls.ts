@@ -1,5 +1,10 @@
 import type { KeyId } from "@earendil-works/pi-tui";
-import { KeyControls, type KeybindingSource, type KeyControl } from "@pi-mono/libs/tui/keybindings";
+import {
+  KeyControls,
+  requireCancelKey,
+  type KeybindingSource,
+  type KeyControl
+} from "@pi-mono/libs/tui/keybindings";
 
 type PanelKind = "panel" | "task" | "job";
 
@@ -28,7 +33,9 @@ const configured = [
   ["expand", "app.tools.expand"]
 ] as const;
 
-/** Navigation, hints, and fullscreen ownership use the same live bindings and precedence. */
+/**
+ * Navigation, hints, and fullscreen ownership use the same live bindings and precedence. Cancel is the first control of every kind, so the panel and both viewers reach it with the same key, and construction fails without one.
+ */
 export class PanelControls {
   private readonly controls: KeyControls<PanelAction>;
 
@@ -60,6 +67,7 @@ export class PanelControls {
         })),
       ...fixed.map(([action, key]) => ({ action, key }))
     ]);
+    requireCancelKey(this.controls.label("cancel"), "Subagents panel");
   }
 
   actionFor(data: string): PanelAction | undefined {

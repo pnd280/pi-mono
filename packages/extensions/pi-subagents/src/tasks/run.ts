@@ -7,10 +7,10 @@ import type {
   RpcExtensionUIResponse,
   SessionStats
 } from "@earendil-works/pi-coding-agent";
+import { lazyImport } from "@pi-mono/libs/lazy-import";
 
 import { lateUsage, type LateUsage, type ModelIdentity } from "../background-result.ts";
 import type { PiInvocation } from "../child/invocation.ts";
-import type * as ChildModule from "../child/run.ts";
 import type { ChildResult, ChildRun, ChildStart } from "../child/run.ts";
 import type { SubagentsConfig } from "../config.ts";
 import { END_ENTRY, KILL_GRACE_MS, RUN_ENTRY, STOP_GRACE_MS } from "../constants.ts";
@@ -30,9 +30,8 @@ import {
 } from "./records.ts";
 import type { ToolInput } from "./tool-schema.ts";
 
-// Process machinery loads at the first launch, not at startup. Concurrent launches share one import, because Pi's loader can return a module that is still evaluating.
-let child: Promise<typeof ChildModule> | undefined;
-const loadChild = () => (child ??= import("../child/run.ts"));
+// Process machinery loads at the first launch, not at startup.
+const loadChild = lazyImport(() => import("../child/run.ts"));
 
 /** The supervisor's current selection and environment, read at each launch. */
 export type LaunchContext = {
@@ -58,7 +57,7 @@ function launchArgsDetails(launchArgs: string[]): Pick<ToolDetails, "launch_args
 }
 
 /** Ask the user a child's dialog; no response means that the request needs no answer. */
-export type DialogHandler = (
+type DialogHandler = (
   request: RpcExtensionUIRequest,
   description: string,
   signal: AbortSignal

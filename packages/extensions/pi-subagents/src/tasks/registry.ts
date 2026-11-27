@@ -19,7 +19,6 @@ import { Route, type Cancelled } from "./route.ts";
 import {
   Run,
   type CallHandlers,
-  type DialogHandler,
   type LaunchContext,
   type RunHost,
   type RunReport,
@@ -27,7 +26,7 @@ import {
   type Selection
 } from "./run.ts";
 import { applyTemplate } from "./templates.ts";
-import type { ToolInput } from "./tool-schema.ts";
+import { checkLaunchArgs, type ToolInput } from "./tool-schema.ts";
 import { TaskTree } from "./tree.ts";
 
 export type TaskEvent =
@@ -182,7 +181,7 @@ export class Tasks {
   }
 
   /**
-   * The requested model, thinking level, and launch arguments. A resume reuses each omitted value from the task's latest run; a new task uses the supervisor's current selection and no arguments.
+   * The requested model, thinking level, and launch arguments. A resume reuses each omitted value from the task's latest run; a new task uses the supervisor's current selection and no arguments. It throws for launch arguments that the child launch rejects, also when they come from a saved run, which no call checked.
    */
   private selection(request: ToolInput): Selection {
     const launch = this.options.launch();
@@ -191,6 +190,7 @@ export class Tasks {
     if (model === undefined) throw new Error("Select a model before launching a subagent");
     const thinking = request.thinking ?? previous?.requested_thinking ?? launch.thinking;
     const launchArgs = request.launch_args ?? previous?.requested_launch_args ?? [];
+    checkLaunchArgs(launchArgs);
 
     return { launch, model, thinking, launchArgs };
   }
@@ -212,9 +212,9 @@ export class Tasks {
   }
 
   /**
-   * The receiving half of the route: answer input, abort, or promotion from this process's supervisor for a task of this subtree through this process's own route. Input that reaches no run resumes a direct task in the background.
+   * The receiving half of the route: answer input, abort, or promotion from this process's supervisor for a task of this subtree through this process's own route. Input that reaches no run fails: only this supervisor's own calls resume its tasks.
    */
-  async control(value: Control, onUIRequest: DialogHandler): Promise<void> {
+  async control(value: Control): Promise<void> {
     let reply: ChildMessage;
 
     try {
@@ -228,23 +228,9 @@ export class Tasks {
         const record = await this.route.promote(value.task_id);
         reply = { kind: "control-reply", request_id: value.request_id, record };
       } else {
-        const { description } = this.owned(value.task_id);
-        const result = await this.submit(
-          {
-            task_id: value.task_id,
-            prompt: value.prompt,
-            delivery: value.delivery,
-            description,
-            background: true
-          },
-          { onUIRequest }
-        );
-        if (
-          result.kind === "result" &&
-          (result.details.state === "failed" || result.details.state === "cancelled")
-        )
-          throw new Error(result.text);
-        reply = { kind: "control-reply", request_id: value.request_id, details: result.details };
+        const details = await this.route.input(value.task_id, value.prompt, value.delivery);
+        if (!details) throw new Error("Task is inactive");
+        reply = { kind: "control-reply", request_id: value.request_id, details };
       }
     } catch (error) {
       reply = {

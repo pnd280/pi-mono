@@ -14,8 +14,8 @@ import { z } from "zod";
 import type { RpcRecord } from "../src/child/connection.ts";
 import { JOB_END_ENTRY, JOB_RESULT_MESSAGE, TASKS_MESSAGE } from "../src/constants.ts";
 import { detailsSchema, jobDetailsSchema } from "../src/details.ts";
-import { release, replies, withFixture } from "./background-fixture.ts";
-import { killFixtureProcesses, processStat, remainingProcesses } from "./processes.ts";
+import { release, replies, withFixture } from "./fixture.ts";
+import { killFixtureProcesses, remainingProcesses } from "./processes.ts";
 import type { Supervisor } from "./supervisor.ts";
 import { createFixtureWorkspace, fixtureLaunch } from "./workspace.ts";
 
@@ -232,52 +232,6 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
     }
   );
 
-  test.for([
-    {
-      kind: "timeout",
-      when: "after the shell exited",
-      stopping: async (_directory: string, group: number) => {
-        await expect.poll(() => processStat(group), { timeout: STEP_TIMEOUT_MS }).toBeUndefined();
-      }
-    },
-    {
-      kind: "trapped",
-      when: "before the shell exits",
-      stopping: async (directory: string) => {
-        await expect
-          .poll(() => readFile(join(directory, "work", "job-term")).then(Boolean, () => false), {
-            timeout: STEP_TIMEOUT_MS
-          })
-          .toBe(true);
-      }
-    }
-  ])(
-    "J1: delivers a timed-out job as failed after an abort during its stop $when",
-    async ({ kind, stopping }) => {
-      await withJobs(async (directory, start) => {
-        const host = await start();
-        const after = host.records.length;
-        await host.prompt(`job-${kind}`);
-        const job = await startedJob(host);
-        const group = await jobGroup(directory);
-        await stopping(directory, group);
-        expect(groupAlive(group)).toBe(true);
-        await host.prompt(`job-abort-id ${job.job_id}`);
-        expect(
-          jobDetailsSchema.parse((await toolResults(host, "job_abort")).at(-1)?.details)
-        ).toMatchObject({ outcome: "failed", error: "timed out after 1 s" });
-        await settledAfterJobResult(host, after);
-        const results = await host.jobResults();
-        expect(results).toHaveLength(1);
-        expect(results[0]?.details).toMatchObject({
-          state: "inactive",
-          outcome: "failed",
-          exit_code: null
-        });
-      });
-    }
-  );
-
   test("J2: a turn abort leaves a job running; job_abort stops its process group without a result", async () => {
     await withJobs(async (directory, start) => {
       const host = await start();
@@ -357,29 +311,37 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
     });
   });
 
-  test("J2: print mode stops the job's process group at exit", async () => {
-    const directory = await createFixtureWorkspace({ settings: JOBS });
+  test.for(["print", "json"] as const)(
+    "J2: %s mode stops the job's process group at exit",
+    async (mode) => {
+      const directory = await createFixtureWorkspace({ settings: JOBS });
 
-    try {
-      const launch = await fixtureLaunch(directory);
-      const child = promisify(execFile)(
-        launch.command,
-        [...launch.args, "--print", "job-group-hold"],
-        { ...launch.options, timeout: STEP_TIMEOUT_MS }
-      );
-      child.child.stdin?.end();
-      // The run ends only after the job has written its group.
-      const group = await jobGroup(directory);
-      await release(directory, "run-release");
-      const { stdout } = await child;
-      expect(stdout).toContain("Background job started");
-      expect(await groupGone(group)).toBe(true);
-      expect(await remainingProcesses(directory)).toEqual([]);
-    } finally {
-      await killFixtureProcesses(directory);
-      await rm(directory, { recursive: true, force: true });
+      try {
+        const launch = await fixtureLaunch(directory);
+        const child = promisify(execFile)(
+          launch.command,
+          [
+            ...launch.args,
+            "--print",
+            ...(mode === "json" ? ["--mode", "json"] : []),
+            "job-group-hold"
+          ],
+          { ...launch.options, timeout: STEP_TIMEOUT_MS }
+        );
+        child.child.stdin?.end();
+        // The run ends only after the job has written its group.
+        const group = await jobGroup(directory);
+        await release(directory, "run-release");
+        const { stdout } = await child;
+        expect(stdout).toContain("Background job started");
+        expect(await groupGone(group)).toBe(true);
+        expect(await remainingProcesses(directory)).toEqual([]);
+      } finally {
+        await killFixtureProcesses(directory);
+        await rm(directory, { recursive: true, force: true });
+      }
     }
-  });
+  );
 
   test("J6: a print run waits for a job with hold_run, and its result continues the run", async () => {
     const directory = await createFixtureWorkspace({ settings: JOBS });

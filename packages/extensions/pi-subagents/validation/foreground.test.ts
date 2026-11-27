@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -25,7 +25,7 @@ import {
 import { detailsSchema } from "../src/details.ts";
 import { readRunFile } from "../src/history/sessions.ts";
 import { endRecordSchema, runRecordSchema } from "../src/tasks/records.ts";
-import { LONG_GRACE_LIMIT, taskList, withFixture } from "./background-fixture.ts";
+import { LONG_GRACE_LIMIT, taskList, withFixture } from "./fixture.ts";
 import { fixtureProcesses, remainingProcesses } from "./processes.ts";
 import {
   FIXTURE_TEMPLATE,
@@ -134,6 +134,14 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       expect(parseTaskEnvelope(contentText(resumed.content), { id, state: "completed" })).toBe("");
       expect(await task()).toMatchObject({ session_id, session_file });
       expect(await assistants()).toBe(replies);
+
+      // A resume whose only reply the output limit cut before any text fails, without the previous run's reply.
+      await host.prompt(`length-id ${id}`);
+      const cut = (await host.results()).at(-1)!;
+      expect(detailsSchema.parse(cut.details)).toMatchObject({ task_id: id, state: "failed" });
+      expect(cut.isError).toBe(true);
+      expect(contentText(cut.content)).not.toContain("Fixture reply");
+      expect(await assistants()).toBe(replies + 1);
     });
   });
 
@@ -148,6 +156,16 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         const work = host.prompt(scenario).catch((error: unknown) => error);
         const child = await activeTask(host);
         if (stubborn) await waitForBash(host);
+
+        // The overflow call fails only while the second and third calls wait in the full queue.
+        if (action === "queued turn abort") {
+          await host.wait(
+            (record) =>
+              record.type === "tool_execution_end" &&
+              z.object({ details: detailsSchema }).safeParse(record.result).data?.details
+                .description === "Overflow capacity task"
+          );
+        }
 
         if (action === "turn abort") {
           await expect
@@ -202,7 +220,34 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           const tasks = await taskList(host);
           expect(tasks.every((task) => task.state === "inactive")).toBe(true);
           expect(await fixtureProcesses(directory)).toHaveLength(1);
-          if (action === "queued turn abort") expect(tasks).toHaveLength(1);
+
+          if (action === "queued turn abort") {
+            expect(tasks).toHaveLength(1);
+            const results = new Map(
+              (await host.results()).map((result) => [
+                detailsSchema.parse(result.details).description,
+                result
+              ])
+            );
+            expect(contentText(results.get("Overflow capacity task")!.content)).toContain(
+              "launch queue is full ("
+            );
+
+            // The queued calls return cancelled from the queue: no update ever reported them running.
+            for (const description of ["Second capacity task", "Third capacity task"]) {
+              const result = results.get(description)!;
+              expect(detailsSchema.parse(result.details).state).toBe("cancelled");
+              expect(
+                host.records.some(
+                  (record) =>
+                    record.type === "tool_execution_update" &&
+                    record.toolCallId === result.toolCallId &&
+                    z.object({ details: detailsSchema }).safeParse(record.partialResult).data
+                      ?.details.state === "running"
+                )
+              ).toBe(false);
+            }
+          }
         }
       },
       {
@@ -252,8 +297,11 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           await host.reply("background-slow");
           const background = (await taskList(host))[0]!;
           // The supervisor and the background task's processes.
-          const retained = new Set((await fixtureProcesses(directory)).map(({ pid }) => pid));
-          const work = host.prompt("nested-stubborn").catch((error: unknown) => error);
+          // Tree navigation needs an idle supervisor, so its blocking subtree runs in the background.
+          const work =
+            transition === "tree"
+              ? host.reply("background-nested-stubborn")
+              : host.prompt("nested-stubborn").catch((error: unknown) => error);
 
           for (let index = 0; index < STEP_TIMEOUT_MS / 25; index++) {
             if (
@@ -272,16 +320,20 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           ).toBe("active");
 
           if (transition === "tree") {
-            const abort = host.request({ type: "abort" });
-            // A turn abort stops the stubborn subtree; a graceful stop would outlast this wait.
-            await expect
-              .poll(
-                async () =>
-                  (await fixtureProcesses(directory)).filter(({ pid }) => !retained.has(pid)),
-                { timeout: STEP_TIMEOUT_MS }
+            // The abort ends the wait for background results and leaves both background subtrees running.
+            const after = host.records.length;
+            await host.request({ type: "abort" });
+            await host.wait((record) => record.type === "agent_settled", after);
+            expect(
+              (await taskList(host))
+                .filter((task) => task.parent_task_id === null)
+                .map((task) => task.state)
+            ).toEqual(["active", "active"]);
+            expect(
+              (await fixtureProcesses(directory)).some(({ command }) =>
+                command.includes("sleep 600")
               )
-              .toEqual([]);
-            await abort;
+            ).toBe(true);
           }
 
           const navigation =
@@ -416,7 +468,18 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         expect(Buffer.byteLength(JSON.stringify(labelledRun.data))).toBeLessThanOrEqual(
           RECORD_MAX_BYTES
         );
-        const live = (await taskList(host)).find((task) => task.task_id === labelled)!;
+
+        // The kept label fills a page, so the task can follow the others on a later page.
+        const labelledTask = async () => {
+          for (let offset = 0; ;) {
+            const tasks = await taskList(host, offset);
+            const task = tasks.find((item) => item.task_id === labelled);
+            if (task || tasks.length === 0) return task;
+            offset += tasks.length;
+          }
+        };
+
+        const live = (await labelledTask())!;
         await host.request({ type: "prompt", message: "/fixture-no-data-entry" });
         await host.request({
           type: "prompt",
@@ -427,14 +490,10 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           session_id: live.session_id,
           session_file: live.session_file
         };
-        expect((await taskList(host)).find((task) => task.task_id === labelled)).toMatchObject(
-          identity
-        );
+        expect(await labelledTask()).toMatchObject(identity);
         await host.prompt(`history-id ${labelled}`);
         expect(detailsSchema.parse((await host.results()).at(-1)!.details).state).toBe("completed");
-        expect((await taskList(host)).find((task) => task.task_id === labelled)).toMatchObject(
-          identity
-        );
+        expect(await labelledTask()).toMatchObject(identity);
 
         // The supervisor stores one small run entry and at most one end entry per run, whatever its children write. Only the bounded long label above makes its run entry larger.
         const stored = host.records.flatMap((event) =>
@@ -625,6 +684,33 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         );
         expect(await runEntries()).toBe(templateRuns);
         expect(await taskList(host)).toHaveLength(4);
+
+        // No call checked the launch arguments of a saved run record. A resume that would reuse a rejected one fails before a record or process exists, and leaves the child file unchanged.
+        const [flag, error] = REJECTED_LAUNCH_ARGS.find(([arg]) => arg === "--thinking")!;
+        const latest = (await host.entries())
+          .flatMap((entry) =>
+            entry.type === "custom" && entry.customType === RUN_ENTRY
+              ? [runRecordSchema.parse(entry.data)]
+              : []
+          )
+          .filter((run) => run.task_id === tasks[0]!.task_id)
+          .at(-1)!;
+        const { sessionId, sessionFile } = await host.state();
+        await host.stop();
+        SessionManager.open(sessionFile!).appendCustomEntry(RUN_ENTRY, {
+          ...latest,
+          run_id: randomUUID(),
+          previous_run_id: latest.run_id,
+          launch_args: [flag, "low"]
+        });
+        const restored = await start({ sessionId });
+        const restoredRuns = (await restored.entries()).filter(isRunEntry);
+        const child = await readFile(latest.session_file);
+        await restored.prompt(`argv-id ${latest.task_id}`);
+        const refused = (await restored.results()).at(-1)!;
+        expect([refused.isError, contentText(refused.content)]).toEqual([true, error]);
+        expect((await restored.entries()).filter(isRunEntry)).toEqual(restoredRuns);
+        expect(await readFile(latest.session_file)).toEqual(child);
       },
       { settings: { "ext.pi-subagents": { templates: FIXTURE_TEMPLATES } } }
     );

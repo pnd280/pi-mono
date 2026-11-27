@@ -136,10 +136,10 @@ export function replies(text: string): (record: RpcRecord) => boolean {
     contentText(record.message.content).includes(text);
 }
 
-export async function taskList(host: Supervisor) {
+export async function taskList(host: Supervisor, offset = 0) {
   return z
     .object({ tasks: z.array(taskRecordSchema) })
-    .parse(JSON.parse((await host.command("list")).message)).tasks;
+    .parse(JSON.parse((await host.command(`list --offset ${offset}`)).message)).tasks;
 }
 
 /** Descendant records reach the supervisor in memory, through the child's updates. */

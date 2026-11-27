@@ -1,5 +1,4 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { setTimeout as delay } from "node:timers/promises";
 
 import { contentText, type AssistantMessage } from "@earendil-works/pi-ai";
 import {
@@ -32,6 +31,7 @@ import { firstLine } from "../result.ts";
 import { ChildConnection, type ProcessExit, type RpcRecord } from "./connection.ts";
 import type { PiInvocation } from "./invocation.ts";
 import {
+  drainOutput,
   forceStop,
   isAlive,
   processOptions,
@@ -47,14 +47,8 @@ type StreamingBehavior = NonNullable<Extract<RpcCommand, { type: "prompt" }>["st
 /** The longest cleanup failure that a failed run's first line gives before its other failure. */
 const CLEANUP_SUMMARY_MAX = 256;
 
-/** The interval of checks for output after a stop; each check follows a poll for input. */
-const OUTPUT_CHECK_MS = 10;
-
-/** Checks without data after which the supervisor closes output pipes that another process holds. */
-const OUTPUT_IDLE_CHECKS = 10;
-
-/** How long the supervisor reads output after a stop before it closes the pipes anyway. */
-const OUTPUT_DRAIN_MS = 2_000;
+/** Starts the result of a run whose final reply ended at the model's output limit. */
+const REPLY_CUT = "The final reply exceeded the output limit and is incomplete";
 
 /** Starts the result of a run whose output pipes the supervisor closed before EOF. */
 const OUTPUT_INCOMPLETE = "Output can be incomplete: the supervisor closed it before EOF";
@@ -131,7 +125,7 @@ export class ChildRun {
   private replies = new Set<(message: ChildMessage) => boolean>();
   private usageEnd: SessionStats | undefined;
   private lastAssistant: AssistantMessage | undefined;
-  /** The latest final reply that no input has followed yet. */
+  /** The text of this run's latest assistant reply; empty once input followed it. */
   private reply = "";
   /** Final replies that later input in this run followed; the result keeps them in order. */
   private earlier: string[] = [];
@@ -512,12 +506,11 @@ export class ChildRun {
       this.epoch++;
     } else if (event.type === "message_end" && event.message.role === "assistant") {
       this.lastAssistant = event.message;
-      // Pi's last-assistant text joins text blocks without a separator.
-      this.reply =
-        event.message.stopReason === "stop" ? contentText(event.message.content, "").trim() : "";
+      // As Pi's last-assistant text does, join the text blocks without a separator.
+      this.reply = contentText(event.message.content, "").trim();
     } else if (event.type === "message_end" && event.message.role === "user") {
       // Input after a final reply continues the run, and its reply would replace that one.
-      if (this.reply) this.earlier.push(this.reply);
+      if (this.reply && this.lastAssistant?.stopReason === "stop") this.earlier.push(this.reply);
       this.reply = "";
     } else if (event.type === "tool_execution_start" && !event.parentToolCallId) {
       // Calls that another tool made are part of that tool's activity.
@@ -553,7 +546,6 @@ export class ChildRun {
     const epoch = this.epoch;
 
     try {
-      const text = await this.request({ type: "get_last_assistant_text" });
       const usage = await this.request({ type: "get_session_stats" });
 
       // A newly accepted prompt invalidates this snapshot, even if it raced the reads.
@@ -563,11 +555,8 @@ export class ChildRun {
         this.connection.pendingCount === 0 &&
         !this.closing
       ) {
-        // On a resume, the session's last assistant text can be an earlier run's reply.
-        if (text.command === "get_last_assistant_text")
-          this.text = [...this.earlier, this.lastAssistant ? text.data.text : null]
-            .filter(Boolean)
-            .join("\n\n");
+        // Only this run's replies: the child session's last assistant text can be an earlier run's reply.
+        this.text = [...this.earlier, this.reply].filter(Boolean).join("\n\n");
         if (usage.command === "get_session_stats") this.usageEnd = usage.data;
         this.closeInput();
       }
@@ -642,29 +631,11 @@ export class ChildRun {
     child: ChildProcessWithoutNullStreams,
     stop: Promise<void>
   ): Promise<void> {
-    let chunks = 0;
-
-    const receive = () => {
-      chunks++;
-    };
-
-    child.stdout.on("data", receive);
-    child.stderr.on("data", receive);
     await stop;
-    const end = Date.now() + OUTPUT_DRAIN_MS;
-    let idle = 0;
-
-    const ended = () => child.stdout.closed && child.stderr.closed;
-
-    while (!ended() && idle < OUTPUT_IDLE_CHECKS && Date.now() < end) {
-      const before = chunks;
-      await delay(OUTPUT_CHECK_MS);
-      idle = chunks === before ? idle + 1 : 0;
-    }
-
-    this.outputIncomplete = !ended();
-    child.stdout.off("data", receive);
-    child.stderr.off("data", receive);
+    this.outputIncomplete = !(await drainOutput(
+      [child.stdout, child.stderr],
+      () => child.stdout.closed && child.stderr.closed
+    ));
     child.stdout.destroy();
     child.stderr.destroy();
   }
@@ -709,6 +680,10 @@ export class ChildRun {
         text: this.lastAssistant.errorMessage ?? "Child model cancelled"
       };
     }
+
+    // Pi settled without a retry or a compaction that replaced the reply.
+    if (this.lastAssistant?.stopReason === "length")
+      return { ...common, outcome: "failed", text: `${REPLY_CUT}\n\n${this.text}`.trimEnd() };
 
     return { ...common, outcome: "completed", text: this.text };
   }

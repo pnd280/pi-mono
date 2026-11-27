@@ -8,7 +8,7 @@ import { ChildRun } from "../src/child/run.ts";
 import { RunReader } from "../src/history/reader.ts";
 import type { TaskRecord } from "../src/tasks/records.ts";
 import type { TaskEvent } from "../src/tasks/registry.ts";
-import { bounded, taskList, withFixture } from "./background-fixture.ts";
+import { bounded, taskList, withFixture } from "./fixture.ts";
 import { fixtureLaunch } from "./workspace.ts";
 
 test.skipIf(process.platform !== "linux")(
