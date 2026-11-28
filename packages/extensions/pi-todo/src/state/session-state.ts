@@ -43,7 +43,7 @@ const todoSnapshotEntrySchema = z.object({
     role: z.literal("toolResult"),
     toolName: z.literal("todo"),
     isError: z.literal(false).optional(),
-    details: z.unknown()
+    details: z.unknown().optional()
   })
 });
 

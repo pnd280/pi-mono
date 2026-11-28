@@ -30,7 +30,8 @@ export default defineConfig({
       "@stylistic/eslint-plugin",
       "eslint-plugin-boundaries",
       "eslint-plugin-slop",
-      { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }
+      { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
+      "./.scripts/lint-plugin.ts"
     ],
     options: {
       denyWarnings: true,
@@ -328,7 +329,8 @@ export default defineConfig({
           ignore: ["\\.d\\.ts$"]
         }
       ],
-      "vite-plus/prefer-vite-plus-imports": "error"
+      "vite-plus/prefer-vite-plus-imports": "error",
+      "workspace/no-required-unknown-key": "error"
     },
     settings: {
       "boundaries/elements": [

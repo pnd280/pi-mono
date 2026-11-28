@@ -12,6 +12,8 @@ Vite+ runs formatting, lint, types, and tests through root [vite.config.ts](../v
 
 Packages extend the compiler options in [tsconfig.base.json](../tsconfig.base.json). The root [tsconfig.json](../tsconfig.json) applies them to `.scripts/`, the pi-update scripts, and `vite.config.ts`.
 
+Workspace-specific lint rules live in the [lint plugin](../.scripts/lint-plugin.ts), under the `workspace/` prefix. `workspace/no-required-unknown-key` rejects a `z.unknown()` or `z.any()` object key without `.optional()`, because Zod 4 makes that key required.
+
 Fix implementation diagnostics without weakening shared checks; explain narrow exceptions.
 
 ## Focused validation
