@@ -14,7 +14,7 @@ export const gatewayActionSchema = z.enum([
 export const argumentSchemas = {
   direct: objectSchema,
   script: z.object({ code: z.string() }),
-  namespace: z.object({ tool: nonemptyStringSchema, args: objectSchema.optional() }),
+  namespace: z.object({ tool: z.string(), args: objectSchema.optional() }),
   gateway: z.object({
     tool: z.string().optional(),
     connect: z.string().optional(),
@@ -83,7 +83,8 @@ export const callIdentitySchema = z.object({
 
 export const toolParametersSchema = z.object({
   type: z.literal("object"),
-  properties: z.record(z.string(), z.unknown()),
+  // MCP input schemas require only `type`, and pi-mcp-adapter registers them unchanged.
+  properties: z.record(z.string(), z.unknown()).default({}),
   required: z.unknown().optional()
 });
 

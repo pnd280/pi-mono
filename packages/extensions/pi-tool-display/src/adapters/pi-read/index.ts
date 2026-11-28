@@ -33,7 +33,7 @@ const argsSchema = z.object({
   path: z.string().min(1),
   offset: optionalArgument(windowArgumentSchema),
   limit: optionalArgument(windowArgumentSchema),
-  selection: z.unknown()
+  selection: z.unknown().optional()
 });
 
 const rawSelectionSchema = optionalArgument(retainedSelectionSchema);
