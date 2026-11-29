@@ -120,7 +120,7 @@ Pi 1.5.2 to 1.7.0 compare session directories and session cwds case-insensitivel
 
 ### Model references
 
-Pi 1.5.2 to 1.7.0 accept `--model` provider IDs that contain `/`, such as URL-derived llama.cpp IDs, by matching known provider IDs. The `auto-title` `model` setting still splits at its first `/`, so such a provider can't be the title model.
+Pi 1.5.2 to 1.7.0 accept `--model` provider IDs that contain `/`, such as URL-derived llama.cpp IDs, by matching known provider IDs. The `titleModel` `model` setting still splits at its first `/`, so such a provider can't be the title model.
 
 ### Missing working directory
 

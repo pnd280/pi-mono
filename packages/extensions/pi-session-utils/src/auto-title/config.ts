@@ -9,19 +9,25 @@ const configSchema = z.strictObject({
   thinkingLevel: z.enum(MODEL_THINKING_LEVELS)
 });
 const partialSchema = configSchema.partial();
-const sectionSchema = z.strictObject({ "auto-title": partialSchema.optional() }).optional();
+const sectionSchema = z
+  .strictObject({ titleModel: partialSchema.optional(), autoTitle: z.boolean().optional() })
+  .optional();
 
 export type TitleConfig = z.output<typeof configSchema>;
 
-/** The config, or the reason naming cannot use it. */
-export type TitleSettings = { config: TitleConfig } | { problem: string };
+/** Whether automatic naming is on, and the title model config or the reason naming cannot use it. */
+export type TitleSettings = { autoTitle: boolean } & (
+  | { config: TitleConfig }
+  | { problem: string }
+);
 
 /** Merge trusted cwd overrides without writing settings or choosing fallback models. */
 export function loadTitleConfig(
   cwd: string,
   { projectTrusted = false, agentDir }: { projectTrusted?: boolean; agentDir?: string } = {}
 ): TitleSettings {
-  const sections: (z.output<typeof partialSchema> | undefined)[] = [];
+  const titleModels: (z.output<typeof partialSchema> | undefined)[] = [];
+  let autoTitle = false;
 
   for (const section of readScopedSections(
     { cwd, projectTrusted, agentDir },
@@ -31,17 +37,20 @@ export function loadTitleConfig(
     // Invalid settings must not silently route conversation text to a different model.
     if (!parsed?.success)
       return {
-        problem: `Cannot use ext.pi-session-utils settings in ${compactDisplayText(section.path)}. Check access, syntax, the 1 MiB file limit, and the auto-title fields, then /reload.`
+        autoTitle: false,
+        problem: `Cannot use ext.pi-session-utils settings in ${compactDisplayText(section.path)}. Check access, syntax, the 1 MiB file limit, and the titleModel and autoTitle fields, then /reload.`
       };
-    sections.push(parsed.data?.["auto-title"]);
+    titleModels.push(parsed.data?.titleModel);
+    autoTitle = parsed.data?.autoTitle ?? autoTitle;
   }
 
-  const config = configSchema.safeParse(Object.assign({}, ...sections)).data;
+  const config = configSchema.safeParse(Object.assign({}, ...titleModels)).data;
 
   return config
-    ? { config }
+    ? { autoTitle, config }
     : {
+        autoTitle,
         problem:
-          "Configure model and thinkingLevel under ext.pi-session-utils.auto-title in global or trusted project settings.json, then /reload."
+          "Configure model and thinkingLevel under ext.pi-session-utils.titleModel in global or trusted project settings.json, then /reload."
       };
 }

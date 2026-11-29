@@ -21,7 +21,7 @@ In a conversation started with `pi --no-session`, wait until the agent is idle, 
 
 ## Usage
 
-The extension has three parts: session operations, child sessions from the CLI, and automatic session names. They work independently, and only automatic names need settings.
+The extension has three parts: session operations, child sessions from the CLI, and automatic session names. They work independently, and only session names need settings.
 
 ### Session operations
 
@@ -41,17 +41,17 @@ The child starts empty, in the launch directory. With `--no-session` the child i
 
 ### Automatic session names
 
-Naming needs [configuration](#configuration); saving and child sessions don't. An unnamed session then gets one silent naming attempt per load, when Pi prepares the model request after saving a user message with non-empty text. Ephemeral sessions, such as those started with `--no-session`, get no automatic attempt. `/sesh auto-name` generates a new title at any time, even while the agent is running. Setting or clearing a name yourself stops automatic naming.
+Naming needs a title model in the [configuration](#configuration); saving and child sessions don't. With `autoTitle` turned on, an unnamed session gets one silent naming attempt per load, when Pi prepares the model request after saving a user message with non-empty text. Ephemeral sessions, such as those started with `--no-session`, get no automatic attempt. `/sesh auto-name` generates a new title at any time, even while the agent is running. Setting or clearing a name yourself stops automatic naming.
 
 Naming sends at most 4,000 characters of user and assistant text from the current branch's saved conversation, after context edits and compaction, to the chosen model, and titles are at most 80 characters. Images, tool output, and thinking are never sent.
 
 ## Configuration
 
-Automatic naming is off until you add the `auto-title` section under the `ext.pi-session-utils` key in Pi's [settings.json](https://pi.dev/docs/latest/settings). Saving and child sessions need no settings. Put the key in global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json` when set), or in `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust). Parent directories aren't searched. Run `/reload` to apply changes.
+Naming is off until you add a `titleModel` section under the `ext.pi-session-utils` key in Pi's [settings.json](https://pi.dev/docs/latest/settings), and automatic naming also needs `autoTitle` set to `true`. Saving and child sessions need no settings. Put the key in global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json` when set), or in `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust). Parent directories aren't searched. Run `/reload` to apply changes.
 
-- A trusted project's fields override the global fields.
+- A trusted project's fields override the global fields, so a project can turn `autoTitle` off or on and keep the global title model.
 - Fields that a project leaves out are inherited from the global settings.
-- Both fields are required after merging. There are no defaults, no environment variables, and no fallback to the active model.
+- Both `titleModel` fields are required after merging. There are no defaults, no environment variables, and no fallback to the active model.
 - Invalid settings turn off naming, but not saving or child sessions. [Settings errors](docs/naming.md#settings-errors) lists what counts as invalid.
 
 This example shows every field. Remove the comments before you copy it, because Pi reads `settings.json` as plain JSON:
@@ -59,18 +59,20 @@ This example shows every field. Remove the comments before you copy it, because 
 ```jsonc
 {
   "ext.pi-session-utils": {
-    // Optional. When neither the global nor the project settings set it, automatic naming is off.
-    "auto-title": {
+    // Optional. The model for /sesh auto-name and automatic naming. When neither the global nor the project settings set it, naming is off.
+    "titleModel": {
       // Required after merging. The model for naming, as provider/model-id, available in Pi. The provider ID can't contain "/". Authentication uses Pi's provider configuration.
       "model": "provider/model-id",
       // Required after merging. off, minimal, low, medium, high, xhigh, or max. A level that the model doesn't support is rejected, not adjusted.
       "thinkingLevel": "off"
-    }
+    },
+    // Optional, default false. Name unnamed sessions automatically. /sesh auto-name works either way.
+    "autoTitle": true
   }
 }
 ```
 
-To turn off naming only, remove `auto-title` from the global settings and from the settings of every project that sets it, then reload. To turn off the whole extension, use Pi's [extension configuration](https://pi.dev/docs/latest/packages#select-package-resources).
+To turn off automatic naming in a trusted project, set `"autoTitle": false` in its `.pi/settings.json`, then reload. To turn off all naming, remove `titleModel` from the global settings and from the settings of every project that sets it, then reload. To turn off the whole extension, use Pi's [extension configuration](https://pi.dev/docs/latest/packages#select-package-resources).
 
 ## Side effects
 

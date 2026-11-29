@@ -22,12 +22,12 @@ import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import sessionUtils from "../index.ts";
 
-const titleSettings = (config: unknown) =>
-  JSON.stringify({ "ext.pi-session-utils": { "auto-title": config } });
+const titleSettings = (titleModel: unknown, autoTitle?: boolean) =>
+  JSON.stringify({ "ext.pi-session-utils": { titleModel, autoTitle } });
 const titleConfig = { model: "title-fixture/title", thinkingLevel: "off" };
 const settings = JSON.stringify({
   theme: "light",
-  "ext.pi-session-utils": { "auto-title": titleConfig }
+  "ext.pi-session-utils": { titleModel: titleConfig, autoTitle: true }
 });
 
 async function host({
@@ -193,38 +193,36 @@ it.each([
     projectTrusted: true,
     projectSettings: titleSettings({ thinkingLevel: "automatic" })
   },
-  { failure: "model only", globalSettings: titleSettings({ model: "title-fixture/title" }) },
-  { failure: "thinking level only", globalSettings: titleSettings({ thinkingLevel: "off" }) },
+  {
+    failure: "non-boolean autoTitle",
+    globalSettings: JSON.stringify({
+      "ext.pi-session-utils": { titleModel: titleConfig, autoTitle: "false" }
+    })
+  },
+  { failure: "model only", globalSettings: titleSettings({ model: "title-fixture/title" }, true) },
+  { failure: "thinking level only", globalSettings: titleSettings({ thinkingLevel: "off" }, true) },
   { failure: "malformed project JSON", projectTrusted: true, projectSettings: "{malformed" },
   {
     failure: "unknown section key",
     projectTrusted: true,
     projectSettings: titleSettings(titleConfig),
     globalSettings: JSON.stringify({
-      "ext.pi-session-utils": { "auto-title": titleConfig, unknown: true }
+      "ext.pi-session-utils": { titleModel: titleConfig, autoTitle: true, unknown: true }
     })
   },
   {
-    failure: "unknown auto-title key",
+    failure: "unknown titleModel key",
     projectTrusted: true,
     projectSettings: titleSettings({ ...titleConfig, unknown: true })
   },
   { failure: "unreadable project settings", projectTrusted: true, projectSettingsDirectory: true },
   {
     failure: "unavailable model",
-    globalSettings: JSON.stringify({
-      "ext.pi-session-utils": {
-        "auto-title": { model: "missing/title", thinkingLevel: "off" }
-      }
-    })
+    globalSettings: titleSettings({ model: "missing/title", thinkingLevel: "off" }, true)
   },
   {
     failure: "unsupported thinking level",
-    globalSettings: JSON.stringify({
-      "ext.pi-session-utils": {
-        "auto-title": { model: "title-fixture/title", thinkingLevel: "low" }
-      }
-    })
+    globalSettings: titleSettings({ model: "title-fixture/title", thinkingLevel: "low" }, true)
   }
 ])("keeps naming inert with $failure", async (options) => {
   const fixture = await host(options);
@@ -250,7 +248,7 @@ it.each([
     const fixture = await host({
       projectTrusted,
       // The selected model and its thinking level come from different scopes.
-      ...(selected && { globalSettings: titleSettings({ thinkingLevel: "off" }) }),
+      ...(selected && { globalSettings: titleSettings({ thinkingLevel: "off" }, true) }),
       ...(ancestor ? { ancestorSettings: projectSettings } : { projectSettings })
     });
     const project = fauxProvider({ provider: "project-title-fixture", models: [{ id: "title" }] });

@@ -128,7 +128,8 @@ it("persists and creates a child, cancelling naming and preserving only the pare
   const { runtime, faux, state, errors } = await host(
     JSON.stringify({
       "ext.pi-session-utils": {
-        "auto-title": { model: "title-fixture/title", thinkingLevel: "off" }
+        titleModel: { model: "title-fixture/title", thinkingLevel: "off" },
+        autoTitle: true
       }
     })
   );

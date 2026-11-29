@@ -12,11 +12,13 @@ export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticip
   let run: { controller: AbortController; settled: PromiseWithResolvers<void> } | undefined;
   // A message_end handler can still replace or drop a user message after message_start, so an attempt waits for the next model request, when Pi has saved the final message.
   let delivered = false;
+  let autoTitle = false;
 
   pi.on("session_start", (_event, ctx) => {
     title?.dispose();
     run = undefined;
     const settings = loadTitleConfig(ctx.cwd, { projectTrusted: ctx.isProjectTrusted() });
+    autoTitle = settings.autoTitle;
     title = new SessionTitle({
       getSessionName: () => pi.getSessionName(),
       setSessionName: (name) => pi.setSessionName(name),
@@ -35,7 +37,7 @@ export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticip
     if (!delivered) return;
     delivered = false;
     // An ephemeral session, such as one started with --no-session, gets no automatic title.
-    if (!ctx.sessionManager.getSessionFile()) return;
+    if (!autoTitle || !ctx.sessionManager.getSessionFile()) return;
     run ??= { controller: new AbortController(), settled: Promise.withResolvers() };
     const { signal } = run.controller;
     void title?.automatic({

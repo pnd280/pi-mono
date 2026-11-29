@@ -50,7 +50,7 @@ async function completeTitle({ settings, registry, source, signal }: GenerationR
   const model = findModelReference(registry, config.model);
   if (!model)
     throw new TitleError(
-      "The configured title model is unavailable. Check ext.pi-session-utils.auto-title.model."
+      "The configured title model is unavailable. Check ext.pi-session-utils.titleModel.model."
     );
   if (!getSupportedThinkingLevels(model).includes(config.thinkingLevel))
     throw new TitleError("The configured thinkingLevel is unsupported by the title model.");

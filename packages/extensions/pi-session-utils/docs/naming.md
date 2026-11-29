@@ -2,12 +2,12 @@
 
 [pi-session-utils](../README.md) · [Configuration](../README.md#configuration)
 
-Naming needs the `auto-title` [configuration](../README.md#configuration); saving and child sessions don't.
+Naming needs the `titleModel` [configuration](../README.md#configuration), and automatic attempts also need `autoTitle` set to `true`; saving and child sessions don't.
 
 ## Attempts
 
-- An unnamed session gets at most one automatic attempt per load, made silently when Pi prepares the model request after saving a user message, if the saved session projection holds non-empty user text. Loading or reloading allows another attempt, at the next user message.
-- A session that isn't saved to a file, such as one started with `--no-session`, gets no automatic attempt. After `/sesh persist`, the saved session gets one at the next user message.
+- With `autoTitle` on, an unnamed session gets at most one automatic attempt per load, made silently when Pi prepares the model request after saving a user message, if the saved session projection holds non-empty user text. Loading or reloading allows another attempt, at the next user message.
+- A session that isn't saved to a file, such as one started with `--no-session`, gets no automatic attempt. After `/sesh persist`, the same automatic naming rules apply to the saved session.
 - An automatic title is saved only when the agent finishes running without an abort.
 - `/sesh auto-name` generates a new title at any time, even while the agent is running.
 - Setting or clearing a name yourself stops automatic naming. [Cancellation and retries](#cancellation-and-retries) says when naming resumes.
@@ -50,6 +50,7 @@ Any of these turn off naming, but not saving or child sessions:
 - An unreadable or malformed settings file.
 - A settings file over 1 MiB.
 - An invalid value.
-- An unknown key in `ext.pi-session-utils` or `auto-title`.
+- An unknown key in `ext.pi-session-utils` or `titleModel`.
+- A merged `titleModel` that lacks `model` or `thinkingLevel`, or `autoTitle` turned on without `titleModel`.
 
-Automatic naming then fails silently, and `/sesh auto-name` reports the error. Clearing still works.
+Automatic naming then makes no request and shows no error, and `/sesh auto-name` reports the error. Clearing still works.

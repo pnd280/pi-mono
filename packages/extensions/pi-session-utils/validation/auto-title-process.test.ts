@@ -32,7 +32,8 @@ it.concurrent.for([
         join(directory, "agent", "settings.json"),
         JSON.stringify({
           "ext.pi-session-utils": {
-            "auto-title": { model: "title-fixture/title", thinkingLevel: "off" }
+            titleModel: { model: "title-fixture/title", thinkingLevel: "off" },
+            autoTitle: true
           }
         })
       );
