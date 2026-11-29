@@ -181,13 +181,17 @@ export class Tasks {
   }
 
   /**
-   * The requested model, thinking level, and launch arguments. A resume reuses each omitted value from the task's latest run; a new task uses the supervisor's current selection and no arguments. It throws for launch arguments that the child launch rejects, also when they come from a saved run, which no call checked.
+   * The requested model, thinking level, and launch arguments. A resume reuses each omitted value from the task's latest run; a new task uses the supervisor's current selection and no arguments. It throws for launch arguments that the child launch rejects, also when they come from a saved run, which no call checked, and for a model of `--agent-dir`: Pi takes that token and the next argument out of the child's arguments before it parses them, so the next argument would replace the agent directory of the launch arguments.
    */
   private selection(request: ToolInput): Selection {
     const launch = this.options.launch();
     const previous = request.task_id === undefined ? undefined : this.owned(request.task_id);
     const model = request.model ?? previous?.requested_model ?? launch.model;
     if (model === undefined) throw new Error("Select a model before launching a subagent");
+    if (model === "--agent-dir")
+      throw new Error(
+        "model cannot be --agent-dir: Pi would read it and the next argument as an agent directory"
+      );
     const thinking = request.thinking ?? previous?.requested_thinking ?? launch.thinking;
     const launchArgs = request.launch_args ?? previous?.requested_launch_args ?? [];
     checkLaunchArgs(launchArgs);

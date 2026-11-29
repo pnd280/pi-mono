@@ -33,8 +33,7 @@ it("creates private fixture directories and prepares credential-free offline Pi 
         TMP: "/override-refused",
         TEMP: "/override-refused",
         PI_CODING_AGENT_DIR: "/override-refused",
-        PI_OFFLINE: "0",
-        PI_TELEMETRY: "1"
+        PI_OFFLINE: "0"
       }
     });
     expect(launch.command).toBe(process.execPath);
@@ -50,8 +49,7 @@ it("creates private fixture directories and prepares credential-free offline Pi 
       TMP: join(directory, "tmp"),
       TEMP: join(directory, "tmp"),
       PI_CODING_AGENT_DIR: join(directory, "agent"),
-      PI_OFFLINE: "1",
-      PI_TELEMETRY: "0"
+      PI_OFFLINE: "1"
     });
     expect(launch.options.env).not.toHaveProperty("ANTHROPIC_API_KEY");
     expect(launch.options.env).not.toHaveProperty("SSH_CONNECTION");

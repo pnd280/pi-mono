@@ -15,7 +15,7 @@ The tasks stop before the change, so they also stop when another extension cance
 A task keeps one child session file for its whole life, and that file is the only copy of its conversation. The `session_file` field of [`/subagents list`](commands.md#task-pages) gives its full path. A run is one child process, from launch to exit.
 
 - The supervisor saves a `run` entry when a child starts and an `end` entry when it exits; it saves no other task state.
-- The latest run of a task on the selected ancestry sets its state.
+- The latest valid run of a task on the selected ancestry sets its state. The supervisor skips a `run` entry that does not match the run record's schema, such as one whose thinking level is not one of Pi's levels, or that names another child file than the task's earlier runs.
 - A run without an `end` on that ancestry, such as a run stopped by navigation, supervisor exit, or a crash, shows as `cancelled` with unknown usage. Usage that a tool result already reported stays counted.
 
 A run's history is the same on every parent branch. A parent branch that forked during a run shows the whole run as `cancelled`, including output and descendants after the fork point.
@@ -24,7 +24,7 @@ A child's descendants come from the `run` and `end` entries in its own session f
 
 ## Resume
 
-Explicit resume continues the task's latest run on the selected ancestry, in the same child file as a new branch. Later runs, and user or custom messages that the run did not answer, are not part of the resumed context. `task_id`, `session_id`, and `session_file` stay the same for every run. A running child cannot navigate its tree, fork, or switch sessions.
+Explicit resume continues the task's latest valid run on the selected ancestry, in the same child file as a new branch. Later runs, and user or custom messages that the run did not answer, are not part of the resumed context. `task_id`, `session_id`, and `session_file` stay the same for every run. A running child cannot navigate its tree, fork, or switch sessions.
 
 Pi opens the child file in the working directory that the file records, and the child takes the supervisor's project-trust decision. So a resume fails before the writer lease or a child starts when that directory is not the supervisor's working directory, for example after a fork of the supervisor session in another directory. The check compares real paths, so a symbolic link to the directory matches.
 

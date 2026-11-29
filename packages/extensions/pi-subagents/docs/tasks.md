@@ -21,7 +21,7 @@ A resume continues the task's latest run on the selected ancestry. For what the 
 
 ## Model and thinking
 
-An omitted `model` or `thinking` uses the value of the call's [template](#templates) when the template sets one. Otherwise, a new task uses the supervisor's current selection. A model override uses `provider/id`; Pi resolves it and the provider validates availability.
+An omitted `model` or `thinking` uses the value of the call's [template](#templates) when the template sets one. Otherwise, a new task uses the supervisor's current selection. A model override uses `provider/id`; Pi resolves it and the provider validates availability. A call whose model, also one that a template or a resumed run supplies, is `--agent-dir` fails before it starts a task: Pi would read it and the next argument as the child's agent directory.
 
 The child resolves the model with the extensions that it loads itself; see [what a child inherits](children.md#what-a-child-inherits). A [virtual model](https://pi.dev/docs/latest/virtual-models), or another model that an extension registers, is available to a child only when the child loads that extension: through its settings, or through `-e <path>` in [`launch_args`](#launch-arguments). This also applies when the supervisor's current selection is a virtual model. The extension does not forward the supervisor's CLI flags, such as `-e`, or models that SDK code registers. Without one of these loads, such a model is not available to the child:
 
@@ -38,11 +38,12 @@ A task shows its requested selection while queued, then the child's resolved mod
 
 Set `launch_args` to an array of more Pi CLI arguments for the child, such as `["--no-extensions", "-e", "path"]`. The array has at most 32 items, and each item has at most 2,048 characters.
 
-- The arguments come after the arguments that start Pi and before the flags that the extension sets: `--mode`, `--model`, `--thinking`, `--approve` or `--no-approve`, `--extension`, and `--session`. When Pi reads a flag two times, the extension's flag wins.
+- The arguments come after the arguments that start Pi and before the flags that the extension sets: `--mode`, `--model`, `--thinking`, `--approve` or `--no-approve`, `--extension`, and `--session`. When Pi reads a single-value flag two times, the extension's flag wins. Pi collects every value of a list flag such as `--extension`, so the extension's own `--extension` adds to the extensions in the arguments.
 - A call fails before it starts a task when an item is a flag that another parameter owns: `--model` and `--provider` (`model`), `--thinking` (`thinking`), and `--session`, `--session-id`, `--no-session`, `--fork`, `-c`, `--continue`, `-r`, and `--resume` (`task_id`). The check also finds the `--flag=value` form. It also rejects a value that is equal to one of these flags. The error names the flag.
 - A call also fails before it starts a task when an item is `--`. Pi reads every argument after `--` as a message or an `@` file input, also the extension's project-trust flag, and a child always takes the supervisor's project-trust decision.
-- A call also fails before it starts a task when the last item is a Pi flag that always takes the next argument, such as `--append-system-prompt` or `-e`. Pi would take the extension's `--mode` as its value, and the child would not start RPC.
-- The extension does not check other arguments. Pi rejects an unknown option, and the launch then fails.
+- Pi reads its arguments in two passes, and the checks below follow them. First it takes out each `--agent-dir` and the item after it, whatever that item is, so `["--agent-dir", "--name"]` names a directory called `--name`. Then it parses the remaining items, so in `["--name", "--agent-dir", "profile", "child"]` the name is `child`. Pi uses the last `--agent-dir` and reads `--agent-dir=dir` as an unknown flag.
+- A call also fails before it starts a task when an `--agent-dir` has no directory or an empty one, or when the last item that remains after the first pass is a Pi flag that always takes the next argument, such as `--append-system-prompt` or `-e`. Pi would take the extension's `--mode` as its value, and the child would not start RPC.
+- The extension does not check other arguments. Pi rejects an unknown option, and the launch then fails. A flag that takes the next item only when it does not start with `-` or `@`, such as `--list-models`, can take the first item of a template's `launchArgs`. A flag that makes Pi exit before it starts RPC, such as `--help`, `--version`, `--list-models`, or `--export`, fails the task when the child exits, not the call.
 - On resume, an omitted `launch_args` repeats the value that the task's latest run requested. An array replaces it, and `[]` removes it. A call with a [template](#templates) always replaces it, also when the template adds no arguments.
 
 ## Templates
@@ -84,14 +85,15 @@ The UI then shows a warning that names the template when its name is valid, and 
 
 - For `model` and `thinking`, see [model and thinking](#model-and-thinking). The call's `background` replaces the template's value; when neither sets it, the task runs in the foreground.
 - The child's launch arguments are, in this order: the call's `launch_args`, the template's `launchArgs`, and a `--append-system-prompt <absolute path>` pair for each prompt file. The extension's own flags follow them. The template's part comes last, so that the template's value wins for a flag that Pi reads once. This also applies to a flag that the check below does not know, such as a flag that another extension registers.
-- Pi expands a leading `~/` only in the values of `-e`, `--skill`, `--prompt-template`, `--theme`, and `--session-dir`. It resolves relative paths in the values of the first four from the child's working directory. No part of the extension or Pi expands `$VAR`, because the child starts without a shell. Use absolute paths in other values.
-- In a template's `launchArgs`, the extension resolves the value after `--extension`, `-e`, `--skill`, `--prompt-template`, or `--theme` when settings load, as for prompt files: a leading `~` expands to the home directory, and a relative path resolves from the directory of the file that holds the template. A `file://` URL stays unchanged, because Pi converts it to an absolute path. After `--extension` or `-e`, a value that starts with `builtin:`, `npm:`, `git:`, `http://`, `https://`, or `ssh://` also stays unchanged, because Pi installs or loads these sources by name. Pi reads other forms, such as `github:owner/repo`, as local paths, so the extension resolves them too. So a relative path in a template does not make the child read an extension, skill, prompt template, theme, or system prompt from the project directory. The extension does not know the flags that other extensions register. The call's `launch_args` stay unchanged.
-- A nested child reads the same global and project settings with the supervisor's trust decision, so it has the same templates.
+- Pi expands a value of `~` and a leading `~/` only in the values of `--extension` or `-e`, `--skill`, `--prompt-template`, `--theme`, `--agent-dir`, and `--session-dir`. It resolves relative paths in the values of the first five from the child's working directory. No part of the extension or Pi expands `$VAR`, because the child starts without a shell. Use absolute paths in other values.
+- In a template's `launchArgs`, the extension resolves the value of each `--agent-dir`, and after the first pass the value after `--extension`, `-e`, `--skill`, `--prompt-template`, or `--theme`, when settings load, as for prompt files: a leading `~` expands to the home directory, and a relative path resolves from the directory of the file that holds the template. A `file://` URL stays unchanged, because Pi converts it to an absolute path. After `--extension` or `-e`, a value that starts with `builtin:`, `npm:`, `git:`, `http://`, `https://`, or `ssh://` also stays unchanged, because Pi installs or loads such sources by name. Pi reads other forms, such as `github:owner/repo`, as local paths, so the extension resolves them too. Pi reads some values with these prefixes as local paths in the child's working directory ([Limitations](pi-compatibility.md#limitations)), so a git source in a template should name its host and repository path, such as `git:github.com/owner/repo`. A value that the extension resolves, or a package source that Pi accepts, does not make the child read an extension, skill, prompt template, theme, system prompt, or agent directory from the project directory. The extension does not know the flags that other extensions register. The call's `launch_args` stay unchanged.
+- A nested child reads the same global and project settings with the supervisor's trust decision, so it has the same templates. An `--agent-dir` in the child's launch arguments is the exception: the child then reads that agent directory's global settings and templates.
 
 A call fails before it starts a task in these cases:
 
 - The name is not a configured template. The error lists the valid names.
 - The call's `launch_args` sets a flag that takes one value and that the template's `launchArgs` also sets. The error names the flag and the template. The check covers these flags:
+  - `--agent-dir`, as a separate item before its directory, not as `--agent-dir=dir`
   - `--api-key`
   - `--name` or `-n`
   - `--session-dir`
@@ -100,7 +102,7 @@ A call fails before it starts a task in these cases:
   - `--exclude-tools` or `-xt`
   - `--export`
 
-The check does not cover flags that Pi collects, such as `-e`. Their values add to the template's values.
+The check also counts the `--flag=value` form of these flags on purpose, although Pi 1.7.0 reads it as an unknown flag, which an extension may register under that name. Like Pi, the check reads the other flags after the first pass. It does not cover flags that Pi collects, such as `-e`. Their values add to the template's values.
 
 The task has no `template` field; only its label holds the template name. It keeps the resolved model, thinking level, and launch arguments; for where they appear, see [task card details](interface.md#task-card-details) and the fields of [task pages](commands.md#task-pages).
 

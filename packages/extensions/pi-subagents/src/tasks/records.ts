@@ -5,6 +5,7 @@ import {
   type SessionEntry,
   type SessionStats
 } from "@earendil-works/pi-coding-agent";
+import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
 
 import { lateUsageOf } from "../background-result.ts";
@@ -28,7 +29,8 @@ export const runRecordSchema = z.object({
   description: z.string(),
   /** The requested selection; `end` records the applied one. */
   model: z.string(),
-  thinking: z.string(),
+  /** A resume passes it to the child after `--thinking`. */
+  thinking: z.enum(MODEL_THINKING_LEVELS),
   /** The requested extra Pi CLI arguments; a record without them requested none. */
   launch_args: z.array(z.string()).default([]),
   background: z.boolean(),
@@ -68,7 +70,7 @@ const fields = {
   thinking: z.string(),
   /** The latest run's requested selection; a resume that omits a value uses it again. */
   requested_model: z.string(),
-  requested_thinking: z.string(),
+  requested_thinking: runRecordSchema.shape.thinking,
   requested_launch_args: z.array(z.string()),
   background: z.boolean(),
   /** The latest run's start and end. */

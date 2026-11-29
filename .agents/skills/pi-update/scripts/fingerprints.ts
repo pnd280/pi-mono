@@ -176,8 +176,7 @@ export function fingerprintProbe({
       HOME: home,
       USERPROFILE: home,
       PI_CODING_AGENT_DIR: join(home, "agent"),
-      PI_OFFLINE: "1",
-      PI_TELEMETRY: "0"
+      PI_OFFLINE: "1"
     }
   };
 }

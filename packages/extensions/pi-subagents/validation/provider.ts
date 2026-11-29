@@ -340,10 +340,10 @@ export const FIXTURE_TEMPLATES = [
 const unknownTemplate = (name: string) => `Unknown template ${name}; the templates are fixture`;
 
 /**
- * Template calls that fail with `FIXTURE_TEMPLATES`, each with its error: an unknown name, the two templates that are left out, and a call flag that the template also sets.
+ * Template calls that fail with `FIXTURE_TEMPLATES`, each with its error: an unknown name, the two templates that are left out, a call flag that the template also sets, and a model that Pi would read as `--agent-dir`, which would replace the template's agent directory with the next argument.
  */
 export const REJECTED_TEMPLATE_CALLS: readonly (readonly [
-  { template: string; launch_args?: string[] },
+  { template: string; launch_args?: string[]; model?: string },
   string
 ])[] = [
   [{ template: "missing" }, unknownTemplate("missing")],
@@ -352,11 +352,15 @@ export const REJECTED_TEMPLATE_CALLS: readonly (readonly [
   [
     { template: "fixture", launch_args: ["-t", "bash"] },
     "launch_args cannot contain --tools: template fixture sets it"
+  ],
+  [
+    { template: "fixture", model: "--agent-dir" },
+    "model cannot be --agent-dir: Pi would read it and the next argument as an agent directory"
   ]
 ];
 
 /**
- * The global templates that `delegate-origins` calls in one turn, in order: `origin`, whose `launchArgs` name extension and skill paths, and two templates whose `launchArgs` hold a system prompt flag. Each child reports its origins.
+ * The global templates that `delegate-origins` calls in one turn, in order: `origin`, whose `launchArgs` name agent directory, extension, and skill paths, and two templates whose `launchArgs` hold a system prompt flag. Each child reports its origins.
  */
 export const ORIGIN_TEMPLATES = ["origin", "system-prompt", "append-system-prompt"] as const;
 

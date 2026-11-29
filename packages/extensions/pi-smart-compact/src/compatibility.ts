@@ -53,7 +53,7 @@ export type AutoCompaction = NativeSession["_runAutoCompaction"];
 
 export type ManualCompaction = AgentSession["compact"];
 
-export const inspectedPiVersion = "1.6.1";
+export const inspectedPiVersion = "1.7.0";
 
 /** Complete records for the reviewed API modules and installed bundled CLI, respectively. Never learn fingerprints from the running host: an unknown implementation must fail closed. */
 export const inspectedFingerprints: readonly Readonly<Record<string, string>>[] = [

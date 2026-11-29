@@ -128,7 +128,7 @@ async function executeWithSavedReference(
 
   const update: NonNullable<typeof onUpdate> = (value) => {
     const details = record(value.details);
-    // Pi 1.6.1 reports the path before the file closes, and replaces it with an error when saving fails.
+    // Pi 1.7.0 reports the path before the file closes, and replaces it with an error when saving fails.
     if (typeof details.fullOutputPath === "string") savedPath = details.fullOutputPath;
     else if (typeof details.fullOutputError === "string") savedPath = undefined;
     onUpdate?.(value);

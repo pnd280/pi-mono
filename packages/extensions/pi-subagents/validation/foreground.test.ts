@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
@@ -676,7 +676,7 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         });
         const templateRuns = await runEntries();
 
-        // An unknown or left-out template, and a call flag that the template also sets, fail before a task, record, or process exists.
+        // An unknown or left-out template, a call flag that the template also sets, and a model of `--agent-dir` fail before a task, record, or process exists.
         await host.prompt("template-rejected");
         const failed = (await host.results()).slice(-REJECTED_TEMPLATE_CALLS.length);
         expect(failed.map((result) => [result.isError, contentText(result.content)])).toEqual(
@@ -685,7 +685,7 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         expect(await runEntries()).toBe(templateRuns);
         expect(await taskList(host)).toHaveLength(4);
 
-        // No call checked the launch arguments of a saved run record. A resume that would reuse a rejected one fails before a record or process exists, and leaves the child file unchanged.
+        // No call checked the launch arguments of a saved run record. A resume that would reuse a rejected one fails before a record or process exists, and leaves the child file unchanged. A newer saved run with a thinking level that Pi lacks does not replace it.
         const [flag, error] = REJECTED_LAUNCH_ARGS.find(([arg]) => arg === "--thinking")!;
         const latest = (await host.entries())
           .flatMap((entry) =>
@@ -697,11 +697,19 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           .at(-1)!;
         const { sessionId, sessionFile } = await host.state();
         await host.stop();
-        SessionManager.open(sessionFile!).appendCustomEntry(RUN_ENTRY, {
+        const saved = SessionManager.open(sessionFile!);
+        const refusedRun = randomUUID();
+        saved.appendCustomEntry(RUN_ENTRY, {
           ...latest,
-          run_id: randomUUID(),
+          run_id: refusedRun,
           previous_run_id: latest.run_id,
           launch_args: [flag, "low"]
+        });
+        saved.appendCustomEntry(RUN_ENTRY, {
+          ...latest,
+          run_id: randomUUID(),
+          previous_run_id: refusedRun,
+          thinking: "--agent-dir"
         });
         const restored = await start({ sessionId });
         const restoredRuns = (await restored.entries()).filter(isRunEntry);
@@ -721,6 +729,12 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
      * The path values of the `origin` template file. The template's directory and the project each hold a file at `path` that adds `ORIGIN_<TEMPLATE|PROJECT>_<kind>` to the child's system prompt. The comment of each row names the defect that the earlier rows cannot catch. The kinds are in sorted order.
      */
     const sources = [
+      // The child receives the `--agent-dir` value unresolved and reads its global settings and extensions from the project. Each agent directory gets a copy of the fixture's settings, which load the provider.
+      {
+        args: ["--agent-dir", "agent-origin"],
+        path: "agent-origin/extensions/origin.ts",
+        kind: "AGENT"
+      },
       // The child receives `launchArgs` unresolved and loads `./` from the project.
       { args: ["-e", "./origin.ts"], path: "origin.ts", kind: "EXTENSION" },
       // The remote-source exemption covers a package-like value that Pi reads as a local path.
@@ -753,6 +767,12 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         );
         await Promise.all(writes);
         await Promise.all([
+          ...Object.values(scopes).map((base) =>
+            copyFile(
+              join(directory, "agent", "settings.json"),
+              join(base, "agent-origin", "settings.json")
+            )
+          ),
           writeFile(
             join(scopes.TEMPLATE, "origin.json"),
             JSON.stringify({

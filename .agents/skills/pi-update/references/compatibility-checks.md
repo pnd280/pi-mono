@@ -83,6 +83,8 @@ Review background and cache requests, billing and usage, credentials, writes, cl
 
 Review version claims, mirrored types, fake providers, process harnesses, and external adapters. Type-correct fakes can hide integration mismatches; identify where real offline Pi is needed and where external checks remain necessary.
 
+When a release adds or changes a CLI flag, review the consumers that enumerate Pi's flags, such as the [subagent launch checks](../../../../packages/extensions/pi-subagents/docs/pi-compatibility.md#launch-and-stop). Establish how Pi consumes the flag, not only whether it takes a value, and review the values that a consumer appends itself as well as user-supplied arguments. When a release removes an environment variable or a settings key, search fixtures, launchers, and probes for it, and delete the dead entries.
+
 ## Terminal behaviour
 
 Use [offline display scenarios](../../../../packages/extensions/pi-tool-display/docs/validation.md) with isolated settings, files, and history. Check applicable regular/fullscreen modes, thinking, expansion, themes and widths, repeated reload, and replay without reexecution. Retain fixtures through replay and exit all fixture sessions before removing them.

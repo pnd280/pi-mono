@@ -16,8 +16,7 @@ it("builds a probe with only its explicit extension and an allow-listed environm
     AWS_PROFILE: "personal",
     GOOGLE_APPLICATION_CREDENTIALS: "/personal/credentials.json",
     NODE_OPTIONS: "--import=/personal/extension.mjs",
-    PI_OFFLINE: "0",
-    PI_TELEMETRY: "1"
+    PI_OFFLINE: "0"
   });
   const probe = fingerprintProbe({
     cli: "/installed/cli.js",
@@ -36,7 +35,6 @@ it("builds a probe with only its explicit extension and an allow-listed environm
     HOME: "/isolated",
     USERPROFILE: "/isolated",
     PI_CODING_AGENT_DIR: join("/isolated", "agent"),
-    PI_OFFLINE: "1",
-    PI_TELEMETRY: "0"
+    PI_OFFLINE: "1"
   });
 });

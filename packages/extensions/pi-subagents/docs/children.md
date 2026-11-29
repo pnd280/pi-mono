@@ -10,7 +10,7 @@ Each [task](../GLOSSARY.md#tasks-and-processes) run starts a [child](../GLOSSARY
 - Children inherit the environment, working directory, and project-trust decision.
 - Children load their own configured extensions and tools. When Pi reports an absolute source path for this package, children also load it through `-e`; otherwise, their settings must load it.
 - A child whose settings load another copy of the package fails to launch.
-- Other supervisor CLI flags, including the supervisor's own `-e`, `--tools`, `--session-dir`, and `--no-session`, are not forwarded.
+- Other supervisor CLI flags, including the supervisor's own `-e`, `--tools`, `--session-dir`, and `--no-session`, are not forwarded. By default, children use the supervisor's agent directory: Pi applies a supervisor's `--agent-dir` by setting `PI_CODING_AGENT_DIR`, which children inherit. An `--agent-dir` in a child's [launch arguments](tasks.md#launch-arguments) replaces it for that child.
 - A child gets the selected [launch arguments](tasks.md#launch-arguments), with those of its [template](tasks.md#what-a-call-receives), before the flags that the extension sets.
 
 Because a child loads its own extensions, a model that an extension registers is available to it only under the conditions in [model and thinking](tasks.md#model-and-thinking).

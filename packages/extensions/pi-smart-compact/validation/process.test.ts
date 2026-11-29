@@ -102,7 +102,13 @@ async function runPi(directory: string, scenario: string, args: string[]) {
   });
   child.child.stdin?.end();
   const { stdout, stderr } = await child;
-  assert.equal(stderr, "");
+  // From Pi 1.7.0, print and JSON modes write the startup availability refresh's failure to stderr as a `models.json` warning.
+  assert.equal(
+    stderr,
+    scenario === "auth-failure"
+      ? "Warning: models.json error: Availability refresh: API key auth failed for provider summary-compaction-fixture: Offline summary authentication failed\n"
+      : ""
+  );
   const trace: Trace = (await readFile(tracePath, "utf8"))
     .trim()
     .split("\n")

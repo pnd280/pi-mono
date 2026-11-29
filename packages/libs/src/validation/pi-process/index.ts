@@ -108,8 +108,7 @@ export async function createPiLaunch(options: {
         TMP: join(directory, "tmp"),
         TEMP: join(directory, "tmp"),
         PI_CODING_AGENT_DIR: join(directory, "agent"),
-        PI_OFFLINE: "1",
-        PI_TELEMETRY: "0"
+        PI_OFFLINE: "1"
       },
       // Pi awaits its shutdown on SIGTERM, so a stalled shutdown would outlive a run timeout.
       killSignal: "SIGKILL"

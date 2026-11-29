@@ -37,7 +37,7 @@ const loadChild = lazyImport(() => import("../child/run.ts"));
 export type LaunchContext = {
   /** The current model as `provider/id`; without one, a new task must name a model. */
   model: string | undefined;
-  thinking: string;
+  thinking: RunRecord["thinking"];
   cwd: string;
   trusted: boolean;
   parentSession: string | undefined;
@@ -47,7 +47,7 @@ export type LaunchContext = {
 export type Selection = {
   launch: LaunchContext;
   model: string;
-  thinking: string;
+  thinking: RunRecord["thinking"];
   launchArgs: string[];
 };
 

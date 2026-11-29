@@ -77,7 +77,34 @@ const OWNED_FLAGS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * Pi's flags that take the next argument whatever it is. Last in `launch_args`, one would take the extension's `--mode`, and the child would wait on stdin instead of starting RPC. No other flag, including those that extensions register, takes the `--mode` that follows the launch arguments.
+ * Pi's first pass over its arguments: up to `--`, it takes out each `--agent-dir` and the token after it, whatever that token is, and parses the remaining tokens only afterwards. Both lists keep each token's index, in order; a missing directory is `undefined`. Pi uses the last directory and reads `--agent-dir=value` as an unknown flag.
+ */
+function takeAgentDirs(args: readonly string[]): {
+  agentDirs: [index: number, dir: string | undefined][];
+  rest: [index: number, arg: string][];
+} {
+  const agentDirs: [number, string | undefined][] = [];
+  const rest: [number, string][] = [];
+  let taking = false;
+  let ended = false;
+
+  for (const [index, arg] of args.entries()) {
+    if (taking) {
+      taking = false;
+      agentDirs.push([index, arg]);
+    } else if (ended || arg !== "--agent-dir") {
+      ended ||= arg === "--";
+      rest.push([index, arg]);
+    } else taking = true;
+  }
+
+  if (taking) agentDirs.push([args.length, undefined]);
+
+  return { agentDirs, rest };
+}
+
+/**
+ * Pi's flags that take the next remaining token after the `--agent-dir` pass, whatever it is. Last in `launch_args`, one would take the extension's `--mode`, and the child would wait on stdin instead of starting RPC. No other flag, including those that extensions register, takes the `--mode` that follows the launch arguments.
  */
 const VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--api-key",
@@ -100,7 +127,7 @@ const VALUE_FLAGS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Throws when a launch argument is a flag that another parameter owns, alone or as `flag=value`, or `--`, or when the last argument is a flag that needs a value. A value that equals such a flag also fails. Pi reads every argument after `--` as a message, so `--` would hide the extension's trust flag; a trust flag itself is harmless, because the extension's later one wins. The messages name the arguments as `field`.
+ * Throws when a launch argument is a flag that another parameter owns, alone or as `flag=value`, or `--`, when an `--agent-dir` has no directory, or when the last argument that remains after the `--agent-dir` pairs is a flag that needs a value. A value that equals an owned flag or `--` also fails. Pi reads every argument after `--` as a message, so `--` would hide the extension's trust flag; a trust flag itself is harmless, because the extension's later one wins. The messages name the arguments as `field`.
  */
 export function checkLaunchArgs(args: readonly string[], field = "launch_args"): void {
   for (const arg of args) {
@@ -113,12 +140,16 @@ export function checkLaunchArgs(args: readonly string[], field = "launch_args"):
       );
   }
 
-  const last = args.at(-1);
+  const { agentDirs, rest } = takeAgentDirs(args);
+  if (agentDirs.some(([, dir]) => !dir))
+    throw new Error(`${field} cannot contain --agent-dir without a directory`);
+
+  const last = rest.at(-1)?.[1];
   if (last !== undefined && VALUE_FLAGS.has(last))
     throw new Error(`${field} cannot end with ${last}: give it a value`);
 }
 
-/** Pi's flags whose local path values a child resolves from its own working directory. */
+/** Pi's flags whose local path values a child resolves from its own working directory, besides `--agent-dir`. */
 const PATH_FLAGS: ReadonlySet<string> = new Set([
   "--extension",
   "-e",
@@ -133,29 +164,33 @@ const PATH_FLAGS: ReadonlySet<string> = new Set([
 const REMOTE_SOURCE = /^(?:builtin:|npm:|git:|https?:\/\/|ssh:\/\/)/;
 
 /**
- * The arguments with each local path value of a path flag, such as `-e`, replaced by `resolvePath(value)`. Pi converts a `file://` URL to an absolute path. Pi reads the token after a value flag as its value, so a path flag that is another flag's value is not a flag.
+ * The arguments, in their order, with each `--agent-dir` value and each local path value of a path flag, such as `-e`, replaced by `resolvePath(value)`. Pi converts a `file://` URL to an absolute path. Pi first takes out the `--agent-dir` pairs, then reads the token after a value flag as its value, so a path flag that is another flag's value is not a flag.
  */
 export function resolveLaunchPaths(
   args: readonly string[],
   resolvePath: (path: string) => string
 ): string[] {
+  const resolved = [...args];
+  const { agentDirs, rest } = takeAgentDirs(args);
+
+  for (const [index, dir] of agentDirs) {
+    if (dir !== undefined && !dir.startsWith("file://")) resolved[index] = resolvePath(dir);
+  }
+
   let flag: string | undefined;
 
-  return args.map((arg) => {
+  for (const [index, arg] of rest) {
     const owner = flag;
     flag = undefined;
 
     if (owner !== undefined) {
       const remote = (owner === "-e" || owner === "--extension") && REMOTE_SOURCE.test(arg);
       const local = !remote && !arg.startsWith("file://");
+      if (PATH_FLAGS.has(owner) && local) resolved[index] = resolvePath(arg);
+    } else if (VALUE_FLAGS.has(arg)) flag = arg;
+  }
 
-      return PATH_FLAGS.has(owner) && local ? resolvePath(arg) : arg;
-    }
-
-    if (VALUE_FLAGS.has(arg)) flag = arg;
-
-    return arg;
-  });
+  return resolved;
 }
 
 /** Pi keeps all values of these flags; for the other value flags, the last value wins. */
@@ -182,12 +217,13 @@ function singleValueFlag(arg: string): string | undefined {
   return VALUE_FLAGS.has(name) && !LIST_FLAGS.has(name) ? name : undefined;
 }
 
-/** The single-value flags that the arguments set. Pi reads the token after a value flag as its value. */
+/** The single-value flags that the arguments set. After the `--agent-dir` pass, Pi reads the token after a value flag as its value. */
 function singleValueFlags(args: readonly string[]): string[] {
-  const flags: string[] = [];
+  const { agentDirs, rest } = takeAgentDirs(args);
+  const flags: string[] = agentDirs.length ? ["--agent-dir"] : [];
   let isValue = false;
 
-  for (const arg of args) {
+  for (const [, arg] of rest) {
     if (isValue) {
       isValue = false;
       continue;

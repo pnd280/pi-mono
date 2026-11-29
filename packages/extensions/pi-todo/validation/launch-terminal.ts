@@ -25,8 +25,7 @@ process.exitCode = await runTerminalLauncher({
           },
           compaction: { enabled: false },
           retry: { enabled: false },
-          enableAnalytics: false,
-          enableInstallTelemetry: false
+          enableAnalytics: false
         })
       );
     });
