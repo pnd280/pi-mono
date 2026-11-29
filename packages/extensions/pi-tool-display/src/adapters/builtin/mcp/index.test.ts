@@ -1,19 +1,12 @@
-import { initTheme, type AgentToolResult, type ToolInfo } from "@earendil-works/pi-coding-agent";
+import { initTheme, type AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { createToolDisplayRenderers } from "pi-tool-display/renderers";
 import { beforeAll, expect, it } from "vite-plus/test";
 
 import { keybindingHints, plainTheme as theme } from "../../../test-fixture.ts";
 import { builtinMcpAdapter } from "./index.ts";
+import { builtinMcpToolInfo } from "./test-fixture.ts";
 
-// Mirrors Pi 1.7.0 `createMcpToolDefinition` for a server that omits `properties`.
-const info: ToolInfo = {
-  name: "mcp__exa__web_search_exa",
-  exposure: "direct",
-  namespace: { name: "mcp__exa", description: "Tools in the mcp__exa namespace." },
-  description: "Search the web.",
-  parameters: { type: "object", properties: {} },
-  sourceInfo: { path: "builtin:mcp", source: "builtin", scope: "user", origin: "top-level" }
-};
+const info = builtinMcpToolInfo("exa", "web_search_exa");
 const adapter = builtinMcpAdapter(info)!;
 
 function result(details: unknown, text = "Title: Vite+ release notes"): AgentToolResult<unknown> {

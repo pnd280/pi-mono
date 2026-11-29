@@ -2,7 +2,7 @@
 
 [pi-tool-display](../README.md)
 
-> Last verified against Pi 1.7.0 with a source review of the Pi 1.6.1 to 1.7.0 changes, the fingerprint check, the offline package checks with the API and CLI suites on Linux, and an offline tmux run of the [terminal launcher](validation.md#terminal-launcher) in regular and fullscreen mode that covered grouped calls, streaming, cancellation, mode cycling with **Ctrl+O**, thinking toggles, a visible notice that splits a group, `/reload` twice, replay without re-execution, and, in a separate scripted session, the OSC 7577 resume report with a dummy `OSC7577_TOKEN`, which `!` commands do not inherit. Not covered: a physical terminal; suspending with **Ctrl+Z** after a mode switch; an abort that leaves calls of a batch unstarted; user `!` rows that Pi moves into the chat when a run settles; the `diff`, output expansion, `images`, `filenames`, MCP, and nested-instruction scenarios, the light theme, and the other manual [terminal checks](validation.md); idle cache-warming and dropped-reasoning notices, which need a live provider; a shell timeout whose background processes outlive the shell; a `bash` result whose full output could not be saved; mouse clicks and image protocols, including Kitty image rows in regular mode; a terminal that sets `OSC7577_TOKEN` itself; the Rex terminal; a live `registerToolRenderer` resolver; live MCP services; shutdown cleanup on **Ctrl+Break** in a Windows console; and other platforms.
+> Last verified against Pi 1.7.0 with a source review of the Pi 1.6.1 to 1.7.0 changes, the fingerprint check, the offline package checks with the API and CLI suites on Linux, and an offline tmux run of the [terminal launcher](validation.md#terminal-launcher) in regular and fullscreen mode that covered grouped calls, streaming, cancellation, mode cycling with **Ctrl+O**, thinking toggles, a visible notice that splits a group, `/reload` twice, replay without re-execution, and, in a separate scripted session, the OSC 7577 resume report with a dummy `OSC7577_TOKEN`, which `!` commands do not inherit. Not covered: a physical terminal; suspending with **Ctrl+Z** after a mode switch; an abort that leaves calls of a batch unstarted; user `!` rows that Pi moves into the chat when a run settles; the `diff`, output expansion, `images`, `filenames`, and nested-instruction scenarios, the light theme, and the other manual [terminal checks](validation.md); idle cache-warming and dropped-reasoning notices, which need a live provider; a shell timeout whose background processes outlive the shell; a `bash` result whose full output could not be saved; mouse clicks and image protocols, including Kitty image rows in regular mode; a terminal that sets `OSC7577_TOKEN` itself; the Rex terminal; a live `registerToolRenderer` resolver; live MCP services; shutdown cleanup on **Ctrl+Break** in a Windows console; and other platforms.
 
 A _fingerprint_ is a hash of an inspected private Pi method's source. The [host compatibility owner](../src/host/compatibility.ts) exports the inspected Pi version as `inspectedPiVersion`. Host integration follows the [shared provenance and version policy](../../../../.agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints) so recorded wrappers can compose across reload and restoration.
 
@@ -94,8 +94,7 @@ Verify [native observation](../GLOSSARY.md#interpretation) against [native tools
 - [ ] MCP tools discovered through codemode keep built-in provenance.
 - [ ] MCP tools discovered through codemode keep their unsanitised identity in details, including normalised namespaces and collision-suffixed names.
 - [ ] Selection doesn't depend on direct exposure or on decoding names.
-- [ ] The [built-in MCP fixture](../src/adapters/builtin/mcp/index.test.ts) still mirrors Pi's private `createMcpToolDefinition` projection.
-- [ ] External `pi-mcp-adapter` tools keep their separate provenance contract.
+- [ ] The [built-in MCP fixture](../src/adapters/builtin/mcp/test-fixture.ts) still mirrors Pi's private `createMcpToolDefinition` projection.
 
 ### Transcript
 
@@ -207,4 +206,3 @@ Pi 1.5.2 supplies `KeybindingHints` in renderer contexts, `messageId` and `times
 
 - No automated test covers discovery through the real built-in MCP extension, including codemode discovery, deferred exposure, normalised namespaces, collision-suffixed names, and original identities. Synthetic registrations cover adapter selection and result-identity display.
 - No automated test covers rows that Pi inserts on `agent_settled`, a cache-warming notice that Pi extends in place, or the shell timeout status that names the shell's exit code.
-- External adapter fixtures don't establish compatibility with the live adapters.

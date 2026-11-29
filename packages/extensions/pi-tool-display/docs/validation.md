@@ -68,7 +68,7 @@ Setup: fullscreen fixture, compact mode.
 | Click cards, groups, summary lines, `▴ collapse` bars, and notice headers with Shift, Alt, or Ctrl held.       | Nothing expands, collapses, or opens.                                                                                     |
 | Scroll with the wheel in each mode.                                                                            | The transcript scrolls.                                                                                                   |
 | In regular mode, use the terminal's mouse selection.                                                           | The terminal keeps mouse control.                                                                                         |
-| Check MCP and generic [card layout](presentation.md#card-layout) in dark and light, wide and narrow.           | Arguments stay visible.                                                                                                   |
+| Run `public` in dark and light, wide and narrow.                                                               | The generic `Called display_fixture_read(…)` [card](presentation.md#card-layout) keeps its arguments visible.             |
 | Repeat with other specialised cards, collapsed and expanded.                                                   | Parameter blocks stay hidden.                                                                                             |
 | In `summary` and `thinking`, watch streaming, replay, resize, and **Ctrl+T** in every mode.                    | Assistant prose keeps one `•` marker with [hanging alignment](presentation.md#assistant-prose).                           |
 | Repeat while inspecting user messages, thinking, and diagnostics.                                              | These rows have no assistant markers.                                                                                     |
@@ -257,56 +257,6 @@ Setup: a TUI session with Pi's built-in `codemode` enabled.
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | Run a short script, then a script that throws an error.    | Each finished card shows `Took` with Pi's time in `dim`, and no `Wall time` header. |
 | Run `/reload`, then compare both cards with the live ones. | The replayed cards show the same times.                                             |
-
-### pi-mcp-adapter
-
-Install `pi-mcp-adapter` separately for `mcp`; it is not a workspace dependency. The offline [stdio backend](../validation/mcp-server.ts) does no network or filesystem work. MCP caches and output stay inside the fixture.
-
-1. Create a [terminal fixture using the shared launcher](#terminal-launcher), then exit.
-2. In the printed fixture directory, create `agent/mcp.json` with the following configuration. Replace `/absolute/path/to/pi-mono` with your checkout path:
-
-   ```json
-   {
-     "mcpServers": {
-       "display": {
-         "command": "node",
-         "args": [
-           "/absolute/path/to/pi-mono/packages/extensions/pi-tool-display/validation/mcp-server.ts"
-         ],
-         "lifecycle": "eager"
-       },
-       "direct": {
-         "command": "node",
-         "args": [
-           "/absolute/path/to/pi-mono/packages/extensions/pi-tool-display/validation/mcp-server.ts"
-         ],
-         "lifecycle": "eager",
-         "directTools": true
-       }
-     }
-   }
-   ```
-
-3. Reopen that fixture from the workspace root, using its printed path and the installed package entry point:
-
-   ```sh
-   vpr 'pi-tool-display#validate:terminal' regular --reuse /tmp/pi-tool-display-terminal-EXAMPLE \
-     -e /absolute/path/to/node_modules/pi-mcp-adapter/index.ts \
-     --tools 'mcp,mcpScript,mcp__display,direct_echo'
-   ```
-
-4. Enter `mcp` and wait for `Fixture finished: mcp`. Check collapsed and expanded cards against the expectations below, then run `/reload`.
-5. Exit, then repeat the command with `fullscreen` instead of `regular` to check replay. Keep the `--reuse`, `-e`, and `--tools` arguments.
-
-| Do                                                                                                          | Expect                                                        |
-| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Inspect resolved echo calls.                                                                                | Headings show `display.echo` or `direct.echo`.                |
-| Inspect connection and description calls.                                                                   | Headings keep their action and target.                        |
-| Inspect images, resources, and returned errors.                                                             | They stay visible beneath their call.                         |
-| Inspect large output in both card modes.                                                                    | The saved-output reference stays visible.                     |
-| Omit [`showParameters`](../README.md#configuration), then try `false` and `true`, with `/reload` each time. | Arguments and script code stay visible in each configuration. |
-| Expand a card with long parameters.                                                                         | The compact preview expands to the full parameters.           |
-| Set an exact-name [`original` override](../README.md#configuration).                                        | The card uses the tool owner's renderer.                      |
 
 ### Nested-instruction notices
 

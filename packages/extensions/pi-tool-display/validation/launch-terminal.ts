@@ -10,7 +10,7 @@ Creates disposable files, settings, temporary output, and session history.
 Prints their directory and retains it after exit for replay.
 Use --reuse with that directory to reopen it without resetting files.
 Additional arguments are passed to the installed Pi executable.
-Send any message to list the fixture prompts; mcp requires MCP fixture setup.`,
+Send any message to list the fixture prompts.`,
   createWorkspace: createFixtureWorkspace,
   launch: fixtureLaunch,
   describe: (directory) => [`Fixture directory: ${directory}`]

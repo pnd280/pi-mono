@@ -202,7 +202,7 @@ export type ResultTextPart = {
 };
 
 export type DisplayNotice =
-  | { kind: "info" | "unavailable" | "warning" | "error"; text: string }
+  | { kind: "info" | "unavailable" | "warning"; text: string }
   | { kind: "reference"; label: string; value: string };
 
 export type ResultSummary = {
@@ -286,13 +286,8 @@ export type DisplayProgress = {
 export type McpFacts = {
   server: string;
   tool: string;
-  outcome: "transport-error" | "returned-error" | "cancelled" | "success" | "unavailable";
   /** Ordered media labels only; Pi owns image bytes and their rendering. */
-  content: (
-    | { type: "text"; text: string }
-    | { type: "media"; mimeType: string }
-    | { type: "resource"; uri: string; text?: string }
-  )[];
+  content: ({ type: "text"; text: string } | { type: "media"; mimeType: string })[];
 };
 
 /** Internal summary contract; not part of the public renderer API yet. */
@@ -335,7 +330,7 @@ export type SummaryNotice = {
  * Callbacks receive borrowed arguments and results; never mutate or persist them. `docs/adapters.md` and `docs/renderers.md` own which arguments callbacks receive, which callbacks standalone cards skip, and how a throwing callback falls back.
  */
 export type ToolDisplayAdapter = {
-  /** Stable contract ID. `pi:*`, `pi-mcp-adapter:*`, and `generic` are reserved. */
+  /** Stable contract ID. `pi:*` and `generic` are reserved. */
   id: string;
   family: ToolFamily;
   /** When true, show parameters regardless of `showParameters`. Otherwise, follow that setting. */
@@ -382,7 +377,7 @@ export type ToolDisplayAdapter = {
       expanded: boolean;
     }
   ): ResultSummary | undefined;
-  /** Report a structured result outcome; never infer it from ordinary output text. Cancellation takes precedence over failure, and neither can be downgraded by success or unavailable metadata. Omission uses Pi's outcome and MCP facts. */
+  /** Report a structured result outcome; never infer it from ordinary output text. Cancellation takes precedence over failure, and neither can be downgraded by success or unavailable metadata. Omission keeps the matching transcript call's recorded outcome, or Pi's error flag when the card has no transcript call. */
   outcome?(result: BorrowedToolResult): Outcome | undefined;
   /** Declare details.fullOutputPath meaningful to the CLI; standalone renderers never load it. */
   savedOutput?: boolean;

@@ -239,15 +239,10 @@ function cardMeaning({
 }): CardInterpretation {
   const mcp = adapter.mcp?.(args, result);
   const reported = result && !pending ? adapter.outcome?.(result) : undefined;
-  const outcomes = [recorded, reported, pending ? undefined : mcp?.outcome];
+  const outcomes = [recorded, reported];
   let outcome: Outcome = "success";
   if (outcomes.includes("cancelled")) outcome = "cancelled";
-  else if (
-    outcomes.some(
-      (value) => value === "failure" || value === "transport-error" || value === "returned-error"
-    )
-  )
-    outcome = "failure";
+  else if (outcomes.includes("failure")) outcome = "failure";
   else if (outcomes.includes("unavailable")) outcome = "unavailable";
 
   return { adapter, pending, outcome, mcp };

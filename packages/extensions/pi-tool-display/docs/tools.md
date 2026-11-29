@@ -12,7 +12,6 @@ When a tool is not the verified tool that a card expects, it keeps its own rende
 | Pi's built-in `codemode`                                                 | [Codemode](#codemode)                       |
 | Pi's built-in MCP server tools                                           | [MCP tools](#mcp-tools)                     |
 | Pi's built-in `tool_search`, and the one from pi-profiles                | [Tool search](#tool-search)                 |
-| `pi-mcp-adapter`                                                         | [MCP adapter](#mcp-adapter)                 |
 | `pi-read`                                                                | [Selective read](#selective-read)           |
 | `pi-smart-compact`                                                       | [Smart compact](#smart-compact)             |
 | `pi-subagents`                                                           | [Subagents](#subagents)                     |
@@ -71,7 +70,7 @@ MCP server tools from Pi's built-in MCP extension appear as cards with the serve
 - When Pi truncated the output and saved it, compact cards add an "MCP output truncated; expand to inspect retained output." warning and a "Saved output" reference. Expanded cards keep Pi's warning and reference in the retained output, without adding them again.
 - If saving failed, the card adds no notice, and the truncation text stays in the output.
 
-Every call counts once in the shared MCP category of summary lines, together with [MCP adapter](#mcp-adapter) calls.
+Every call counts once in the MCP category of summary lines.
 
 Limits:
 
@@ -100,30 +99,6 @@ The `tool_search` that [pi-profiles](../../pi-profiles/docs/tools.md#tool-search
 - Failure warnings name the adapter `pi-profiles:tool_search`.
 - The card does not show which loaded tools a profile deferred, because the result does not record it.
 - When a match belongs to a deferred [group](../../pi-profiles/docs/tools.md#groups), pi-profiles also loads the group's other tools. The result does not name them, so the card does not show them.
-
-## MCP adapter
-
-MCP tool calls from [`pi-mcp-adapter`](https://github.com/nicobailon/pi-mcp-adapter) get cards that show the resolved `server.tool` name, the arguments, and script operation counts.
-
-- Gateway summaries show the action and target.
-- All MCP cards show arguments, even with `showParameters: false`, because names alone may not identify the call. Long arguments and scripts use [previews](presentation.md#card-layout) until expanded.
-- JSON strings are shown as given, never parsed or repaired.
-- The heading shows the resolved `server.tool` when the result records it, and otherwise the requested name.
-- MCP calls stay individual cards outside exploration groups. Calls other than scripts use output previews.
-- A confirmed cancellation uses `warning`.
-- Direct resource URIs and references to omitted raw MCP results appear on expansion.
-- Truncation, saved-output references, and script operation failures stay visible when collapsed.
-- Expanded cards keep the output guard's warning and saved-output reference in the published text, without adding them again. Script operation failures stay separate notices.
-
-Completed scripts summarise their recorded operations. Calls, searches, descriptions, and evaluations each count as operations:
-
-- When the script and all recorded operations succeed, a nonzero total replaces the emitted text in compact mode. Expansion restores that text.
-- Failed or unfinished operations keep an output preview beside the total, with separate warning counts. An operation with `ok: false` and `error: "incomplete"` counts as unfinished, not failed.
-- Scripts with no recorded operations show `0 MCP operations` and keep an output preview.
-- Malformed operation records give an output preview without a summary.
-- Failed or cancelled scripts keep their operation count and diagnostic output, even if their recorded operations succeeded.
-
-It shares the [MCP summary category](#mcp-tools). MCP-like tools from the SDK or other packages keep any supplied renderer, or get generic cards if they have none.
 
 ## Selective read
 

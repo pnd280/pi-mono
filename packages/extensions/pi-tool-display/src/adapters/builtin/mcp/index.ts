@@ -7,7 +7,6 @@ import type {
   McpFacts,
   ToolDisplayAdapter
 } from "../../../contracts.ts";
-import { mcpContent } from "../../mcp-content.ts";
 import { truncationNotices } from "../../truncation.ts";
 
 const SOURCE_PATH = "builtin:mcp";
@@ -40,8 +39,12 @@ function mcpFacts(_args: unknown, result?: BorrowedToolResult): McpFacts | undef
   return {
     server: identity.server,
     tool: identity.tool,
-    outcome: "success",
-    content: mcpContent(result.content)
+    // Pi keeps the image bytes; the facts carry ordered text and media labels.
+    content: result.content.map((block) =>
+      block.type === "text"
+        ? { type: "text", text: block.text }
+        : { type: "media", mimeType: block.mimeType }
+    )
   };
 }
 

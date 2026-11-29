@@ -60,11 +60,14 @@ describe("tool display renderers", () => {
         return {
           server: "docs",
           tool,
-          outcome: tool === "cancelled" ? "cancelled" : "success",
           content: [{ type: "text", text: `typed ${tool}` }]
         };
       },
-      outcome: (supplied) => (supplied.details === "failed" ? "failure" : "success")
+      outcome: (supplied) => {
+        if (supplied.details === "failed") return "failure";
+
+        return supplied.details === "cancelled" ? "cancelled" : "success";
+      }
     };
     const renderer = createPublicRenderers("lookup", adapter);
     const current = context({ args: { query: "needle" } });

@@ -438,20 +438,8 @@ function mcpItems(facts: McpFacts, p: Projection): TreeItem[] {
 
     flushRun();
 
-    if (block.type === "media") {
-      const text = `${reference("[Media: ", block.mimeType, p)}${p.theme.fg("dim", "]")}`;
-      items.push({ rows: output(text, p, Number.MAX_SAFE_INTEGER) });
-      continue;
-    }
-
-    const parts: ResultTextPart[] = [
-      { kind: "annotation", text: "Resource: " },
-      { kind: "value", text: block.uri },
-      ...(block.text && !replacesOutput(p)
-        ? [{ kind: "output" as const, text: `\n${block.text}` }]
-        : [])
-    ];
-    items.push({ rows: resultPartRows(parts, p, 10, { outputColor: color }) });
+    const text = `${reference("[Media: ", block.mimeType, p)}${p.theme.fg("dim", "]")}`;
+    items.push({ rows: output(text, p, Number.MAX_SAFE_INTEGER) });
   }
 
   flushRun();
@@ -744,9 +732,7 @@ function notices(result: BorrowedToolResult, p: Projection): string[] {
       notice.kind === "reference"
         ? reference(`${displayText(notice.label)}: `, notice.value, p)
         : p.theme.fg(
-            ({ info: "dim", unavailable: "muted", warning: "warning", error: "error" } as const)[
-              notice.kind
-            ],
+            ({ info: "dim", unavailable: "muted", warning: "warning" } as const)[notice.kind],
             displayText(notice.text)
           );
 
@@ -776,7 +762,7 @@ function notices(result: BorrowedToolResult, p: Projection): string[] {
 }
 
 function annotateResult(items: TreeItem[], annotations: string[]): ResultBody {
-  // Call-level notices follow the output, but must not become children of an unrelated final media/resource. With one result item they continue its body; with several, they form a final branch. Without items they continue the root.
+  // Call-level notices follow the output, but must not become children of an unrelated final media item. With one result item they continue its body; with several, they form a final branch. Without items they continue the root.
   if (items.length === 1) appendDetails(items, annotations);
   else if (items.length > 1 && annotations.length) items.push({ rows: [...annotations] });
   else return { items, annotations, panel: [] };
@@ -811,16 +797,7 @@ function resultBody(current: BorrowedToolResult, p: Projection): ResultBody {
 
     return {
       items: body.items,
-      annotations: [
-        ...(p.outcome === "failure" && facts.outcome === "transport-error"
-          ? message("Transport error", p, "error")
-          : []),
-        ...(p.outcome === "failure" && facts.outcome === "returned-error"
-          ? message("Tool returned an error", p, "error")
-          : []),
-        ...(!change.patch ? change.rows : []),
-        ...body.annotations
-      ],
+      annotations: [...(!change.patch ? change.rows : []), ...body.annotations],
       panel: change.patch ? patchPanel(change.patch, p, change.rows) : []
     };
   }

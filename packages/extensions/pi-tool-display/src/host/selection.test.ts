@@ -1,27 +1,27 @@
 import { expect, it } from "vite-plus/test";
 
-import { mcpToolInfo } from "../adapters/pi-mcp-adapter/test-fixture.ts";
+import { builtinMcpToolInfo } from "../adapters/builtin/mcp/test-fixture.ts";
 import { loadDisplaySettings } from "../settings.ts";
 import { selectAdapter } from "./selection.ts";
 
 const owner = { renderCall: () => ({ render: () => [], invalidate() {} }) };
 
+const mcpInfo = builtinMcpToolInfo("docs", "search");
+
 it("applies exact-name renderer overrides before native and extension adapters", () => {
-  for (const native of [false, true]) {
+  for (const { native, name, info, auto } of [
+    { native: true, name: "grep", info: undefined, auto: "pi:grep" },
+    { native: false, name: mcpInfo.name, info: mcpInfo, auto: "builtin:mcp" }
+  ]) {
     for (const mode of ["auto", "original", "generic"] as const) {
       const settings = loadDisplaySettings([
         {
           path: "settings",
-          settings: { "ext.pi-tool-display": { rendererOverrides: { grep: mode } } }
+          settings: { "ext.pi-tool-display": { rendererOverrides: { [name]: mode } } }
         }
       ]);
-      const expected = {
-        original: undefined,
-        generic: "generic",
-        auto: native ? "pi:grep" : "pi-mcp-adapter:direct"
-      };
-      const info = mcpToolInfo("grep");
-      expect(selectAdapter({ settings, name: "grep", original: owner, native, info })?.id).toBe(
+      const expected = { original: undefined, generic: "generic", auto };
+      expect(selectAdapter({ settings, name, original: owner, native, info })?.id).toBe(
         expected[mode]
       );
     }
@@ -30,13 +30,7 @@ it("applies exact-name renderer overrides before native and extension adapters",
       { path: "settings", settings: { "ext.pi-tool-display": { showParameters: "invalid" } } }
     ]);
     expect(
-      selectAdapter({
-        settings: invalid,
-        name: "grep",
-        original: owner,
-        native,
-        info: mcpToolInfo("grep")
-      })
+      selectAdapter({ settings: invalid, name, original: owner, native, info })
     ).toBeUndefined();
   }
 
