@@ -7,6 +7,7 @@ Naming needs the `auto-title` [configuration](../README.md#configuration); savin
 ## Attempts
 
 - An unnamed session gets at most one automatic attempt per load, made silently when Pi prepares the model request after saving a user message, if the saved session projection holds non-empty user text. Loading or reloading allows another attempt, at the next user message.
+- A session that isn't saved to a file, such as one started with `--no-session`, gets no automatic attempt. After `/sesh persist`, the saved session gets one at the next user message.
 - An automatic title is saved only when the agent finishes running without an abort.
 - `/sesh auto-name` generates a new title at any time, even while the agent is running.
 - Setting or clearing a name yourself stops automatic naming. [Cancellation and retries](#cancellation-and-retries) says when naming resumes.

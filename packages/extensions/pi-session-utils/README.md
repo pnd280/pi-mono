@@ -41,7 +41,7 @@ The child starts empty, in the launch directory. With `--no-session` the child i
 
 ### Automatic session names
 
-Naming needs [configuration](#configuration); saving and child sessions don't. An unnamed session then gets one silent naming attempt per load, when Pi prepares the model request after saving a user message with non-empty text. `/sesh auto-name` generates a new title at any time, even while the agent is running. Setting or clearing a name yourself stops automatic naming.
+Naming needs [configuration](#configuration); saving and child sessions don't. An unnamed session then gets one silent naming attempt per load, when Pi prepares the model request after saving a user message with non-empty text. Ephemeral sessions, such as those started with `--no-session`, get no automatic attempt. `/sesh auto-name` generates a new title at any time, even while the agent is running. Setting or clearing a name yourself stops automatic naming.
 
 Naming sends at most 4,000 characters of user and assistant text from the current branch's saved conversation, after context edits and compaction, to the chosen model, and titles are at most 80 characters. Images, tool output, and thinking are never sent.
 

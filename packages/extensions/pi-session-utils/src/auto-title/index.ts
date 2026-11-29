@@ -34,6 +34,8 @@ export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticip
   pi.on("context", (_event, ctx) => {
     if (!delivered) return;
     delivered = false;
+    // An ephemeral session, such as one started with --no-session, gets no automatic title.
+    if (!ctx.sessionManager.getSessionFile()) return;
     run ??= { controller: new AbortController(), settled: Promise.withResolvers() };
     const { signal } = run.controller;
     void title?.automatic({

@@ -129,7 +129,8 @@ async function host({
     modelRuntime,
     model: faux.getModel("active")!,
     thinkingLevel: "off",
-    sessionManager: SessionManager.inMemory(cwd),
+    // File-backed, because an ephemeral session gets no automatic title.
+    sessionManager: SessionManager.create(cwd),
     noTools: "all"
   });
   resources.session = session;
