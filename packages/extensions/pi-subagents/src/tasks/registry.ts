@@ -96,7 +96,7 @@ export class Tasks {
     this.bindingId = options.sessionId;
     this.parent = options.depth === 0 ? null : (options.taskId ?? null);
     // Each change reaches observers, and a live record also this process's supervisor.
-    this.tree = new TaskTree(entries, this.parent, ({ publish }) => {
+    this.tree = new TaskTree(entries, this.parent, (publish) => {
       this.changed();
       if (publish) this.relay.publish(publish.record, publish.urgency);
     });

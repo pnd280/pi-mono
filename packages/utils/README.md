@@ -1,12 +1,12 @@
 # @pi-mono/utils
 
-Workspace extensions and libraries need common transformations for source text, paths, and patches without file access or shared state. For example, `parsePatch` validates a unified patch and returns its hunks:
+Workspace extensions and libraries need common transformations for source text and paths without file access or shared state. For example, `containsPath` checks lexically whether an absolute path lies inside another:
 
 ```ts
-import { parsePatch } from "@pi-mono/utils/patch";
+import { containsPath } from "@pi-mono/utils/paths";
 
-const patch = parsePatch("@@ -1 +1 @@\n-old\n+new\n", 1024);
-console.log(patch?.hunks.length); // 1
+console.log(containsPath("/repo", "/repo/src/index.ts")); // true
+console.log(containsPath("/repo", "/repo-other/file.ts")); // false
 ```
 
 Callers supply inputs and policy: the helpers do not read files, resolve symlinks, or decide what to block.
@@ -15,7 +15,7 @@ Callers supply inputs and policy: the helpers do not read files, resolve symlink
 
 Choose the [exported module](package.json) for your task:
 
-- File and display text: [patches](src/patch.ts), [output notices](src/output-text.ts), [UTF-8 windows](src/utf8.ts).
+- File and display text: [output notices](src/output-text.ts), [UTF-8 windows](src/utf8.ts).
 - Paths: [lexical paths](src/paths.ts).
 - Shell commands: [POSIX-shell argument quoting](src/shell.ts).
 - Prompt text: [skill references](src/skill-reference.ts) replace skill tokens with a formatted reference to the skill file, and validate the format setting.

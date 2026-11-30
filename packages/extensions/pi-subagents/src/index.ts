@@ -10,7 +10,7 @@ import { counterChannel, type Counter } from "pi-agent-summary/counters";
 import { z } from "zod";
 
 import { navigationLeaf, SessionBinding, type BindingSession } from "./binding.ts";
-import { getDepth, getTaskId } from "./child/depth.ts";
+import { processDepth, processTaskId } from "./child/depth.ts";
 import { getPiInvocation, type PiInvocation } from "./child/invocation.ts";
 import { joinChildPrompt } from "./child/prompt.ts";
 import { remindTasks } from "./compaction.ts";
@@ -57,8 +57,8 @@ export default function subagents(
   pi: ExtensionAPI,
   options: { invocation?: PiInvocation } = {}
 ): void {
-  const depth = getDepth();
-  const taskId = getTaskId();
+  const depth = processDepth;
+  const taskId = processTaskId;
   installLateUsagePatch();
   const lifecycle = joinLifecycle(pi, { id: "pi-subagents" });
   if (depth > 0 && taskId) joinChildPrompt(pi);

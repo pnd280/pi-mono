@@ -6,7 +6,7 @@ import {
 import { NOTICE_MESSAGE } from "pi-profiles/notice";
 import { beforeAll, expect, it } from "vite-plus/test";
 
-import { renderProfileNotice } from "../../rendering/profile-notice.ts";
+import { renderProfileNotice } from "../../rendering/status-row.ts";
 
 beforeAll(() => initTheme("dark", false));
 

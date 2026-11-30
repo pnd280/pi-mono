@@ -7,7 +7,6 @@
     "./paths": "./src/paths.ts",
     "./model-reference": "./src/model-reference.ts",
     "./thinking-levels": "./src/thinking-levels.ts",
-    "./patch": "./src/patch.ts",
     "./output-text": "./src/output-text.ts",
     "./utf8": "./src/utf8.ts",
     "./shell": "./src/shell.ts",

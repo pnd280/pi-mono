@@ -4,6 +4,9 @@ import { renderTreeContinuation } from "@pi-mono/libs/tui/components/tree";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { wrapHangingRows, wrapRows } from "@pi-mono/libs/tui/text-budget";
 
+import { profileNoticeText } from "../adapters/pi-profiles/index.ts";
+import { contextStatusText } from "../adapters/pi-smart-compact/index.ts";
+
 /** Continuation rows start beneath the label, after the `• ` marker. */
 const LABEL_INDENT = 2;
 /** The indent, then the two-column tree connector. */
@@ -51,3 +54,9 @@ export function createStatusRowRenderer(
     };
   };
 }
+
+/** Renders `pi-smart-compact.context-usage` messages as a status row. */
+export const renderContextStatus = createStatusRowRenderer("Context usage", contextStatusText);
+
+/** Renders `pi-profiles.notice` messages as a status row. */
+export const renderProfileNotice = createStatusRowRenderer("Profile", profileNoticeText);

@@ -36,7 +36,7 @@ function cleanTitle(text: string): string {
   return limited;
 }
 
-type GenerationRequest = {
+export type GenerationRequest = {
   settings: TitleSettings;
   registry: TitleRegistry;
   source: string;

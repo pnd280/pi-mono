@@ -3,7 +3,6 @@ import type { LifecycleParticipant } from "@pi-mono/libs/lifecycle";
 
 import type { Naming } from "../commands.ts";
 import { loadTitleConfig } from "./config.ts";
-import { generateTitle } from "./generate.ts";
 import { SessionTitle } from "./runtime.ts";
 
 export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticipant): Naming {
@@ -23,8 +22,8 @@ export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticip
       getSessionName: () => pi.getSessionName(),
       setSessionName: (name) => pi.setSessionName(name),
       getContext: () => ctx.sessionManager.buildSessionProjection().messages,
-      generate: (source, signal) =>
-        generateTitle({ settings, registry: ctx.modelRegistry, source, signal }),
+      settings,
+      registry: ctx.modelRegistry,
       notify: (message, type) => {
         if (ctx.hasUI) ctx.ui.notify(message, type);
       }

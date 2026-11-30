@@ -1,5 +1,7 @@
+import type { EventBus } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
+import type { Host } from "../coordination/index.ts";
 import { displayText, styledOutput } from "../tui/terminal-text/index.ts";
 
 const componentSchema = z.object({
@@ -22,7 +24,9 @@ export type WorkingMessageHandle = {
 
 type Writer = (text: string | undefined) => void;
 
-type Item<Participant, Owner> = {
+export type Participant = { readonly events: EventBus };
+
+type Item<Owner> = {
   readonly participant: Participant;
   /** `undefined` for an override. */
   readonly component: WorkingMessageComponent | undefined;
@@ -41,20 +45,23 @@ function oneLine(text: string): string {
 /**
  * The registrations of one runtime. Only live participants' registrations show. Handles can mutate only their own registration.
  */
-export class WorkingMessageCoordinator<Participant extends object, Owner> {
+export class WorkingMessageCoordinator<Owner> {
   /** Overrides stay in the order of their latest text, so the most recent override wins. */
-  private readonly items = new Set<Item<Participant, Owner>>();
+  private readonly items = new Set<Item<Owner>>();
   private readonly writers = new Map<Participant, Writer | undefined>();
   private readonly written = new Map<Participant | undefined, string | undefined>();
   private readonly listeners = new Set<() => void>();
   private order: string[] = [];
   private stopped = false;
+  /** A live participant's bus, for version checks outside its handlers. */
+  private events: EventBus | undefined;
 
-  constructor(
-    private readonly isLive: (participant: Participant) => boolean,
-    /** True after a version mismatch: each participant then writes only its own message. */
-    private readonly alone: () => boolean
-  ) {}
+  constructor(private readonly host: Host) {}
+
+  /** Marks the participant live from its `session_start` handler. */
+  markLive(participant: Participant): void {
+    if (this.host.markLive(participant)) this.events ??= participant.events;
+  }
 
   register(
     participant: Participant,
@@ -133,10 +140,7 @@ export class WorkingMessageCoordinator<Participant extends object, Owner> {
     this.listeners.clear();
   }
 
-  private track(
-    item: Item<Participant, Owner>,
-    normalize: (text: string) => string
-  ): WorkingMessageHandle {
+  private track(item: Item<Owner>, normalize: (text: string) => string): WorkingMessageHandle {
     if (this.stopped) throw new Error("Working-message runtime has stopped.");
     this.items.add(item);
     this.publish();
@@ -162,10 +166,8 @@ export class WorkingMessageCoordinator<Participant extends object, Owner> {
   }
 
   /** Live components by ID. An ID that more than one live component uses maps to `undefined`. */
-  private components(
-    only: Participant | undefined
-  ): Map<string, Item<Participant, Owner> | undefined> {
-    const components = new Map<string, Item<Participant, Owner> | undefined>();
+  private components(only: Participant | undefined): Map<string, Item<Owner> | undefined> {
+    const components = new Map<string, Item<Owner> | undefined>();
 
     for (const item of this.items)
       if (item.component && this.shows(item, only))
@@ -174,8 +176,8 @@ export class WorkingMessageCoordinator<Participant extends object, Owner> {
     return components;
   }
 
-  private shows(item: Item<Participant, Owner>, only: Participant | undefined): boolean {
-    return (only === undefined || item.participant === only) && this.isLive(item.participant);
+  private shows(item: Item<Owner>, only: Participant | undefined): boolean {
+    return (only === undefined || item.participant === only) && this.host.isLive(item.participant);
   }
 
   private text(only: Participant | undefined): string | undefined {
@@ -187,6 +189,11 @@ export class WorkingMessageCoordinator<Participant extends object, Owner> {
       if (!item.component && item.text && this.shows(item, only)) text = item.text;
 
     return text || undefined;
+  }
+
+  /** True after a version mismatch: each participant then writes only its own message. */
+  private alone(): boolean {
+    return this.events !== undefined && this.host.disabled(this.events);
   }
 
   private publish(): void {

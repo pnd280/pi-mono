@@ -13,13 +13,6 @@ const REFRESH_MS = 1_000;
  */
 export type Urgency = "immediate" | "debounced";
 
-/**
- * One change of the tree. Only a live record is published, because each supervisor reads child files itself.
- */
-export type TreeChange = {
-  publish?: { record: TaskRecord; urgency: Urgency };
-};
-
 /** The listed records in depth-first order, and by ID. */
 type Listing = { list: readonly TaskRecord[]; byId: ReadonlyMap<string, TaskRecord> };
 
@@ -71,8 +64,8 @@ export class TaskTree {
     entries: readonly SessionEntry[],
     /** The parent of the direct tasks: this supervisor's own task ID in a child. */
     private readonly parent: string | null,
-    /** Receives each change once, when the tree already shows it. */
-    private readonly onChange: (change: TreeChange) => void
+    /** Receives each change once, when the tree already shows it. Only a live record is published, because each supervisor reads child files itself. */
+    private readonly onChange: (publish?: { record: TaskRecord; urgency: Urgency }) => void
   ) {
     this.records = taskHistory(entries, parent);
   }
@@ -130,7 +123,7 @@ export class TaskTree {
     // An unchanged record keeps the listed order.
     if (this.records.get(record.task_id) !== record) this.order = undefined;
     this.records.set(record.task_id, record);
-    this.onChange({ publish: { record, urgency } });
+    this.onChange({ record, urgency });
   }
 
   /**
@@ -193,8 +186,8 @@ export class TaskTree {
     }
 
     if (removed || updated) this.order = undefined;
-    if (removed) this.onChange({});
-    for (let i = 0; i < updated; i++) this.onChange({});
+    if (removed) this.onChange();
+    for (let i = 0; i < updated; i++) this.onChange();
   }
 
   /**

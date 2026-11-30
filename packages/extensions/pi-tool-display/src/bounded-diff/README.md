@@ -59,4 +59,4 @@ Supply one options object:
 - Choose budget values.
 - Classify the change and translate result statuses into diagnostics in the consumer.
 
-Related: patch parsing belongs to [`@pi-mono/utils/patch`](../../../../utils/src/patch.ts), and rendering belongs to the [diff view](../rendering/diff-view/README.md).
+Related: patch parsing belongs to [`patch.ts`](../patch.ts), and rendering belongs to the [diff view](../rendering/diff-view/README.md).

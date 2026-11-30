@@ -15,11 +15,11 @@ import type { ChildResult, ChildRun, ChildStart } from "../child/run.ts";
 import type { SubagentsConfig } from "../config.ts";
 import { END_ENTRY, KILL_GRACE_MS, RUN_ENTRY, STOP_GRACE_MS } from "../constants.ts";
 import type { ChildMessage } from "../coordination/protocol.ts";
-import type { Reservation } from "../coordination/relay.ts";
 import type { ToolDetails } from "../details.ts";
 import { WriterLease } from "../history/lease.ts";
 import { checkSession } from "../history/sessions.ts";
 import { boundedText, detailsUsage, usageDifference } from "../result.ts";
+import type { Slot } from "./capacity.ts";
 import {
   applyEvent,
   endRecord,
@@ -144,7 +144,7 @@ export type RunHost = {
   /** Ends with the binding: a launch then fails, and a run stops reporting changes. */
   lifetime: AbortSignal;
   /** Whole-tree capacity; a run holds one slot. */
-  capacity: { acquire(signal?: AbortSignal): Promise<Reservation> };
+  capacity: { acquire(signal?: AbortSignal): Promise<Slot> };
   /** The current record of a task of this subtree; it throws after the binding ends. */
   owned(taskId: string): TaskRecord;
   /** Append an entry to the supervisor session. */
@@ -262,7 +262,7 @@ export class Run {
   static async launch(host: RunHost, call: RunCall): Promise<RunReturn> {
     const { signal } = call;
     let open = true;
-    let reservation: Reservation | undefined;
+    let reservation: Slot | undefined;
     let resumed: Resumed | undefined;
     let run: Run | undefined;
     let details = queuedDetails(call.request, call.selection);
@@ -308,7 +308,7 @@ export class Run {
       // A call that started no run returns the lease and capacity it took.
       if (!run) {
         await resumed?.lease.release().catch(() => {});
-        reservation?.release();
+        reservation?.();
       }
     }
   }
@@ -317,7 +317,7 @@ export class Run {
     Child: typeof ChildRun,
     private readonly host: RunHost,
     private readonly call: RunCall,
-    private readonly reservation: Reservation,
+    private readonly reservation: Slot,
     resumed: Resumed | undefined,
     /** Report the call's details while the call is open. */
     private readonly change: () => void
@@ -606,7 +606,7 @@ export class Run {
     if (finished) this.record = finished;
     this.finished = true;
     host.report(this, { kind: "ended", ...(finished ? { record: finished } : {}) });
-    this.reservation.release();
+    this.reservation();
     const late = lateUsage(this.reported, result.usageEnd, this.model);
     const completion: RunCompletion = {
       details: { ...details },

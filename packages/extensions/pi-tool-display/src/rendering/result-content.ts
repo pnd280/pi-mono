@@ -14,7 +14,6 @@ import {
 } from "@pi-mono/libs/tui/terminal-text";
 import { wrapRows } from "@pi-mono/libs/tui/text-budget";
 import { splitOutputText, type OutputText } from "@pi-mono/utils/output-text";
-import type { ParsedPatch } from "@pi-mono/utils/patch";
 
 import type {
   BorrowedToolResult,
@@ -30,6 +29,7 @@ import {
   patchCandidates,
   type PatchCandidate
 } from "../diff.ts";
+import type { ParsedPatch } from "../patch.ts";
 import { record, stringField } from "../values.ts";
 import { renderDiffPanel } from "./diff-view/index.ts";
 import {

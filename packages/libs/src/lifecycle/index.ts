@@ -1,5 +1,4 @@
 import type {
-  AgentSettledEvent,
   AgentStartEvent,
   ExtensionAPI,
   ExtensionContext,
@@ -28,8 +27,6 @@ export type LifecycleParticipant = {
   ): () => void;
   /** Registers an `agent_start` handler that receives the run's shared start mark. */
   onAgentStart(handler: RunHandler<AgentStartEvent>): () => void;
-  /** Registers an `agent_settled` handler that receives the run's shared settle mark. */
-  onAgentSettled(handler: RunHandler<AgentSettledEvent>): () => void;
 };
 
 // Increase when the shared object's shape or behaviour changes.
@@ -91,12 +88,6 @@ export function joinLifecycle(pi: LifecycleAPI, options: { id: string }): Lifecy
     onAgentStart: (handler) =>
       registration((active) =>
         pi.on("agent_start", (event, ctx) =>
-          active() ? handler(event, ctx, coordinator.mark(pi.events, event)) : undefined
-        )
-      ),
-    onAgentSettled: (handler) =>
-      registration((active) =>
-        pi.on("agent_settled", (event, ctx) =>
           active() ? handler(event, ctx, coordinator.mark(pi.events, event)) : undefined
         )
       )

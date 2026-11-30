@@ -15,15 +15,12 @@ This package tests pure validation and transformation. [Libs](../../libs/docs/te
 - **High, unit:** Output joining and slicing reject overlapping omission ranges.
 - **High, unit:** Skill-reference expansion puts one space before a leading reference that would start a registered skill command, for an existing reference and for a substitution that starts with another skill's command, and doesn't add a second space.
 - **High, unit:** Skill-reference expansion leaves a leading registered `/skill:<name>` command unchanged when the text doesn't start with a reference.
-- **High, unit:** Patch parsing accepts only one unified patch within the caller's byte bound, and rejects invalid hunk counts and unordered or overlapping ranges in either source version.
 - **High, unit:** Task-envelope parsing preserves the body exactly, including closing-tag lookalikes.
 - **High, unit:** Task-envelope parsing rejects mismatched framing, task IDs, or states.
 - **High, unit:** UTF-8 window decoding drops incomplete characters at the declared clipped edge, replaces invalid interior bytes, and counts discarded edge bytes rather than replacement-character expansion.
 
 ## Not tested
 
-- Missing-newline markers are below the severity bar.
-- The line text, coordinates, and counts of a successful patch parse are below the severity bar, because pi-tool-display only displays them in its diff view.
 - Job envelopes have no case of their own, because they share their framing parser with task envelopes.
 - Libs or consumers own filesystem path resolution, Git inspection, wall-clock timers, and UI interactions.
 - Zod owns its generic type machinery.

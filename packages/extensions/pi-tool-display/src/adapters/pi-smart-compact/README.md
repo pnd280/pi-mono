@@ -10,7 +10,7 @@ The adapter matches `pi-smart-compact` provenance and each registration's parame
 
 ## Compatibility and registration
 
-Context status messages (`pi-smart-compact.context-usage`) use Pi's public message-renderer API with the identifier exported by `pi-smart-compact/result`, independent of tool selection and private tool-row hooks. Saved statuses render even without the compaction extension loaded. Its [row renderer](../../rendering/context-status.ts) lives with the shared card layout.
+Context status messages (`pi-smart-compact.context-usage`) use Pi's public message-renderer API with the identifier exported by `pi-smart-compact/result`, independent of tool selection and private tool-row hooks. Saved statuses render even without the compaction extension loaded. Its [row renderer](../../rendering/status-row.ts) lives with the shared card layout.
 
 The [adapter contract](contract.md) lists the result and message details behind each card and row.
 

@@ -16,7 +16,8 @@ Confirm these items against [src/index.ts](../src/index.ts):
 
 - [ ] A run lasts from the first `agent_start` to `agent_settled`, through retries, queued follow-ups, and cancellation.
 - [ ] The live timer is cleaned up when the run ends.
-- [ ] The [lifecycle run marks](../../../libs/src/lifecycle/phases.md#run-marks) supply the duration and finish time.
+- [ ] The [lifecycle run mark](../../../libs/src/lifecycle/phases.md#run-marks) of `agent_start` and a mark taken at the start of the `agent_settled` handler supply the duration and finish time.
+- [ ] Pi defers prompts sent during `agent_settled` until the emission ends, so a new run's `agent_start` cannot overlap the settling run's state or marks.
 - [ ] Direct and nested agent `bash` calls count once per call ID.
 - [ ] Manual shell input is excluded from the command count.
 - [ ] [Milestones and counters](../GLOSSARY.md) emitted on `pi.events` reach the active run synchronously.

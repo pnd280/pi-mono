@@ -17,7 +17,7 @@ import { expandHomePath, windowsDrivePath } from "@pi-mono/utils/paths";
 import { z } from "zod";
 
 import { jobResultMessage, ResultSource } from "../background-result.ts";
-import { getDepth } from "../child/depth.ts";
+import { processDepth } from "../child/depth.ts";
 import { killGroupSync } from "../child/platform.ts";
 import { forwardStopFailures } from "../child/stop-failures.ts";
 import { JOB_END_ENTRY, JOB_ENTRY } from "../constants.ts";
@@ -456,7 +456,7 @@ export class Jobs {
     if (!failures.length) return;
 
     // Pi catches session_shutdown errors. Its supervising task needs the stderr record as well.
-    if (getDepth() > 0)
+    if (processDepth > 0)
       await forwardStopFailures(failures.map(({ id, error }) => `job ${id}: ${error.message}`));
     throw new AggregateError(
       failures.map(({ error }) => error),

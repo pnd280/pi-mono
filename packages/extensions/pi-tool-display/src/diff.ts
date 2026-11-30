@@ -1,9 +1,9 @@
-import { parsePatch, type ParsedPatch } from "@pi-mono/utils/patch";
 import { createPatch, OMIT_HEADERS } from "diff";
 
 import { PATCH_QUEUE_BYTES, type PatchLimits } from "./bounded-diff/index.ts";
 import type { ChangeFact, ChangeUnavailableReason } from "./contracts.ts";
 import type { FileMutation } from "./file-mutations/index.ts";
+import { parsePatch, type ParsedPatch } from "./patch.ts";
 
 export const OBSERVATION_BYTES = 8 * 1024 * 1024;
 

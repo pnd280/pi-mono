@@ -7,13 +7,16 @@ import {
   type BrowserSnapshot
 } from "@pi-mono/libs/tui/open-browser";
 
-import { assertRestorable, type RestorationRequest, type ViewRequest } from "./manager.ts";
+import {
+  assertRestorable,
+  type PromptManager,
+  type RestorationRequest,
+  type ViewRequest
+} from "./manager.ts";
 import {
   errorMessage,
   PromptError,
   type Collection,
-  type Occurrence,
-  type MutationResult,
   type Repository,
   type Snapshot,
   unusableRecordsWarning
@@ -43,13 +46,6 @@ function relativeTime(time: number | undefined, now: number): string {
 
   return "now";
 }
-
-type BrowserPorts = {
-  read: Repository["read"];
-  copy(target: Occurrence): Promise<void>;
-  remove(collection: Collection, target: Occurrence): Promise<MutationResult>;
-  notify(message: string, severity: "error" | "warning"): void;
-};
 
 /** The status row: the access mode, and what a deletion can drop. The full warnings go to `report`. */
 async function browserSnapshot(
@@ -100,7 +96,8 @@ const formatRows: BrowserOptions<PromptItem>["format"] = (items, theme) => {
 
 export async function openBrowser(
   ui: Pick<ExtensionContext["ui"], "custom">,
-  ports: BrowserPorts,
+  repository: Pick<Repository, "read">,
+  manager: Pick<PromptManager, "copy" | "deleteOccurrence" | "notify">,
   request: ViewRequest
 ): Promise<void> {
   let restoration: RestorationRequest | undefined;
@@ -112,7 +109,7 @@ export async function openBrowser(
 
       return true;
     } catch (error) {
-      ports.notify(errorMessage(error), "error");
+      manager.notify(errorMessage(error), "error");
 
       return false;
     }
@@ -125,7 +122,7 @@ export async function openBrowser(
     for (const warning of warnings) {
       if (reported.has(`${collection}:${warning}`)) continue;
       reported.add(`${collection}:${warning}`);
-      ports.notify(warning, "warning");
+      manager.notify(warning, "warning");
     }
   };
 
@@ -136,7 +133,7 @@ export async function openBrowser(
       label: collection === "history" ? "History" : "Saved drafts",
       initialQuery: collection === "history" ? initialHistoryQuery(request.initialEditor) : "",
       load: async (signal) => {
-        const result = await ports.read(collection, signal);
+        const result = await repository.read(collection, signal);
         if (result.status === "unavailable") throw new PromptError(result.message);
 
         return browserSnapshot(result, signal, report(collection));
@@ -150,7 +147,7 @@ export async function openBrowser(
             }
           }
         : {}),
-      copy: (item) => ports.copy(item.occurrence),
+      copy: (item) => manager.copy(item.occurrence),
       remove: {
         label: "delete",
         confirmation: "Delete again to confirm (1.5s)",
@@ -158,7 +155,7 @@ export async function openBrowser(
         durationMs: 1500,
         enabled: (item) => item.removable,
         run: async (item, signal) => {
-          const result = await ports.remove(collection, item.occurrence);
+          const result = await manager.deleteOccurrence(collection, item.occurrence);
 
           return result.status === "committed"
             ? browserSnapshot(result.snapshot, signal, report(collection))
@@ -192,9 +189,9 @@ export async function openBrowser(
     ui,
     signal: request.signal,
     browser,
-    onError: (error) => ports.notify(errorMessage(error), "error"),
+    onError: (error) => manager.notify(errorMessage(error), "error"),
     onInputRoutingUnavailable: () =>
-      ports.notify(
+      manager.notify(
         "Prompt browser fullscreen input routing is unavailable on this host. Use regular mode if controls do not respond.",
         "warning"
       ),

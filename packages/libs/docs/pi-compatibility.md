@@ -51,7 +51,7 @@ The [coordinator protocol](../src/coordination/README.md) depends on these Pi ho
 - [ ] The project-trust pass can run a factory and then leave its extension out without discarding it. Its bus subscriptions stay, and Pi runs none of its handlers.
 - [ ] Each emission creates one context and passes it to every handler of that emission.
 - [ ] `input` and `before_agent_start` build a new event object for each handler.
-- [ ] `session_shutdown`, `agent_start`, and `agent_settled` build one new event object for each emission.
+- [ ] `session_shutdown` and `agent_start` build one new event object for each emission.
 - [ ] Every bind emits the session's stored `session_start` event once, including an RPC bind of a replaced session.
 - [ ] Every bind and `/reload` emits `resources_discover` after all `session_start` handlers, when any extension has a `resources_discover` handler.
 - [ ] `input` and `before_agent_start` keep the chain and error semantics that [input-chain](../src/input-chain/README.md#behaviour) and [prompt-parts](../src/prompt-parts/README.md#behaviour) copy.
@@ -59,9 +59,8 @@ The [coordinator protocol](../src/coordination/README.md) depends on these Pi ho
 - [ ] Pi builds new `systemPromptOptions` from its loaded append text for each run.
 - [ ] A `systemPrompt` result still makes Pi ignore `appendSystemPrompt`.
 - [ ] Interactive mode sets up extension shortcuts and commands after `resources_discover`.
-- [ ] Pi defers prompts sent during `agent_settled` until the emission ends.
 
-The late shortcut and command setup lets [lifecycle claims](../src/lifecycle/phases.md#shortcut-claims) and the working-message command registered before it work. The deferred prompts keep the [run marks](../src/lifecycle/phases.md#run-marks) of one run apart from the next. If Pi reused `systemPromptOptions` across runs, the additions would build up.
+The late shortcut and command setup lets [lifecycle claims](../src/lifecycle/phases.md#shortcut-claims) and the working-message command registered before it work. If Pi reused `systemPromptOptions` across runs, the additions would build up.
 
 ### Working message
 

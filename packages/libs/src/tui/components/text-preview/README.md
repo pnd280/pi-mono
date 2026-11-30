@@ -48,4 +48,4 @@ Show a placeholder while `preview.loading` is true.
 - Make `current` return false and call `dispose()` only at final closure, not on [responsive remounts](../../responsive-custom-ui/README.md).
 - If you call `layoutPreview` directly, own source retention, layout caching, stale-result suppression, scroll offsets, and disposal.
 
-Related: [text budget](../../text-budget/README.md) owns row budgets and synchronous excerpts.
+Related: [text budget](../../text-budget/README.md) owns synchronous wrapping.

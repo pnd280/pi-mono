@@ -38,4 +38,4 @@ if (hasUnsafeTerminalControls(source)) return refuseRestore();
 - Before displaying a slice, use `displayText(slice.text)` for plain text or `styledOutput(slice.leadingSgr + slice.text)` to retain SGR styling.
 - Choose refusal messages and editor policy.
 
-Related: [text budgets](../text-budget/README.md) wrap and excerpt the sanitised text.
+Related: [text budgets](../text-budget/README.md) wrap the sanitised text.

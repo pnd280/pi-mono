@@ -55,7 +55,6 @@ const OUTPUT_INCOMPLETE = "Output can be incomplete: the supervisor closed it be
 
 export type ChildStart = {
   taskId: string;
-  runId: string;
   sessionId: string;
   sessionFile: string;
   /** The continued history ends with a tool call that has no result. */
@@ -72,7 +71,6 @@ export type ChildResult = {
   text: string;
   usageStart?: SessionStats;
   usageEnd?: SessionStats;
-  exit: ProcessExit;
   /** A stop of the child's processes failed, so they can still run; the text names it. */
   stopError?: string;
 };
@@ -406,7 +404,6 @@ export class ChildRun {
     if (usage.command !== "get_session_stats") throw new Error("Missing child usage");
     this.start = {
       taskId: this.options.taskId,
-      runId: this.options.runId,
       sessionId: begun.session_id,
       sessionFile: begun.session_file,
       interrupted: begun.interrupted,
@@ -650,7 +647,6 @@ export class ChildRun {
     const common = {
       ...(this.start ? { usageStart: this.start.usageStart } : {}),
       ...(this.start && this.usageEnd ? { usageEnd: this.usageEnd } : {}),
-      exit,
       ...(stopError ? { stopError } : {})
     };
 

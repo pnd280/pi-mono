@@ -4,12 +4,6 @@ import { sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
 
 const sourceLimit = 4_000;
 
-export function requestSource(text: string): string {
-  const trimmed = text.trim();
-
-  return sliceTerminalText(trimmed, 0, sourceLimit).text;
-}
-
 /** Model context with Pi's context edits applied, so omitted or replaced text is not sent. */
 export type ModelContext = SessionProjection["messages"];
 
@@ -17,7 +11,7 @@ export function firstRequestSource(messages: ModelContext): string {
   for (const message of messages) {
     if (message.role !== "user") continue;
     const text = contentText(message.content).trim();
-    if (text) return requestSource(text);
+    if (text) return sliceTerminalText(text, 0, sourceLimit).text;
   }
 
   return "";

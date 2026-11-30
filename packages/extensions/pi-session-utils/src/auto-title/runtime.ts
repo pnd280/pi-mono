@@ -1,14 +1,14 @@
 import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 
 import { raceWithAbortSignal } from "./abort-race.ts";
-import { TitleError } from "./generate.ts";
+import { generateTitle, TitleError, type GenerationRequest } from "./generate.ts";
 import { conversationSource, firstRequestSource, type ModelContext } from "./source.ts";
 
-export type TitleHost = Pick<ExtensionAPI, "getSessionName" | "setSessionName"> & {
-  getContext(): ModelContext;
-  generate(source: string, signal: AbortSignal): Promise<string | undefined>;
-  notify: ExtensionUIContext["notify"];
-};
+export type TitleHost = Pick<ExtensionAPI, "getSessionName" | "setSessionName"> &
+  Pick<GenerationRequest, "settings" | "registry"> & {
+    getContext(): ModelContext;
+    notify: ExtensionUIContext["notify"];
+  };
 
 /** The agent run that owns an automatic attempt. An aborted run aborts `signal` before `settled`. */
 export type TitleRun = { signal: AbortSignal; settled: Promise<void> };
@@ -70,7 +70,12 @@ export class SessionTitle {
     if (manual) this.host.notify("Generating session title…", "info");
 
     try {
-      const title = await this.host.generate(source, signal);
+      const title = await generateTitle({
+        settings: this.host.settings,
+        registry: this.host.registry,
+        source,
+        signal
+      });
       // Hold an automatic title until its agent run settles, because Pi can abort the run until then.
       if (title && owner) await raceWithAbortSignal(owner.settled, signal);
       // A superseded or cancelled generation always has an aborted signal.

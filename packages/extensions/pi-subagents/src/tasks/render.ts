@@ -436,21 +436,6 @@ class CardRow {
   }
 }
 
-class CardSlot implements Component {
-  constructor(
-    private row: CardRow,
-    private slot: "call" | "result"
-  ) {}
-
-  render(width: number): string[] {
-    return this.row.render(this.slot, width);
-  }
-
-  invalidate(): void {
-    this.row.invalidate();
-  }
-}
-
 /** Cards in Pi's default tool box. A click on a card with a task opens it. */
 export function createRenderers(
   open: (id: string, binding?: string) => void,
@@ -477,7 +462,13 @@ export function createRenderers(
       complete: context.argsComplete
     });
 
-    return clickable(new CardSlot(entry.row, name), context.state, open);
+    const { row } = entry;
+
+    return clickable(
+      { render: (width) => row.render(name, width), invalidate: () => row.invalidate() },
+      context.state,
+      open
+    );
   };
 
   return {

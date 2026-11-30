@@ -19,7 +19,7 @@ This guide is for maintainers who write or change the e2e tests in this director
 
 ## Rules
 
-- Read the process depth with `getDepth()` from [depth.ts](../src/child/depth.ts). pi-subagents removes the depth environment variable when it loads.
+- Read the process depth from `processDepth` in [depth.ts](../src/child/depth.ts). pi-subagents removes the depth environment variable when it loads.
 - Hold a child with a loop that polls a barrier file in `work/`, as `hold-start.ts` does. A child that waits on a promise that never settles during its session start can exit with code 0.
 - The provider counts only background results after the current scenario prompt. A user-started run resets its busy-result and retry flags; custom-message continuations keep them.
 - Race tests hold their windows with prototype spies, and the abort-race tests hold a forced stop with a passthrough mock of `forceStop`. [ADR 0004](../docs/adr/0004-no-child-transport-seam.md) lists the seams; move a spy with its seam.

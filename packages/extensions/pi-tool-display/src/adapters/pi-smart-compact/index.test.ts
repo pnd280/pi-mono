@@ -8,7 +8,7 @@ import { contextStatusType } from "pi-smart-compact/result";
 import { createToolDisplayRenderers } from "pi-tool-display/renderers";
 import { beforeAll, expect, it } from "vite-plus/test";
 
-import { renderContextStatus } from "../../rendering/context-status.ts";
+import { renderContextStatus } from "../../rendering/status-row.ts";
 import { keybindingHints, plainTheme as theme } from "../../test-fixture.ts";
 import {
   smartCompactDisplayAdapter as compact,

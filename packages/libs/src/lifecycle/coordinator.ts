@@ -1,5 +1,4 @@
 import type {
-  AgentSettledEvent,
   AgentStartEvent,
   EventBus,
   ExtensionContext,
@@ -45,7 +44,7 @@ export class LifecycleCoordinator {
   private readonly opened = new Emissions();
   private readonly closed = new Emissions();
   private readonly revokers = new Registry<() => void>();
-  /** Pi builds a new event for each `session_shutdown`, `agent_start`, and `agent_settled`. */
+  /** Pi builds a new event for each `session_shutdown` and `agent_start`. */
   private readonly phases = new WeakMap<
     object,
     Map<Entry<() => void>, { error: unknown } | undefined>
@@ -152,7 +151,7 @@ export class LifecycleCoordinator {
   }
 
   /** The earliest mark of this emission, so every participant sees the same time. */
-  mark(events: EventBus, event: AgentStartEvent | AgentSettledEvent): number {
+  mark(events: EventBus, event: AgentStartEvent): number {
     if (this.host.disabled(events)) return performance.now();
     let at = this.marks.get(event);
 

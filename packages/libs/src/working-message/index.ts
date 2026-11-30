@@ -1,5 +1,4 @@
 import type {
-  EventBus,
   ExtensionAPI,
   ExtensionContext,
   ExtensionUIContext
@@ -16,6 +15,7 @@ import {
 import {
   WorkingMessageCoordinator,
   completeOrder,
+  type Participant,
   type WorkingMessageComponent,
   type WorkingMessageHandle
 } from "./coordinator.ts";
@@ -46,8 +46,6 @@ type CommandOwner = {
   readonly contributor: string;
   readonly id: string;
 };
-
-type Participant = { readonly events: EventBus };
 
 type Shared = {
   register(
@@ -100,12 +98,7 @@ export function overrideWorkingMessage(pi: WorkingMessageAPI): WorkingMessageHan
 
 function installCoordinator(host: Host): Shared {
   const participants = new WeakMap<WorkingMessageAPI, Participant>();
-  // A live participant's bus, for version checks outside its handlers.
-  let events: EventBus | undefined;
-  const coordinator = new WorkingMessageCoordinator<Participant, CommandOwner>(
-    (participant) => host.isLive(participant),
-    () => events !== undefined && host.disabled(events)
-  );
+  const coordinator = new WorkingMessageCoordinator<CommandOwner>(host);
   const starts = new Emissions();
   const reported = new Set<string>();
   const lifetime = new AbortController();
@@ -247,7 +240,7 @@ function installCoordinator(host: Host): Shared {
     pi.on("session_start", (_event, ctx) => {
       const notify: Notify | undefined =
         ctx.mode === "tui" ? (message, type) => ctx.ui.notify(message, type) : undefined;
-      if (host.markLive(participant)) events ??= pi.events;
+      coordinator.markLive(participant);
       host.warnIfDisabled(pi.events, notify);
 
       if (starts.first(ctx)) {

@@ -2,18 +2,13 @@
 
 [Library index](../../README.md#usage)
 
-Extensions that build terminal views need the same presentation and interaction code, such as browsers, settings menus, and text budgets. This module shares that code, so that a view looks and responds the same in every extension. For example, this bounds untrusted tool output to five safe rows:
+Extensions that build terminal views need the same presentation and interaction code, such as browsers, settings menus, and text budgets. This module shares that code, so that a view looks and responds the same in every extension. For example, this wraps untrusted tool output into safe rows:
 
 ```ts
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
-import { compactText } from "@pi-mono/libs/tui/text-budget";
+import { wrapRows } from "@pi-mono/libs/tui/text-budget";
 
-const rows = compactText(displayText(output), {
-  width,
-  maxRows: 5,
-  maxCharacters: 16 * 1024,
-  notice: (count) => (count === undefined ? "… more output" : `… ${count} more rows`)
-});
+const rows = wrapRows(displayText(output), width);
 ```
 
 ## Usage
@@ -31,7 +26,7 @@ Import the supported TUI entry points through `@pi-mono/libs/tui/*` (see the [pa
 | [Hint footer](components/hint-footer/README.md)          | Width-aware hints and feedback                                         |
 | [Tree](components/tree/README.md)                        | Connectors for measured rows                                           |
 | [Code highlighting](components/code-highlight/README.md) | Bounded syntax highlighting                                            |
-| [Text budgets](text-budget/README.md)                    | Synchronous wrapping and bounded excerpts                              |
+| [Text budgets](text-budget/README.md)                    | Synchronous wrapping                                                   |
 | [Terminal text](terminal-text/README.md)                 | Display sanitisation and unsafe-control detection                      |
 | [Glyphs](glyphs/README.md)                               | Shared activity markers and tree connector glyphs                      |
 | [Token counts](token-count/README.md)                    | Footer-scale token count formatting                                    |

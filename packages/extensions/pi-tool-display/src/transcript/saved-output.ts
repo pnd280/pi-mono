@@ -9,7 +9,6 @@ const CACHE_ENTRIES = 8;
 
 // Only expanding a completed call reads saved output, so load the reader then.
 const loadReader = lazyImport(() => import("../observation/saved-output.ts"));
-const readSavedOutput = async (path: string) => (await loadReader()).readSavedOutput(path);
 
 /**
  * The saved output of transcript calls. A complete, expanded call with a saved path shows a bounded preview of that file. One session LRU cache shares previews and in-flight reads between calls; an evicted preview leaves its calls, which then show retained output. Renderers never initiate reads.
@@ -84,7 +83,7 @@ export class SavedOutputs {
 
   /** Resolved previews, including read-failure notices, are cached. */
   private async loadOutput(path: string): Promise<SavedOutput> {
-    const output = await readSavedOutput(path);
+    const output = await (await loadReader()).readSavedOutput(path);
     if (this.cache.size >= CACHE_ENTRIES) this.evictOldest();
     this.cache.set(path, output);
 

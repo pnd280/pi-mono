@@ -20,8 +20,8 @@ For padding, theme colours, and the strips that show header rows, hunk numbers, 
 
 ```ts
 import { highlightCodeBounded } from "@pi-mono/libs/tui/components/code-highlight";
-import { parsePatch } from "@pi-mono/utils/patch";
 
+import { parsePatch } from "../patch.ts";
 import { renderDiffPanel } from "./diff-view/index.ts";
 
 const parsed = parsePatch(patchText, maxPatchBytes);
@@ -47,4 +47,4 @@ const rows =
 - Own labels, totals, empty and unavailable messages, outcomes, expansion keys, loading, and retention.
 - Pass totals and notes as styled header and footer rows.
 
-Related: [`@pi-mono/utils/patch`](../../../../../utils/src/patch.ts) owns patch parsing and patch types.
+Related: [`patch.ts`](../../patch.ts) owns patch parsing and patch types. Its `parsePatch` accepts one unified patch, with or without file headers, within a byte limit that the caller supplies. When present, file headers must be an adjacent `--- ` and `+++ ` pair. Invalid patches and patches over the limit return `undefined`.

@@ -1,8 +1,9 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { CodeHighlightOptions } from "@pi-mono/libs/tui/components/code-highlight";
 import { renderTree, type TreeItem } from "@pi-mono/libs/tui/components/tree";
-import { displayText } from "@pi-mono/libs/tui/terminal-text";
-import { compactText, wrapRows } from "@pi-mono/libs/tui/text-budget";
+import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
+import { wrapRows } from "@pi-mono/libs/tui/text-budget";
 
 import type { Projection, DisplayTheme } from "./types.ts";
 
@@ -49,6 +50,61 @@ export function styleParameters(text: string, theme: DisplayTheme): string {
     (token: string, colon: string | undefined) =>
       theme.fg(colon || "{}[],:()".includes(token) ? "dim" : "text", token)
   );
+}
+
+type RowBudgetOptions = {
+  width: number;
+  maxRows: number;
+  notice: (omittedRows: number) => string;
+};
+
+/** The notice occupies one budgeted row; retain both initial and final diagnostics. */
+function compactRows(rows: readonly string[], options: RowBudgetOptions): string[] {
+  const { maxRows, width, notice } = options;
+  if (maxRows < 1 || width < 1) return [];
+  if (rows.length <= maxRows) return [...rows];
+  const retained = maxRows - 1;
+  const head = Math.ceil(retained / 2);
+  const tail = Math.floor(retained / 2);
+  const omitted = rows.length - retained;
+
+  return [
+    ...rows.slice(0, head),
+    truncateToWidth(notice(omitted), width, "…"),
+    ...(tail > 0 ? rows.slice(-tail) : [])
+  ];
+}
+
+type TextBudgetOptions = {
+  width: number;
+  maxRows: number;
+  /** Maximum UTF-16 code units formatted, divided between the head and tail. */
+  maxCharacters: number;
+  /** Undefined means the source was excerpted without measuring its full wrapped height. */
+  notice: (omittedRows: number | undefined) => string;
+};
+
+/** Bound formatting, not retained output. Excerpts keep whole graphemes and escapes. */
+function compactText(text: string, options: TextBudgetOptions): string[] {
+  const { maxRows, width, maxCharacters, notice } = options;
+  if (maxRows < 1 || width < 1) return [];
+  if (text.length <= maxCharacters) return compactRows(wrapRows(text, width), options);
+  const omission = truncateToWidth(notice(undefined), width, "…");
+  if (maxRows === 1) return [omission];
+  const head = Math.ceil((maxRows - 1) / 2),
+    tail = Math.floor((maxRows - 1) / 2);
+  const prefix = sliceTerminalText(text, 0, Math.ceil(maxCharacters / 2)).text;
+  const suffix = tail
+    ? sliceTerminalText(text, text.length - Math.floor(maxCharacters / 2), text.length, {
+        preserveSgr: true
+      })
+    : undefined;
+
+  return [
+    ...wrapRows(prefix, width).slice(0, head),
+    omission,
+    ...(suffix ? wrapRows(suffix.leadingSgr + suffix.text, width).slice(-tail) : [])
+  ];
 }
 
 export function output(text: string, p: Projection, maximum = 5, expanded = p.expanded): string[] {

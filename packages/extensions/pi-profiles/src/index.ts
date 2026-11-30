@@ -564,8 +564,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
           data: menuData(ctx),
           onSwitch: async (profile) => {
             await switchTo(profile, ctx);
-          },
-          notify: (message, type) => ui.notify(message, type)
+          }
         });
 
         return;
@@ -681,8 +680,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
           signal,
           presets: all,
           state: () => ({ active: presets, profile: selected(currentSelection(ctx)) }),
-          onToggle: (preset) => toggle(preset, ctx),
-          notify: (message, type) => ui.notify(message, type)
+          onToggle: (preset) => toggle(preset, ctx)
         });
 
         return;

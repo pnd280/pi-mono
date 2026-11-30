@@ -8,8 +8,9 @@ import {
 } from "@earendil-works/pi-tui";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { wrapRows } from "@pi-mono/libs/tui/text-budget";
-import type { ParsedPatch, PatchLine } from "@pi-mono/utils/patch";
 import fastDiff from "fast-diff";
+
+import type { ParsedPatch, PatchLine } from "../../patch.ts";
 
 /**
  * Inline comparison work for one panel, counted by `comparisonWork`. Panels render again on each width change, so this limits the synchronous fast-diff time of each render.

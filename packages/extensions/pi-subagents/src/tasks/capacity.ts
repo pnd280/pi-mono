@@ -1,4 +1,4 @@
-type Slot = () => void;
+export type Slot = () => void;
 
 type Waiter = {
   resolve: (release: Slot) => void;

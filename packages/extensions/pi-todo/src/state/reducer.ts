@@ -353,7 +353,7 @@ function applyTaskMutation(
   const ingressFailure = fieldLimitFailure(params);
 
   if (ingressFailure !== undefined) {
-    return errorResult(state, ingressFailure.error);
+    return errorResult(state, ingressFailure);
   }
 
   switch (action) {
@@ -779,7 +779,7 @@ function validateUpdatedDependencies(
   const mergedFailure = fieldLimitFailure({ blockedBy: nextBlockedBy });
 
   if (mergedFailure !== undefined) {
-    return { ok: false, result: errorResult(state, mergedFailure.error) };
+    return { ok: false, result: errorResult(state, mergedFailure) };
   }
 
   if (detectCycle(state.tasks, current.id, nextBlockedBy)) {

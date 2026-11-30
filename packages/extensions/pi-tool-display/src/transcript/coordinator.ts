@@ -38,12 +38,8 @@ type RowHandle = {
   setExpanded(expanded: boolean): void;
 };
 
-type AnimationClock = {
-  start(tick: () => void): () => void;
-};
-
-const clock: AnimationClock = {
-  start(tick) {
+const clock = {
+  start(tick: () => void): () => void {
     const timer = setInterval(tick, 600);
     timer.unref();
 
@@ -154,7 +150,6 @@ export class TranscriptCoordinator implements TranscriptView {
       mode?: DisplayMode;
       /** Defaults to true; the host enables summaries only in fullscreen. */
       summaries?: boolean;
-      animationClock?: AnimationClock;
       /**
        * The call's saved path, expansion, or completion changed. State consequences must not depend on whether a Pi row is attached.
        */
@@ -942,7 +937,7 @@ export class TranscriptCoordinator implements TranscriptView {
   private schedule(): void {
     const active = this.activeCalls.size > 0;
     if (active && !this.stopAnimation)
-      this.stopAnimation = (this.options.animationClock ?? clock).start(() => {
+      this.stopAnimation = clock.start(() => {
         this.phase = 1 - this.phase;
         const affected = new Set<DisplayCall>();
 
