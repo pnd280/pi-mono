@@ -18,7 +18,7 @@ Map each surface's semantic roles, theme tokens, emphasis, and state overrides. 
 | Primary content                  | Keep subjects, prompts, targets, and results readable and prominent.                                           |
 | Heading and accent               | Distinguish headings, verbs, identifiers, and links.                                                           |
 | Selection and focus              | Keep selection and focus apparent while retaining failure, completion, or disabled state.                      |
-| Supporting information           | Use `muted`/`dim` consistently; retain readable outcome and recovery information.                              |
+| Supporting information           | Use `muted` and `dim` consistently; retain readable outcome and recovery information.                          |
 | Success                          | Allow different colours for distinct roles, such as neutral cards and completed tasks.                         |
 | Progress and availability        | Define queued, running, pending, unavailable, and inactive roles; unstarted tasks are not inherently warnings. |
 | Warning, error, and cancellation | Reflect consequences; preserve cancellation severity across grouping and expansion.                            |

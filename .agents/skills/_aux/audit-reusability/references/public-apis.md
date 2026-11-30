@@ -6,7 +6,6 @@ Availability and contract equivalence are separate questions.
 
 ## Availability
 
-- Identify APIs for the candidate's parsing, formatting, validation, path handling, resource management, construction, or UI behaviour.
 - Verify availability in the platform and dependency versions resolved by each affected consumer. Runtime and workspace dependency versions can differ.
 - Inspect metadata, entry-point declarations, and `package.json` export maps for the exact specifier and symbol. An internal `export` or reachable `dist` file does not establish a supported public API, even without an export map.
 - Probe uncertain value exports minimally. Inspect or type-check type-only exports rather than looking for them in runtime namespaces.

@@ -15,4 +15,4 @@ Compare long, multiline, Unicode, and unsafe text. Distinguish display from exac
 
 ## Evidence
 
-Use known synthetic bytes and characters to compare display with copied or restored source in disposable fixtures.
+Use known synthetic bytes and characters to compare display with copied or restored source.

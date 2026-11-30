@@ -2,7 +2,7 @@
 
 [Return to the UI consistency audit](../SKILL.md).
 
-Compare intended reading order with colour, weight, spacing, indentation, borders, position, and repetition. Recommend shared roles and layout where useful, while preserving differences justified by meaning.
+Compare intended reading order with colour, weight, spacing, indentation, borders, position, and repetition.
 
 ## Reading order
 

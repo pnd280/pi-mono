@@ -10,7 +10,7 @@ Enforce the [testing policy](../../../../docs/agents/testing.md#coverage) for li
 
 ## 1. Map
 
-Read the invariant list that owns each in-scope suite, as the [coverage policy](../../../../docs/agents/testing.md#coverage) assigns it. Map every test case and parameterised row to the listed invariants it protects, or to none.
+Read the owning invariant list for each in-scope suite. Map every test case and parameterised row to the listed invariants it protects, or to none.
 
 Complete when: every case maps to an invariant or to none.
 
@@ -33,7 +33,7 @@ Complete when: every case and invariant has a classification with `path:line` an
 2. Per package: write replacement scenarios first, then remove cases and the scaffolding that only they used.
 3. Update the owning invariant list to match the retained invariants.
 
-Complete when: every case maps to a listed invariant, affected suites pass, and the owning invariant list matches.
+Complete when: every case maps to a listed invariant and the owning invariant list matches.
 
 ## 4. Report
 

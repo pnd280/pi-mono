@@ -37,10 +37,9 @@ Read each reference whose conditions apply, including overlapping categories.
 | [Colour semantics](references/color-semantics.md)                            | Theme roles, selection styling, or severity colours.                      |
 | [Semantic and visual hierarchy](references/semantic-and-visual-hierarchy.md) | Reading order, emphasis, grouping, relationships, or constrained layouts. |
 
-1. Read paired implementations, consumers, tests, and docs. Compare exact strings, tokens, layout, or behaviour under equivalent conditions; roles and available space may justify variation.
+1. Read paired implementations, consumers, tests, and docs, and compare exact strings, tokens, layout, or behaviour side by side under equivalent conditions.
 2. Resolve material static uncertainty with focused offline probes, preferably existing fixtures. Select relevant transitions, failures, modes, sizes, themes, content, and bindings for the candidate rather than testing every combination.
-3. Compare equivalent data side by side and record reproduction conditions.
-4. Verify host paging, focus, clipping, themes, other visual uncertainty, and host or terminal input routing in real terminals. If unavailable, record the limit; source inspection is not visual confirmation, and headless input cannot establish host or terminal interception.
+3. Verify host paging, focus, clipping, themes, other visual uncertainty, and host or terminal input routing in real terminals. If unavailable, record the limit; source inspection is not visual confirmation, and headless input cannot establish host or terminal interception.
 
 Keep probes non-destructive with disposable state. Never use private prompts, live clipboards, real credentials, or paid requests merely for examples.
 
@@ -57,7 +56,7 @@ Complete when: all applicable category checks are accounted for, and each candid
 
 Prioritise misrepresented state or effects, hidden recovery, and unusable controls over cosmetics.
 
-Record each actionable finding's title, priority, category, classification, `path:line` references, surfaces, conditions, and exact paired examples. Explain the user consequence and proposed rule; label undocumented rules as recommendations. Include evidence, confidence, uncertainty, and performed versus proposed checks, distinguishing source, headless, and terminal evidence. Keep one cause per finding.
+Record each actionable finding with one cause per finding: category, classification, priority, `path:line` references, surfaces, reproduction conditions, paired examples, user consequence, proposed rule (label undocumented rules as recommendations), and evidence (distinguishing source, headless, and terminal checks, plus any missing checks or uncertainty).
 
 Complete when: every candidate is classified with supporting evidence or missing evidence named. For audit-only work, proceed to reporting.
 
@@ -69,6 +68,6 @@ Complete when: all authorised changes and their consumers are updated. Report bl
 
 ### 5. Report
 
-Report findings or changes, scope, priorities, important keep-as-is cases, remaining uncertainty, and unfinished work.
+Report findings or changes, scope, important keep-as-is cases, remaining uncertainty, and unfinished work.
 
 Complete when: the report accounts for the full scope and all evidence limits; implementation is complete only when required checks pass.

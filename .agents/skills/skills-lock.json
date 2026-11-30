@@ -1,35 +1,35 @@
 {
-  ".aux/audit-docs-v2": {
+  "_aux/audit-docs-v2": {
     "source": "$local",
     "skill": "audit-docs-v2",
-    "hash": "5c409bef132c0b4e0869deef073cde44df855fd06a69a2c27e50f611e33e96fe"
+    "hash": "93d8f61f59f2eddee8adcdfe1ffc5a79a0a0e9e1b4c11dc8102b9ec408a23775"
   },
-  ".vendored/code-review-expert": {
-    "source": "https://github.com/sanyuan0704/sanyuan-skills",
-    "skill": "code-review-expert",
-    "hash": "27187cbf9a4852b663ab6fe5859229dc0ed3e5e0a5c2e31e92f9ad932c5bb8d0"
-  },
-  ".vendored/show-me": {
-    "source": "https://github.com/humanlayer/skills",
-    "skill": "show-me",
-    "hash": "4e36a6913afa2df96698e56346d3cac4e322a45aa99a5fe77958bb3f2309ecfa"
-  },
-  ".vendored/typescript-advanced-types": {
-    "source": "https://github.com/wshobson/agents",
-    "skill": "typescript-advanced-types",
-    "hash": "8ac9f4ce250d22de6e1c05519f5924e6ac52c682b282d9b43bfa98b63efb8bdf"
-  },
-  ".aux/typescript-review": {
+  "_aux/typescript-review": {
     "source": "$local",
     "skill": "typescript-review",
-    "hash": "d73e3840a7c2fc3443b5342e861f42aa2d892635c93f7b20d3f8ec7027881002"
+    "hash": "c1f7d68e493717ba6f462cf6096c240a573071392a6ec6d7511ca142609b6527"
   },
-  ".aux/typescript-taste": {
+  "_aux/typescript-taste": {
     "source": "$local",
     "skill": "typescript-taste",
     "hash": "34c0d67f7b76c81869a19e2a0210a769a9fa34e9202f1f34ffe62d294700da6d"
   },
-  ".vendored/writing-for-agents": {
+  "_vendored/code-review-expert": {
+    "source": "https://github.com/sanyuan0704/sanyuan-skills",
+    "skill": "code-review-expert",
+    "hash": "27187cbf9a4852b663ab6fe5859229dc0ed3e5e0a5c2e31e92f9ad932c5bb8d0"
+  },
+  "_vendored/show-me": {
+    "source": "https://github.com/humanlayer/skills",
+    "skill": "show-me",
+    "hash": "4e36a6913afa2df96698e56346d3cac4e322a45aa99a5fe77958bb3f2309ecfa"
+  },
+  "_vendored/typescript-advanced-types": {
+    "source": "https://github.com/wshobson/agents",
+    "skill": "typescript-advanced-types",
+    "hash": "8ac9f4ce250d22de6e1c05519f5924e6ac52c682b282d9b43bfa98b63efb8bdf"
+  },
+  "_vendored/writing-for-agents": {
     "source": "https://github.com/mattpocock/skills",
     "skill": "writing-for-agents",
     "hash": "dd5e2ca610d73885287bd0410e6fbdce1083ccd8fc5c152a16875c65ce51c55e"

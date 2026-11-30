@@ -15,4 +15,4 @@ Compare notifications and inline messages for equivalent outcomes, including com
 
 ## Evidence
 
-Use nonprivate fixtures to capture complete message sequences, severities, and locations. Trace message ownership and identify where any duplication or contradiction originates.
+Capture complete message sequences, severities, and locations, and trace message ownership to where any duplication or contradiction originates.

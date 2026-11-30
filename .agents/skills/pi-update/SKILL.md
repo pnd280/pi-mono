@@ -16,16 +16,16 @@ Follow the six stages in order. Audit and planning requests skip stages 4 and 5:
 
 1. Inspect staged, unstaged, and untracked work. Treat changes for the same target as an in-progress migration to verify and continue, reported separately in the handoff; preserve all other changes.
 2. Record target, declared workspace, and consumer-resolved versions. Run executable, terminal, and API checks against workspace-resolved Pi (`node_modules/.bin/pi`); a global CLI is not target evidence. Global Pi updates require an explicit request.
-3. Read every intervening changelog section and linked migration note. Fetch the published Pi family of the current and target versions with the [release fetch](references/compatibility-checks.md#fetch-a-release), which installs each package's published files into `.tmp/pi-releases/<version>/node_modules/@earendil-works/<package>/`; only `pi-coding-agent` ships `docs/`. Some packages, such as `pi-ai` and `pi-tui`, ship no `CHANGELOG.md`; read their changelogs from the GitHub tag. Give subagents these paths, and keep `.tmp/pi-releases/` until the session ends. Use `gh` for tagged source on GitHub.
-4. Read relevant [Pi documentation](../../../docs/agents/pi-docs.md) fully and inspect examples, then declarations, exports, and implementation for unsettled contracts. Record source versions.
-5. Inventory imports, events, provider streams, helpers, private hooks, manifests, settings, tests, launchers, and compatibility claims, following [shared consumers](../../../docs/agents/architecture.md#reuse-decision). Read existing package `docs/pi-compatibility.md` guides, including shared packages. Where no guide exists, inspect the owning code and tests for Pi contracts; report unverified contracts rather than missing documents.
-6. Run relevant baseline checks to distinguish existing failures from regressions.
+3. Read every intervening changelog section and linked migration note. Fetch the current and target releases with the [release fetch](references/compatibility-checks.md#fetch-a-release); only `pi-coding-agent` ships `docs/`, and packages such as `pi-ai` and `pi-tui` ship no `CHANGELOG.md`, so read those changelogs from the GitHub tag with `gh`. Give subagents the fetched paths, and keep `.tmp/pi-releases/` until the session ends.
+4. Read relevant [Pi documentation](../../../docs/agents/pi-docs.md) fully and inspect examples, then declarations, exports, and implementation for unsettled contracts.
+5. Read every package's `docs/pi-compatibility.md` (including shared packages) and inventory Pi contracts across imports, events, provider streams, helpers, private hooks, manifests, settings, tests, launchers, and compatibility claims, following [shared consumers](../../../docs/agents/architecture.md#reuse-decision). Where a package has no compatibility guide, inspect its code and tests and report unverified contracts.
+6. Run baseline checks for affected areas to distinguish existing failures from regressions.
 
 Complete when: versions, release evidence, package coverage, shared consumers, and baseline results are recorded, with missing evidence or checks identified.
 
 ### 2. Classify release changes
 
-Review in both directions: map release changes to package contracts, and revisit every package's limitations and replacement opportunities against target APIs. Package checklists are minimum coverage; historical evidence is not target-version proof. Apply the [compatibility checks](references/compatibility-checks.md) for each affected area. For replacement candidates, also apply the [Pi API reuse checks](../.aux/audit-reusability/references/pi-apis.md). Apply the [private hook replacement](references/compatibility-checks.md#private-hook-replacement) check to every private hook, even when the release does not change it.
+Review in both directions: map release changes to package contracts, and revisit every package's limitations and replacement opportunities against target APIs. Package checklists are minimum coverage; historical evidence is not target-version proof. Apply the [compatibility checks](references/compatibility-checks.md) for each affected area. For replacement candidates, also apply the [Pi API reuse checks](../_aux/audit-reusability/references/pi-apis.md). Apply the [private hook replacement](references/compatibility-checks.md#private-hook-replacement) check to every private hook, even when the release does not change it.
 
 Give each Pi-family package that the target introduces a disposition: whether extensions can import it at runtime, from the target's `docs/extensions.md#available-imports`, and whether to adopt it.
 
@@ -53,11 +53,10 @@ Complete when: every consequential choice is resolved or recorded as blocking on
 ### 4. Apply the migration
 
 1. Use `vp update` under [dependency conventions](../../../docs/development.md#dependencies). Update the shared Pi [catalog](../../../pnpm-workspace.yaml) and [lockfile](../../../pnpm-lock.yaml); restore root `catalog:` references if the update replaces them with literals.
-2. Review release-age restrictions. In `minimumReleaseAgeExclude`, add Pi-family packages the target introduces and remove Pi-family names absent from the lockfile; preserve unrelated exclusions. Review transitive scope and verify installed, not merely declared, versions.
+2. In `minimumReleaseAgeExclude`, add Pi-family packages the target introduces and remove Pi-family names absent from the lockfile; preserve unrelated exclusions. Review transitive scope and verify installed, not merely declared, versions.
 3. Capture upgraded-dependency failures before adaptation, including [changed host fingerprints](references/compatibility-checks.md#host-fingerprints). Verify listed invariants under [testing conventions](../../../docs/agents/testing.md#coverage).
 4. Migrate runtime, shared consumers, helpers, providers, and launchers together. Use real offline Pi where stubs miss normalisation or authentication, such as an in-memory model runtime with a scripted provider.
-5. Preserve policy outside approved changes, including policies recorded in affected packages' `AGENTS.md` and `docs/pi-compatibility.md`.
-6. Update documentation and reusable compatibility checklists with target-version evidence. Keep historical external results and limitations version-qualified; local fixtures do not prove live-provider or external-adapter compatibility.
+5. Update documentation and reusable compatibility checklists with target-version evidence. Keep historical external results and limitations version-qualified; local fixtures do not prove live-provider or external-adapter compatibility.
 
 Complete when: all authorised migrations, affected consumers, dependency records, tests, and documentation are updated. Record unresolved or blocked work rather than treating it as complete.
 
@@ -71,6 +70,6 @@ Complete when: required checks pass, affected contracts and consumers have verif
 
 ### 6. Hand off the result
 
-Report target and resolved versions, per-package dispositions, migrations and adoption opportunities, private hooks without a full public replacement and the Pi APIs they need, each consequential decision with its options and recommendation as stage 3 requires, preserved policies, personal-setting and upstream-default changes, red/green evidence, and [verification results](../../../docs/agents/verification.md). Separate completed work from proposed work and blockers.
+Report target and resolved versions, per-package dispositions, migrations and adoption opportunities, private hooks without a full public replacement and the Pi APIs they need, each consequential decision with its options and recommendation as stage 3 requires, personal-setting and upstream-default changes, red/green evidence, and [verification results](../../../docs/agents/verification.md). Separate completed work from proposed work and blockers.
 
 Complete when: the handoff accounts for every package, consequential decision, and evidence gap.

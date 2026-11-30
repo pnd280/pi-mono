@@ -193,7 +193,7 @@ else
 
 ## Quick signals
 
-Use these to find files worth reading, and compare them before and after a revision. Pass the audit's paths to every command, and name hidden paths such as `.agents/` explicitly, because `rg` skips hidden directories.
+Use these to find files worth reading, and compare them before and after a revision. Pass the audit's paths to every command, and add `--hidden -g '!.git'` to the `rg` commands when the scope includes hidden folders such as `.agents/`, because `rg` skips hidden directories below an explicit path.
 
 ```sh
 # Links into generated paths (any hit in a user doc is a bug)
@@ -203,16 +203,16 @@ rg -n '\]\([^)]*(node_modules|dist|\.venv)/' -g '*.md'
 rg -o '\b\w+/\w+(/\w+)?\b' -g '*.md' --stats
 
 # Negation density (files far above the repo average)
-rg -c -i '\b(not|never|no|without|unless)\b' -g '*.md'
+rg --count-matches -i '\b(not|never|no|without|unless)\b' -g '*.md'
 
 # Links per file (look for paragraphs with 3+ links)
-rg -c '\]\(' -g '*.md'
+rg --count-matches '\]\(' -g '*.md'
 
 # Stock phrases, chat leftovers, and disclaimers (read each hit in context)
 rg -n -i '\b(seamless(ly)?|robust|powerful|effortless(ly)?|comprehensive|crucial|leverag\w*|showcas\w*|serves as|whoever|regardless of|here is|let me know|i hope this helps|this section (explains|describes))\b' -g '*.md'
 
 # Em dashes per file
-rg -c '\x{2014}' -g '*.md'
+rg --count-matches '\x{2014}' -g '*.md'
 
 # Package docs that link root rule docs (candidate restatements)
 rg -n '\]\((\.\./)+docs/' -g '*.md' <package-dirs>

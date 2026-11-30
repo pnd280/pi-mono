@@ -15,4 +15,4 @@ Compare deletion, clearing, and combined effects with advertised behaviour. Diff
 
 ## Evidence
 
-Use disposable state to compare before and after each commit boundary, including cancellation and partial failure. Pair actual effects with confirmation text and feedback.
+Compare state before and after each commit boundary, including cancellation and partial failure, paired with confirmation text and feedback.

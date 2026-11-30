@@ -15,4 +15,4 @@ Compare effective-setting explanations. Different risks and scopes may justify d
 
 ## Evidence
 
-Use disposable valid and invalid settings with competing scopes. Record actual behaviour and diagnostics. Recommend consistent explanations; recommend identical fallback only for equivalent contracts.
+Test valid and invalid settings across competing scopes, and record actual behaviour and diagnostics. Recommend identical fallback only for equivalent contracts.

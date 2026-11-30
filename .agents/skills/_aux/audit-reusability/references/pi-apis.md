@@ -2,7 +2,7 @@
 
 [Return to the reusability audit](../SKILL.md).
 
-Apply these domain checks after the [public API checks](public-apis.md). Inspect the matching installed documentation and implementation.
+Apply these domain checks after the [public API checks](public-apis.md). Inspect the matching [installed Pi references](../../../../../docs/agents/pi-docs.md) and implementation.
 
 ## Helpers and types
 

@@ -13,8 +13,7 @@ The _primary source_ is the diff of the range and the checked-out code; commit m
    ```sh
    tag=$(git tag --list 'v*' --sort=-v:refname | head -1)
    base=$(git log -1 --format=%s "$tag" | sed -n 's/^chore(release): build //p')
-   test -n "$base" && git merge-base --is-ancestor "$base" HEAD
-   git log --format="%h %s" "$base..HEAD"
+   test -n "$base" && git merge-base --is-ancestor "$base" HEAD && git log --format="%h %s" "$base..HEAD"
    ```
 
    Stop and ask for the baseline commit if no tag or valid ancestor `base` resolves. Done when `<version>`, the verified `base` SHA, and the commit list are established.
