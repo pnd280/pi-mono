@@ -3,8 +3,8 @@ name: typescript-review
 description: "Review TypeScript code"
 disable-model-invocation: true
 references:
-  - ../code-review-expert/SKILL.md
-  - ../typescript-advanced-types/SKILL.md
+  - ../../.vendored/code-review-expert/SKILL.md
+  - ../../.vendored/typescript-advanced-types/SKILL.md
   - ../typescript-taste/SKILL.md
 ---
 

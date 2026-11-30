@@ -25,7 +25,7 @@ Complete when: versions, release evidence, package coverage, shared consumers, a
 
 ### 2. Classify release changes
 
-Review in both directions: map release changes to package contracts, and revisit every package's limitations and replacement opportunities against target APIs. Package checklists are minimum coverage; historical evidence is not target-version proof. Apply the [compatibility checks](references/compatibility-checks.md) for each affected area. For replacement candidates, also apply the [Pi API reuse checks](../_aux/audit-reusability/references/pi-apis.md). Apply the [private hook replacement](references/compatibility-checks.md#private-hook-replacement) check to every private hook, even when the release does not change it.
+Review in both directions: map release changes to package contracts, and revisit every package's limitations and replacement opportunities against target APIs. Package checklists are minimum coverage; historical evidence is not target-version proof. Apply the [compatibility checks](references/compatibility-checks.md) for each affected area. For replacement candidates, also apply the [Pi API reuse checks](../.aux/audit-reusability/references/pi-apis.md). Apply the [private hook replacement](references/compatibility-checks.md#private-hook-replacement) check to every private hook, even when the release does not change it.
 
 Give each Pi-family package that the target introduces a disposition: whether extensions can import it at runtime, from the target's `docs/extensions.md#available-imports`, and whether to adopt it.
 

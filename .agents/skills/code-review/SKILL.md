@@ -10,7 +10,7 @@ Review code in two separate phases. The Audit phase runs the six audits below an
 
 ## Scope
 
-- Never change a locked skill, even when a finding targets it. A locked skill is a skill directory that [`skills-lock.json`](../skills-lock.json) lists, such as `_aux/code-review-expert/`. Do not edit, add, move, or delete its files, and do not edit `skills-lock.json`. Report the finding as unresolved instead.
+- Never change a locked skill, even when a finding targets it. A locked skill is a skill directory that [`skills-lock.json`](../skills-lock.json) lists, such as `.vendored/code-review-expert/`. Do not edit, add, move, or delete its files, and do not edit `skills-lock.json`. Report the finding as unresolved instead.
 - Use supplied paths, symbols, features, or a Git range as the target.
 - Otherwise, use the initial staged, unstaged, and non-ignored untracked changes. If none exist, use the latest commit's changes.
 - Record and freeze this initial scope before the Audit phase. For change-based targets, focus on changed behaviour and its enclosing implementation, not every unrelated issue in touched files.
@@ -30,17 +30,17 @@ Each audit names the skill steps that run in each phase. This split overrides th
 - Skip the skills' confirmation steps. This skill's [Finish](#finish) replaces their report steps, and the scope above replaces their default scope.
 - Repository-required approvals still apply, including approval for new invariants under the [testing policy](../../../docs/agents/testing.md#coverage).
 
-1. [UI consistency](../_aux/audit-ui-consistency/SKILL.md): Audit with stages 1 to 3; revise with stage 4. If no UI surfaces are relevant, record why this audit is not applicable.
+1. [UI consistency](../.aux/audit-ui-consistency/SKILL.md): Audit with stages 1 to 3; revise with stage 4. If no UI surfaces are relevant, record why this audit is not applicable.
 
-2. [Reusability](../_aux/audit-reusability/SKILL.md): Audit with stages 1 to 3; revise with stage 4.
+2. [Reusability](../.aux/audit-reusability/SKILL.md): Audit with stages 1 to 3; revise with stage 4.
 
-3. [TypeScript review](../_aux/typescript-review/SKILL.md): Audit without implementation authorisation, so that the skill reports each defect and the gap in types, lint, or tests that let it pass. Revise by fixing each defect and its gap. If no TypeScript is relevant, record why this audit is not applicable.
+3. [TypeScript review](../.aux/typescript-review/SKILL.md): Audit without implementation authorisation, so that the skill reports each defect and the gap in types, lint, or tests that let it pass. Revise by fixing each defect and its gap. If no TypeScript is relevant, record why this audit is not applicable.
 
-4. [Coding style](../_aux/audit-coding-style/SKILL.md): Audit with steps 1 and 2; revise with step 3.
+4. [Coding style](../.aux/audit-coding-style/SKILL.md): Audit with steps 1 and 2; revise with step 3.
 
-5. [Tests](../_aux/audit-tests/SKILL.md): Audit with steps 1 and 2; revise with step 3.
+5. [Tests](../.aux/audit-tests/SKILL.md): Audit with steps 1 and 2; revise with step 3.
 
-6. [Documentation](../_aux/audit-docs-v2/SKILL.md): Audit the documentation that the scoped behaviour affects with steps 1 to 4, and record each finding as a step 5 before → after pair in the findings list, not in a separate report. Revise with "Apply changes", then check the revised documentation with step 6. If no documentation is relevant, record why this audit is not applicable.
+6. [Documentation](../.aux/audit-docs-v2/SKILL.md): Audit the documentation that the scoped behaviour affects with steps 1 to 4, and record each finding as a step 5 before → after pair in the findings list, not in a separate report. Revise with "Apply changes", then check the revised documentation with step 6. If no documentation is relevant, record why this audit is not applicable.
 
 ## Audit phase
 

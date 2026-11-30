@@ -4,8 +4,8 @@ description: Audit a repository's documentation for readability, navigation, aud
 disable-model-invocation: true
 references:
   - references/checklist.md
-  - ../show-me/SKILL.md
-  - ../writing-for-agents/SKILL.md
+  - ../../.vendored/show-me/SKILL.md
+  - ../../.vendored/writing-for-agents/SKILL.md
 ---
 
 # Documentation audit
