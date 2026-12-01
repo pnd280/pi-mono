@@ -150,8 +150,6 @@ export class JobLogView implements Component {
     const record = this.record();
     const active = record?.state === "active";
     const lines = this.scroll.render(width);
-    // With no log rows, the reserved body row tells why the log is unavailable.
-    const unavailableInBody = !lines.length && this.loaded && Boolean(this.unavailable);
 
     return renderViewer({
       tui: this.tui,
@@ -163,26 +161,18 @@ export class JobLogView implements Component {
         id: record.job_id,
         metadata: jobRows(this.theme, record, this.command, this.working?.frame())
       },
-      diagnostics: [
-        ...(this.unavailable && !unavailableInBody ? [this.unavailable] : []),
-        ...(this.error ? [this.error] : [])
-      ],
+      diagnostics: this.error ? [this.error] : [],
       hints: [
         this.controls.hint("cancel", "back"),
         ...(active ? [this.controls.hint("abort", "abort")] : []),
         ...this.controls.scrollHints()
       ],
-      body: (height) => this.body(lines, unavailableInBody, width, height)
+      body: (height) => this.body(lines, width, height)
     }).rows;
   }
 
-  /** The visible log rows, or the loading, empty, or unavailable text. */
-  private body(
-    lines: readonly string[],
-    unavailableInBody: boolean,
-    width: number,
-    height: number
-  ): ViewerBody {
+  /** The visible log rows, or the loading, empty, or unavailable text. A failed read leaves no log rows. */
+  private body(lines: readonly string[], width: number, height: number): ViewerBody {
     this.scroll.updateLayout(lines.length, height, () => this.tui.requestRender());
     const above = this.scroll.scrollTop;
     let body = lines.slice(above, above + height).map((row) => this.theme.fg("toolOutput", row));
@@ -190,7 +180,7 @@ export class JobLogView implements Component {
 
     if (!lines.length)
       body = (
-        unavailableInBody
+        this.unavailable
           ? wrapRows(compactDisplayText(this.unavailable), width).map((row) =>
               this.theme.fg("error", row)
             )

@@ -1,5 +1,4 @@
 import type {
-  AgentSettledEvent,
   AgentStartEvent,
   ExtensionAPI,
   ExtensionContext,
@@ -11,18 +10,10 @@ import { errorMessage } from "@pi-mono/utils/errors";
 import { rendezvous } from "../coordination/index.ts";
 import { LifecycleCoordinator, type StartupHandler } from "./coordinator.ts";
 
-export type { StartupAction, StartupArrival, StartupHandler } from "./coordinator.ts";
-
-export type { ShortcutOptions } from "./shortcuts.ts";
-
 export type LifecycleAPI = Pick<ExtensionAPI, "events" | "on" | "registerShortcut">;
 
 /** `at` is the earliest `performance.now()` mark that any participant took for this event. */
-export type RunHandler<Event> = (
-  event: Event,
-  ctx: ExtensionContext,
-  at: number
-) => Promise<void> | void;
+type RunHandler<Event> = (event: Event, ctx: ExtensionContext, at: number) => Promise<void> | void;
 
 export type LifecycleParticipant = {
   /** Registers a `session_start` handler that takes part in the startup barrier. */
@@ -36,8 +27,6 @@ export type LifecycleParticipant = {
   ): () => void;
   /** Registers an `agent_start` handler that receives the run's shared start mark. */
   onAgentStart(handler: RunHandler<AgentStartEvent>): () => void;
-  /** Registers an `agent_settled` handler that receives the run's shared settle mark. */
-  onAgentSettled(handler: RunHandler<AgentSettledEvent>): () => void;
 };
 
 // Increase when the shared object's shape or behaviour changes.
@@ -99,12 +88,6 @@ export function joinLifecycle(pi: LifecycleAPI, options: { id: string }): Lifecy
     onAgentStart: (handler) =>
       registration((active) =>
         pi.on("agent_start", (event, ctx) =>
-          active() ? handler(event, ctx, coordinator.mark(pi.events, event)) : undefined
-        )
-      ),
-    onAgentSettled: (handler) =>
-      registration((active) =>
-        pi.on("agent_settled", (event, ctx) =>
           active() ? handler(event, ctx, coordinator.mark(pi.events, event)) : undefined
         )
       )

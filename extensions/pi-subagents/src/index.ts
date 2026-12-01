@@ -1,7 +1,8 @@
 import { isAbsolute } from "node:path";
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { withCodemodeNotice } from "@pi-mono/libs/codemode-notice";
+import { codemodeNoticeHook } from "@pi-mono/libs/codemode-notice";
+import { lazyImport } from "@pi-mono/libs/lazy-import";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { registerWorkingMessage } from "@pi-mono/libs/working-message";
@@ -9,11 +10,9 @@ import { counterChannel, type Counter } from "pi-agent-summary/counters";
 import { z } from "zod";
 
 import { navigationLeaf, SessionBinding, type BindingSession } from "./binding.ts";
-import { getDepth, getTaskId } from "./child/depth.ts";
-import { forwardDialog } from "./child/dialogs.ts";
+import { processDepth, processTaskId } from "./child/depth.ts";
 import { getPiInvocation, type PiInvocation } from "./child/invocation.ts";
 import { joinChildPrompt } from "./child/prompt.ts";
-import type * as CommandsModule from "./commands.ts";
 import { remindTasks } from "./compaction.ts";
 import { loadConfig } from "./config.ts";
 import { OPEN_EVENT } from "./constants.ts";
@@ -30,9 +29,8 @@ import { createJobAbortTool, createJobTool } from "./jobs/tool.ts";
 import { installLateUsagePatch } from "./late-usage.ts";
 import { createAbortTool, createSubagentTool, templateGuidance } from "./tasks/tool.ts";
 
-// Commands load at first use. Concurrent calls share one import.
-let commands: Promise<typeof CommandsModule> | undefined;
-const loadCommands = () => (commands ??= import("./commands.ts"));
+// Commands load at first use.
+const loadCommands = lazyImport(() => import("./commands.ts"));
 
 const delegated: Counter = {
   id: "pi-subagents.delegated",
@@ -59,8 +57,8 @@ export default function subagents(
   pi: ExtensionAPI,
   options: { invocation?: PiInvocation } = {}
 ): void {
-  const depth = getDepth();
-  const taskId = getTaskId();
+  const depth = processDepth;
+  const taskId = processTaskId;
   installLateUsagePatch();
   const lifecycle = joinLifecycle(pi, { id: "pi-subagents" });
   if (depth > 0 && taskId) joinChildPrompt(pi);
@@ -140,9 +138,7 @@ export default function subagents(
         const control = decode(controlSchema, payload);
         if (!control) throw new Error("Invalid subagent control request");
 
-        return tasks.control(control, (request, description, signal) =>
-          forwardDialog(request, description, ctx.ui, signal)
-        );
+        return tasks.control(control);
       }
 
       const bound = await binding.current();
@@ -232,28 +228,34 @@ export default function subagents(
     const active = previous ? pi.getActiveTools() : [];
     const taskExposure = tasks ? "model-only" : "hidden";
     const jobExposure = jobs ? "model-only" : "hidden";
+    const subagent = createSubagentTool({
+      current: currentTasks,
+      open: emitOpen,
+      delegated: () => pi.events.emit(counterChannel, delegated),
+      docs,
+      templates
+    });
+    const abort = createAbortTool(currentTasks, emitOpen);
+    const job = createJobTool(currentJobs, emitOpenJob, delivers);
+    const jobAbort = createJobAbortTool(currentJobs, emitOpenJob);
     pi.registerTool({
-      ...withCodemodeNotice(
-        createSubagentTool({
-          current: currentTasks,
-          open: emitOpen,
-          delegated: () => pi.events.emit(counterChannel, delegated),
-          docs,
-          templates
-        })
-      ),
+      ...subagent,
+      prepareLoadout: codemodeNoticeHook(subagent.name, subagent.description),
       exposure: taskExposure
     });
     pi.registerTool({
-      ...withCodemodeNotice(createAbortTool(currentTasks, emitOpen)),
+      ...abort,
+      prepareLoadout: codemodeNoticeHook(abort.name, abort.description),
       exposure: taskExposure
     });
     pi.registerTool({
-      ...withCodemodeNotice(createJobTool(currentJobs, emitOpenJob, delivers)),
+      ...job,
+      prepareLoadout: codemodeNoticeHook(job.name, job.description),
       exposure: jobExposure
     });
     pi.registerTool({
-      ...withCodemodeNotice(createJobAbortTool(currentJobs, emitOpenJob)),
+      ...jobAbort,
+      prepareLoadout: codemodeNoticeHook(jobAbort.name, jobAbort.description),
       exposure: jobExposure
     });
     if (!previous) return;

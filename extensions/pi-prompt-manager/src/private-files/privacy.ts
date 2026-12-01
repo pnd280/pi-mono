@@ -134,14 +134,18 @@ export async function privateDirectory(path: string): Promise<void> {
 /**
  * Open an existing regular file under trusted parents and repair its permissions. O_NOFOLLOW protects the final path only. The caller owns the returned handle and must close it in finally, including after a read or validation failure.
  */
-export async function privateOpen(path: string, flags = constants.O_RDONLY): Promise<FileHandle> {
+export async function privateOpen(path: string): Promise<FileHandle> {
   // Preflight avoids even opening devices; descriptor checks below remain authoritative.
   const entry = await lstat(path, { bigint: true });
   if (!entry.isFile() || entry.nlink > 1n)
     throw new PrivateFileError(
       "Storage file is a symlink, hard link, or nonregular file; access refused."
     );
-  const handle = await open(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
+  const handle = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    0o600
+  );
 
   try {
     if (process.getuid === undefined) await checkEntry(handle, entry);

@@ -1,5 +1,6 @@
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 
+import { matchesTodoList } from "../result.ts";
 import { presentTaskMetadata, sanitizeTaskDescription } from "../text.ts";
 import {
   deriveTaskHierarchy,
@@ -113,17 +114,13 @@ function taskListResultText(taskList: readonly Task[], params: TaskMutationParam
   const hierarchy = deriveTaskHierarchy(taskList);
   if (!hierarchy) throw new Error("todo hierarchy is invalid");
 
-  const statusFilter = params.status;
-  const includeDeleted = params.includeDeleted === true || statusFilter === "deleted";
-  const visibleEntries = hierarchy.entries.filter(
-    ({ task }) =>
-      (includeDeleted || task.status !== "deleted") &&
-      (statusFilter === undefined || task.status === statusFilter)
+  const visibleEntries = hierarchy.entries.filter(({ task }) =>
+    matchesTodoList(task.status, params)
   );
 
   if (visibleEntries.length === 0) return "No todos";
 
-  return boundedListLines(visibleEntries, statusFilter).join("\n");
+  return boundedListLines(visibleEntries, params.status).join("\n");
 }
 
 /** Bound model-facing list text; the result details still carry the full snapshot. */
@@ -356,7 +353,7 @@ function applyTaskMutation(
   const ingressFailure = fieldLimitFailure(params);
 
   if (ingressFailure !== undefined) {
-    return errorResult(state, ingressFailure.error);
+    return errorResult(state, ingressFailure);
   }
 
   switch (action) {
@@ -782,7 +779,7 @@ function validateUpdatedDependencies(
   const mergedFailure = fieldLimitFailure({ blockedBy: nextBlockedBy });
 
   if (mergedFailure !== undefined) {
-    return { ok: false, result: errorResult(state, mergedFailure.error) };
+    return { ok: false, result: errorResult(state, mergedFailure) };
   }
 
   if (detectCycle(state.tasks, current.id, nextBlockedBy)) {

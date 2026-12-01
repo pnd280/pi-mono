@@ -3,34 +3,43 @@ import type { LifecycleParticipant } from "@pi-mono/libs/lifecycle";
 
 import type { Naming } from "../commands.ts";
 import { loadTitleConfig } from "./config.ts";
-import { generateTitle } from "./generate.ts";
 import { SessionTitle } from "./runtime.ts";
 
 export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticipant): Naming {
   let title: SessionTitle | undefined;
   // ctx.signal belongs to the low-level agent loop. Pi can still abort the run after that loop ends, for example while agent_before_settle handlers wait, and reports it only in agent_settled. So an automatic title is saved only after its run settles without an abort.
   let run: { controller: AbortController; settled: PromiseWithResolvers<void> } | undefined;
+  // A message_end handler can still replace or drop a user message after message_start, so an attempt waits for the next model request, when Pi has saved the final message.
+  let delivered = false;
+  let autoTitle = false;
 
   pi.on("session_start", (_event, ctx) => {
     title?.dispose();
     run = undefined;
     const settings = loadTitleConfig(ctx.cwd, { projectTrusted: ctx.isProjectTrusted() });
+    autoTitle = settings.autoTitle;
     title = new SessionTitle({
       getSessionName: () => pi.getSessionName(),
       setSessionName: (name) => pi.setSessionName(name),
       getContext: () => ctx.sessionManager.buildSessionProjection().messages,
-      generate: (source, signal) =>
-        generateTitle({ settings, registry: ctx.modelRegistry, source, signal }),
+      settings,
+      registry: ctx.modelRegistry,
       notify: (message, type) => {
         if (ctx.hasUI) ctx.ui.notify(message, type);
       }
     });
   });
-  pi.on("message_start", (event, ctx) => {
-    if (event.message.role !== "user") return;
+  pi.on("message_start", (event) => {
+    if (event.message.role === "user") delivered = true;
+  });
+  pi.on("context", (_event, ctx) => {
+    if (!delivered) return;
+    delivered = false;
+    // An ephemeral session, such as one started with --no-session, gets no automatic title.
+    if (!autoTitle || !ctx.sessionManager.getSessionFile()) return;
     run ??= { controller: new AbortController(), settled: Promise.withResolvers() };
     const { signal } = run.controller;
-    void title?.automatic(event.message, {
+    void title?.automatic({
       signal: ctx.signal ? AbortSignal.any([ctx.signal, signal]) : signal,
       settled: run.settled.promise
     });

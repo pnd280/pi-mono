@@ -32,7 +32,7 @@ export function settingsLoadFeedback(warnings: readonly string[]): SettingsFeedb
   return warnings.length
     ? {
         severity: "warning",
-        summary: "Settings warning. Using fallback.\nCheck files; fix and reopen.",
+        summary: "Some settings did not load.\nCheck files; fix and reopen.",
         detail: warnings.join("\n")
       }
     : undefined;

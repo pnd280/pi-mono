@@ -10,20 +10,20 @@ The caller supplies typed, borrowed text and image blocks through `ReadResultVie
 
 - `valid` is false for malformed details or preview provenance. The pi-tool-display adapter rejects these results, and pi-read's own renderer recovers their retained source.
 - `preview.kind` distinguishes `absent`, `invalid`, and `valid`. An invalid marker is not equivalent to an absent marker.
-- A valid marker has a positive safe `sourceBlocks` count, exactly one following preview block, and an all-text result. `preview.contentIndex` identifies that trailing block. The marker also records the numeric `offset` and `limit` that the native read executed with, after Pi's argument coercion.
+- A valid marker has a positive safe `sourceBlocks` count, exactly one following preview block, and an all-text result. `preview.contentIndex` identifies that trailing block. The marker also records the numeric `offset` and `limit` that the native read executed with and the executed `selection`, all after Pi's argument coercion. A marker without a valid selection is invalid.
 - `sourceContent` borrows the original blocks. Only valid provenance excludes the preview. Unmarked text, including preview-heading lookalikes, is never hidden.
 - `appendPreview` preserves native blocks and unrelated details. It leaves results with invalid details or preview provenance unchanged and replaces an already validated preview rather than stacking previews.
 
 ## Source windows and highlights
 
-Pass the independent native `offset` and `limit` that the model sent. With a valid marker, the interpreter uses the recorded window instead, so string values that Pi coerced before execution still match the returned source. `window` reports the window used.
+Pass the independent native `offset` and `limit` that the model sent. With a valid marker, the interpreter uses the recorded window instead, so string values that Pi coerced before execution still match the returned source. `window` reports the window used. Pass the retained selection too, if it validates; `selection` reports the recorded selection for a valid marker and otherwise the one passed, and is never inferred from preview text.
 
 - The interpreter treats an omitted field and an explicit `undefined` the same way.
 - Fractional and negative windows keep Pi's native slicing arithmetic.
 - Selection-coordinate restrictions don't apply to `offset` and `limit`.
 - A validated native `truncation.outputLines` takes precedence over the requested limit. This includes zero source lines for a byte-limit diagnostic.
 
-In Pi 1.5.2 to 1.6.1, an untruncated read with a negative slice end appends a blank line and one continuation-notice line. Both views exclude those two lines from the source limit without matching their prose. An empty slice therefore looks like one empty source line.
+In Pi 1.5.2 to 1.7.0, an untruncated read with a negative slice end appends a blank line and one continuation-notice line. Both views exclude those two lines from the source limit without matching their prose. An empty slice therefore looks like one empty source line.
 
 The interpreter builds the two source views on demand, so provenance recognition and notice handling do not join or split source bodies:
 

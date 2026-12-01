@@ -7,13 +7,8 @@ import type {
   ToolDisplayAdapter,
   ToolFamily
 } from "../../contracts.ts";
-import { writeCategory } from "../../run-summary.ts";
-import {
-  nativeFilePath,
-  nativeInvocationParts,
-  normalizeNativePathSpaces,
-  pathSummaryItem
-} from "./invocation.ts";
+import { pathSummaryItem, writeCategory } from "../../run-summary.ts";
+import { nativeFilePath, nativeInvocationParts, normalizeNativePathSpaces } from "./invocation.ts";
 import { nativeReadAdapter } from "./read.ts";
 import { nativeResultParts, nativeResultNotices } from "./result-presentation.ts";
 

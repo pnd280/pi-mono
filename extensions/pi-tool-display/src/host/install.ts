@@ -106,7 +106,13 @@ export function installHostIntegration(
       binding = undefined;
     }
 
-    if (binding) return binding;
+    if (binding) {
+      // Pi's fallback toggle visits only existing rows; an empty transcript has none.
+      if (!modeHooks) syncFallbackMode(binding);
+
+      return binding;
+    }
+
     if (!collector) return;
     const configuration = collector.settings;
 
@@ -138,14 +144,7 @@ export function installHostIntegration(
       chrome: rowChrome,
       action,
       failed: rowFailure,
-      ...(modeHooks
-        ? {}
-        : {
-            syncMode: () =>
-              display.coordinator.setMode(
-                host.toolOutputExpanded ? "verbose" : configuration.collapsedMode
-              )
-          })
+      ...(modeHooks ? {} : { syncMode: () => syncFallbackMode(current) })
     });
     const current: Binding = {
       host,
@@ -160,6 +159,13 @@ export function installHostIntegration(
     bindings.add(current);
 
     return current;
+  }
+
+  /** Without mode hooks, Pi's expansion bit selects verbose or the collapsed mode. */
+  function syncFallbackMode({ host, display, collector }: Binding): void {
+    display.coordinator.setMode(
+      host.toolOutputExpanded ? "verbose" : collector.settings.collapsedMode
+    );
   }
 
   /** Pi's --verbose expands startup output; it starts tool output in verbose mode too. */
@@ -302,7 +308,7 @@ export function installHostIntegration(
     });
     const reconstruct = prototype.renderSessionItems;
     const handle = prototype.handleEvent;
-    // Pi 1.6.1 passes (items, messageMeta, options); forward every argument so footer, editor history, and saved-message metadata reach Pi's rows.
+    // Pi 1.7.0 passes (items, messageMeta, options); forward every argument so footer, editor history, and saved-message metadata reach Pi's rows.
     hooks.replace(prototype, "renderSessionItems", function (this: Host, items, ...rest) {
       // Pi appends replay slices around a boundary compaction summary. Retain earlier rows and their ownership until the host clears the transcript.
       const binding = ensure(this, this.chatContainer.children.length === 0);

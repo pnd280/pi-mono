@@ -2,7 +2,7 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage) · [Glossary](../GLOSSARY.md)
 
-This package tests settings trust, delegated execution through its private Pi host access, native tool subscriptions, file mutation capture, bounded patch generation, [saved call facts](../GLOSSARY.md#interpretation), and hook ownership across reload and disposal. Libs and utils own shared budgets and algorithms, and producers own their result contracts, such as [`pi-read/result`](../../pi-read/docs/result.md).
+This package tests settings trust, delegated execution through its private Pi host access, native tool subscriptions, file mutation capture, patch parsing, bounded patch generation, [saved call facts](../GLOSSARY.md#interpretation), and hook ownership across reload and disposal. Libs and utils own shared budgets and algorithms, and producers own their result contracts, such as [`pi-read/result`](../../pi-read/docs/result.md).
 
 ## Must not regress
 
@@ -34,6 +34,7 @@ This package tests settings trust, delegated execution through its private Pi ho
 - **High, integration:** Mutation observations add no post-write reads, and display uses their shared capture rather than rereading targets.
 - **High, integration:** Bounded patch requests refuse oversized inputs and results.
 - **High, integration:** Bounded patch requests recover after worker failure without blocking later requests or retaining unbounded queued source.
+- **High, unit:** Patch parsing accepts only one unified patch within the caller's byte bound, and rejects invalid hunk counts and unordered or overlapping ranges in either source version.
 
 ### Saved facts
 
@@ -63,6 +64,7 @@ This package tests settings trust, delegated execution through its private Pi ho
 ## Not tested
 
 - The full presentation matrix is below the severity bar. It includes [call interpretation](../GLOSSARY.md#interpretation), adapter recognition and fallback, [exploration groups and runs](../GLOSSARY.md#transcript-structure), cards, labels, pending markers, diffs and previews, saved-output reads (budgets and file-state checks), preview caching, nested-instruction notice and skill listing cards, context status rows, and profile change rows. Use the [manual checks](#manual-checks) for them. Safety tests make limited assertions about recognition, interpretation, and rendered text.
+- Missing-newline markers, and the line text, coordinates, and counts of a successful patch parse, have no parser test of their own. The [saved facts](#saved-facts) tests cover the comparison of parsed hunks.
 - Live MCP requests are not tested because they need paid or live services.
 - Pi and the producing extensions own upstream tool execution matrices.
 - Pi owns native persistence internals.

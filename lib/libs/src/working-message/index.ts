@@ -1,5 +1,4 @@
 import type {
-  EventBus,
   ExtensionAPI,
   ExtensionContext,
   ExtensionUIContext
@@ -7,6 +6,7 @@ import type {
 import { z } from "zod";
 
 import { Emissions, rendezvous, report, type Host, type Notify } from "../coordination/index.ts";
+import { lazyImport } from "../lazy-import/index.ts";
 import {
   settingsSection,
   type SettingsScope,
@@ -15,14 +15,15 @@ import {
 import {
   WorkingMessageCoordinator,
   completeOrder,
+  type Participant,
   type WorkingMessageComponent,
   type WorkingMessageHandle
 } from "./coordinator.ts";
 import type { OrderSettingsScope } from "./order-view.ts";
 
-export type { WorkingMessageComponent, WorkingMessageHandle } from "./coordinator.ts";
+export type { WorkingMessageHandle } from "./coordinator.ts";
 
-export type WorkingMessageRegistration = WorkingMessageComponent & {
+type WorkingMessageRegistration = WorkingMessageComponent & {
   /**
    * Lower ranks take priority to host `/working-message`. See `command-owner.md`.
    */
@@ -33,7 +34,7 @@ export type WorkingMessageContext = Pick<ExtensionContext, "cwd" | "mode" | "isP
   ui: Pick<ExtensionUIContext, "setWorkingMessage" | "notify">;
 };
 
-export type WorkingMessageAPI = Pick<ExtensionAPI, "events" | "registerCommand"> & {
+type WorkingMessageAPI = Pick<ExtensionAPI, "events" | "registerCommand"> & {
   on(
     event: "session_start" | "session_shutdown",
     handler: (event: unknown, ctx: WorkingMessageContext) => void
@@ -46,8 +47,6 @@ type CommandOwner = {
   readonly id: string;
 };
 
-type Participant = { readonly events: EventBus };
-
 type Shared = {
   register(
     pi: WorkingMessageAPI,
@@ -58,7 +57,7 @@ type Shared = {
 };
 
 // Increase when the shared object's shape or behaviour changes.
-const protocol = { name: "working-message", version: 1 };
+const protocol = { name: "working-message", version: 2 };
 
 const ownerRankSchema = z.number();
 const orderSchema = z
@@ -69,15 +68,13 @@ const orderSchema = z
 const probeChannel = "pi-mono:coordinator:probe";
 
 // Every participant evaluates this module at startup; only the command needs the menu.
-let menuModules: ReturnType<typeof importMenuModules> | undefined;
-
-function importMenuModules() {
-  return Promise.all([
+const loadMenuModules = lazyImport(() =>
+  Promise.all([
     import("./order-view.ts"),
     import("../tui/components/settings-menu/index.ts"),
     import("../tui/responsive-custom-ui/index.ts")
-  ]);
-}
+  ])
+);
 
 /** Call during the extension factory. All participants on Pi's event bus share one coordinator. */
 export function registerWorkingMessage(
@@ -101,12 +98,7 @@ export function overrideWorkingMessage(pi: WorkingMessageAPI): WorkingMessageHan
 
 function installCoordinator(host: Host): Shared {
   const participants = new WeakMap<WorkingMessageAPI, Participant>();
-  // A live participant's bus, for version checks outside its handlers.
-  let events: EventBus | undefined;
-  const coordinator = new WorkingMessageCoordinator<Participant, CommandOwner>(
-    (participant) => host.isLive(participant),
-    () => events !== undefined && host.disabled(events)
-  );
+  const coordinator = new WorkingMessageCoordinator<CommandOwner>(host);
   const starts = new Emissions();
   const reported = new Set<string>();
   const lifetime = new AbortController();
@@ -168,11 +160,16 @@ function installCoordinator(host: Host): Shared {
 
       try {
         const [{ OrderSettingsView }, { settingsSaveFeedback }, { openResponsiveCustomUI }] =
-          await (menuModules ??= importMenuModules());
+          await loadMenuModules();
         if (signal.aborted || settings !== store) return;
         await openResponsiveCustomUI({
           ui,
           signal,
+          onInputRoutingUnavailable: () =>
+            ui.notify(
+              "/working-message fullscreen input routing is unavailable on this host. Use regular mode if controls do not respond.",
+              "warning"
+            ),
           useOverlay: () => false,
           create: (tui, theme, keys, close) => {
             const view = new OrderSettingsView({
@@ -243,7 +240,7 @@ function installCoordinator(host: Host): Shared {
     pi.on("session_start", (_event, ctx) => {
       const notify: Notify | undefined =
         ctx.mode === "tui" ? (message, type) => ctx.ui.notify(message, type) : undefined;
-      if (host.markLive(participant)) events ??= pi.events;
+      coordinator.markLive(participant);
       host.warnIfDisabled(pi.events, notify);
 
       if (starts.first(ctx)) {

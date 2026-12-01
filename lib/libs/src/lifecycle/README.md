@@ -13,7 +13,7 @@ Pi runs session and run handlers in extension load order, so startup side effect
 | `onSessionStart`, then `arrival.commit` | The startup barrier runs every commit after every extension's `session_start` handler has settled, in ascending rank.                                |
 | `onSessionStart`, then `claimShortcut`  | Claims whose keys can match one keypress register for no claimant and give one warning. Every other claim registers through the claimant's own `pi`. |
 | `onSessionShutdown(revoke, cleanup)`    | The shutdown phase calls every live participant's `revoke` synchronously before any participant's `cleanup` awaits.                                  |
-| `onAgentStart`, `onAgentSettled`        | Each run mark is the earliest `performance.now()` mark that any participant took for that event.                                                     |
+| `onAgentStart`                          | Each run mark is the earliest `performance.now()` mark that any participant took for that `agent_start` event.                                       |
 
 Each method registers the participant's own Pi handler through its own `pi`. The module does not see shortcuts that other extensions register directly or Pi's built-in keys, and it cannot remove a shortcut from Pi.
 
@@ -49,7 +49,8 @@ export default function notesExtension(pi: ExtensionAPI) {
   lifecycle.onAgentStart((_event, _ctx, at) => {
     startedAt ??= at;
   });
-  lifecycle.onAgentSettled((_event, ctx, at) => {
+  pi.on("agent_settled", (_event, ctx) => {
+    const at = performance.now();
     if (startedAt === undefined || !ctx.isIdle()) return;
     ctx.ui.notify(`example-notes: the run took ${Math.round(at - startedAt)} ms.`, "info");
     startedAt = undefined;

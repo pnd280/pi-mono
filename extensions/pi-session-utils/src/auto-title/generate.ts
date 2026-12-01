@@ -6,7 +6,7 @@ import {
 } from "@earendil-works/pi-ai";
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
-import { splitModelReference } from "@pi-mono/utils/model-reference";
+import { findModelReference } from "@pi-mono/utils/model-reference";
 
 import { raceWithAbortSignal } from "./abort-race.ts";
 import type { TitleSettings } from "./config.ts";
@@ -36,7 +36,7 @@ function cleanTitle(text: string): string {
   return limited;
 }
 
-type GenerationRequest = {
+export type GenerationRequest = {
   settings: TitleSettings;
   registry: TitleRegistry;
   source: string;
@@ -47,11 +47,10 @@ async function completeTitle({ settings, registry, source, signal }: GenerationR
   if ("problem" in settings) throw new TitleError(settings.problem);
   const { config } = settings;
   if (!source.trim()) throw new TitleError("No conversation text to name.");
-  const { provider, id } = splitModelReference(config.model);
-  const model = registry.find(provider, id);
+  const model = findModelReference(registry, config.model);
   if (!model)
     throw new TitleError(
-      "The configured title model is unavailable. Check ext.pi-session-utils.auto-title.model."
+      "The configured title model is unavailable. Check ext.pi-session-utils.titleModel.model."
     );
   if (!getSupportedThinkingLevels(model).includes(config.thinkingLevel))
     throw new TitleError("The configured thinkingLevel is unsupported by the title model.");

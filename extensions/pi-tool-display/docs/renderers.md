@@ -128,7 +128,7 @@ Suppress a known cancellation message only when `isCancelled` is true. Retain us
 
 ### Outcomes
 
-`outcome` and MCP outcomes apply only to completed results. Omitting an outcome leaves Pi's outcome and any MCP facts unchanged.
+`outcome` applies only to completed results. Without it, a card with a matching transcript call keeps that call's recorded outcome, including a cancellation that the CLI recorded. A card without one, including every standalone card, shows failure when Pi's error flag is set and success otherwise.
 
 Cancellation takes precedence over failure. Successful or unavailable metadata cannot override either. Pi's error flag counts as failure.
 
@@ -136,13 +136,13 @@ The factory does not observe execution cancellation. A standalone adapter must s
 
 ### MCP facts
 
-`mcp` supplies [typed facts](../src/contracts.ts) when available, preserving ordered text, media, and resource blocks. Return `undefined` when types are unavailable.
+`mcp` supplies [typed facts](../src/contracts.ts) when available, preserving ordered text and media blocks. Return `undefined` when types are unavailable.
 
-Media entries retain ordered MIME labels, not result-block indices or copied base64. Preserve the order of text, media, and resource blocks. Pi owns image bytes and renders the images.
+Media entries retain ordered MIME labels, not result-block indices or copied base64. Preserve the order of text and media blocks. Pi owns image bytes and renders the images.
 
-Text and embedded resource bodies use the resolved outcome's colour: `error` for failures, `warning` for cancellations, and `toolOutput` otherwise. Resource labels use `dim`, and URIs use normal foreground.
+Text uses the resolved outcome's colour: `error` for failures, `warning` for cancellations, and `toolOutput` otherwise.
 
-Generic rendering never infers missing transport or type information from names or error text. Arbitrary `details` are not displayed.
+Generic rendering never infers missing type information from names or error text. Arbitrary `details` are not displayed.
 
 ### Progress cards and actions
 

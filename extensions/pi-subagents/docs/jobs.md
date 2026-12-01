@@ -45,7 +45,7 @@ Edge cases:
 | When                                                                                                             | Result                                                                                                               |
 | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | The model calls `job_abort` with a `job_id` because it does not need the result.                                 | The call waits for process cleanup and returns the log file path. The model receives no separate `cancelled` result. |
-| You press **Ctrl+D** in the [task panel](interface.md#jobs-in-the-panel) or run `/subagents abort <job_id>`.     | The job stops, and its `cancelled` result is delivered.                                                              |
+| You press **Ctrl+D** in the [task panel](interface.md#jobs-in-the-panel) or run `/subagents abort <job_id>`.     | The job stops. If the abort cancels the job, its `cancelled` result is delivered.                                    |
 | The timeout passes.                                                                                              | The job stops, and its `failed` result is delivered.                                                                 |
 | Tree navigation to a different entry, parent-session fork, session switch, `/new`, `/resume`, `/reload`, or exit | All jobs of the session stop, and they deliver no result.                                                            |
 | A print or JSON supervisor or a child ends its run.                                                              | Its remaining jobs stop, and their results are lost. Before it ends, the run waits for [held jobs](#held-jobs).      |
@@ -55,7 +55,7 @@ In print and JSON modes and in children, the [`job` description](../src/jobs/too
 Edge cases:
 
 - A turn abort does not stop jobs.
-- If the job exited before `job_abort`, the call says so, and the actual result arrives separately.
+- If a job completes or fails while it is still active through cleanup, the abort reports that outcome, and the job's result arrives separately.
 - `job_abort` gives an error for unknown and inactive jobs.
 - If process cleanup fails, `job_abort` returns an error, and the job delivers its `failed` result.
 - Jobs stop for a session change only when the change is final. If another extension cancels a navigation, the jobs continue.

@@ -197,7 +197,6 @@ export type MenuOptions = {
   data: MenuData;
   /** Runs after the menu closes, when the user chose a profile. */
   onSwitch(this: void, profile: Profile | undefined): Promise<void>;
-  notify(this: void, message: string, type: "error" | "warning"): void;
 };
 
 export type PresetMenuOptions = {
@@ -209,7 +208,6 @@ export type PresetMenuOptions = {
   state(this: void): { active: readonly McpPreset[]; profile: Profile | undefined };
   /** Turns the preset on or off at once, and leaves the menu open. */
   onToggle(this: void, preset: McpPreset): void;
-  notify(this: void, message: string, type: "error" | "warning"): void;
 };
 
 function presetDetails(
@@ -243,8 +241,7 @@ export async function openPresetMenu({
   signal,
   presets,
   state,
-  onToggle,
-  notify
+  onToggle
 }: PresetMenuOptions): Promise<void> {
   const browser: BrowserOptions<McpPreset> = {
     sections: [
@@ -289,9 +286,9 @@ export async function openPresetMenu({
     ui,
     signal,
     browser,
-    onError: (error) => notify(displayText(errorMessage(error)), "error"),
+    onError: (error) => ui.notify(displayText(errorMessage(error)), "error"),
     onInputRoutingUnavailable: () =>
-      notify(
+      ui.notify(
         "Fullscreen input routing is unavailable. Use regular mode if controls do not respond.",
         "warning"
       )
@@ -299,7 +296,7 @@ export async function openPresetMenu({
 }
 
 /** A browser with the profiles and the current state of every tool, with details below the list. */
-export async function openMenu({ ui, signal, data, onSwitch, notify }: MenuOptions): Promise<void> {
+export async function openMenu({ ui, signal, data, onSwitch }: MenuOptions): Promise<void> {
   let chosen: ProfileChoice | undefined;
   const profiles = data.choices.map((choice) => ({
     kind: "profile" as const,
@@ -351,16 +348,18 @@ export async function openMenu({ ui, signal, data, onSwitch, notify }: MenuOptio
             }
       )
     }),
-    details: (item) => item.details
+    details: (item) => item.details,
+    // Ctrl+P shows the details that the pane cuts.
+    preview: (item) => ({ text: item.details })
   };
 
   await openBrowser({
     ui,
     signal,
     browser,
-    onError: (error) => notify(displayText(errorMessage(error)), "error"),
+    onError: (error) => ui.notify(displayText(errorMessage(error)), "error"),
     onInputRoutingUnavailable: () =>
-      notify(
+      ui.notify(
         "Fullscreen input routing is unavailable. Use regular mode if controls do not respond.",
         "warning"
       ),

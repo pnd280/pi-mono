@@ -17,15 +17,15 @@ import {
   type Participant
 } from "../coordination/index.ts";
 
-export type InputChainAPI = Pick<ExtensionAPI, "events" | "on">;
+type InputChainAPI = Pick<ExtensionAPI, "events" | "on">;
 
 /** Receives the input as it reached the chain. Its return value is ignored. */
-export type InputObserver = ExtensionHandler<InputEvent>;
+type InputObserver = ExtensionHandler<InputEvent>;
 
 /** Returns Pi's `input` result. `transform` feeds the next transform; `handled` ends the chain. */
-export type InputTransform = ExtensionHandler<InputEvent, InputEventResult>;
+type InputTransform = ExtensionHandler<InputEvent, InputEventResult>;
 
-export type InputChainParticipant = {
+type InputChainParticipant = {
   /** Runs before every transform, in participant ID order. Returns a function that removes it. */
   observe(observer: InputObserver): () => void;
   /** Runs in ascending rank after all observers. Returns a function that removes it. */

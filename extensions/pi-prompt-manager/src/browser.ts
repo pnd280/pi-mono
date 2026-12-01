@@ -1,20 +1,25 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
+import { MissingCancelKeyError } from "@pi-mono/libs/tui/keybindings";
 import {
   openBrowser as openSharedBrowser,
   type BrowserOptions,
   type BrowserSnapshot
 } from "@pi-mono/libs/tui/open-browser";
 
-import { assertRestorable, type RestorationRequest, type ViewRequest } from "./manager.ts";
+import {
+  assertRestorable,
+  type PromptManager,
+  type RestorationRequest,
+  type ViewRequest
+} from "./manager.ts";
 import {
   errorMessage,
   PromptError,
   type Collection,
-  type Occurrence,
-  type MutationResult,
   type Repository,
-  type Snapshot
+  type Snapshot,
+  unusableRecordsWarning
 } from "./model.ts";
 import { initialHistoryQuery, prepareItems, searchText, type SearchItem } from "./search.ts";
 
@@ -42,21 +47,22 @@ function relativeTime(time: number | undefined, now: number): string {
   return "now";
 }
 
-type BrowserPorts = {
-  read: Repository["read"];
-  copy(target: Occurrence): Promise<void>;
-  remove(collection: Collection, target: Occurrence): Promise<MutationResult>;
-  notify(message: string, severity: "error" | "warning"): void;
-};
-
+/** The status row: the access mode, and what a deletion can drop. The full warnings go to `report`. */
 async function browserSnapshot(
   snapshot: Snapshot,
-  signal: AbortSignal
+  signal: AbortSignal,
+  report: (warnings: readonly string[]) => void
 ): Promise<BrowserSnapshot<PromptItem>> {
   const items = await prepareItems(snapshot, signal);
-  let message = snapshot.warnings[0];
+  signal.throwIfAborted();
+  report(snapshot.warnings);
+  const drops = snapshot.warnings.includes(unusableRecordsWarning);
+  let message = drops ? "Delete can drop unusable records." : snapshot.warnings[0];
   if (snapshot.access === "read-only") message = "Read-only: copy/restore; repair collection.";
-  else if (snapshot.access === "delete-only") message = "Recovery: additions disabled.";
+  else if (snapshot.access === "delete-only")
+    message = drops
+      ? "Recovery: delete can drop unusable records."
+      : "Recovery: additions disabled.";
 
   return {
     items: items.map((item) => ({
@@ -90,7 +96,8 @@ const formatRows: BrowserOptions<PromptItem>["format"] = (items, theme) => {
 
 export async function openBrowser(
   ui: Pick<ExtensionContext["ui"], "custom">,
-  ports: BrowserPorts,
+  repository: Pick<Repository, "read">,
+  manager: Pick<PromptManager, "copy" | "deleteOccurrence" | "notify">,
   request: ViewRequest
 ): Promise<void> {
   let restoration: RestorationRequest | undefined;
@@ -102,9 +109,20 @@ export async function openBrowser(
 
       return true;
     } catch (error) {
-      ports.notify(errorMessage(error), "error");
+      manager.notify(errorMessage(error), "error");
 
       return false;
+    }
+  };
+
+  // Each warning shows once per collection while the view is open, also across reloads.
+  const reported = new Set<string>();
+
+  const report = (collection: Collection) => (warnings: readonly string[]) => {
+    for (const warning of warnings) {
+      if (reported.has(`${collection}:${warning}`)) continue;
+      reported.add(`${collection}:${warning}`);
+      manager.notify(warning, "warning");
     }
   };
 
@@ -115,10 +133,10 @@ export async function openBrowser(
       label: collection === "history" ? "History" : "Saved drafts",
       initialQuery: collection === "history" ? initialHistoryQuery(request.initialEditor) : "",
       load: async (signal) => {
-        const result = await ports.read(collection, signal);
+        const result = await repository.read(collection, signal);
         if (result.status === "unavailable") throw new PromptError(result.message);
 
-        return browserSnapshot(result, signal);
+        return browserSnapshot(result, signal, report(collection));
       },
       confirm: { label: "restore", run: (item) => requestRestoration(item, false) },
       ...(collection === "drafts"
@@ -129,7 +147,7 @@ export async function openBrowser(
             }
           }
         : {}),
-      copy: (item) => ports.copy(item.occurrence),
+      copy: (item) => manager.copy(item.occurrence),
       remove: {
         label: "delete",
         confirmation: "Delete again to confirm (1.5s)",
@@ -137,10 +155,10 @@ export async function openBrowser(
         durationMs: 1500,
         enabled: (item) => item.removable,
         run: async (item, signal) => {
-          const result = await ports.remove(collection, item.occurrence);
+          const result = await manager.deleteOccurrence(collection, item.occurrence);
 
           return result.status === "committed"
-            ? browserSnapshot(result.snapshot, signal)
+            ? browserSnapshot(result.snapshot, signal, report(collection))
             : undefined;
         }
       }
@@ -164,22 +182,22 @@ export async function openBrowser(
             title: `Draft ${request.inspectionIndex} · Inspection`,
             missingMessage: "Draft number is outside the current collection."
           }
-        }),
-    cancelError: new PromptError(
-      "Prompt browser requires an unshadowed cancel binding other than Ctrl+C. Fix tui.select.cancel / tui.input.copy, then /reload."
-    )
+        })
   };
 
   await openSharedBrowser({
     ui,
     signal: request.signal,
     browser,
-    onError: (error) => ports.notify(errorMessage(error), "error"),
+    onError: (error) => manager.notify(errorMessage(error), "error"),
     onInputRoutingUnavailable: () =>
-      ports.notify(
+      manager.notify(
         "Prompt browser fullscreen input routing is unavailable on this host. Use regular mode if controls do not respond.",
         "warning"
       ),
     afterClose: () => request.afterClose(restoration)
+  }).catch((error: unknown) => {
+    // `errorMessage` hides other messages; this one only names the binding to fix.
+    throw error instanceof MissingCancelKeyError ? new PromptError(error.message) : error;
   });
 }

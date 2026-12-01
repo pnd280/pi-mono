@@ -15,8 +15,8 @@
   "dependencies": {
     "@pi-mono/libs": "0.1.0",
     "@pi-mono/utils": "0.1.0",
-    "ignore": "^7.0.16",
-    "unbash": "^6.0.4",
+    "ignore": "^7.0.17",
+    "unbash": "^6.0.5",
     "zod": "^4.6.7"
   },
   "peerDependencies": {

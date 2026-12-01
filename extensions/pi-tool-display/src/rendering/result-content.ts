@@ -14,7 +14,6 @@ import {
 } from "@pi-mono/libs/tui/terminal-text";
 import { wrapRows } from "@pi-mono/libs/tui/text-budget";
 import { splitOutputText, type OutputText } from "@pi-mono/utils/output-text";
-import type { ParsedPatch } from "@pi-mono/utils/patch";
 
 import type {
   BorrowedToolResult,
@@ -24,7 +23,13 @@ import type {
   ResultTextPart,
   ToolFamily
 } from "../contracts.ts";
-import { changeReasonText, parseRetainedPatch } from "../diff.ts";
+import {
+  changeReasonText,
+  firstRetainedPatch,
+  patchCandidates,
+  type PatchCandidate
+} from "../diff.ts";
+import type { ParsedPatch } from "../patch.ts";
 import { record, stringField } from "../values.ts";
 import { renderDiffPanel } from "./diff-view/index.ts";
 import {
@@ -186,7 +191,7 @@ export class PreparedResult {
                   theme.fg(
                     "dim",
                     truncateToWidth(
-                      `… ${truncated ? "more output" : `${hidden} more lines`} (${expansionHint()})`,
+                      `… ${truncated ? "more output" : `${hidden} more lines`}${expansionHint(p)}`,
                       width,
                       "…"
                     )
@@ -289,7 +294,7 @@ function nestedCallItems(result: BorrowedToolResult, p: Projection): TreeItem[] 
   if (shown.length < calls.length)
     rows.push(
       truncateToWidth(
-        p.theme.fg("dim", `… ${calls.length - shown.length} earlier calls (${expansionHint()})`),
+        p.theme.fg("dim", `… ${calls.length - shown.length} earlier calls${expansionHint(p)}`),
         bodyWidth(p.width),
         "…"
       )
@@ -331,7 +336,7 @@ function patchPanel(change: PatchChange, p: Projection, footer: readonly string[
     expanded: p.expanded,
     compactRows: 30,
     contextRows: 2,
-    expansionHint: expansionHint(),
+    expansionHint: expansionHint(p),
     theme: p.theme,
     highlight: (source) =>
       highlightCodeBounded(source, {
@@ -360,40 +365,24 @@ function applicationFailure(p: Projection): string[] {
   return message(text, p, p.outcome === "cancelled" ? "warning" : "error");
 }
 
-type PatchCandidate = { patch: string; observed: boolean };
-
-function patchCandidates(result: BorrowedToolResult, p: Projection): PatchCandidate[] {
-  const suppliedPatch = record(result.details).patch;
-  const published =
-    p.adapter.patch && !p.context.isError && typeof suppliedPatch === "string" ? suppliedPatch : "";
-  const observed = p.call?.change?.patch ?? "";
-
-  return [
-    ...(published ? [{ patch: published, observed: false }] : []),
-    ...(observed && observed !== published ? [{ patch: observed, observed: true }] : [])
-  ];
-}
-
 function selectPatch(
-  candidates: PatchCandidate[],
+  candidates: readonly PatchCandidate[],
   p: Projection
 ): { rows: string[]; patch: PatchChange | undefined } {
-  let fallbackAnnotations: string[] = [];
-
-  for (const candidate of candidates) {
-    const annotations =
-      candidate.observed && p.call?.operation?.outcome !== "success"
-        ? message("Proposed change; application not confirmed.", p, "warning")
-        : [];
-    const parsed = parseRetainedPatch(candidate.patch);
-    fallbackAnnotations = annotations;
-
-    if (parsed) return { rows: [], patch: { parsed, annotations } };
-  }
+  const unconfirmed = (observed: boolean | undefined) =>
+    observed && p.call?.operation?.outcome !== "success"
+      ? message("Proposed change; application not confirmed.", p, "warning")
+      : [];
+  const selected = firstRetainedPatch(candidates);
+  if (selected)
+    return {
+      rows: [],
+      patch: { parsed: selected.parsed, annotations: unconfirmed(selected.observed) }
+    };
 
   return {
     rows: [
-      ...fallbackAnnotations,
+      ...unconfirmed(candidates.at(-1)?.observed),
       ...message("Patch display unavailable: invalid or oversized patch.", p, "warning")
     ],
     patch: undefined
@@ -405,7 +394,10 @@ function changeRows(
   result: BorrowedToolResult,
   p: Projection
 ): { rows: string[]; patch: PatchChange | undefined } {
-  const candidates = patchCandidates(result, p);
+  const candidates = patchCandidates(
+    p.adapter.patch && !p.context.isError ? record(result.details).patch : undefined,
+    p.call?.change
+  );
   const selected = candidates.length ? selectPatch(candidates, p) : { rows: [], patch: undefined };
   const rows = [...selected.rows];
 
@@ -446,20 +438,8 @@ function mcpItems(facts: McpFacts, p: Projection): TreeItem[] {
 
     flushRun();
 
-    if (block.type === "media") {
-      const text = `${reference("[Media: ", block.mimeType, p)}${p.theme.fg("dim", "]")}`;
-      items.push({ rows: output(text, p, Number.MAX_SAFE_INTEGER) });
-      continue;
-    }
-
-    const parts: ResultTextPart[] = [
-      { kind: "annotation", text: "Resource: " },
-      { kind: "value", text: block.uri },
-      ...(block.text && !replacesOutput(p)
-        ? [{ kind: "output" as const, text: `\n${block.text}` }]
-        : [])
-    ];
-    items.push({ rows: resultPartRows(parts, p, 10, { outputColor: color }) });
+    const text = `${reference("[Media: ", block.mimeType, p)}${p.theme.fg("dim", "]")}`;
+    items.push({ rows: output(text, p, Number.MAX_SAFE_INTEGER) });
   }
 
   flushRun();
@@ -619,7 +599,7 @@ function resultPartRows(
   const headRows = Math.ceil((maximum - 1) / 2);
   const tailRows = Math.floor((maximum - 1) / 2);
   const omission = truncateToWidth(
-    p.theme.fg("dim", `… more output (${expansionHint()})`),
+    p.theme.fg("dim", `… more output${expansionHint(p)}`),
     width,
     "…"
   );
@@ -752,9 +732,7 @@ function notices(result: BorrowedToolResult, p: Projection): string[] {
       notice.kind === "reference"
         ? reference(`${displayText(notice.label)}: `, notice.value, p)
         : p.theme.fg(
-            ({ info: "dim", unavailable: "muted", warning: "warning", error: "error" } as const)[
-              notice.kind
-            ],
+            ({ info: "dim", unavailable: "muted", warning: "warning" } as const)[notice.kind],
             displayText(notice.text)
           );
 
@@ -784,7 +762,7 @@ function notices(result: BorrowedToolResult, p: Projection): string[] {
 }
 
 function annotateResult(items: TreeItem[], annotations: string[]): ResultBody {
-  // Call-level notices follow the output, but must not become children of an unrelated final media/resource. With one result item they continue its body; with several, they form a final branch. Without items they continue the root.
+  // Call-level notices follow the output, but must not become children of an unrelated final media item. With one result item they continue its body; with several, they form a final branch. Without items they continue the root.
   if (items.length === 1) appendDetails(items, annotations);
   else if (items.length > 1 && annotations.length) items.push({ rows: [...annotations] });
   else return { items, annotations, panel: [] };
@@ -819,16 +797,7 @@ function resultBody(current: BorrowedToolResult, p: Projection): ResultBody {
 
     return {
       items: body.items,
-      annotations: [
-        ...(p.outcome === "failure" && facts.outcome === "transport-error"
-          ? message("Transport error", p, "error")
-          : []),
-        ...(p.outcome === "failure" && facts.outcome === "returned-error"
-          ? message("Tool returned an error", p, "error")
-          : []),
-        ...(!change.patch ? change.rows : []),
-        ...body.annotations
-      ],
+      annotations: [...(!change.patch ? change.rows : []), ...body.annotations],
       panel: change.patch ? patchPanel(change.patch, p, change.rows) : []
     };
   }

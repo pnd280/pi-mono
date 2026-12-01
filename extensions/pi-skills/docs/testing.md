@@ -40,6 +40,7 @@ Setup: the launcher provides `review` and `release` skills and `sample.txt`. Sub
 | Press **Tab** after `Use /skill:re`, and on a later line starting with `/skill:re`. | Both complete to a skill.                                        |
 | Put the cursor after `re` in `/skill:reBAD rest` and accept.                        | `reBAD` is replaced; `rest` stays.                               |
 | Accept `Use /re` and `/skill:re` with **Enter** and with **Tab**.                   | Neither key submits the prompt.                                  |
+| Accept `Use /re` with **Alt+Enter**.                                                | The skill is inserted, and no prompt is sent.                    |
 | Press **Escape** with the picker open.                                              | The picker closes.                                               |
 | Undo an insertion.                                                                  | The insertion is removed.                                        |
 | Turn skill commands off in `/settings`, then type `/skill:re`.                      | No skill suggestions appear.                                     |

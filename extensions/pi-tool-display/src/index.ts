@@ -9,9 +9,8 @@ import { JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "pi-subagents/constants";
 import type { DisplayAction } from "./contracts.ts";
 import { DisplayCollectors } from "./host/collection.ts";
 import { installHostIntegration } from "./host/install.ts";
-import { renderContextStatus } from "./rendering/context-status.ts";
 import { createListingRenderer, createNoticeRenderer } from "./rendering/notice.ts";
-import { renderProfileNotice } from "./rendering/profile-notice.ts";
+import { renderContextStatus, renderProfileNotice } from "./rendering/status-row.ts";
 import {
   createJobResultRenderer,
   createSubagentResultRenderer

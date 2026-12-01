@@ -10,21 +10,29 @@ import type { TaskRecord } from "../tasks/records.ts";
 import type { Tasks } from "../tasks/registry.ts";
 import { elapsed } from "../tasks/render.ts";
 
-/** Panel views, in Tab order. The last three also order the list. An active job is background work. */
+/** Panel views, in Tab order, with the list text when no entry matches. The last three also order the list. An active job is background work. */
 export const views = [
-  { label: "all", match: (_task: TaskRecord) => true, matchJob: (_job: JobRecord) => true },
+  {
+    label: "all",
+    empty: "No tasks or jobs.",
+    match: (_task: TaskRecord) => true,
+    matchJob: (_job: JobRecord) => true
+  },
   {
     label: "running",
+    empty: "No running tasks.",
     match: (task: TaskRecord) => task.state === "active" && !task.background,
     matchJob: (_job: JobRecord) => false
   },
   {
     label: "background",
+    empty: "No background tasks or jobs.",
     match: (task: TaskRecord) => task.state === "active" && task.background,
     matchJob: (job: JobRecord) => job.state === "active"
   },
   {
     label: "finished",
+    empty: "No finished tasks or jobs.",
     match: (task: TaskRecord) => task.state === "inactive",
     matchJob: (job: JobRecord) => job.state === "inactive"
   }
@@ -56,52 +64,61 @@ export function boardEntries(
 ): BoardEntry[] {
   const { guide, branch, lastBranch, horizontal } = TUI_GLYPHS.tree;
   const listed = new Set(rows.map((task) => task.task_id));
+  const roots: TaskRecord[] = [];
+  const children = new Map<string, TaskRecord[]>();
+
+  for (const task of rows) {
+    const parent = task.parent_task_id;
+    if (!parent || !listed.has(parent)) roots.push(task);
+    else if (children.has(parent)) children.get(parent)?.push(task);
+    else children.set(parent, [task]);
+  }
 
   // Branches hang from the parent's status glyph, so its wrapped rows can carry a stem to them. `indent` holds the ancestors' continuing guides for every row below this task.
   type TaskEntry = BoardEntry & { kind: "task" };
 
-  const walk = (task: TaskRecord, lead: string, indent: string): TaskEntry[] => {
-    const children = rows.filter((item) => item.parent_task_id === task.task_id);
-
-    return [
-      {
-        kind: "task" as const,
-        task,
-        group: 0,
-        lead,
-        guides: `${indent}${children.length ? guide : " "} `
-      },
-      ...children.flatMap((child, index) => {
-        const last = index === children.length - 1;
-
-        return walk(
-          child,
-          `${indent}${last ? lastBranch : branch}${horizontal} `,
-          `${indent}${last ? "   " : `${guide}  `}`
-        );
-      })
-    ];
+  const walk = (task: TaskRecord, lead: string, indent: string, tree: TaskEntry[]): void => {
+    const below = children.get(task.task_id) ?? [];
+    tree.push({
+      kind: "task",
+      task,
+      group: 0,
+      lead,
+      guides: `${indent}${below.length ? guide : " "} `
+    });
+    below.forEach((child, index) => {
+      const last = index === below.length - 1;
+      walk(
+        child,
+        `${indent}${last ? lastBranch : branch}${horizontal} `,
+        `${indent}${last ? "   " : `${guide}  `}`,
+        tree
+      );
+    });
   };
 
-  const trees = rows
-    .filter((task) => !task.parent_task_id || !listed.has(task.parent_task_id))
-    .map((root) => {
-      const tree = walk(root, "", "");
-      const group = Math.min(...tree.map((entry) => groupOf(entry.task)));
+  const ordered: BoardEntry[][] = groups.map(() => []);
 
-      return tree.map((entry) => ({ ...entry, group }));
-    });
-  const jobRows = jobs.map((job): BoardEntry => ({
-    kind: "job",
-    job,
-    group: job.state === "active" ? 1 : 2,
-    lead: "",
-    guides: "  "
-  }));
+  for (const root of roots) {
+    const tree: TaskEntry[] = [];
+    walk(root, "", "", tree);
+    const group = tree.reduce(
+      (least, entry) => Math.min(least, groupOf(entry.task)),
+      groups.length
+    );
 
-  return groups.flatMap((_, index) =>
-    [...trees.flat(), ...jobRows].filter((entry) => entry.group === index)
-  );
+    for (const entry of tree) {
+      entry.group = group;
+      ordered[group]?.push(entry);
+    }
+  }
+
+  for (const job of jobs) {
+    const group = job.state === "active" ? 1 : 2;
+    ordered[group]?.push({ kind: "job", job, group, lead: "", guides: "  " });
+  }
+
+  return ordered.flat();
 }
 
 /** Background tasks have no shared marker; the half-filled circle separates them from foreground work. */

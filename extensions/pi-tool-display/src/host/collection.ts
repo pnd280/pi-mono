@@ -6,6 +6,7 @@ import {
   type AgentSession,
   type AgentSessionEvent,
   type ExtensionAPI,
+  type ExtensionContext,
   type ToolInfo
 } from "@earendil-works/pi-coding-agent";
 
@@ -171,7 +172,7 @@ function validatedArgs(tool: ToolInfo, args: unknown): unknown {
 /** Native tool observation discovers runtimes; only lifecycle or transcript mounting starts collection. */
 export class DisplayCollectors {
   private active = true;
-  private runtimes = new WeakMap<object, AgentSession>();
+  private runtimes = new WeakMap<ExtensionContext["sessionManager"], AgentSession>();
   private collectors = new Map<AgentSession, DisplayCollector>();
   /** Display policy only; native provenance and mutation I/O are shared with other observers. */
   private native;
@@ -179,7 +180,7 @@ export class DisplayCollectors {
   /** Warnings already shown; each text shows once. */
   private warned = new Set<string>();
   /** The session manager that this runtime's `session_start` announced. The append callback writes to this runtime's session, so collection rejects every other manager. */
-  private manager: object | undefined;
+  private manager: ExtensionContext["sessionManager"] | undefined;
 
   constructor(
     private append?: ExtensionAPI["appendEntry"],
@@ -296,7 +297,7 @@ export class DisplayCollectors {
     return collector;
   }
 
-  start(manager: object): void {
+  start(manager: ExtensionContext["sessionManager"]): void {
     this.manager = manager;
 
     // A collector created before the announcement could belong to another runtime's session.

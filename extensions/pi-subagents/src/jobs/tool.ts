@@ -316,12 +316,12 @@ export function createJobAbortTool(
       const parsed = jobAbortInputSchema.safeParse(raw);
       if (!parsed.success) throw new Error("Invalid job_abort parameters");
       const jobs = await current();
-      // The model gave up this job's result; a job that already exited keeps its result.
+      // The model gave up this job's result; a job that completes or fails during cleanup keeps its result.
       const record = await jobs.abort(parsed.data.job_id, { drop: true });
       const details = jobs.details(record);
       let body = `The job is stopped.\n\nLog file: ${record.log_file}`;
       if (record.state === "inactive" && record.outcome !== "cancelled")
-        body = `The job exited before the abort${record.error ? ` (${record.error})` : ""}. Its result arrives separately.`;
+        body = `The job ${record.outcome}${record.error ? ` (${record.error})` : ""} before the abort could cancel it. Its result arrives separately.`;
 
       return { content: [{ type: "text" as const, text: jobText(details, body) }], details };
     }

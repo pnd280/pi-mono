@@ -8,7 +8,7 @@ Compare two file versions without blocking the main thread, within caller-chosen
 
 `createBoundedPatch` asynchronously generates unified patches, normalising CRLF to LF and returning `binary` for NULs. The module does not read files; callers supply complete source text.
 
-One shared off-main-thread worker serialises requests. Request timeouts exclude queue wait. Worker startup has a separate 5-second deadline, so a request that starts a worker can wait that long before its own timeout begins. An idle worker does not keep the process alive.
+One shared off-main-thread worker serialises requests through the [worker queue](../../../../libs/src/worker-queue/README.md). Request timeouts exclude queue wait. Worker startup has a separate 5-second deadline, so a request that starts a worker can wait that long before its own timeout begins. An idle worker does not keep the process alive.
 
 Active and waiting inputs share a 64 MiB accounting budget, `PATCH_QUEUE_BYTES`, which charges 1 KiB for each request and two bytes for each UTF-16 code unit of its path and sources. It is not a process-memory bound. See the [processor](processor.ts) and [worker](worker.ts) for the other resource limits. Results use these statuses:
 
@@ -59,4 +59,4 @@ Supply one options object:
 - Choose budget values.
 - Classify the change and translate result statuses into diagnostics in the consumer.
 
-Related: patch parsing belongs to [`@pi-mono/utils/patch`](../../../../utils/src/patch.ts), and rendering belongs to the [diff view](../rendering/diff-view/README.md).
+Related: patch parsing belongs to [`patch.ts`](../patch.ts), and rendering belongs to the [diff view](../rendering/diff-view/README.md).

@@ -21,6 +21,6 @@ Pi counts `usage` session entries in `getSessionStats()`, the footer, and the co
 ## Consequences
 
 - The patch is process-wide and guarded by a `Symbol.for` marker, so reloads and several extension instances do not count usage twice. It acts only on result messages with valid `late_usage`.
-- If Pi removes either method, the patch is skipped with a warning and totals exclude late usage as before. A changed argument order could write wrong data; the [compatibility checklist](../pi-compatibility.md) and e2e tests cover it.
+- The wrapper requires both methods and their current argument order. Check these requirements before upgrading Pi with the [compatibility checklist](../pi-compatibility.md) and the usage-accounting tests.
 - Late usage is not counted if the result is never delivered, such as a cancellation suppressed after `subagent_abort` or a result pending at shutdown. Usage already returned by the tool remains counted.
 - Remove the patch when Pi's extension API can write usage entries at custom-message persistence or Pi counts usage on custom messages.

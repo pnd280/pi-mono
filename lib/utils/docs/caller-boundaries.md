@@ -2,10 +2,6 @@
 
 [@pi-mono/utils](../README.md)
 
-## Patches
-
-[`parsePatch`](../src/patch.ts) accepts one unified patch, with or without file headers, within a byte limit that the caller supplies. When present, file headers must be an adjacent `--- ` and `+++ ` pair. Invalid patches and patches over the limit return `undefined`.
-
 ## Output text and UTF-8
 
 [`splitOutputText`](../src/output-text.ts) distinguishes generated omissions by recorded UTF-16 ranges even when source resembles a notice. Preserve those ranges across transformations. Consumers style and sanitise for display. For stream retention, use [bounded stream output](../../libs/src/output-buffer/README.md).
@@ -24,7 +20,7 @@
 
 ## Model references
 
-[`modelReferenceSchema`](../src/model-reference.ts) trims and validates a `provider/model-id` setting; the model ID may contain slashes. `splitModelReference` splits a reference that `modelReferenceSchema` accepted at its first slash. Callers own registry lookup, availability errors, and thinking-level support.
+[`modelReferenceSchema`](../src/model-reference.ts) trims and validates a `provider/model-id` setting; the model ID may contain slashes. `findModelReference` looks up the provider and model in the caller's registry, splitting a reference that `modelReferenceSchema` accepted at its first slash. Callers own availability errors and thinking-level support.
 
 ## Skill references
 

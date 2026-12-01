@@ -94,7 +94,7 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
     revoked = false;
     reset();
   });
-  // Run marks time the run from the first agent_start to agent_settled. The earliest lifecycle participant takes each mark, so only handlers loaded before every participant can delay it.
+  // Run marks time the run from the first agent_start to agent_settled. The earliest lifecycle participant takes the start mark, so only handlers loaded before every participant can delay it. The settle mark is taken at the start of this extension's own settle handler.
   lifecycle.onAgentStart((_event, ctx, at) => {
     if (revoked) return;
     run ??= {
@@ -125,7 +125,8 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
   pi.on("tool_execution_start", (event) => {
     if (event.toolName === "bash") run?.bashCalls.add(event.toolCallId);
   });
-  lifecycle.onAgentSettled((_event, _ctx, at) => {
+  pi.on("agent_settled", () => {
+    const at = performance.now();
     if (!run) return;
     // The wall-clock time of the settle mark.
     const finishedAt = Math.round(Date.now() - (performance.now() - at));

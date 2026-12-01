@@ -2,11 +2,11 @@
 
 [Terminal text](../src/tui/terminal-text/README.md) · [Shared TUI](../src/tui/README.md)
 
-This guide is for callers who need to know which styling survives [`styledOutput`](../src/tui/terminal-text/index.ts), and for renderers that wrap or slice styled text with the [text budget](../src/tui/text-budget/README.md) helpers.
+This guide is for callers who need to know which styling survives [`styledOutput`](../src/tui/terminal-text/index.ts), and for renderers that wrap styled text with the [text budget](../src/tui/text-budget/README.md) helpers or slice it with `sliceTerminalText`.
 
 ## Retained SGR styling
 
-`styledOutput` retains the Select Graphic Rendition (SGR) dialect that Pi 1.6.1 reconstructs on continuation rows and sliced suffixes:
+`styledOutput` retains the Select Graphic Rendition (SGR) dialect that Pi 1.7.0 reconstructs on continuation rows and sliced suffixes:
 
 | Styling    | Retained parameters                                                                                                                                                                                                                       |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

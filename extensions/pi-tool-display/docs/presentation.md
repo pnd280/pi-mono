@@ -49,11 +49,10 @@ Expansion removes the [compact heading preview limits](#resource-limits). Progre
 
 When validated result metadata allows it, successful text can be replaced with a compact summary. Otherwise, cards show a bounded preview, grouped or standalone.
 
-| When you…                     | Read                                      |
-| ----------------------------- | ----------------------------------------- |
-| Inspect todo summaries        | [Todo cards](tools.md#todo)               |
-| Inspect MCP script summaries  | [MCP adapter cards](tools.md#mcp-adapter) |
-| Inspect any other tool's card | [Supported tool cards](tools.md)          |
+| When you…                     | Read                             |
+| ----------------------------- | -------------------------------- |
+| Inspect todo summaries        | [Todo cards](tools.md#todo)      |
+| Inspect any other tool's card | [Supported tool cards](tools.md) |
 
 | Call                                 | Collapsed result                            |
 | ------------------------------------ | ------------------------------------------- |
@@ -248,11 +247,11 @@ Single-card runs have both bars too. Runs whose line would be empty, such as tod
 
 With collapsed thinking (default **Ctrl+T**), a placeholder is hidden once all of its consecutive thinking blocks have finished. This happens even while the assistant message is still streaming text or tool calls.
 
-- Active thinking stays visible.
+- Pi keeps its thinking indicator while a hidden block is active, unless an extension sets the indicator label to blank.
 - Message completion also hides any remaining collapsed placeholders, including in history.
 - Revealing thinking restores its rows and group boundaries, without changing which calls a run holds, whether it has ended, or which runs you opened.
 - A sequence of tools, then thinking, then more tools stays compact until a non-thinking boundary or the agent's end, whether thinking is visible or not.
-- Live indicators, assistant text, and diagnostics stay. Recorded messages never change.
+- Assistant text and diagnostics stay. Recorded messages never change.
 
 ## Outcomes
 

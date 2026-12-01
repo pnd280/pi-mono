@@ -35,6 +35,9 @@ export class DisplayHistory {
     if (entry.type !== "message") return;
     const message = entry.message;
     if (message.role !== "assistant") return;
+    // Pi loads historical assistant messages whose content is null or missing; they hold no calls.
+    const content: unknown = message.content;
+    if (!Array.isArray(content)) return;
     const entries = this.messageEntries.get(message.timestamp) ?? new Map<string, string>();
 
     for (const [index, content] of message.content.entries()) {

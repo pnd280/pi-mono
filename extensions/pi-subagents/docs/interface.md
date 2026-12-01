@@ -28,7 +28,15 @@ A `(n/m)` line under the list shows the selection position; the borders do not c
 
 ### Panel keys
 
-A `→` cursor and the accent colour mark the selected task. The panel and both viewers read Pi's current selection bindings. The task viewer also reads Pi's tool-expansion binding. Input handling and footer hints use the same bindings, including after a host binding change.
+A `→` cursor and the accent colour mark the selected task.
+
+Inspect, abort, and promotion keys act only on the selection that the last drawn panel showed with its cursor row in view:
+
+- When a live update moves the selected item, the selection follows it.
+- When a live update removes the selected item from the view, the cursor stays at the same position, and these keys do nothing until the panel draws the item now selected there.
+- When **PageUp/PageDown** or the mouse wheel scrolls the cursor row out of view, these keys do nothing and their hints are hidden. **Up/Down** moves the selection back into view.
+
+The panel and both viewers read Pi's current selection bindings. The task viewer also reads Pi's tool-expansion binding. Input handling and footer hints use the same bindings, including after a host binding change.
 
 | Default key         | Action                                                                                       | Pi binding                                 |
 | ------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -45,10 +53,10 @@ When bindings overlap, the first applicable action wins in this order: back or c
 Edge cases:
 
 - A shown action with no usable binding says "unavailable". Its default key is not restored. When a configured binding takes **Tab**, the view hint names **Shift+Tab**.
-- The back or close action excludes **Ctrl+C**. That key stays with Pi's copy or interrupt handling unless another configured panel action claims it.
+- The back or close action excludes **Ctrl+C**. That key stays with Pi's copy or interrupt handling unless another configured panel action claims it. Without another usable `tui.select.cancel` key the panel does not open, and an error names the binding to fix before `/reload`. The panel and both viewers resolve cancel first, so they share its key.
 - Key-release events perform no action.
 
-The footer shows abort and background actions only when they apply to the selected item. Controls belong to the panel or viewer only while it has focus.
+The footer shows abort and background actions only when they apply to the selected item, and no inspect, abort, or background action while the selection is out of view. Controls belong to the panel or viewer only while it has focus.
 
 The panel keeps the close hint first when space is limited. Below ten terminal rows, the list shows only the close binding and a resize instruction; list actions are disabled. An action error under the list wraps and takes only rows that leave one list row, so the panel never exceeds the terminal height. The viewers keep their separate height limits.
 
@@ -56,7 +64,7 @@ The panel keeps the close hint first when space is limited. Below ten terminal r
 
 Jobs are root rows. An active job is in the "background" view with the `◐` glyph, and an ended job is in the "finished" view with its outcome glyph. In each group, jobs follow the task trees.
 
-A job row shows the description, the muted word `job` in place of the model, and then the same right-aligned details as a task: `failed` or `cancelled`, the elapsed time or duration, and the exit code such as `exit 2`. **Enter** opens the job's log viewer. **Ctrl+D** aborts an active job, and its `cancelled` result is delivered. **Ctrl+B** does not apply to jobs.
+A job row shows the description, the muted word `job` in place of the model, and then the same right-aligned details as a task: `failed` or `cancelled`, the elapsed time or duration, and the exit code such as `exit 2`. **Enter** opens the job's log viewer. **Ctrl+D** aborts an active job. If the abort cancels the job, its `cancelled` result is delivered; see [stopping a job](jobs.md#stop-a-job). **Ctrl+B** does not apply to jobs.
 
 ## Viewers
 
@@ -66,7 +74,7 @@ The task viewer and the job log viewer have the same frame. In regular mode, the
 - Below the top border, metadata rows show dim labels in one column and their values; in a very narrow viewer, each label is above its values. Long values wrap under the value column between their parts, so no row ends with a separator; a part wider than the column wraps on its own rows.
 - Then come a border, the transcript or the log, a blank row, diagnostics, the key hints, and the bottom border. The borders around the body show the number of rows hidden above and below.
 
-When the viewer has too few rows, it keeps the borders, one body row, and the first hint row with the current back binding (or "back unavailable"); below five rows, the hint row drops out, and below four, the body row. Then diagnostics, the metadata rows from the top, the other hint rows, and the blank row get the free rows, in that order.
+When the viewer has too few rows, it keeps the borders, one body row, and the first hint row with the current back binding; below five rows, the hint row drops out, and below four, the body row. Then diagnostics, the metadata rows from the top, the other hint rows, and the blank row get the free rows, in that order.
 
 ### Task viewer
 
@@ -121,7 +129,7 @@ Durations use formats such as `450ms`, `5.3s`, or `1m 5s`; live elapsed time cou
 
 While the task runs, `· now` names its activity: the tool that the direct child started most recently in its current run, from the tool's `activity` detail. Activity is cleared when a run starts and when the task stops.
 
-A call that returns before its task finishes shows the fixed `↗ returned; task waits for capacity in background`, `↗ returned; task continues in background`, `↪ input queued for the running task`, or `↪ steered the running task`; use the panel or widget for live state.
+A call that returns before its task finishes shows `↗ returned; task continues in background`, `↪ input queued for the running task`, or `↪ steered the running task`. This status stays fixed. Use the panel or widget for live state.
 
 ### Task card details
 

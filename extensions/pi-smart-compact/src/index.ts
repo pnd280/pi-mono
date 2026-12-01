@@ -3,21 +3,17 @@ import type {
   ExtensionContext,
   ToolDefinition
 } from "@earendil-works/pi-coding-agent";
-import { withCodemodeNotice } from "@pi-mono/libs/codemode-notice";
+import { codemodeNoticeHook } from "@pi-mono/libs/codemode-notice";
 import { toToolSchema } from "@pi-mono/libs/tool-schema";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { z } from "zod";
 
-import {
-  findConfiguredModel,
-  loadCompactConfig,
-  selectRule,
-  type CompactConfig
-} from "./config.ts";
+import { loadCompactConfig, selectRule, type CompactConfig } from "./config.ts";
 import { bindNativeCompaction } from "./native.ts";
 import { compactionResultType, renderOutcome } from "./outcome.ts";
 import { compactAcknowledgement, type CompactDetails } from "./result.ts";
 import { contextStatus } from "./status.ts";
+import { selectSummaryModel } from "./summarize.ts";
 import {
   renderSummaryModel,
   summaryModelEntryType,
@@ -46,6 +42,7 @@ const compactInput = z.object({
 });
 
 const compactParameters = toToolSchema(compactInput);
+const compactDescription = "Compact the session context";
 
 /** Configured `docs` follow the built-in description. */
 function contextWindowTool(docs: string) {
@@ -84,7 +81,9 @@ export default function smartCompact(pi: ExtensionAPI) {
   let unavailable = "pi-smart-compact is not bound to an active session.";
 
   const status = (ctx: ExtensionContext) =>
-    contextStatus(ctx.sessionManager.getBranch(), ctx.getContextUsage(), ctx.model, statusStep);
+    statusStep
+      ? contextStatus(ctx.sessionManager, ctx.getContextUsage(), ctx.model, statusStep)
+      : undefined;
 
   pi.on("session_start", (_event, ctx) => {
     binding?.dispose();
@@ -149,37 +148,37 @@ export default function smartCompact(pi: ExtensionAPI) {
     statusStep = 0;
     if (ctx.mode === "tui") ctx.ui.setStatus(compactionStatusKey, undefined);
   });
-  pi.registerTool(
-    withCodemodeNotice({
-      name: "compact",
-      exposure: "model-only",
-      label: "Compact context",
-      description: "Compact the session context",
-      parameters: compactParameters,
-      async execute(_id, args, signal, _onUpdate, ctx) {
-        if (!binding) throw new Error(unavailable);
-        const parsed = compactInput.safeParse(args);
-        if (!parsed.success) throw new Error("Invalid compact parameters");
-        binding.request(parsed.data.instructions, signal);
-        const rule = ctx.model && selectRule(config, ctx.model);
-        const modelOverride = rule?.model;
-        let thinkingLevel = rule?.thinkingLevel ?? pi.getThinkingLevel();
+  pi.registerTool({
+    name: "compact",
+    exposure: "model-only",
+    label: "Compact context",
+    description: compactDescription,
+    parameters: compactParameters,
+    prepareLoadout: codemodeNoticeHook("compact", compactDescription),
+    async execute(_id, args, signal, _onUpdate, ctx) {
+      if (!binding) throw new Error(unavailable);
+      const parsed = compactInput.safeParse(args);
+      if (!parsed.success) throw new Error("Invalid compact parameters");
+      binding.request(parsed.data.instructions, signal);
+      const { model } = ctx;
+      const rule = model && selectRule(config, model);
+      const modelOverride = rule?.model;
+      const details: CompactDetails =
+        model && modelOverride
+          ? {
+              scheduled: true,
+              modelOverride,
+              thinkingLevel: selectSummaryModel(rule, ctx.modelRegistry, {
+                model,
+                thinkingLevel: pi.getThinkingLevel()
+              }).thinkingLevel
+            }
+          : { scheduled: true };
 
-        if (
-          modelOverride &&
-          rule.thinkingLevel === undefined &&
-          findConfiguredModel(ctx.modelRegistry, modelOverride)?.reasoning === false
-        )
-          thinkingLevel = "off";
-
-        return {
-          content: [{ type: "text", text: compactAcknowledgement }],
-          details: {
-            scheduled: true,
-            ...(modelOverride ? { modelOverride, thinkingLevel } : {})
-          } satisfies CompactDetails
-        };
-      }
-    })
-  );
+      return {
+        content: [{ type: "text", text: compactAcknowledgement }],
+        details
+      };
+    }
+  });
 }

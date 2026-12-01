@@ -35,4 +35,4 @@ The result:
 - Keep notices and metadata that belong to an item in that item's rows.
 - Decide whether later fragments or children exist.
 
-Related: the [budgeted tree example](../../text-budget/README.md#usage) combines text compaction with connectors.
+Related: the [tree example](../../text-budget/README.md#usage) combines text wrapping with connectors.

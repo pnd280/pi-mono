@@ -19,7 +19,6 @@ import { Route, type Cancelled } from "./route.ts";
 import {
   Run,
   type CallHandlers,
-  type DialogHandler,
   type LaunchContext,
   type RunHost,
   type RunReport,
@@ -27,7 +26,7 @@ import {
   type Selection
 } from "./run.ts";
 import { applyTemplate } from "./templates.ts";
-import type { ToolInput } from "./tool-schema.ts";
+import { checkLaunchArgs, type ToolInput } from "./tool-schema.ts";
 import { TaskTree } from "./tree.ts";
 
 export type TaskEvent =
@@ -97,7 +96,7 @@ export class Tasks {
     this.bindingId = options.sessionId;
     this.parent = options.depth === 0 ? null : (options.taskId ?? null);
     // Each change reaches observers, and a live record also this process's supervisor.
-    this.tree = new TaskTree(entries, this.parent, ({ publish }) => {
+    this.tree = new TaskTree(entries, this.parent, (publish) => {
       this.changed();
       if (publish) this.relay.publish(publish.record, publish.urgency);
     });
@@ -182,15 +181,20 @@ export class Tasks {
   }
 
   /**
-   * The requested model, thinking level, and launch arguments. A resume reuses each omitted value from the task's latest run; a new task uses the supervisor's current selection and no arguments.
+   * The requested model, thinking level, and launch arguments. A resume reuses each omitted value from the task's latest run; a new task uses the supervisor's current selection and no arguments. It throws for launch arguments that the child launch rejects, also when they come from a saved run, which no call checked, and for a model of `--agent-dir`: Pi takes that token and the next argument out of the child's arguments before it parses them, so the next argument would replace the agent directory of the launch arguments.
    */
   private selection(request: ToolInput): Selection {
     const launch = this.options.launch();
     const previous = request.task_id === undefined ? undefined : this.owned(request.task_id);
     const model = request.model ?? previous?.requested_model ?? launch.model;
     if (model === undefined) throw new Error("Select a model before launching a subagent");
+    if (model === "--agent-dir")
+      throw new Error(
+        "model cannot be --agent-dir: Pi would read it and the next argument as an agent directory"
+      );
     const thinking = request.thinking ?? previous?.requested_thinking ?? launch.thinking;
     const launchArgs = request.launch_args ?? previous?.requested_launch_args ?? [];
+    checkLaunchArgs(launchArgs);
 
     return { launch, model, thinking, launchArgs };
   }
@@ -212,9 +216,9 @@ export class Tasks {
   }
 
   /**
-   * The receiving half of the route: answer input, abort, or promotion from this process's supervisor for a task of this subtree through this process's own route. Input that reaches no run resumes a direct task in the background.
+   * The receiving half of the route: answer input, abort, or promotion from this process's supervisor for a task of this subtree through this process's own route. Input that reaches no run fails: only this supervisor's own calls resume its tasks.
    */
-  async control(value: Control, onUIRequest: DialogHandler): Promise<void> {
+  async control(value: Control): Promise<void> {
     let reply: ChildMessage;
 
     try {
@@ -228,23 +232,9 @@ export class Tasks {
         const record = await this.route.promote(value.task_id);
         reply = { kind: "control-reply", request_id: value.request_id, record };
       } else {
-        const { description } = this.owned(value.task_id);
-        const result = await this.submit(
-          {
-            task_id: value.task_id,
-            prompt: value.prompt,
-            delivery: value.delivery,
-            description,
-            background: true
-          },
-          { onUIRequest }
-        );
-        if (
-          result.kind === "result" &&
-          (result.details.state === "failed" || result.details.state === "cancelled")
-        )
-          throw new Error(result.text);
-        reply = { kind: "control-reply", request_id: value.request_id, details: result.details };
+        const details = await this.route.input(value.task_id, value.prompt, value.delivery);
+        if (!details) throw new Error("Task is inactive");
+        reply = { kind: "control-reply", request_id: value.request_id, details };
       }
     } catch (error) {
       reply = {

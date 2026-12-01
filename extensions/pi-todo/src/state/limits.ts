@@ -39,12 +39,12 @@ export const MAX_DETAILS_OVERHEAD_BYTES = 64 * 1_024;
 
 export function fieldLimitFailure(
   values: Readonly<Pick<TaskMutationParams, LimitedField>>
-): { field: LimitedField; error: string } | undefined {
+): string | undefined {
   for (const field of LIMITED_FIELDS) {
     const { maximum, unit } = FIELD_LIMITS[field];
 
     if ((values[field]?.length ?? 0) > maximum) {
-      return { field, error: `${field} exceeds ${maximum} ${unit}` };
+      return `${field} exceeds ${maximum} ${unit}`;
     }
   }
 

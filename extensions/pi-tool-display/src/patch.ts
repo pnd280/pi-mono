@@ -16,7 +16,7 @@ export type PatchLine = {
   noNewline?: true;
 };
 
-export type PatchHunk = {
+type PatchHunk = {
   lines: PatchLine[];
 };
 

@@ -2,7 +2,7 @@
 
 [@pi-mono/libs](../README.md)
 
-> Last verified against Pi 1.6.1 with a source review of the Pi 1.6.0 to 1.6.1 changes, the fingerprint check of the fullscreen routing hook, package checks, and this package's offline tests, including the TUI host, fullscreen routing, and terminal-text tests. Not covered: offline tests of the keybinding consumers in other packages; the probe of Pi's argument validation against a projected tool schema, which last ran on Pi 1.5.1; the randomised comparison of text preview layout with `wrapTextWithAnsi`, which last ran on Pi 1.5.0; live-provider schema acceptance; platform-specific checks; a resumed session with tool modifiers and [native observation](../../extensions/pi-tool-display/GLOSSARY.md#interpretation); and all terminal checks, including the fullscreen remount of the prompt manager browser, stacked extension dialogs over an inline custom view, an open overlay view at `/reload`, modified function keys, literal-plus shortcuts, and the browser search cursor with `showHardwareCursor`.
+> Last verified against Pi 1.7.0 with a source review of the Pi 1.6.1 to 1.7.0 changes, the fingerprint check of the fullscreen routing hook, package checks, and this package's offline tests, including the TUI host, fullscreen routing, and terminal-text tests. Not covered: offline tests of the keybinding consumers in other packages; the probe of Pi's argument validation against a projected tool schema, which last ran on Pi 1.5.1; the randomised comparison of text preview layout with `wrapTextWithAnsi`, which last ran on Pi 1.5.0; live-provider schema acceptance; platform-specific checks; a resumed session with tool modifiers and [native observation](../../extensions/pi-tool-display/GLOSSARY.md#interpretation); and all terminal checks, including the fullscreen remount of the prompt manager browser, stacked extension dialogs over an inline custom view, an open overlay view at `/reload`, modified function keys, literal-plus shortcuts, and the browser search cursor with `showHardwareCursor`.
 
 ## Upgrade procedure
 
@@ -51,7 +51,7 @@ The [coordinator protocol](../src/coordination/README.md) depends on these Pi ho
 - [ ] The project-trust pass can run a factory and then leave its extension out without discarding it. Its bus subscriptions stay, and Pi runs none of its handlers.
 - [ ] Each emission creates one context and passes it to every handler of that emission.
 - [ ] `input` and `before_agent_start` build a new event object for each handler.
-- [ ] `session_shutdown`, `agent_start`, and `agent_settled` build one new event object for each emission.
+- [ ] `session_shutdown` and `agent_start` build one new event object for each emission.
 - [ ] Every bind emits the session's stored `session_start` event once, including an RPC bind of a replaced session.
 - [ ] Every bind and `/reload` emits `resources_discover` after all `session_start` handlers, when any extension has a `resources_discover` handler.
 - [ ] `input` and `before_agent_start` keep the chain and error semantics that [input-chain](../src/input-chain/README.md#behaviour) and [prompt-parts](../src/prompt-parts/README.md#behaviour) copy.
@@ -59,9 +59,8 @@ The [coordinator protocol](../src/coordination/README.md) depends on these Pi ho
 - [ ] Pi builds new `systemPromptOptions` from its loaded append text for each run.
 - [ ] A `systemPrompt` result still makes Pi ignore `appendSystemPrompt`.
 - [ ] Interactive mode sets up extension shortcuts and commands after `resources_discover`.
-- [ ] Pi defers prompts sent during `agent_settled` until the emission ends.
 
-The late shortcut and command setup lets [lifecycle claims](../src/lifecycle/phases.md#shortcut-claims) and the working-message command registered before it work. The deferred prompts keep the [run marks](../src/lifecycle/phases.md#run-marks) of one run apart from the next. If Pi reused `systemPromptOptions` across runs, the additions would build up.
+The late shortcut and command setup lets [lifecycle claims](../src/lifecycle/phases.md#shortcut-claims) and the working-message command registered before it work. If Pi reused `systemPromptOptions` across runs, the additions would build up.
 
 ### Working message
 
@@ -86,7 +85,7 @@ The [offline fixtures](../README.md#offline-validation) depend on these Pi contr
 
 ## Limitations
 
-These host behaviours apply from Pi 1.5.2 through 1.6.1:
+These host behaviours apply from Pi 1.5.2 through 1.7.0:
 
 - Pi validates tool arguments with `@earendil-works/pi-schema` after it coerces them. It converts strings to numbers, wraps a single value in an array, and drops `null` in an optional property that rejects `null`. Validation messages name the field, as in `- path: missing`. Projected schemas keep working, and a nullable optional field keeps an explicit `null`.
 - Pi calls the replacement editor factory immediately, but shows that editor only after the last inline extension dialog closes. `ctx.ui.custom()` accepts a `blocked` option for the waiting status, for inline components and for overlays. The [responsive custom UI](../src/tui/responsive-custom-ui/README.md) does not pass it.
@@ -95,8 +94,8 @@ These host behaviours apply from Pi 1.5.2 through 1.6.1:
 - A UI reset at `/reload` or session replacement does not settle the `ctx.ui.custom()` promise of a component that it disposes. The responsive custom UI calls `done()` from that `dispose()`, so its view closes in either presentation.
 - On quit, Pi aborts an active run and waits for it to settle before it emits `session_shutdown`, as it does on session replacement. The run's `agent_settled` handlers, which receive `aborted: true`, therefore run before the [shutdown revoke](../src/lifecycle/phases.md#shutdown-phase).
 
-These private dependencies could be replaced by public Pi APIs. None exists as of Pi 1.6.1, except the partial counterpart for fullscreen routing below.
+These private dependencies could be replaced by public Pi APIs. None exists as of Pi 1.7.0, except the partial counterpart for fullscreen routing below.
 
-- Replace private fullscreen routing when a public API offers input priority scoped to focus. Pi 1.6.1 has the `capturesViewportInput` component property: while a component with it has focus, the fullscreen renderer passes its `tui.altScreen.*` scrolling and prompt keys to that component. It does not pass the `tui.altScreen.search` keys, and other extensions' input listeners still receive input before the component, so it does not yet replace the `inputListeners` mutation. Check todo and prompt-manager paging through the installed CLI, and confirm that working-message menus in todo and agent-summary keep ordinary input routing.
+- Replace private fullscreen routing when a public API offers input priority scoped to focus. Pi 1.7.0 has the `capturesViewportInput` component property: while a component with it has focus, the fullscreen renderer passes its `tui.altScreen.*` scrolling and prompt keys to that component. It does not pass the `tui.altScreen.search` keys, and other extensions' input listeners still receive input before the component, so it does not yet replace the `inputListeners` mutation. Check todo and prompt-manager paging through the installed CLI, and confirm that working-message menus in todo and agent-summary still receive their remapped keys before transcript paging.
 - Revisit public contribution APIs for working-message [overwrites by non-participants](../src/working-message/README.md#behaviour).
 - Adopt public TUI components that can replace a local implementation without losing controlled state or cancellation.

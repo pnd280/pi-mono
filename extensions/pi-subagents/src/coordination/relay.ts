@@ -1,11 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { Capacity } from "../tasks/capacity.ts";
+import { Capacity, type Slot } from "../tasks/capacity.ts";
 import type { TaskRecord } from "../tasks/records.ts";
 import type { TaskTree, Urgency } from "../tasks/tree.ts";
 import type { ChildMessage, SlotReply } from "./protocol.ts";
-
-export type Reservation = { release(): void };
 
 /** Debounce for a task's debounced updates; an immediate update is sent at once. */
 const UPDATE_DEBOUNCE_MS = 100;
@@ -29,7 +27,7 @@ export class Relay {
   private grants = new Map<string, { child: string; owner: string; release(): void }>();
   private pending = new Map<
     string,
-    { resolve(value: Reservation): void; reject(error: Error): void; dispose(): void }
+    { resolve(value: Slot): void; reject(error: Error): void; dispose(): void }
   >();
   /** Debounced updates by task ID, each with the task's latest record. */
   private updates = new Map<string, { record: TaskRecord; timer: ReturnType<typeof setTimeout> }>();
@@ -43,11 +41,11 @@ export class Relay {
     this.capacity = new Capacity(limits.maxConcurrent, limits.maxQueued);
   }
 
-  acquire(signal?: AbortSignal): Promise<Reservation> {
+  acquire(signal?: AbortSignal): Promise<Slot> {
     if (!this.active || signal?.aborted)
       return Promise.reject(new Error("Subagent launch cancelled"));
     const owner = this.host.self;
-    if (owner === undefined) return this.capacity.acquire(signal).then((release) => ({ release }));
+    if (owner === undefined) return this.capacity.acquire(signal);
     const requestId = randomUUID();
 
     return new Promise((resolve, reject) => {
@@ -214,12 +212,10 @@ export class Relay {
     if (!message.granted) pending.reject(new Error(message.error ?? "Subagent capacity reached"));
     else {
       let released = false;
-      pending.resolve({
-        release: () => {
-          if (released) return;
-          released = true;
-          this.release(message.request_id, message.owner);
-        }
+      pending.resolve(() => {
+        if (released) return;
+        released = true;
+        this.release(message.request_id, message.owner);
       });
     }
   }

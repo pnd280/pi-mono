@@ -6,9 +6,9 @@ import {
   AgentSession,
   createEditToolDefinition,
   createWriteToolDefinition,
+  type ExtensionContext,
   type ToolDefinition
 } from "@earendil-works/pi-coding-agent";
-import { parsePatch } from "@pi-mono/utils/patch";
 import { z } from "zod";
 
 import {
@@ -17,9 +17,8 @@ import {
   type PatchLimits
 } from "../bounded-diff/index.ts";
 import { observeNativeTools } from "../host/native-tools/index.ts";
+import { parsePatch } from "../patch.ts";
 import { decodeTextFile, observeTextFile, type FileObservation } from "./source.ts";
-
-export type { FileObservation } from "./source.ts";
 
 export type MutationPatch = Readonly<BoundedPatchResult | { status: "source-unavailable" }>;
 
@@ -241,7 +240,8 @@ class SharedMutations {
     let active = true;
 
     return {
-      bind: (manager: object) => this.native.bindSessionManager(manager),
+      bind: (manager: ExtensionContext["sessionManager"]) =>
+        this.native.bindSessionManager(manager),
       dispose: () => {
         if (!active) return;
         active = false;

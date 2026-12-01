@@ -8,11 +8,6 @@ export {
   type SettingsScopeOptions
 } from "./scopes.ts";
 
-export {
-  settingsSection,
-  type SettingsSection,
-  type SettingsSectionOptions,
-  type SettingsSectionValues
-} from "./section.ts";
+export { settingsSection, type SettingsSection, type SettingsSectionValues } from "./section.ts";
 
 export { readSettingsRecord } from "./transaction.ts";

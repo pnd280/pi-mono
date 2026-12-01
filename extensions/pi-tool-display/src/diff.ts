@@ -1,9 +1,9 @@
-import { parsePatch } from "@pi-mono/utils/patch";
 import { createPatch, OMIT_HEADERS } from "diff";
 
 import { PATCH_QUEUE_BYTES, type PatchLimits } from "./bounded-diff/index.ts";
 import type { ChangeFact, ChangeUnavailableReason } from "./contracts.ts";
 import type { FileMutation } from "./file-mutations/index.ts";
+import { parsePatch, type ParsedPatch } from "./patch.ts";
 
 export const OBSERVATION_BYTES = 8 * 1024 * 1024;
 
@@ -24,6 +24,34 @@ export function parseRetainedPatch(patch: string) {
   return parsePatch(patch, PATCH_BYTES);
 }
 
+export type PatchCandidate = { patch: string; observed: boolean };
+
+/** A call's patches in display order: the one its result published, then a different observed one. */
+export function patchCandidates(
+  published: unknown,
+  change: ChangeFact | undefined
+): PatchCandidate[] {
+  const supplied = typeof published === "string" && published ? published : undefined;
+  const observed = change?.patch || undefined;
+
+  return [
+    ...(supplied ? [{ patch: supplied, observed: false }] : []),
+    ...(observed && observed !== supplied ? [{ patch: observed, observed: true }] : [])
+  ];
+}
+
+/** The first candidate that parses within the retention bound. */
+export function firstRetainedPatch(
+  candidates: readonly PatchCandidate[]
+): { parsed: ParsedPatch; observed: boolean } | undefined {
+  for (const { patch, observed } of candidates) {
+    const parsed = parseRetainedPatch(patch);
+    if (parsed) return { parsed, observed };
+  }
+
+  return undefined;
+}
+
 /**
  * Lines that a successful call added and removed: from the patch its result published, else from the observed change.
  */
@@ -31,12 +59,9 @@ export function changedLines(
   published: unknown,
   change: ChangeFact | undefined
 ): { added: number; removed: number } | undefined {
-  for (const patch of [published, change?.patch]) {
-    const parsed = typeof patch === "string" ? parseRetainedPatch(patch) : undefined;
-    if (parsed) return { added: parsed.added, removed: parsed.removed };
-  }
+  const selected = firstRetainedPatch(patchCandidates(published, change));
 
-  return undefined;
+  return selected && { added: selected.parsed.added, removed: selected.parsed.removed };
 }
 
 /** Compare the parsed hunks of two patches. Line endings, file headers, and a leading BOM are ignored. */

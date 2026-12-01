@@ -4,7 +4,7 @@ import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import type { Task, TaskStatus } from "../state/model.ts";
 import { presentCompactTaskText, TASK_STATUS_TEXT } from "../text.ts";
 
-type TaskTheme = Pick<Theme, "fg" | "strikethrough">;
+export type TaskTheme = Pick<Theme, "fg" | "strikethrough">;
 
 export const TASK_STATUS_COLOR = {
   pending: "accent",

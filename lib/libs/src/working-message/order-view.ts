@@ -113,10 +113,21 @@ export class OrderSettingsView<Scope extends string> implements Component {
     this.options.requestRender();
   }
 
+  ownsFullscreenInput(data: string): boolean {
+    return !this.closed && this.actionFor(data) !== undefined;
+  }
+
+  private actionFor(data: string): OrderAction | undefined {
+    const action = this.controls.actionFor(data);
+    const scoped = action === "nextScope" || action === "previousScope";
+
+    return scoped && this.drafts.length < 2 ? undefined : action;
+  }
+
   handleInput(data: string): void {
     if (this.closed) return;
     const draft = this.current();
-    const action = this.controls.actionFor(data);
+    const action = this.actionFor(data);
 
     if (action === "close") {
       this.closed = true;

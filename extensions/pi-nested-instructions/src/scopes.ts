@@ -3,17 +3,16 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { lazyImport } from "@pi-mono/libs/lazy-import";
 import { containsPath, expandHomePath, windowsDrivePath } from "@pi-mono/utils/paths";
 import { z } from "zod";
 
-import type * as BashModule from "./bash.ts";
 import type { PathHint } from "./bash.ts";
 import { alternatives, globRoot, hasGlob } from "./scope-globs.ts";
 import { instructionNames } from "./storage.ts";
 
-// The shell parser loads on the first Bash call instead of at startup. Parallel calls share one import: under jiti a concurrent import can return a partly evaluated module.
-let bashModule: Promise<typeof BashModule> | undefined;
-const loadBash = () => (bashModule ??= import("./bash.ts"));
+// The shell parser loads on the first Bash call instead of at startup.
+const loadBash = lazyImport(() => import("./bash.ts"));
 
 export type Invocation = {
   toolCallId: string;

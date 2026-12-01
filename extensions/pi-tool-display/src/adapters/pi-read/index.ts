@@ -28,13 +28,23 @@ function optionalArgument<T extends z.ZodType>(schema: T) {
   return z.preprocess((value) => (value === null ? undefined : value), schema.optional());
 }
 
-// Read execution ignores unknown top-level fields; keep selection validation strict.
+// Read execution ignores unknown top-level fields. Pi coerces a raw selection before execution, so a valid preview supplies the executed one; otherwise selection validation stays strict.
 const argsSchema = z.object({
   path: z.string().min(1),
   offset: optionalArgument(windowArgumentSchema),
   limit: optionalArgument(windowArgumentSchema),
-  selection: optionalArgument(retainedSelectionSchema)
+  selection: z.unknown().optional()
 });
+
+const rawSelectionSchema = optionalArgument(retainedSelectionSchema);
+
+function parseArgs(args: unknown) {
+  const input = argsSchema.safeParse(args).data;
+  if (!input) return undefined;
+  const selection = rawSelectionSchema.safeParse(input.selection);
+
+  return { ...input, selection: selection.data, selectionValid: selection.success };
+}
 
 // Projected tool schemas omit integer bounds; argsSchema still validates coordinates.
 const coordinate = z.object({ type: z.literal("integer") });
@@ -72,21 +82,21 @@ const resultSchema = z.object({
 });
 
 function supports(args: unknown, result: BorrowedToolResult): boolean {
-  const input = argsSchema.safeParse(args);
-  const output = resultSchema.safeParse(result);
-  if (!input.success || !output.success) return false;
-  const interpreted = interpretReadResult(result, input.data);
+  const input = parseArgs(args);
+  if (!input || !resultSchema.safeParse(result).success) return false;
+  const interpreted = interpretReadResult(result, input);
 
-  return (
-    interpreted.valid &&
-    (interpreted.preview.kind === "absent" || input.data.selection !== undefined)
-  );
+  return interpreted.valid && (interpreted.preview.kind === "valid" || input.selectionValid);
 }
 
-function invocation(args: unknown): InvocationPart[] {
-  const input = argsSchema.safeParse(args).data;
+/** A completed heading labels the executed selection; before a result, the retained one. */
+function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[] {
+  const input = parseArgs(args);
   const parts = nativeInvocationParts("read", input ?? args, "read");
-  const selection = input?.selection;
+  const selection =
+    input && result && supports(args, result)
+      ? interpretReadResult(result, input).selection
+      : input?.selection;
   if (selection)
     parts.push({ kind: "annotation", text: ` · selection ${selectionLabel(selection)}` });
 
@@ -103,11 +113,11 @@ export const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
 
     return readSummaryItems(path === undefined ? undefined : normalizeNativePathSpaces(path), cwd);
   },
-  exploration(args) {
+  exploration(args, result) {
     const path = argsSchema.safeParse(args).data?.path;
     if (path === undefined) return undefined;
 
-    return readExploration(invocation(args), normalizeNativePathSpaces(path));
+    return readExploration(invocation(args, result), normalizeNativePathSpaces(path));
   },
   notices(result, expanded) {
     const interpreted = interpretReadResult(result);
@@ -116,11 +126,11 @@ export const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
   },
   imageCaptionMimeType: readImageCaptionMimeType,
   textParts(text, args, context): ResultTextPart[] {
-    const input = argsSchema.safeParse(args).data;
+    const input = parseArgs(args);
     if (!input || !resultSchema.safeParse(context.result).success)
       return [{ kind: context.isError ? "error" : "output", text }];
     const interpreted = interpretReadResult(context.result, input);
-    if (!interpreted.valid || (interpreted.preview.kind === "valid" && !input.selection))
+    if (!interpreted.valid || (interpreted.preview.kind !== "valid" && !input.selectionValid))
       return [{ kind: context.isError ? "error" : "output", text }];
 
     // Only the recorded appended block is a model preview. Source lookalikes remain source.
@@ -129,7 +139,7 @@ export const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
       context.contentIndex === interpreted.preview.contentIndex
     )
       return [];
-    const selection = input.selection;
+    const selection = interpreted.selection;
     const block = interpreted.blocks[context.contentIndex];
 
     return readTextParts(

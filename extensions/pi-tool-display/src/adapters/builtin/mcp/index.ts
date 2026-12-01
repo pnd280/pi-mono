@@ -31,15 +31,6 @@ function details(result: BorrowedToolResult | undefined) {
   return detailsSchema.safeParse(result?.details).data;
 }
 
-/** Ordered text and media labels of published content; Pi keeps the image bytes. */
-export function mcpContent(content: BorrowedToolResult["content"]): McpFacts["content"] {
-  return content.map((block) =>
-    block.type === "text"
-      ? { type: "text", text: block.text }
-      : { type: "media", mimeType: block.mimeType }
-  );
-}
-
 function mcpFacts(_args: unknown, result?: BorrowedToolResult): McpFacts | undefined {
   const identity = details(result);
   if (!identity || !result) return undefined;
@@ -48,8 +39,12 @@ function mcpFacts(_args: unknown, result?: BorrowedToolResult): McpFacts | undef
   return {
     server: identity.server,
     tool: identity.tool,
-    outcome: "success",
-    content: mcpContent(result.content)
+    // Pi keeps the image bytes; the facts carry ordered text and media labels.
+    content: result.content.map((block) =>
+      block.type === "text"
+        ? { type: "text", text: block.text }
+        : { type: "media", mimeType: block.mimeType }
+    )
   };
 }
 

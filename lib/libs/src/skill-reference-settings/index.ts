@@ -20,7 +20,7 @@ function readExpansionFormat(section: ScopedSection): string | undefined {
     : undefined;
 }
 
-export type SkillReferenceFormatOptions = Omit<SettingsScopeOptions, "projectTrusted"> & {
+type SkillReferenceFormatOptions = Omit<SettingsScopeOptions, "projectTrusted"> & {
   /** Defaults to untrusted. */
   projectTrusted?: boolean | undefined;
 };

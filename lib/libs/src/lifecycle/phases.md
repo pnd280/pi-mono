@@ -30,7 +30,7 @@ No participant waits for another, so the barrier cannot deadlock. A commit that 
 
 ## Run marks
 
-`onAgentStart` and `onAgentSettled` take a `performance.now()` mark at the start of each handler, before the handler runs. Every participant receives the earliest mark taken for that event, so a participant's run timing does not depend on slower participant handlers before it. Handlers of other extensions that run before every participant still delay the mark.
+`onAgentStart` takes a `performance.now()` mark at the start of each `agent_start` handler, before the handler runs. Every participant receives the earliest mark taken for that event, so a participant's run timing does not depend on slower participant handlers before it. Handlers of other extensions that run before every participant still delay the mark.
 
 ## Version mismatch
 
@@ -38,7 +38,7 @@ After a [version mismatch](../coordination/README.md#version-mismatch), each par
 
 - Its own `resources_discover` handler resolves only its claims and runs only its commits, so commits follow load order.
 - Its `session_shutdown` handler calls only its own `revoke`, so a `revoke` can run after another extension's await.
-- Its run handlers receive their own marks.
+- Its `onAgentStart` handlers receive their own marks.
 
 ## Recommended ranks and registrations
 

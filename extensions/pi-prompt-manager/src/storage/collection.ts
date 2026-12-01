@@ -15,7 +15,8 @@ import {
   type Mutation,
   type Occurrence,
   type Snapshot,
-  type StoredEntry
+  type StoredEntry,
+  unusableRecordsWarning
 } from "../model.ts";
 import type { PrivateFileUpdate } from "../private-files/index.ts";
 
@@ -165,8 +166,7 @@ export function readCollection({
       !usable(entry) ||
       (collection === "history" && !historyTextSchema.safeParse(entry.text).success)
     ) {
-      if (!warnings.length)
-        warnings.push("Unusable records were ignored; a successful mutation may omit them.");
+      if (!warnings.length) warnings.push(unusableRecordsWarning);
       continue;
     }
 

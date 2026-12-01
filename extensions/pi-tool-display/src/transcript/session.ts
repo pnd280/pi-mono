@@ -254,8 +254,7 @@ export class DisplaySession {
 
     const tools = this.snapshot ?? this.options.tools();
     coordinator.batch(() => {
-      if (!this.assistants.has(input.source))
-        this.assistants.set(input.source, [...coordinator.calls.values()].at(-1));
+      if (!this.assistants.has(input.source)) this.assistants.set(input.source, coordinator.last());
       const after = this.assistants.get(input.source);
       coordinator.setBoundary(input.source, input.boundary ? after : undefined);
       if (input.boundary) this.noticeAnchor = undefined;

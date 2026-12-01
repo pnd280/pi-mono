@@ -24,9 +24,7 @@ Session history stores only facts that Pi's own entries lack. The extension keep
 - why a change has no patch;
 - for a [codemode](tools.md#codemode) script, the nested `edit` and `write` facts below.
 
-The extension saves a call's facts when Pi publishes the call's final result. Under Pi's [quit, session-change, and reload contracts](pi-compatibility.md#transcript), only a killed process leaves a call without them.
-
-Each call saves at most one `pi-tool-display.call` custom entry, and every call with an observed operation and a final result saves one. When an entry cannot be saved, because it exceeds the size limit or the session write fails, the extension warns once for each problem, and the live card keeps its facts.
+When Pi publishes a final result, the extension saves at most one `pi-tool-display.call` entry. It needs a matching assistant entry and facts that Pi's own entries do not hold, such as a recorded operation. Pi waits for results on quit and session change, and rejects reload during a run ([compatibility](pi-compatibility.md#transcript)). Killing the process can stop a result before it is published. If a record exceeds the size limit, fails validation, or cannot be written, the extension warns once for each problem and the live card keeps its facts.
 
 The extension saves patches only when replay needs them:
 
@@ -46,7 +44,9 @@ Nested facts hold no patches or file text.
 
 The JSON data of a call entry is limited to 160 KiB, including unknown fields. The extension does not save a larger entry, and replay does not apply one.
 
-Change observation reads at most 8 MiB of each file version, keeps patches up to 128 KiB, and stops a comparison after 2,000 changed lines or 50 ms. A change over a limit shows as unavailable; the edit or write itself is unaffected. Other display effects are under [resource limits](presentation.md#resource-limits).
+The display keeps at most 8 MiB of each file version for a diff. A write reads the old file within that limit, with up to one extra byte to detect growth. An edit reuses Pi's full read. Retained patches are limited to 128 KiB.
+
+When the display generates a patch, it allows up to 2,000 line edits and 50 ms of comparison time, excluding queue wait and worker startup. A valid patch from Pi can still show when the source or generation budget is exceeded. If the patch exceeds its applicable limits, the display shows why it is unavailable. The edit or write is unaffected. See [resource limits](presentation.md#resource-limits) for other display effects.
 
 ## Replay
 

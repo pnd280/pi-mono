@@ -389,7 +389,7 @@ export class WidgetCoordinator {
     });
     if (!result) return undefined;
 
-    // For a forwarded focus request, Pi 1.6.1's `dispatchMouseEvent` focuses the delegating component if it handles keyboard input.
+    // For a forwarded focus request, Pi 1.7.0's `dispatchMouseEvent` focuses the delegating component if it handles keyboard input.
     if ("target" in result) {
       if (!result.focus || !cell.component.handleInput) return result;
       const delegated = { ...result, focusTarget: cell.component };
@@ -398,7 +398,7 @@ export class WidgetCoordinator {
     }
 
     if (!result.handled && !result.capture && !result.focus) return result;
-    // Pi 1.6.1's container dispatch contract retains the native target for drag capture and focus.
+    // Pi 1.7.0's container dispatch contract retains the native target for drag capture and focus.
     const forwarded = {
       ...result,
       handled: true,

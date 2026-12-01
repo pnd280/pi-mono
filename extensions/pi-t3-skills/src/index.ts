@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import type { ExtensionAPI, SlashCommandInfo } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { joinInputChain } from "@pi-mono/libs/input-chain";
 import { loadSkillReferenceFormat } from "@pi-mono/libs/skill-reference-settings";
 import {
@@ -29,15 +29,6 @@ function chipCommand(token: string): string | undefined {
   return token.startsWith("$") ? `/skill:${token.slice(1)}` : undefined;
 }
 
-/** Replaces each registered `$<name>` chip with its formatted skill reference. */
-function rewriteSkillChips(text: string, commands: SlashCommandInfo[], format: string): string {
-  return expandSkillReferences(text, {
-    catalog: skillReferenceCatalog(commands),
-    format,
-    resolve: chipCommand
-  });
-}
-
 export default function t3Skills(pi: ExtensionAPI): void {
   if (!process.env[T3_EXTENSION_ENV]) return;
 
@@ -54,7 +45,11 @@ export default function t3Skills(pi: ExtensionAPI): void {
   });
 
   input.transform(CHIP_RANK, (event) => {
-    const text = rewriteSkillChips(event.text, pi.getCommands(), format);
+    const text = expandSkillReferences(event.text, {
+      catalog: skillReferenceCatalog(pi.getCommands()),
+      format,
+      resolve: chipCommand
+    });
 
     return text === event.text ? undefined : { action: "transform", text };
   });

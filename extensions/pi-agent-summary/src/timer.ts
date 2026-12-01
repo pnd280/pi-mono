@@ -23,7 +23,7 @@ export class AgentTimer {
     this.interval.unref();
   }
 
-  /** `at` is the settlement's shared `performance.now()` mark. */
+  /** `at` is the settlement's `performance.now()` mark. */
   finish(at: number): { durationMs: number } | undefined {
     if (this.startedAt === undefined) return;
     const summary = { durationMs: this.elapsed(at) };

@@ -345,6 +345,8 @@ export class TaskPanel implements Component {
   /** Mouse targets belong to the entries last drawn, even if a live update reorders the list. */
   private renderedEntries: readonly BoardEntry[] = [];
   private renderedTop = 0;
+  /** The selected task or job whose cursor row the last frame showed; keyboard actions apply only to it. */
+  private drawnSelection: string | undefined;
   private selectionLayout = "";
   private listScroll = new ScrollView(
     { render: (width) => this.renderRows(width), invalidate: () => {} },
@@ -399,6 +401,13 @@ export class TaskPanel implements Component {
 
   private get selectedEntry(): BoardEntry | undefined {
     return this.entries[this.selected];
+  }
+
+  /** The selection while the last frame showed it. A selection that a live update or a cursor move replaced waits for a draw, and a scrolled-out selection takes no action. */
+  private get target(): BoardEntry | undefined {
+    const entry = this.selectedEntry;
+
+    return entry && entryId(entry) === this.drawnSelection ? entry : undefined;
   }
 
   private closeDetail = () => {
@@ -465,7 +474,8 @@ export class TaskPanel implements Component {
 
   private listInput(action: PanelAction | undefined): void {
     const entry = this.selectedEntry;
-    const task = entry?.kind === "task" ? entry.task : undefined;
+    const target = this.target;
+    const task = target?.kind === "task" ? target.task : undefined;
     let step = 0;
     if (action === "previousView") step = views.length - 1;
     else if (action === "nextView") step = 1;
@@ -488,11 +498,11 @@ export class TaskPanel implements Component {
       this.selectionLayout = "";
     } else if (action === "pageUp") this.listScroll.scrollBy(-this.bodyRows);
     else if (action === "pageDown") this.listScroll.scrollBy(this.bodyRows);
-    else if (entry && action === "confirm") this.openEntry(entry);
+    else if (target && action === "confirm") this.openEntry(target);
     else if (task && action === "abort") void this.effect(() => this.tasks.abort(task.task_id));
     // The user cancelled the job, so its result is still delivered.
-    else if (entry?.kind === "job" && action === "abort")
-      void this.effect(() => this.jobs.abort(entry.job.job_id));
+    else if (target?.kind === "job" && action === "abort")
+      void this.effect(() => this.jobs.abort(target.job.job_id));
     else if (task && action === "background")
       void this.effect(() => this.tasks.background(task.task_id));
   }
@@ -524,9 +534,7 @@ export class TaskPanel implements Component {
   }
 
   /** Actions that apply to the selected task or job. A job has no foreground. */
-  private actionHints(): string[] {
-    const entry = this.selectedEntry;
-    if (!entry) return [];
+  private actionHints(entry: BoardEntry): string[] {
     if (entry.kind === "job")
       return entry.job.state === "active" ? [this.controls.hint("abort", "abort")] : [];
     if (entry.task.state !== "active") return [];
@@ -554,6 +562,7 @@ export class TaskPanel implements Component {
   }
 
   render(width: number): string[] {
+    this.drawnSelection = undefined;
     if (this.detail) return this.detail.render(width);
 
     const { theme } = this;
@@ -567,21 +576,25 @@ export class TaskPanel implements Component {
     }
 
     const tabs = this.tabs();
-    const help = renderHintFooter({
-      width,
-      // The hints leave the position row and one list row.
-      maxRows: Math.max(1, this.tui.terminal.rows - FRAME_ROWS - PI_CHROME_ROWS - 2),
-      hints: [
-        this.controls.hint("cancel", "close"),
-        ...this.controls.navigationHints("select"),
-        this.controls.hint("confirm", "inspect"),
-        this.controls.viewHint(),
-        ...this.actionHints()
-      ],
-      padding: "  ",
-      separator: " · ",
-      style: (text) => theme.fg("dim", text)
-    });
+    const entry = this.selectedEntry;
+    // Target hints show only with a visible selection; the list height leaves room for them.
+    const footer = (selection: BoardEntry | undefined) =>
+      renderHintFooter({
+        width,
+        // The hints leave the position row and one list row.
+        maxRows: Math.max(1, this.tui.terminal.rows - FRAME_ROWS - PI_CHROME_ROWS - 2),
+        hints: [
+          this.controls.hint("cancel", "close"),
+          ...this.controls.navigationHints("select"),
+          ...(selection ? [this.controls.hint("confirm", "inspect")] : []),
+          this.controls.viewHint(),
+          ...(selection ? this.actionHints(selection) : [])
+        ],
+        padding: "  ",
+        separator: " · ",
+        style: (text) => theme.fg("dim", text)
+      });
+    const help = footer(entry);
     const position = this.entries.length
       ? [theme.fg("dim", `  (${this.selected + 1}/${this.entries.length})`)]
       : [];
@@ -617,10 +630,12 @@ export class TaskPanel implements Component {
     this.selectionLayout = layout;
     const above = this.listScroll.scrollTop;
     this.renderedTop = above;
-    const label = views[this.view]?.label ?? "all";
+    // The cursor row marks the selection, so a selection whose cursor row is out of view takes no action.
+    const visible = entry !== undefined && start >= above && start < above + height;
+    this.drawnSelection = visible ? entryId(entry) : undefined;
     const body = lines.length
       ? lines.slice(above, above + height)
-      : [theme.fg("dim", label === "all" ? "  No subagents." : `  No ${label} subagents.`)];
+      : [theme.fg("dim", `  ${(views[this.view] ?? views[0]).empty}`)];
     this.bodyRows = body.length;
     // The (n/m) line shows the position, so the borders carry no hidden-row counts.
     const border = theme.fg("border", "─".repeat(width));
@@ -635,7 +650,7 @@ export class TaskPanel implements Component {
       ...position,
       ...diagnostics,
       "",
-      ...help,
+      ...(visible ? help : footer(undefined)),
       border
     ].map((row) => truncateToWidth(row, width, ""));
   }

@@ -14,7 +14,7 @@ Cards and summaries follow the [built-in tool-search contract](../builtin/tool-s
 
 ## Compatibility and registration
 
-Profile change notices (`pi-profiles.notice`) use Pi's public message-renderer API with the identifier and details schema exported by [`pi-profiles/notice`](../../../../pi-profiles/src/notice.ts), independent of tool selection and private tool-row hooks. Its [row renderer](../../rendering/profile-notice.ts) shares the [status-row](../../../docs/tools.md#status-rows) layout with context status rows.
+Profile change notices (`pi-profiles.notice`) use Pi's public message-renderer API with the identifier and details schema exported by [`pi-profiles/notice`](../../../../pi-profiles/src/notice.ts), independent of tool selection and private tool-row hooks. Its [row renderer](../../rendering/status-row.ts) shares the [status-row](../../../docs/tools.md#status-rows) layout with context status rows.
 
 ## Validation
 

@@ -2,7 +2,7 @@
 
 [pi-profiles](../README.md)
 
-In the interactive terminal, `/profile` opens a menu with two views. Press **Tab** to change the view, and type to search. The details of the selected row show below the list. When the terminal is short, the menu cuts the details and marks the cut with `…`.
+In the interactive terminal, `/profile` opens a menu with two views. Press **Tab** to change the view, and type to search. The details of the selected row show below the list. When the terminal is short, the menu cuts the details and marks the cut with `…`. In both views, press **Ctrl+P** to open a scrollable preview of the full details; closing it returns to the same row.
 
 The menu shows the state when it opens. In RPC mode, `/profile` shows a plain list of the profiles instead.
 

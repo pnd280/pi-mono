@@ -86,7 +86,7 @@ function previewRows(
     truncateToWidth(
       p.theme.fg(
         "dim",
-        `… ${detail.truncated ? "more details" : `${rows.length - maximum} more rows`} (${expansionHint()})`
+        `… ${detail.truncated ? "more details" : `${rows.length - maximum} more rows`}${expansionHint(p)}`
       ),
       bodyWidth(p.width),
       "…"
@@ -144,13 +144,17 @@ function targetTitleRows(
   hasChildren?: boolean
 ): string[] | undefined {
   const indent = visibleWidth(title) + 1;
-  const rows = targetRows(parts, {
-    width: p.width - indent,
-    cwd: p.context.cwd,
-    theme: p.theme,
-    expanded: p.expanded
-  });
-  if (!rows) return undefined;
+  const options = { cwd: p.context.cwd, theme: p.theme, expanded: p.expanded };
+  const rows = targetRows(parts, { ...options, width: p.width - indent });
+
+  if (!rows) {
+    // A long action must not cost the path its file name: retry with the path below the action.
+    const below = targetRows(parts, { ...options, width: bodyWidth(p.width) });
+
+    return (
+      below && [truncateToWidth(title, p.width, "…"), ...headingContinuation(below, p, hasChildren)]
+    );
+  }
 
   return [
     `${title}${rows.length ? ` ${rows[0]}` : ""}`,
@@ -347,18 +351,16 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
   const indent = visibleWidth(title) + 1;
   const item = {
     rows: group.exploration.flatMap((entry) => {
-      const target = targetRows(entry.parts, {
-        width: bodyWidth(p.width) - indent,
-        cwd: p.context.cwd,
-        relativeTo,
-        theme: p.theme,
-        expanded: p.expanded
-      });
+      const options = { cwd: p.context.cwd, relativeTo, theme: p.theme, expanded: p.expanded };
+      const target = targetRows(entry.parts, { ...options, width: bodyWidth(p.width) - indent });
       if (target)
         return [
           `${title} ${target[0] ?? ""}`,
           ...target.slice(1).map((row) => " ".repeat(indent) + row)
         ];
+      // As for standalone headings, keep the path whole on rows below the action.
+      const below = targetRows(entry.parts, { ...options, width: bodyWidth(p.width) });
+      if (below) return [truncateToWidth(title, bodyWidth(p.width), "…"), ...below];
 
       const detail = formatParts(
         entry.parts,

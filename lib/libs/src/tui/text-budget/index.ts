@@ -59,64 +59,9 @@ export function wrapHangingRows(text: string, firstWidth: number, restWidth: num
   return [first, ...(remainder ? wrapRows(remainder, restWidth) : [""])];
 }
 
-type RowBudgetOptions = {
-  width: number;
-  maxRows: number;
-  notice: (omittedRows: number) => string;
-};
-
-/** The notice occupies one budgeted row; retain both initial and final diagnostics. */
-export function compactRows(rows: readonly string[], options: RowBudgetOptions): string[] {
-  const { maxRows, width, notice } = options;
-  if (maxRows < 1 || width < 1) return [];
-  if (rows.length <= maxRows) return [...rows];
-  const retained = maxRows - 1;
-  const head = Math.ceil(retained / 2);
-  const tail = Math.floor(retained / 2);
-  const omitted = rows.length - retained;
-
-  return [
-    ...rows.slice(0, head),
-    truncateToWidth(notice(omitted), width, "…"),
-    ...(tail > 0 ? rows.slice(-tail) : [])
-  ];
-}
-
 /** One display line from at most `maxCharacters` of `text`, with `…` when clipped. */
 export function displayLine(text: string, maxCharacters = 2048): string {
   const retained = sliceTerminalText(text, 0, maxCharacters).text;
 
   return compactDisplayText(retained) + (retained.length < text.length ? "…" : "");
-}
-
-type TextBudgetOptions = {
-  width: number;
-  maxRows: number;
-  /** Maximum UTF-16 code units formatted, divided between the head and tail. */
-  maxCharacters: number;
-  /** Undefined means the source was excerpted without measuring its full wrapped height. */
-  notice: (omittedRows: number | undefined) => string;
-};
-
-/** Bound formatting, not retained output. Excerpts keep whole graphemes and escapes. */
-export function compactText(text: string, options: TextBudgetOptions): string[] {
-  const { maxRows, width, maxCharacters, notice } = options;
-  if (maxRows < 1 || width < 1) return [];
-  if (text.length <= maxCharacters) return compactRows(wrapRows(text, width), options);
-  const omission = truncateToWidth(notice(undefined), width, "…");
-  if (maxRows === 1) return [omission];
-  const head = Math.ceil((maxRows - 1) / 2),
-    tail = Math.floor((maxRows - 1) / 2);
-  const prefix = sliceTerminalText(text, 0, Math.ceil(maxCharacters / 2)).text;
-  const suffix = tail
-    ? sliceTerminalText(text, text.length - Math.floor(maxCharacters / 2), text.length, {
-        preserveSgr: true
-      })
-    : undefined;
-
-  return [
-    ...wrapRows(prefix, width).slice(0, head),
-    omission,
-    ...(suffix ? wrapRows(suffix.leadingSgr + suffix.text, width).slice(-tail) : [])
-  ];
 }

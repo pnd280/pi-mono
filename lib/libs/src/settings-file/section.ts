@@ -10,7 +10,7 @@ import {
 } from "./scopes.ts";
 import { isSettingsRecord, replaceSettingsField } from "./transaction.ts";
 
-export type SettingsSectionOptions<Value> = SettingsScopeOptions & {
+type SettingsSectionOptions<Value> = SettingsScopeOptions & {
   /** Top-level settings key holding the section object, such as `ext.<package>`. */
   key: string;
   /** The one section field that loads read and saves replace. */

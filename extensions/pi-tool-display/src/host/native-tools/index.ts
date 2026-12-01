@@ -1,4 +1,9 @@
-import type { AgentSession, ToolDefinition, ToolInfo } from "@earendil-works/pi-coding-agent";
+import type {
+  AgentSession,
+  ExtensionContext,
+  ToolDefinition,
+  ToolInfo
+} from "@earendil-works/pi-coding-agent";
 import { OwnedHooks } from "@pi-mono/libs/owned-hooks";
 
 import type { NativeSettings } from "../../contracts.ts";
@@ -42,6 +47,7 @@ class NativeTools {
   private building = new WeakMap<AgentSession, NativeSettings>();
   private active = true;
   private installedRefresh: SessionInternals["_refreshToolRegistry"] | undefined;
+  private rebuild: ((session: AgentSession) => void) | undefined;
 
   constructor() {
     const prototype = nativePrototype();
@@ -52,8 +58,7 @@ class NativeTools {
     const refreshing = (session: AgentSession, options?: unknown) => {
       if (this.active) this.safely(() => this.refresh(session));
       const result = refresh.call(session, options);
-      if (this.active)
-        for (const { observer } of this.observers) this.safely(() => observer.refreshed?.(session));
+      if (this.active) this.refreshed(session);
 
       return result;
     };
@@ -86,6 +91,11 @@ class NativeTools {
       });
       this.hooks.replace(prototype, "_refreshToolRegistry", installedRefresh);
       this.installedRefresh = installedRefresh;
+
+      this.rebuild = (session) => {
+        refresh.call(session);
+        this.refreshed(session);
+      };
     } catch {
       this.hooks.restore();
     }
@@ -102,6 +112,10 @@ class NativeTools {
     }
   }
 
+  private refreshed(session: AgentSession): void {
+    for (const { observer } of this.observers) this.safely(() => observer.refreshed?.(session));
+  }
+
   subscribe(observer: NativeToolObserver) {
     const subscriber = { observer };
     this.observers.add(subscriber);
@@ -116,7 +130,7 @@ class NativeTools {
       isNative: (session: AgentSession, name: string, tool?: ToolInfo) =>
         this.isNative(session, name, tool),
       bind: (session: AgentSession) => this.bind(session),
-      bindSessionManager: (manager: object) => {
+      bindSessionManager: (manager: ExtensionContext["sessionManager"]) => {
         for (const session of this.knownSessions())
           if (session.sessionManager === manager) this.bind(session);
       },
@@ -166,10 +180,12 @@ class NativeTools {
   }
 
   private bind(session: AgentSession): void {
-    if (this.sessions.has(session))
-      this.safely(() => {
-        if (this.refresh(session)) nativeSession(session)._refreshToolRegistry.call(session);
-      });
+    const rebuild = this.rebuild;
+
+    if (!rebuild || !this.sessions.has(session)) return;
+    this.safely(() => {
+      if (this.refresh(session)) rebuild(session);
+    });
   }
 
   private refresh(session: AgentSession): boolean {

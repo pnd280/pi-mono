@@ -16,6 +16,8 @@
     "./output-buffer": "./src/output-buffer/index.ts",
     "./file-rename": "./src/file-rename/index.ts",
     "./timed-confirmation": "./src/timed-confirmation/index.ts",
+    "./lazy-import": "./src/lazy-import/index.ts",
+    "./worker-queue": "./src/worker-queue/index.ts",
     "./tui/responsive-custom-ui": "./src/tui/responsive-custom-ui/index.ts",
     "./tui/open-browser": "./src/tui/open-browser/index.ts",
     "./tui/keybindings": "./src/tui/keybindings/index.ts",
@@ -32,6 +34,7 @@
     "./owned-hooks": "./src/owned-hooks/index.ts",
     "./validation/interactive-host": "./src/validation/interactive-host/index.ts",
     "./validation/pi-process": "./src/validation/pi-process/index.ts",
+    "./validation/sdk-session": "./src/validation/sdk-session/index.ts",
     "./validation/terminal-launcher": "./src/validation/terminal-launcher/index.ts",
     "./validation/provider": "./src/validation/provider/index.ts",
     "./validation/tool-context": "./src/validation/tool-context/index.ts"

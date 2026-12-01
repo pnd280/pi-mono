@@ -60,7 +60,7 @@ The same limits apply when results are replayed. The values are defined in [limi
 
 ## Tool cards
 
-The extension draws no tool cards. [pi-tool-display](../../pi-tool-display/docs/tools.md#todo) draws them with the action and status names, shortened subjects, status words, and progress summary from the pure [`pi-todo/text`](../src/text.ts) export.
+The extension draws no tool cards. [pi-tool-display](../../pi-tool-display/docs/tools.md#todo) draws them with the action and status names, shortened subjects, status words, and progress summary from the pure [`pi-todo/text`](../src/text.ts) export, and it uses the list filter from the pure [`pi-todo/result`](../src/result.ts) export.
 
 ## Replay
 

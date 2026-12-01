@@ -1,4 +1,4 @@
-import type { ExtensionWidgetOptions, Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionWidgetOptions } from "@earendil-works/pi-coding-agent";
 import {
   truncateToWidth,
   type Component,
@@ -17,7 +17,12 @@ import {
 } from "../state/hierarchy.ts";
 import type { Task, TaskStatus } from "../state/model.ts";
 import { presentCompactTaskText } from "../text.ts";
-import { formatTaskLine, TASK_STATUS_COLOR, TODO_TREE_GLYPH } from "./task-presentation.ts";
+import {
+  formatTaskLine,
+  TASK_STATUS_COLOR,
+  TODO_TREE_GLYPH,
+  type TaskTheme
+} from "./task-presentation.ts";
 
 const WIDGET_KEY = "pi-todo";
 
@@ -27,11 +32,9 @@ type WidgetSuppression = {
   release(): void;
 };
 
-export type TodoWidgetTheme = Pick<Theme, "fg" | "strikethrough">;
-
 export type TodoWidgetTui = Pick<TUI, "requestRender" | "mode">;
 
-export type TodoWidgetFactory = (tui: TodoWidgetTui, theme: TodoWidgetTheme) => Component;
+export type TodoWidgetFactory = (tui: TodoWidgetTui, theme: TaskTheme) => Component;
 
 export type TodoWidgetUI = {
   setWidget(
@@ -299,7 +302,7 @@ function prepareTodoPresentation(tasks: readonly Task[]) {
 
   return {
     activity,
-    render(theme: TodoWidgetTheme, width: number, options: TodoWidgetRenderOptions = {}): string[] {
+    render(theme: TaskTheme, width: number, options: TodoWidgetRenderOptions = {}): string[] {
       const truncate = (line: string) => truncateToWidth(line, width);
       const lines = [
         truncate(
@@ -376,7 +379,7 @@ function addCompletePath(
 
 function renderWidgetEntry(input: {
   entry: TaskTreeEntry;
-  theme: TodoWidgetTheme;
+  theme: TaskTheme;
   showIds: boolean;
   truncate: (line: string) => string;
 }): string {

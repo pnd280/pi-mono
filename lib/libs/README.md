@@ -20,9 +20,11 @@ For pure helpers with no side effects, use [utils](../utils/README.md). The [man
 | [tui](src/tui/README.md)                                           | Components, browser interaction, layout, terminal text, and host mounting |
 | [timed-confirmation](src/timed-confirmation/README.md)             | Target comparison and confirmation deadline                               |
 | [owned-hooks](src/owned-hooks/README.md)                           | Property replacement and conditional restoration                          |
+| [lazy-import](src/lazy-import/README.md)                           | One shared import on first use                                            |
+| [worker-queue](src/worker-queue/README.md)                         | Serial jobs on one lazy worker thread with idle retirement                |
 | [output-buffer](src/output-buffer/README.md)                       | UTF-8 decoding and bounded stream retention                               |
 
-The input-chain, prompt-parts, lifecycle, and working-message coordinators follow one [coordinator protocol](src/coordination/README.md), so their results do not depend on extension load order.
+The input-chain, prompt-parts, lifecycle, and working-message coordinators use a shared [coordinator protocol](src/coordination/README.md). Matching versions order their shared work independently of participant load order. Other extensions still run in Pi's load order; see the coordinator protocol for placement and version mismatches.
 
 ### Offline validation
 
@@ -30,6 +32,7 @@ The input-chain, prompt-parts, lifecycle, and working-message coordinators follo
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | [validation/interactive-host](src/validation/interactive-host/README.md)   | Installed interactive host for isolated in-process tests                                |
 | [validation/pi-process](src/validation/pi-process/README.md)               | Private workspace directories, isolated launch configuration, and shared compile caches |
+| [validation/sdk-session](src/validation/sdk-session/README.md)             | Offline SDK sessions with isolated workspaces and teardown                              |
 | [validation/provider](src/validation/provider/README.md)                   | Scripted assistant messages and event streams                                           |
 | [validation/terminal-launcher](src/validation/terminal-launcher/README.md) | Interactive fixture launches and exit status                                            |
 | [validation/tool-context](src/validation/tool-context/README.md)           | Complete native tool contexts for isolated unit fixtures                                |
