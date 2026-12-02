@@ -6,7 +6,9 @@ Import `hostFixture` from `@pi-mono/libs/validation/interactive-host` in Vite+ t
 
 ## Behaviour
 
-Creates an offline `AgentSession` with Pi's real interactive containers, renderer, input dock, and UI proxy against a no-op 80×24 terminal. It loads only supplied extension factories, not workspace extensions.
+Creates an offline `AgentSession`, wraps it in a real `AgentSessionRuntime`, and builds Pi's real interactive containers, renderer, input dock, and UI proxy against a no-op 80×24 terminal. It loads only supplied extension factories, not workspace extensions.
+
+`headlessTerminal()` returns a new no-op 80×24 `Terminal` on each call. Pass one to a Pi renderer, such as `new TuiAltScreen(headlessTerminal())`, when a test needs a real renderer without a host, and call the renderer's `stop()` so that its render requests do not schedule frames.
 
 Mutable settings and model-runtime files live in a system temporary directory. Until `dispose()`, the process environment keeps only `PATH`, `SystemRoot`, and the terminal, locale, and temporary-directory variables, and `HOME` points to a private directory, so provider credentials from the user's environment or home files cannot authenticate. The fixture disables model-network access and user resource discovery; it does not send model requests. Setup rejects when an extension factory fails, and `bind()` rejects when an extension handler reports an error during binding. If setup fails, it releases the acquired host and session resources, removes the temporary directory, and restores the environment before it rejects.
 

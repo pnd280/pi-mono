@@ -25,7 +25,7 @@ type Dispatcher = {
 const dispatchers = new WeakMap<ListenerCollection, Dispatcher>();
 const ownedDispatchers = new WeakSet<object>();
 
-const restoreFingerprints = new Set([
+export const restoreFingerprints = new Set([
   "8915acfd27b165b5265683a8097d2be2f182684a3768b1cf972568a61d5a15c4",
   "57aad4c3b049665dbac2c1b6deeae4dc3b072b05f04e44550900a0cfec16df98"
 ]);

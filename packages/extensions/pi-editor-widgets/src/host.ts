@@ -44,7 +44,7 @@ type StatusPrototype = { setExtensionStatus: ExtensionContext["ui"]["setStatus"]
 
 export const inspectedPiVersion = "1.7.0";
 
-const hostHashes = {
+export const hostHashes = {
   switchTuiMode: new Set([
     "4c55709bec688976c349f551d78820054d9ee12e6463eaebc871ecce003cd9c4",
     "198a125226a56dffa573360008ee53229b7b02d0669165b5e037fd585dd7ec7e"
@@ -63,7 +63,7 @@ const hostHashes = {
   ])
 };
 
-const rendererHashes = new Set([
+export const rendererHashes = new Set([
   "728fde62b5a8c5ccbe3672e13c932d9a1bb3dc00eeec458c1303e3437518bebf",
   "6b051ac236094235d20ae556ec37b88b13f670f88e0bba71a1eb438c534341b1",
   "d58ae234d7c14e10420f15c5e9929ebaa38dd6cf688c0a4ab5bc2e9f2a6dbc3e",

@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { fauxProvider } from "@earendil-works/pi-ai";
 import {
+  AgentSessionRuntime,
   createAgentSession,
   DefaultResourceLoader,
   initTheme,
@@ -12,7 +13,8 @@ import {
   SessionManager,
   SettingsManager,
   type AgentSession,
-  type AgentSessionRuntime,
+  type AgentSessionServices,
+  type CreateAgentSessionRuntimeFactory,
   type ExtensionAPI,
   type ExtensionContext,
   type ExtensionError,
@@ -76,6 +78,27 @@ async function bindExtensions(session: AgentSession, uiContext: ExtensionContext
       errors.map(({ extensionPath, event, error }) => `${extensionPath} (${event}): ${error}`),
       "Extension handlers failed while binding."
     );
+}
+
+export function headlessTerminal() {
+  return {
+    columns: 80,
+    rows: 24,
+    kittyProtocolActive: false,
+    async drainInput() {},
+    setProgress() {},
+    setProgramStatus() {},
+    start() {},
+    stop() {},
+    write() {},
+    moveBy() {},
+    hideCursor() {},
+    showCursor() {},
+    clearLine() {},
+    clearFromCursor() {},
+    clearScreen() {},
+    setTitle() {}
+  } satisfies Terminal;
 }
 
 export async function hostFixture(
@@ -151,27 +174,19 @@ export async function hostFixture(
     });
     resources.session = session;
     initTheme("dark");
-    const runtime = { session, setBeforeSessionInvalidate() {}, setRebindSession() {} };
-    const terminal = {
-      columns: 80,
-      rows: 24,
-      kittyProtocolActive: false,
-      async drainInput() {},
-      setProgress() {},
-      setProgramStatus() {},
-      start() {},
-      stop() {},
-      write() {},
-      moveBy() {},
-      hideCursor() {},
-      showCursor() {},
-      clearLine() {},
-      clearFromCursor() {},
-      clearScreen() {},
-      setTitle() {}
-    } satisfies Terminal;
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const mode = new InteractiveMode(runtime as AgentSessionRuntime, {
+    const services: AgentSessionServices = {
+      cwd: directory,
+      agentDir,
+      modelRuntime,
+      settingsManager,
+      resourceLoader: loader,
+      diagnostics: []
+    };
+    const createRuntime: CreateAgentSessionRuntimeFactory = () =>
+      Promise.reject(new Error("The interactive host fixture does not replace its session."));
+    const runtime = new AgentSessionRuntime(session, services, createRuntime);
+    const terminal = headlessTerminal();
+    const mode = new InteractiveMode(runtime, {
       terminal,
       tuiMode
     });

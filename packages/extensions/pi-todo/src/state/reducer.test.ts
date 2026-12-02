@@ -52,11 +52,17 @@ describe("todo reducer", () => {
     );
     const state = parseTodoStateSnapshot({ version: TASK_DETAILS_VERSION, tasks, nextId: 129 });
     assert.ok(state);
+    let nested: Record<string, unknown> = {};
+    for (let level = 0; level < 10_000; level += 1) nested = { a: nested };
 
     for (const [result, error] of [
       [
         applyTaskInput(state, "update", { id: 1, metadata: { m: "m".repeat(1_000_000) } }),
         /metadata.*bytes/u
+      ],
+      [
+        applyTaskInput(state, "update", { id: 1, metadata: nested }),
+        /metadata exceeds maximum depth/u
       ],
       [
         applyTaskInput(state, "update", {

@@ -4,8 +4,10 @@ import { deriveTaskHierarchy } from "./hierarchy.ts";
 import {
   FIELD_LIMITS,
   MAX_DETAILS_OVERHEAD_BYTES,
+  MAX_METADATA_DEPTH,
   MAX_SNAPSHOT_BYTES,
   MAX_TASKS,
+  exceedsDepth,
   serializedValueFitsLimit
 } from "./limits.ts";
 import { jsonMetadataSchema } from "./metadata.ts";
@@ -58,29 +60,30 @@ export function todoStateFromBranch<Entry>(entries: readonly Entry[]): TodoState
 }
 
 export function parseTodoStateSnapshot(value: unknown): TodoState | undefined {
-  try {
-    if (!versionEnvelopeSchema.safeParse(value).success) return undefined;
+  if (!versionEnvelopeSchema.safeParse(value).success) return undefined;
+  if (exceedsDepth(value, MAX_METADATA_DEPTH + 3)) return undefined;
 
+  try {
     if (!serializedValueFitsLimit(value, MAX_SNAPSHOT_BYTES + MAX_DETAILS_OVERHEAD_BYTES)) {
       return undefined;
     }
-
-    const parsed = snapshotSchema.safeParse(value);
-    if (!parsed.success) return undefined;
-    const snapshot = { tasks: parsed.data.tasks, nextId: parsed.data.nextId };
-    if (!serializedValueFitsLimit(snapshot, MAX_SNAPSHOT_BYTES)) return undefined;
-
-    const state: TodoState = {
-      tasks: snapshot.tasks.map(cloneTask),
-      nextId: snapshot.nextId
-    };
-
-    if (!stateFitsCurrentLimits(state)) return undefined;
-
-    return isSemanticallyValidSnapshot(state) ? state : undefined;
   } catch {
     return undefined;
   }
+
+  const parsed = snapshotSchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  const snapshot = { tasks: parsed.data.tasks, nextId: parsed.data.nextId };
+  if (!serializedValueFitsLimit(snapshot, MAX_SNAPSHOT_BYTES)) return undefined;
+
+  const state: TodoState = {
+    tasks: snapshot.tasks.map(cloneTask),
+    nextId: snapshot.nextId
+  };
+
+  if (!stateFitsCurrentLimits(state)) return undefined;
+
+  return isSemanticallyValidSnapshot(state) ? state : undefined;
 }
 
 function parseTodoStateSnapshotEntry<Entry>(entry: Entry): TodoState | undefined {

@@ -8,17 +8,11 @@ import {
   type JsonObject,
   type ToolResultMessage
 } from "@earendil-works/pi-ai";
-import {
-  createReadToolDefinition,
-  initTheme,
-  type ReadToolOptions,
-  type Theme
-} from "@earendil-works/pi-coding-agent";
-import { stripTerminalSequences } from "@earendil-works/pi-tui";
+import { createReadToolDefinition, type ReadToolOptions } from "@earendil-works/pi-coding-agent";
 import { hostFixture } from "@pi-mono/libs/validation/interactive-host";
 import { describe, expect, it } from "vite-plus/test";
 
-import { interpretReadResult, type ReadResult } from "../src/result.ts";
+import { interpretReadResult, type ReadResult, type ReadResultView } from "../src/result.ts";
 import { createSelectiveReadTool } from "../src/tool.ts";
 
 const sample = "before\nalpha\nbeta\nafter\n";
@@ -92,12 +86,11 @@ async function readCalls(
     directory: fixture.directory,
     updates,
     cwds,
-    result(id: string): ReadResult & { isError: boolean } {
+    result(id: string): ToolResultMessage {
       const message = results.get(id);
       if (!message) throw new Error(`Expected a result for ${id}`);
 
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      return { ...message, details: message.details as ReadResult["details"] };
+      return message;
     },
     executions(id: string) {
       return executions.filter(({ call }) => call[0] === id);
@@ -111,14 +104,14 @@ async function readCalls(
   };
 }
 
-function lastText(result: ReadResult): string {
+function lastText(result: ReadResultView): string {
   const block = result.content.at(-1);
   if (block?.type !== "text") throw new Error("Expected a text result");
 
   return block.text;
 }
 
-function previewLines(result: ReadResult): string[] {
+function previewLines(result: ReadResultView): string[] {
   return lastText(result).split("\n").slice(1);
 }
 
@@ -162,8 +155,8 @@ it("executes the native read once with the caller's context, and appends a previ
   expect(preview.content[0]).toEqual(previewNative.content[0]);
   expect(previewLines(preview)).toEqual(["lpha", "be"]);
   expect(interpretReadResult(preview).sourceContent).toEqual(previewNative.content);
-  expect(preview.details?.selectiveRead).toMatchObject({
-    sourceBlocks: previewNative.content.length
+  expect(preview).toMatchObject({
+    details: { selectiveRead: { sourceBlocks: previewNative.content.length } }
   });
 
   for (const id of ["unsafe", "reversed"]) {
@@ -288,49 +281,20 @@ describe("native source windows", () => {
   });
 });
 
-it("highlights the line that the native read executed for coerced string windows", async () => {
-  const args = { path: "sample.txt", offset: "2", limit: "2", selection: { startLine: 2 } };
-  const run = await readCalls({ "sample.txt": sample }, [{ id: "coerced", args }]);
-  const result = run.result("coerced");
-  expect(previewLines(result)).toEqual(["alpha"]);
+it("executes and records the numeric window for coerced string windows", async () => {
+  const run = await readCalls({ "sample.txt": sample }, [
+    {
+      id: "coerced",
+      args: { path: "sample.txt", offset: "2", limit: "2", selection: { startLine: 2 } }
+    }
+  ]);
 
-  initTheme("dark", false);
-  const themeMethods: Pick<Theme, "fg" | "bg" | "bold" | "getBgAnsi"> = {
-    fg: (_color, text) => text,
-    bg: (_color, text) => `\u001b[43m${text}\u001b[49m`,
-    bold: (text) => text,
-    getBgAnsi: () => "\u001b[49m"
-  };
-  const tool = createSelectiveReadTool(createReadToolDefinition(run.directory));
-  const rendered = tool
-    .renderResult(
-      result,
-      { expanded: true, isPartial: false },
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      themeMethods as Theme,
-      {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-        args: args as never,
-        toolCallId: "coerced",
-        invalidate() {},
-        lastComponent: undefined,
-        state: {},
-        cwd: run.directory,
-        executionStarted: true,
-        argsComplete: true,
-        isPartial: false,
-        expanded: true,
-        showImages: true,
-        isError: false,
-        durationMs: undefined,
-        outputPad: 1,
-        keyText: (keybinding) => keybinding,
-        keyHint: (keybinding, description) => `${keybinding} ${description}`
-      }
-    )
-    .render(80);
-  const marked = rendered.filter((line) => line.includes("\u001b[43m"));
-  expect(marked.map((line) => stripTerminalSequences(line).trim())).toEqual(["alpha"]);
+  const executions = run.executions("coerced");
+  expect(executions).toHaveLength(1);
+  expect(executions[0]?.call[1]).toEqual({ path: "sample.txt", offset: 2, limit: 2 });
+  const result = run.result("coerced");
+  expect(result).toMatchObject({ details: { selectiveRead: { offset: 2, limit: 2 } } });
+  expect(previewLines(result)).toEqual(["alpha"]);
 });
 
 it("leaves native images and text-only image failure notes untouched", async () => {

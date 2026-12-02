@@ -28,7 +28,7 @@ export const extensionGroups: ExtensionGroup[] = [
         summary: "Shows tool calls as compact, expandable cards with file diffs.",
         sample: {
           kind: "output",
-          text: "▸ Read 4 files · 2 searches · edited 2 files · ran 3 commands (1 failed) · created 1 file   12 calls"
+          text: "▸ Read 4 files · 2 searches · edited 2 files · ran 3 commands (1 failed) · created 1 file   14 calls"
         }
       },
       {
@@ -103,7 +103,10 @@ export const extensionGroups: ExtensionGroup[] = [
       {
         name: "pi-model-prompt",
         summary: "Appends different system instructions depending on the model.",
-        sample: { kind: "output", text: '{ "match": "claude", "append": ["prompts/ant.md"] }' }
+        sample: {
+          kind: "output",
+          text: '        "match": "^openai-codex/gpt-",\n        "append": ["~/prompts/gpt.md"]'
+        }
       },
       {
         name: "pi-profiles",
@@ -130,7 +133,7 @@ export const extensionGroups: ExtensionGroup[] = [
           'Drops optional tool arguments that a model sent as the text "null", so Pi doesn\'t reject the call.',
         sample: {
           kind: "output",
-          text: 'Without pi-null-args:\nValidation failed for tool "subagent":\n  - thinking: expected one of ["off","minimal","low","medium","high","xhigh","max"]'
+          text: 'Validation failed for tool "subagent":\n  - thinking: expected one of ["off","minimal","low","medium","high","xhigh","max"]'
         }
       }
     ]

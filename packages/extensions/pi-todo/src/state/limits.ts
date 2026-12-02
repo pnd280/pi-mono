@@ -49,26 +49,31 @@ export function fieldLimitFailure(
 }
 
 export function metadataLimitError(metadata: object): string | undefined {
+  if (exceedsDepth(metadata, MAX_METADATA_DEPTH)) {
+    return `metadata exceeds maximum depth of ${MAX_METADATA_DEPTH}`;
+  }
+
   if (!serializedValueFitsLimit(metadata, MAX_METADATA_BYTES)) {
     return `metadata exceeds ${MAX_METADATA_BYTES} serialized bytes`;
   }
 
-  const stack: Array<{ value: unknown; depth: number }> = [{ value: metadata, depth: 1 }];
+  return undefined;
+}
+
+export function exceedsDepth(value: unknown, maximumDepth: number): boolean {
+  const stack: Array<{ value: unknown; depth: number }> = [{ value, depth: 1 }];
 
   while (stack.length > 0) {
     const frame = stack.pop();
     if (!frame || typeof frame.value !== "object" || frame.value === null) continue;
-
-    if (frame.depth > MAX_METADATA_DEPTH) {
-      return `metadata exceeds maximum depth of ${MAX_METADATA_DEPTH}`;
-    }
+    if (frame.depth > maximumDepth) return true;
 
     for (const child of Object.values(frame.value)) {
       stack.push({ value: child, depth: frame.depth + 1 });
     }
   }
 
-  return undefined;
+  return false;
 }
 
 export function serializedValueFitsLimit(value: unknown, maximumBytes: number): boolean {

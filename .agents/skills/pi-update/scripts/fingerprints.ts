@@ -9,14 +9,29 @@ import * as pi from "@earendil-works/pi-coding-agent";
 import { Editor, TuiAltScreen, TuiMainScreen } from "@earendil-works/pi-tui";
 import { z } from "zod";
 
-import { inspectedPiVersion as widgetVersion } from "../../../../packages/extensions/pi-editor-widgets/src/host.ts";
+import {
+  hostHashes,
+  rendererHashes,
+  inspectedPiVersion as widgetVersion
+} from "../../../../packages/extensions/pi-editor-widgets/src/host.ts";
+import { fingerprints as skillRecords } from "../../../../packages/extensions/pi-skills/src/editor.ts";
 import {
   inspectedFingerprints as smartCompactRecords,
   inspectedPiVersion as smartCompactVersion
 } from "../../../../packages/extensions/pi-smart-compact/src/compatibility.ts";
-import { inspectedPiVersion as displayVersion } from "../../../../packages/extensions/pi-tool-display/src/host/compatibility.ts";
+import { updateHashes } from "../../../../packages/extensions/pi-tool-display/src/host/assistant.ts";
+import {
+  inspectedPiVersion as displayVersion,
+  hostHookHashes,
+  modeHookHashes,
+  rowContractHashes
+} from "../../../../packages/extensions/pi-tool-display/src/host/compatibility.ts";
+import { constructionHashes } from "../../../../packages/extensions/pi-tool-display/src/host/native-tools/compatibility.ts";
+import { restoreFingerprints } from "../../../../packages/libs/src/tui/responsive-custom-ui/fullscreen-input.ts";
 
-type Methods = Record<string, unknown>;
+type Target = { name: string; method: unknown; hashes: ReadonlySet<string> };
+
+type Records = readonly Readonly<Record<string, string>>[];
 
 const fingerprintsSchema = z.object({
   version: z.string(),
@@ -28,60 +43,53 @@ type Fingerprints = z.infer<typeof fingerprintsSchema>;
 const session = (name: string): unknown => Reflect.get(pi.AgentSession.prototype, name);
 const mode = (name: string): unknown => Reflect.get(pi.InteractiveMode.prototype, name);
 const row = (name: string): unknown => Reflect.get(pi.ToolExecutionComponent.prototype, name);
-const assistant = (name: string): unknown =>
-  Reflect.get(pi.AssistantMessageComponent.prototype, name);
+const keyed = (
+  table: Readonly<Record<string, ReadonlySet<string>>>,
+  method: (name: string) => unknown
+): Target[] => Object.entries(table).map(([name, hashes]) => ({ name, method: method(name), hashes }));
+
+const recorded = (records: Records, method: (name: string) => unknown): Target[] =>
+  Array.from(new Set(records.flatMap((record) => Object.keys(record))), (name) => ({
+    name,
+    method: method(name),
+    hashes: new Set(records.flatMap((record) => record[name] ?? []))
+  }));
 
 const owners = {
-  "packages/extensions/pi-tool-display/src/host/native-tools/compatibility.ts": () => ({
-    _buildRuntime: session("_buildRuntime"),
-    _refreshToolRegistry: session("_refreshToolRegistry")
-  }),
-  "packages/extensions/pi-smart-compact/src/compatibility.ts": () => ({
-    _compactBeforeNextAssistantResponse: session("_compactBeforeNextAssistantResponse"),
-    _runAutoCompaction: session("_runAutoCompaction"),
-    _runDefaultCompaction: session("_runDefaultCompaction"),
-    _appendCustomMessage: session("_appendCustomMessage"),
-    compact: pi.compact,
-    manualCompact: session("compact")
-  }),
-  "packages/extensions/pi-editor-widgets/src/host.ts": () => ({
-    switchTuiMode: mode("switchTuiMode"),
-    setExtensionStatus: mode("setExtensionStatus"),
-    renderWidgets: mode("renderWidgets"),
-    setExtensionFooter: mode("setExtensionFooter"),
-    mainScreenDoRender: Reflect.get(TuiMainScreen.prototype, "doRender"),
-    altScreenDoRender: Reflect.get(TuiAltScreen.prototype, "doRender")
-  }),
-  "packages/extensions/pi-tool-display/src/host/compatibility.ts": () => ({
-    getRegisteredToolDefinition: mode("getRegisteredToolDefinition"),
-    renderSessionItems: mode("renderSessionItems"),
-    handleEvent: mode("handleEvent"),
-    addMessageToChat: mode("addMessageToChat"),
-    addCustomEntryToChat: mode("addCustomEntryToChat"),
-    maybeShowThinkingDropNotice: mode("maybeShowThinkingDropNotice"),
-    addCacheMissNotice: mode("addCacheMissNotice"),
-    addCacheWarmingUsage: mode("addCacheWarmingUsage"),
-    showExtensionNotify: mode("showExtensionNotify"),
-    switchTuiMode: mode("switchTuiMode"),
-    updateThinkingBlockVisibility: mode("updateThinkingBlockVisibility"),
-    getStartupExpansionState: mode("getStartupExpansionState"),
-    showStatus: mode("showStatus"),
-    toggleToolOutputExpansion: mode("toggleToolOutputExpansion"),
-    setToolsExpanded: mode("setToolsExpanded"),
-    render: row("render"),
-    handleMouse: row("handleMouse")
-  }),
-  "packages/extensions/pi-tool-display/src/host/assistant.ts": () => ({
-    updateContent: assistant("updateContent")
-  }),
-  "packages/extensions/pi-skills/src/editor.ts": () => ({
-    tryTriggerAutocomplete: Reflect.get(Editor.prototype, "tryTriggerAutocomplete"),
-    requestAutocomplete: Reflect.get(Editor.prototype, "requestAutocomplete")
-  }),
-  "packages/libs/src/tui/responsive-custom-ui/fullscreen-input.ts": () => ({
-    getVisibleOverlayFocusRestore: Reflect.get(TuiAltScreen.prototype, "getVisibleOverlayFocusRestore")
-  })
-} satisfies Record<string, () => Methods>;
+  "packages/extensions/pi-tool-display/src/host/native-tools/compatibility.ts": () =>
+    recorded(constructionHashes, session),
+  "packages/extensions/pi-smart-compact/src/compatibility.ts": () => {
+    const exceptions: Record<string, unknown> = { compact: pi.compact, manualCompact: session("compact") };
+
+    return recorded(smartCompactRecords, (name) => (Object.hasOwn(exceptions, name) ? exceptions[name] : session(name)));
+  },
+  "packages/extensions/pi-editor-widgets/src/host.ts": () => [
+    ...keyed(hostHashes, mode),
+    { name: "mainScreenDoRender", method: Reflect.get(TuiMainScreen.prototype, "doRender"), hashes: rendererHashes },
+    { name: "altScreenDoRender", method: Reflect.get(TuiAltScreen.prototype, "doRender"), hashes: rendererHashes }
+  ],
+  "packages/extensions/pi-tool-display/src/host/compatibility.ts": () => [
+    ...keyed(hostHookHashes, mode),
+    ...keyed(modeHookHashes, mode),
+    ...keyed(rowContractHashes, row)
+  ],
+  "packages/extensions/pi-tool-display/src/host/assistant.ts": () => [
+    {
+      name: "updateContent",
+      method: Reflect.get(pi.AssistantMessageComponent.prototype, "updateContent"),
+      hashes: updateHashes
+    }
+  ],
+  "packages/extensions/pi-skills/src/editor.ts": () =>
+    recorded(skillRecords, (name) => Reflect.get(Editor.prototype, name)),
+  "packages/libs/src/tui/responsive-custom-ui/fullscreen-input.ts": () => [
+    {
+      name: "getVisibleOverlayFocusRestore",
+      method: Reflect.get(TuiAltScreen.prototype, "getVisibleOverlayFocusRestore"),
+      hashes: restoreFingerprints
+    }
+  ]
+} satisfies Record<string, () => Target[]>;
 
 const inspectedVersions: Partial<Record<string, string>> = {
   "packages/extensions/pi-editor-widgets/src/host.ts": widgetVersion,
@@ -89,9 +97,11 @@ const inspectedVersions: Partial<Record<string, string>> = {
   "packages/extensions/pi-smart-compact/src/compatibility.ts": smartCompactVersion
 } satisfies Partial<Record<keyof typeof owners, string>>;
 
-const inspectedRecords: Partial<Record<string, readonly Readonly<Record<string, string>>[]>> = {
-  "packages/extensions/pi-smart-compact/src/compatibility.ts": smartCompactRecords
-} satisfies Partial<Record<keyof typeof owners, readonly Readonly<Record<string, string>>[]>>;
+const inspectedRecords: Partial<Record<string, Records>> = {
+  "packages/extensions/pi-tool-display/src/host/native-tools/compatibility.ts": constructionHashes,
+  "packages/extensions/pi-smart-compact/src/compatibility.ts": smartCompactRecords,
+  "packages/extensions/pi-skills/src/editor.ts": skillRecords
+} satisfies Partial<Record<keyof typeof owners, Records>>;
 
 function matchesRecord(hashes: Record<string, string>, record: Readonly<Record<string, string>>): boolean {
   const names = Object.keys(hashes);
@@ -120,9 +130,9 @@ function listedHashes(): Map<string, Set<string>> {
 function fingerprints(): Fingerprints {
   const hashes: Fingerprints["hashes"] = {};
 
-  for (const [owner, methods] of Object.entries(owners)) {
+  for (const [owner, targets] of Object.entries(owners)) {
     hashes[owner] = Object.fromEntries(
-      Object.entries(methods()).map(([name, method]) => [
+      targets().map(({ name, method }) => [
         name,
         typeof method === "function"
           ? createHash("sha256").update(Function.prototype.toString.call(method)).digest("hex")
@@ -200,6 +210,7 @@ function cliFingerprints(): Fingerprints {
 if (import.meta.main) {
   const builds = { api: fingerprints(), cli: cliFingerprints() };
   const listed = listedHashes();
+  const targets = new Map(Object.entries(owners).map(([owner, ownerTargets]) => [owner, ownerTargets()]));
   let changed = 0;
   let unclaimed = 0;
   let missing = 0;
@@ -236,7 +247,7 @@ if (import.meta.main) {
       }
 
       for (const [name, hash] of Object.entries(hashes[owner] ?? {})) {
-        const known = inFile.has(hash);
+        const known = targets.get(owner)?.find((target) => target.name === name)?.hashes.has(hash) ?? false;
 
         produced.add(hash);
 
@@ -260,12 +271,12 @@ if (import.meta.main) {
 
   if (changed) {
     console.log(
-      "Changed: diff the method source of the previous and installed releases before you replace the hash. See .agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints."
+      "Changed: the method is missing, or its hash is not listed under that method. Check that each hash sits under its own method, then diff the method source of the previous and installed releases before you replace the hash. See .agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints."
     );
   }
 
   if (unclaimed) {
-    console.log("Unclaimed: add the hooked method to `owners`, or remove the stale hash.");
+    console.log("Unclaimed: add the hooked method's gate table to `owners`, or remove the stale hash.");
   }
 
   process.exitCode = changed || unclaimed || missing || versionMismatches || recordMismatches ? 1 : 0;

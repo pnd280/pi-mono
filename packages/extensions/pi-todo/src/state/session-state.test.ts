@@ -6,6 +6,7 @@ import {
   FIELD_LIMITS,
   MAX_DETAILS_OVERHEAD_BYTES,
   MAX_METADATA_BYTES,
+  MAX_METADATA_DEPTH,
   MAX_SNAPSHOT_BYTES,
   MAX_TASKS
 } from "./limits.ts";
@@ -208,16 +209,25 @@ describe("todo session state", () => {
       undefined
     );
 
-    let nested: Record<string, unknown> = {};
-    for (let level = 0; level < 1_500; level += 1) nested = { a: nested };
-    const valid = { version: TASK_DETAILS_VERSION, tasks: [task], nextId: 2 };
+    let deepest: Record<string, unknown> = {};
+    for (let level = 1; level < MAX_METADATA_DEPTH; level += 1) deepest = { a: deepest };
+    const deepestTask = { ...task, metadata: deepest };
     assert.deepEqual(
-      todoStateFromBranch([
-        todoResultEntry(valid),
-        todoResultEntry({ ...valid, tasks: [{ ...task, metadata: nested }] })
-      ]),
-      { tasks: [task], nextId: 2 }
+      parseTodoStateSnapshot({ version: TASK_DETAILS_VERSION, tasks: [deepestTask], nextId: 2 }),
+      { tasks: [deepestTask], nextId: 2 }
     );
+
+    const valid = { version: TASK_DETAILS_VERSION, tasks: [task], nextId: 2 };
+    const tooDeep = [1_500, 10_000].map((levels) => {
+      let nested: Record<string, unknown> = {};
+      for (let level = 0; level < levels; level += 1) nested = { a: nested };
+
+      return todoResultEntry({ ...valid, tasks: [{ ...task, metadata: nested }] });
+    });
+    assert.deepEqual(todoStateFromBranch([todoResultEntry(valid), ...tooDeep]), {
+      tasks: [task],
+      nextId: 2
+    });
   });
 
   it("keeps todo capacity separate from result overhead", () => {

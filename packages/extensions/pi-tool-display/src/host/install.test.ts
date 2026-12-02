@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import {
+  AgentSessionRuntime,
   createAgentSession,
   createCodemodeExtension,
   createReadToolDefinition,
@@ -19,15 +20,21 @@ import {
   ToolExecutionComponent,
   AgentSession,
   AssistantMessageComponent,
-  type AgentSessionRuntime,
   type AgentSessionEvent,
   type ExtensionAPI,
   type InlineExtension,
   type ExtensionContext,
   type ToolDefinition
 } from "@earendil-works/pi-coding-agent";
-import { type Container, stripTerminalSequences, Text, type TUI } from "@earendil-works/pi-tui";
+import {
+  type Container,
+  stripTerminalSequences,
+  Text,
+  TuiAltScreen,
+  type TUI
+} from "@earendil-works/pi-tui";
 import { formatDuration } from "@pi-mono/libs/tui/duration";
+import { headlessTerminal } from "@pi-mono/libs/validation/interactive-host";
 import { isolateEnvironment, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { listingEntry, listingType } from "pi-nested-instructions/skill-listings";
 import { expect, it, vi } from "vite-plus/test";
@@ -35,7 +42,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { useStepPatchDeadline } from "../../validation/bounded-diff/index.ts";
 import { observeFileMutations } from "../file-mutations/index.ts";
 import toolDisplay from "../index.ts";
-import { assistantMessage, messageToolCall, renderingTui } from "../test-fixture.ts";
+import { assistantMessage, messageToolCall } from "../test-fixture.ts";
 import { CALL_TYPE } from "../transcript/metadata.ts";
 import { DisplaySession } from "../transcript/session.ts";
 import { DisplayCollectors } from "./collection.ts";
@@ -67,7 +74,8 @@ const host = InteractiveMode.prototype as unknown as {
 
 function readRow(session: AgentSession, completed = true): ToolExecutionComponent {
   const definition = host.getRegisteredToolDefinition.call({ session }, "read");
-  const ui = renderingTui();
+  const ui = new TuiAltScreen(headlessTerminal());
+  ui.stop();
   const row = new ToolExecutionComponent(
     "read",
     "read-1",
@@ -88,17 +96,8 @@ function readRow(session: AgentSession, completed = true): ToolExecutionComponen
   return row;
 }
 
-function interactiveHost(session: AgentSession, tuiMode: TUI["mode"] = "fullscreen") {
-  const runtime = {
-    session,
-    setBeforeSessionInvalidate() {},
-    setRebindSession() {}
-  } satisfies Pick<
-    AgentSessionRuntime,
-    "session" | "setBeforeSessionInvalidate" | "setRebindSession"
-  >;
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const mode = new InteractiveMode(runtime as AgentSessionRuntime);
+function interactiveHost(runtime: AgentSessionRuntime, tuiMode: TUI["mode"] = "fullscreen") {
+  const mode = new InteractiveMode(runtime, { terminal: headlessTerminal(), tuiMode });
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
   const boundary = mode as unknown as Host & {
     ui: TUI;
@@ -112,7 +111,7 @@ function interactiveHost(session: AgentSession, tuiMode: TUI["mode"] = "fullscre
     updateThinkingBlockVisibility(): void;
     toggleThinkingBlockVisibility(): void;
   };
-  boundary.ui = renderingTui(tuiMode);
+  boundary.ui.stop();
   boundary.isInitialized = true;
 
   return boundary;
@@ -184,6 +183,7 @@ const SHELL_MARKER = "TOOL_DISPLAY_SHELL";
 async function withSession(
   run: (fixture: {
     session: AgentSession;
+    runtime: AgentSessionRuntime;
     extensionFactories: ((pi: ExtensionAPI) => void)[];
     assertNoRegistration: () => void;
     agentDir: string;
@@ -294,9 +294,15 @@ async function withSession(
       });
     }
 
+    const runtime = new AgentSessionRuntime(
+      session,
+      { cwd: directory, agentDir, modelRuntime, settingsManager, resourceLoader, diagnostics: [] },
+      () => Promise.reject(new Error("The test host does not replace its session."))
+    );
     initTheme("dark", false);
     await run({
       session,
+      runtime,
       extensionFactories,
       agentDir,
       assertNoRegistration: () => {
@@ -391,8 +397,8 @@ it("preserves live and restored cards and native registries through initializati
 
 it("ignores an invalid untrusted project section until the project is trusted", async () => {
   await withSession(
-    async ({ session }) => {
-      const tui = interactiveHost(session);
+    async ({ session, runtime }) => {
+      const tui = interactiveHost(runtime);
       const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
       const history = [
         assistantMessage([fauxToolCall("read", { path: "example.txt" }, { id: "trusted-read" })]),
@@ -450,8 +456,8 @@ it("ignores an invalid untrusted project section until the project is trusted", 
 });
 
 it("observes native calls through real transcript rows before Pi middleware wrapping", async () => {
-  await withSession(async ({ session, assertNoRegistration }) => {
-    const tui = interactiveHost(session);
+  await withSession(async ({ session, runtime, assertNoRegistration }) => {
+    const tui = interactiveHost(runtime);
 
     try {
       tui.renderSessionItems([]);
@@ -521,8 +527,8 @@ it("observes native calls through real transcript rows before Pi middleware wrap
 it.each(["removal", "reconstruction"])(
   "preserves later row wrappers and native expansion after %s",
   async (transition) => {
-    await withSession(async ({ session }) => {
-      const tui = interactiveHost(session);
+    await withSession(async ({ session, runtime }) => {
+      const tui = interactiveHost(runtime);
 
       try {
         const message = assistantMessage([
@@ -606,8 +612,8 @@ it.each(["removal", "reconstruction"])(
 it.each(["removal", "reconstruction"])(
   "keeps pending host events inert after %s",
   async (transition) => {
-    await withSession(async ({ session }) => {
-      const tui = interactiveHost(session);
+    await withSession(async ({ runtime }) => {
+      const tui = interactiveHost(runtime);
 
       try {
         tui.renderSessionItems([]);
@@ -653,7 +659,7 @@ it.each(["removal", "reconstruction"])(
 );
 
 it("preserves native construction settings when settings change before TUI binding", async () => {
-  await withSession(async ({ session }) => {
+  await withSession(async ({ session, runtime }) => {
     const original = session.agent.state.tools.find((tool) => tool.name === "bash")!;
     const args = { command: `printf "%s|%s" "$TOOL_DISPLAY_TEST" "$${SHELL_MARKER}"; exit 3` };
     const output = `preserved|${process.platform === "win32" ? "" : "configured"}`;
@@ -662,7 +668,7 @@ it("preserves native construction settings when settings change before TUI bindi
     expect(expected.content).toEqual([
       { type: "text", text: `${output}\n\nCommand exited with code 3` }
     ]);
-    const tui = interactiveHost(session);
+    const tui = interactiveHost(runtime);
 
     try {
       tui.renderSessionItems([]);
@@ -713,8 +719,8 @@ it("preserves native construction settings when settings change before TUI bindi
 });
 
 it("keeps a replaced collector from updating or persisting into the replacement session", async () => {
-  await withSession(async ({ session }) => {
-    const tui = interactiveHost(session);
+  await withSession(async ({ session, runtime }) => {
+    const tui = interactiveHost(runtime);
 
     try {
       tui.renderSessionItems([]);
@@ -901,12 +907,12 @@ it("keeps real SDK base overrides generic despite their builtin source label", a
   }));
   const base = createReadToolDefinition("/unused");
   await withSession(
-    async ({ session }) => {
+    async ({ session, runtime }) => {
       expect(session.getAllTools().find((tool) => tool.name === "read")?.sourceInfo.source).toBe(
         "builtin"
       );
       const original = session.getToolDefinition("read");
-      const tui = interactiveHost(session);
+      const tui = interactiveHost(runtime);
 
       try {
         tui.renderSessionItems([
@@ -978,8 +984,8 @@ it("avoids native observation of live calls for a generic override", async () =>
 });
 
 it("refreshes native binding across two reconstructed reloads and preserves dynamic owners on removal", async () => {
-  await withSession(async ({ session, extensionFactories, assertNoRegistration }) => {
-    const tui = interactiveHost(session);
+  await withSession(async ({ session, runtime, extensionFactories, assertNoRegistration }) => {
+    const tui = interactiveHost(runtime);
     const nativeRead = session.getToolDefinition("read");
     const originalShell = session.getToolDefinition("bash")!;
 
@@ -1054,8 +1060,8 @@ it("refreshes native binding across two reconstructed reloads and preserves dyna
 });
 
 it("preserves later in-place native wrappers when removing observation", async () => {
-  await withSession(async ({ session }) => {
-    const tui = interactiveHost(session);
+  await withSession(async ({ session, runtime }) => {
+    const tui = interactiveHost(runtime);
 
     try {
       tui.renderSessionItems([]);
@@ -1078,8 +1084,8 @@ it("preserves later in-place native wrappers when removing observation", async (
 
 it("leaves another mutation subscriber active after display shutdown", async () => {
   useStepPatchDeadline();
-  await withSession(async ({ session }) => {
-    const tui = interactiveHost(session);
+  await withSession(async ({ session, runtime }) => {
+    const tui = interactiveHost(runtime);
     const changes: string[] = [];
     const subscriber = observeFileMutations({
       eligible: (candidate) => candidate.sessionManager === session.sessionManager,
@@ -1137,8 +1143,8 @@ it("leaves another mutation subscriber active after display shutdown", async () 
 it.each(["thinking", "tool"])(
   "binds buffered calls before Pi creates their rows during a %s update",
   async (update) => {
-    await withSession(async ({ session }) => {
-      const tui = interactiveHost(session);
+    await withSession(async ({ runtime }) => {
+      const tui = interactiveHost(runtime);
       const thought = { type: "thinking" as const, thinking: "Buffered thinking" };
       const messages = [
         assistantMessage(
@@ -1270,8 +1276,8 @@ it.each(["auto", "generic"])(
   "retains host cancellation across %s live rows and replay without executing tools",
   async (renderer) => {
     await withSession(
-      async ({ session }) => {
-        const tui = interactiveHost(session);
+      async ({ session, runtime }) => {
+        const tui = interactiveHost(runtime);
         const signal = vi.spyOn(session.agent, "signal", "get");
 
         try {
@@ -1380,8 +1386,8 @@ it.each([
   "uses finalized $name result outcome $isError in live and replayed rows",
   async ({ name, isError }) => {
     useStepPatchDeadline();
-    await withSession(async ({ session }) => {
-      const tui = interactiveHost(session);
+    await withSession(async ({ session, runtime }) => {
+      const tui = interactiveHost(runtime);
 
       try {
         tui.renderSessionItems([]);
@@ -1473,8 +1479,8 @@ it.each([
 );
 
 it("warns on live and replayed image reads that the model saw a placeholder", async () => {
-  await withSession(async ({ session }) => {
-    const tui = interactiveHost(session);
+  await withSession(async ({ session, runtime }) => {
+    const tui = interactiveHost(runtime);
 
     try {
       tui.renderSessionItems([]);
@@ -1527,8 +1533,8 @@ it("warns on live and replayed image reads that the model saw a placeholder", as
 });
 
 it("keeps source terminal controls of skill listings out of rendered rows", async () => {
-  await withSession(async ({ session }) => {
-    const tui = interactiveHost(session);
+  await withSession(async ({ session, runtime }) => {
+    const tui = interactiveHost(runtime);
 
     try {
       tui.renderSessionItems([]);
@@ -1611,8 +1617,8 @@ it.each([
     const args = { path: "after.ts", ...(renamed ? { content: "AFTER_TARGET" } : {}) };
 
     await withSession(
-      async ({ session }) => {
-        const tui = interactiveHost(session);
+      async ({ session, runtime }) => {
+        const tui = interactiveHost(runtime);
 
         try {
           tui.renderSessionItems([]);
@@ -1820,8 +1826,8 @@ it.each(["rpc", "print"] as const)(
 it("replays session facts and Pi's duration after a fork and reload without rerunning or observing calls", async () => {
   useStepPatchDeadline();
   await withSession(
-    async ({ session }) => {
-      const tui = interactiveHost(session);
+    async ({ session, runtime }) => {
+      const tui = interactiveHost(runtime);
 
       try {
         tui.renderSessionItems([]);
@@ -1950,8 +1956,8 @@ it("replays session facts and Pi's duration after a fork and reload without reru
 it("replays the changed files and line counts of a script's nested edits and writes as live", async () => {
   useStepPatchDeadline();
   await withSession(
-    async ({ session }) => {
-      const tui = interactiveHost(session);
+    async ({ session, runtime }) => {
+      const tui = interactiveHost(runtime);
 
       try {
         tui.renderSessionItems([]);
@@ -2044,8 +2050,8 @@ function completedRows(
 }
 
 it("keeps definition renderer slots of unverified tools, including built-in names and inherited slots", async () => {
-  await withSession(async ({ session, extensionFactories }) => {
-    const tui = interactiveHost(session);
+  await withSession(async ({ session, runtime, extensionFactories }) => {
+    const tui = interactiveHost(runtime);
 
     try {
       await session.bindExtensions({ mode: "tui" });
@@ -2077,8 +2083,8 @@ it("keeps resolver renderers of registered tools and upgrades earlier generic ca
   const execute = vi.fn<ToolDefinition["execute"]>();
   let mcp: ExtensionAPI | undefined;
   await withSession(
-    async ({ session, extensionFactories }) => {
-      const tui = interactiveHost(session);
+    async ({ session, runtime, extensionFactories }) => {
+      const tui = interactiveHost(runtime);
 
       try {
         await session.bindExtensions({ mode: "tui" });
@@ -2155,7 +2161,7 @@ it.each([
     const original = ownValues(target);
 
     try {
-      await withSession(async ({ session, assertNoRegistration }) => {
+      await withSession(async ({ session, runtime, assertNoRegistration }) => {
         const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
         await session.bindExtensions({
           mode: "tui",
@@ -2166,7 +2172,7 @@ it.each([
         expect(ownValues(target)).toEqual(original);
         if (target === InteractiveMode.prototype)
           expect(interactivePrototype()[hostHook]).toBeUndefined();
-        const tui = interactiveHost(session);
+        const tui = interactiveHost(runtime);
 
         try {
           tui.renderSessionItems([]);
@@ -2186,13 +2192,13 @@ it.each([
 
 it("keeps calls reachable and disposal complete when one row's hooks fail to install or release", async () => {
   await withSession(
-    async ({ session }) => {
+    async ({ session, runtime }) => {
       const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
       await session.bindExtensions({
         mode: "tui",
         uiContext: { ...session.extensionRunner.createContext().ui, notify }
       });
-      const tui = interactiveHost(session);
+      const tui = interactiveHost(runtime);
       const addChild = tui.chatContainer.addChild.bind(tui.chatContainer);
       const locked: object[] = [];
       const lockedKeys = new Map<unknown, string>([
@@ -2428,13 +2434,13 @@ it("keeps summary rendering and toggles verbose when Pi's expansion methods diff
 
   try {
     await withSession(
-      async ({ session }) => {
+      async ({ session, runtime }) => {
         const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
         await session.bindExtensions({
           mode: "tui",
           uiContext: { ...session.extensionRunner.createContext().ui, notify }
         });
-        const tui = interactiveHost(session);
+        const tui = interactiveHost(runtime);
 
         try {
           tui.renderSessionItems(summaryHistory(session));
@@ -2476,13 +2482,13 @@ it("keeps Pi's row chrome and disables summaries when Pi's row contract differs"
 
   try {
     await withSession(
-      async ({ session }) => {
+      async ({ session, runtime }) => {
         const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
         await session.bindExtensions({
           mode: "tui",
           uiContext: { ...session.extensionRunner.createContext().ui, notify }
         });
-        const tui = interactiveHost(session);
+        const tui = interactiveHost(runtime);
 
         try {
           tui.renderSessionItems(summaryHistory(session));
@@ -2513,8 +2519,8 @@ it("restores expansion methods on disposal and preserves later wrappers", async 
   const setExpanded = prototype.setToolsExpanded;
 
   await withSession(
-    async ({ session }) => {
-      const tui = interactiveHost(session);
+    async ({ session, runtime }) => {
+      const tui = interactiveHost(runtime);
       const history = summaryHistory(session);
       let dispose = installHostIntegration();
       const later: boolean[] = [];

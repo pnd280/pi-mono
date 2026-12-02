@@ -12,7 +12,7 @@ import {
 import { inspectedSource, OwnedHooks } from "@pi-mono/libs/owned-hooks";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 
-const updateHashes = new Set([
+export const updateHashes = new Set([
   "459e35194d5d6a0c57f2014f286adf578e3c846b63472bf3b2f394c89d8817fb",
   "1360563a5ebd3ce35aa4c13b83ede21eb80b8ce0bde448e31e22c55824223a2c"
 ]);

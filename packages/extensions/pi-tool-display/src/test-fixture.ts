@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 import type { KeybindingHints } from "@earendil-works/pi-coding-agent";
-import { rgbColor, type TUI } from "@earendil-works/pi-tui";
+import { rgbColor } from "@earendil-works/pi-tui";
 import { createFixtureMessage } from "@pi-mono/libs/validation/provider";
 
 import type { DisplayTheme } from "./rendering/types.ts";
@@ -24,22 +24,6 @@ export const keybindingHints: KeybindingHints = {
   keyText: (keybinding) => keybinding,
   keyHint: (keybinding, description) => `${keybinding} ${description}`
 };
-
-export function renderingTui(mode: TUI["mode"] = "fullscreen"): TUI {
-  const terminal = { setProgress() {}, setProgramStatus() {} } satisfies Pick<
-    TUI["terminal"],
-    "setProgress" | "setProgramStatus"
-  >;
-  const tui = { requestRender() {}, terminal, mode } satisfies Pick<
-    TUI,
-    "requestRender" | "mode"
-  > & {
-    terminal: typeof terminal;
-  };
-
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
-  return tui as unknown as TUI;
-}
 
 export function messageToolCall(message: AssistantMessage, index = 0): ToolCall {
   const content = message.content[index];

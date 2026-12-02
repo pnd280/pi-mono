@@ -20,7 +20,7 @@ export function unchangedDefinition(definition: ToolDefinition, fields: ToolDefi
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
 export const nativeSession = (session: AgentSession) => session as unknown as SessionInternals;
 
-const constructionHashes = [
+export const constructionHashes = [
   {
     _buildRuntime: "a3ab89260460277fd6dff8c9f076bf16cf9e1a877ca5fbba63ac7f7cb93eb1d4",
     _refreshToolRegistry: "03dee007ef4fbc859a9596b56ec850eb0a2f815aed5b65877019ec973ac95bc8"

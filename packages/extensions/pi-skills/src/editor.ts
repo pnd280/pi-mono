@@ -9,7 +9,7 @@ const inlineMethods = [
 
 type InlineEditor = EditorComponent & Pick<Editor, (typeof inlineMethods)[number]>;
 
-const fingerprints = [
+export const fingerprints = [
   {
     tryTriggerAutocomplete: "945b59f464acf64fb5c0ac7e5f0181dcc90f2a1f9fb37c8e5b203d9c12b94bc3",
     requestAutocomplete: "eb7df90caef7fde0452db61b270d6561458fca9702ca7b529fc1af8208760667"
