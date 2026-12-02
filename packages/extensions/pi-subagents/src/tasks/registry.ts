@@ -102,6 +102,7 @@ export class Tasks {
       capacity: this.relay,
       owned: (taskId) => this.owned(taskId),
       append: (type, data) => this.options.append(type, data),
+      warn: (message) => this.warn(message),
       report: (run, report) => this.report(run, report)
     };
     this.route = new Route({

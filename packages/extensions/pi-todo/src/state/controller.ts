@@ -18,8 +18,8 @@ export class TodoController {
   apply(input: unknown): Pick<TaskMutationResult, "content" | "details"> {
     const parsed = todoInputSchema.safeParse(input);
     if (!parsed.success) throw new Error("Invalid todo parameters");
-    const { action, metadata, ...params } = parsed.data;
-    const result = applyTaskInput(this.state, action, params, metadata);
+    const { action, ...params } = parsed.data;
+    const result = applyTaskInput(this.state, action, params);
     const changed = result.state !== this.state;
     this.state = result.state;
     if (changed) this.revision += 1;

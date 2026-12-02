@@ -100,6 +100,9 @@ export class BrowserController<Item> {
 
     return selected === undefined ? -1 : this.results.indexOf(selected);
   }
+  get resultActionsReady() {
+    return this.status === "ready" && !this.searching;
+  }
   get canReturnToList() {
     return this.preview && this.status === "ready" && !this.busy && !this.options.inspection;
   }
@@ -338,7 +341,7 @@ export class BrowserController<Item> {
       return;
     }
 
-    if (this.status !== "ready" || this.searching) return;
+    if (!this.resultActionsReady) return;
 
     if (navigationActions.has(action)) {
       this.navigate(action, pageSize);

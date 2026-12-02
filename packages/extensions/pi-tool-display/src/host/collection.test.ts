@@ -30,7 +30,7 @@ it("keeps Pi's arguments unchanged when it validates a copy of them", async () =
 
   try {
     const received = collection.tools(session, loadDisplaySettings([])).args("probe", supplied);
-    expect(received).not.toEqual(before);
+    expect(received).toEqual({ path: "a.ts", limit: 2 });
     expect(supplied).toEqual(before);
   } finally {
     collection.dispose();

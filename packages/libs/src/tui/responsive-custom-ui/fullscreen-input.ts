@@ -8,7 +8,7 @@ import {
 
 import { inspectedSource } from "../../owned-hooks/index.ts";
 
-type ListenerCollection = Set<TuiInputListener>;
+type ListenerCollection = Set<unknown>;
 
 type Registration = {
   reconcile(): void;
@@ -23,14 +23,14 @@ type Dispatcher = {
 };
 
 const dispatchers = new WeakMap<ListenerCollection, Dispatcher>();
-const ownedDispatchers = new WeakSet<TuiInputListener>();
+const ownedDispatchers = new WeakSet<object>();
 
 const restoreFingerprints = new Set([
   "8915acfd27b165b5265683a8097d2be2f182684a3768b1cf972568a61d5a15c4",
   "57aad4c3b049665dbac2c1b6deeae4dc3b072b05f04e44550900a0cfec16df98"
 ]);
 
-function capability(tui: TUI) {
+function capability(tui: TUI): { listeners: ListenerCollection; focus: unknown } | undefined {
   if (!("inputListeners" in tui) || !("getFocusedComponent" in tui)) return;
   const listeners: unknown = tui.inputListeners;
   const getFocus = tui.getFocusedComponent;
@@ -51,8 +51,7 @@ function capability(tui: TUI) {
   const pendingOverlay = hasPendingOverlay(restore, focus);
   if (pendingOverlay === undefined) return;
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return { listeners: listeners as ListenerCollection, focus: pendingOverlay ? null : focus };
+  return { listeners, focus: pendingOverlay ? null : focus };
 }
 
 function hasPendingOverlay(restore: unknown, focus: unknown): boolean | undefined {
@@ -190,7 +189,12 @@ export function fullscreenInputRouting(options: {
         return;
       }
 
-      if (!existing && [...current.listeners].some((listener) => ownedDispatchers.has(listener))) {
+      if (
+        !existing &&
+        [...current.listeners].some(
+          (listener) => typeof listener === "function" && ownedDispatchers.has(listener)
+        )
+      ) {
         unavailable();
 
         return;

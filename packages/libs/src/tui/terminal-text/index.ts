@@ -72,6 +72,17 @@ function escapeSequence(text: string, position: number): { end: number; sgr: str
   return { end: index, sgr };
 }
 
+function* escapeSequences(text: string): Generator<{ index: number; end: number; sgr: string }> {
+  // oxlint-disable-next-line no-control-regex
+  const escapes = /[\x1b\x9b\x9d\x90\x98\x9e\x9f]/g;
+
+  for (let match = escapes.exec(text); match; match = escapes.exec(text)) {
+    const sequence = escapeSequence(text, match.index);
+    yield { index: match.index, ...sequence };
+    escapes.lastIndex = sequence.end;
+  }
+}
+
 type TerminalTextSlice = {
   text: string;
   leadingSgr: string;
@@ -116,34 +127,26 @@ export function sliceTerminalText(
   let end = Math.max(start, Math.min(text.length, Math.trunc(requestedEnd)));
   if (start === 0 && end === text.length) return { text, leadingSgr: "" };
   let sgr = "";
-  // oxlint-disable-next-line no-control-regex
-  const escapes = /[\x1b\x9b\x9d\x90\x98\x9e\x9f]/g;
   const scannedText = end < text.length ? text.slice(0, end) : text;
   let startIsSequenceBoundary = start === 0;
   let endIsSequenceBoundary = end === text.length;
 
-  for (
-    let match = escapes.exec(scannedText);
-    match && match.index < end;
-    match = escapes.exec(scannedText)
-  ) {
-    const sequence = escapeSequence(scannedText, match.index);
+  for (const sequence of escapeSequences(scannedText)) {
+    if (!(sequence.index < end)) break;
     const sequenceEnd = Math.min(text.length, sequence.end);
 
-    if (match.index < start && sequenceEnd >= start) {
+    if (sequence.index < start && sequenceEnd >= start) {
       start = sequenceEnd;
       startIsSequenceBoundary = true;
     }
 
     if (sequenceEnd >= end) {
-      if (sequenceEnd > end) end = match.index;
+      if (sequenceEnd > end) end = sequence.index;
       endIsSequenceBoundary = true;
     }
 
-    if (options.preserveSgr && match.index < start && sequence.sgr)
+    if (options.preserveSgr && sequence.index < start && sequence.sgr)
       sgr = advanceSgr(sgr, sequence.sgr);
-
-    escapes.lastIndex = sequenceEnd;
   }
 
   if (!startIsSequenceBoundary) start = graphemeBoundary(text, start, "start");
@@ -167,16 +170,12 @@ function literal(text: string): string {
 }
 
 export function styledOutput(text: string): string {
-  // oxlint-disable-next-line no-control-regex
-  const escapes = /[\x1b\x9b\x9d\x90\x98\x9e\x9f]/g;
   let result = "",
     start = 0;
 
-  for (let match = escapes.exec(text); match; match = escapes.exec(text)) {
-    const sequence = escapeSequence(text, match.index);
-    result += literal(text.slice(start, match.index)) + sequence.sgr;
+  for (const sequence of escapeSequences(text)) {
+    result += literal(text.slice(start, sequence.index)) + sequence.sgr;
     start = sequence.end;
-    escapes.lastIndex = start;
   }
 
   return result + literal(text.slice(start));

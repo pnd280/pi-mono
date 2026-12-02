@@ -11,16 +11,11 @@ import {
 import {
   TASK_DETAILS_VERSION,
   type Task,
-  type TaskAction,
   type TaskMutationParams,
   type TodoState
 } from "./model.ts";
 import { applyTaskInput, emptyTodoState } from "./reducer.ts";
 import { parseTodoStateSnapshot } from "./session-state.ts";
-
-function mutate(state: TodoState, action: TaskAction, params: TaskMutationParams) {
-  return applyTaskInput(state, action, params, undefined);
-}
 
 describe("todo reducer", () => {
   it("retains the complete snapshot when list content is bounded", () => {
@@ -35,7 +30,7 @@ describe("todo reducer", () => {
       nextId: taskCount + 1
     };
 
-    const listed = mutate(state, "list", {});
+    const listed = applyTaskInput(state, "list", {});
     assert.deepEqual(listed.details.tasks, state.tasks);
     assert.equal(listed.details.nextId, state.nextId);
     assert.equal(parseTodoStateSnapshot(listed.details)?.tasks.length, taskCount);
@@ -60,11 +55,11 @@ describe("todo reducer", () => {
 
     for (const [result, error] of [
       [
-        applyTaskInput(state, "update", { id: 1 }, { m: "m".repeat(1_000_000) }),
+        applyTaskInput(state, "update", { id: 1, metadata: { m: "m".repeat(1_000_000) } }),
         /metadata.*bytes/u
       ],
       [
-        mutate(state, "update", {
+        applyTaskInput(state, "update", {
           id: 1,
           description: "\t".repeat(FIELD_LIMITS.description.maximum)
         }),
@@ -97,22 +92,22 @@ describe("todo reducer", () => {
     metadata.padding = "m".repeat(MAX_SNAPSHOT_BYTES - Buffer.byteLength(JSON.stringify(expected)));
     const initial = parseTodoStateSnapshot({ version: TASK_DETAILS_VERSION, tasks, nextId: 129 });
     assert.ok(initial);
-    const created = mutate(initial, "create", params);
+    const created = applyTaskInput(initial, "create", params);
     assert.equal(created.details.error, undefined);
     assert.equal(Buffer.byteLength(JSON.stringify(created.details)), MAX_SNAPSHOT_BYTES);
     const state = parseTodoStateSnapshot(created.details);
     assert.ok(state);
     assert.equal(state.tasks.at(-1)?.parentId, 1);
 
-    const missing = mutate(state, "update", { id: 99_999, status: "completed" });
+    const missing = applyTaskInput(state, "update", { id: 99_999, status: "completed" });
     assert.match(missing.details.error ?? "", /#99999/u);
-    const oversized = mutate(state, "create", {
+    const oversized = applyTaskInput(state, "create", {
       subject: "Too large",
       description: "d".repeat(FIELD_LIMITS.description.maximum)
     });
     assert.match(oversized.details.error ?? "", /snapshot.*bytes/u);
 
-    for (const result of [missing, oversized, mutate(state, "list", {})]) {
+    for (const result of [missing, oversized, applyTaskInput(state, "list", {})]) {
       assert.deepEqual(result.state, state);
       assert.equal(result.details.version, TASK_DETAILS_VERSION);
       assert.deepEqual(parseTodoStateSnapshot(result.details), state);
@@ -125,19 +120,19 @@ describe("todo reducer", () => {
 
   it("rejects invalid parents atomically on creation", () => {
     let state = emptyTodoState();
-    state = mutate(state, "create", { subject: "Pending parent" }).state;
-    state = mutate(state, "create", { subject: "Active parent" }).state;
-    state = mutate(state, "update", { id: 2, status: "in_progress" }).state;
-    state = mutate(state, "create", { subject: "Completed parent" }).state;
-    state = mutate(state, "update", { id: 3, status: "completed" }).state;
+    state = applyTaskInput(state, "create", { subject: "Pending parent" }).state;
+    state = applyTaskInput(state, "create", { subject: "Active parent" }).state;
+    state = applyTaskInput(state, "update", { id: 2, status: "in_progress" }).state;
+    state = applyTaskInput(state, "create", { subject: "Completed parent" }).state;
+    state = applyTaskInput(state, "update", { id: 3, status: "completed" }).state;
 
-    const pendingChild = mutate(state, "create", { subject: "Pending child", parentId: 1 });
+    const pendingChild = applyTaskInput(state, "create", { subject: "Pending child", parentId: 1 });
     state = pendingChild.state;
-    state = mutate(state, "create", { subject: "Active child", parentId: 2 }).state;
-    state = mutate(state, "create", { subject: "Completed child", parentId: 3 }).state;
-    state = mutate(state, "create", { subject: "Explicit root", parentId: null }).state;
+    state = applyTaskInput(state, "create", { subject: "Active child", parentId: 2 }).state;
+    state = applyTaskInput(state, "create", { subject: "Completed child", parentId: 3 }).state;
+    state = applyTaskInput(state, "create", { subject: "Explicit root", parentId: null }).state;
 
-    const deletedParent = mutate(state, "delete", { id: 7 }).state;
+    const deletedParent = applyTaskInput(state, "delete", { id: 7 }).state;
 
     for (const [parentId, diagnostic] of [
       [0, /parentId.*invalid/u],
@@ -146,7 +141,7 @@ describe("todo reducer", () => {
       [8, /#8.*itself/u],
       [99, /parentId.*#99/u]
     ] as const) {
-      const rejected = mutate(deletedParent, "create", { subject: "Rejected", parentId });
+      const rejected = applyTaskInput(deletedParent, "create", { subject: "Rejected", parentId });
       assert.match(rejected.details.error ?? "", diagnostic);
       assert.deepEqual(rejected.state, deletedParent);
       assert.deepEqual(rejected.details.tasks, deletedParent.tasks);
@@ -155,13 +150,13 @@ describe("todo reducer", () => {
 
   it("rejects invalid reparenting atomically", () => {
     let state = emptyTodoState();
-    state = mutate(state, "create", { subject: "Root one" }).state;
-    state = mutate(state, "create", { subject: "Root two" }).state;
-    state = mutate(state, "create", { subject: "Child one", parentId: 1 }).state;
-    state = mutate(state, "create", { subject: "Child two", parentId: 1 }).state;
-    state = mutate(state, "create", { subject: "Grandchild", parentId: 3 }).state;
+    state = applyTaskInput(state, "create", { subject: "Root one" }).state;
+    state = applyTaskInput(state, "create", { subject: "Root two" }).state;
+    state = applyTaskInput(state, "create", { subject: "Child one", parentId: 1 }).state;
+    state = applyTaskInput(state, "create", { subject: "Child two", parentId: 1 }).state;
+    state = applyTaskInput(state, "create", { subject: "Grandchild", parentId: 3 }).state;
 
-    const deletedDestination = mutate(state, "delete", { id: 4 }).state;
+    const deletedDestination = applyTaskInput(state, "delete", { id: 4 }).state;
 
     for (const [parentId, diagnostic] of [
       [0, /parentId.*invalid/u],
@@ -170,7 +165,7 @@ describe("todo reducer", () => {
       [4, /#4.*deleted/u],
       [99, /parentId.*#99/u]
     ] as const) {
-      const rejected = mutate(deletedDestination, "update", { id: 3, parentId });
+      const rejected = applyTaskInput(deletedDestination, "update", { id: 3, parentId });
       assert.match(rejected.details.error ?? "", diagnostic);
       assert.deepEqual(rejected.state, deletedDestination);
     }
@@ -182,14 +177,14 @@ describe("todo reducer", () => {
     for (let id = 1; id <= 8; id += 1) {
       const params: TaskMutationParams = { subject: `Level ${id}` };
       if (id > 1) params.parentId = id - 1;
-      chain = mutate(chain, "create", params).state;
+      chain = applyTaskInput(chain, "create", params).state;
     }
 
-    const tooDeepCreate = mutate(chain, "create", { subject: "Level 9", parentId: 8 });
+    const tooDeepCreate = applyTaskInput(chain, "create", { subject: "Level 9", parentId: 8 });
     assert.match(tooDeepCreate.details.error ?? "", /parentId.*depth/u);
     assert.deepEqual(tooDeepCreate.state, chain);
 
-    const cycle = mutate(chain, "update", { id: 1, parentId: 8, subject: "Not applied" });
+    const cycle = applyTaskInput(chain, "update", { id: 1, parentId: 8, subject: "Not applied" });
     assert.match(cycle.details.error ?? "", /parentId.*cycle/u);
     assert.deepEqual(cycle.state, chain);
     assert.deepEqual(cycle.details.tasks, chain.tasks);
@@ -199,25 +194,25 @@ describe("todo reducer", () => {
     for (let id = 1; id <= 7; id += 1) {
       const params: TaskMutationParams = { subject: `Destination ${id}` };
       if (id > 1) params.parentId = id - 1;
-      movable = mutate(movable, "create", params).state;
+      movable = applyTaskInput(movable, "create", params).state;
     }
 
-    movable = mutate(movable, "create", { subject: "Subtree root" }).state;
-    movable = mutate(movable, "create", { subject: "Subtree child", parentId: 8 }).state;
-    const tooDeepMove = mutate(movable, "update", { id: 8, parentId: 7 });
+    movable = applyTaskInput(movable, "create", { subject: "Subtree root" }).state;
+    movable = applyTaskInput(movable, "create", { subject: "Subtree child", parentId: 8 }).state;
+    const tooDeepMove = applyTaskInput(movable, "update", { id: 8, parentId: 7 });
     assert.match(tooDeepMove.details.error ?? "", /parentId.*depth/u);
     assert.deepEqual(tooDeepMove.state, movable);
   });
 
   it("rejects both tombstone paths atomically for live descendants", () => {
     let state = emptyTodoState();
-    state = mutate(state, "create", { subject: "Root" }).state;
-    state = mutate(state, "create", { subject: "Child", parentId: 1 }).state;
-    state = mutate(state, "create", { subject: "Grandchild", parentId: 2 }).state;
+    state = applyTaskInput(state, "create", { subject: "Root" }).state;
+    state = applyTaskInput(state, "create", { subject: "Child", parentId: 1 }).state;
+    state = applyTaskInput(state, "create", { subject: "Grandchild", parentId: 2 }).state;
 
     for (const rejected of [
-      mutate(state, "delete", { id: 1 }),
-      mutate(state, "update", { id: 1, status: "deleted" })
+      applyTaskInput(state, "delete", { id: 1 }),
+      applyTaskInput(state, "update", { id: 1, status: "deleted" })
     ]) {
       assert.match(rejected.details.error ?? "", /#1.*descendant.*#2/u);
       assert.deepEqual(rejected.state, state);

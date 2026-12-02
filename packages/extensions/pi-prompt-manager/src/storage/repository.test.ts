@@ -318,12 +318,13 @@ it("refuses a mutation without reclaiming an abandoned lock", async () => {
   const lock = join(fixture.storage, "drafts.json.lock");
   await writeFile(lock, "abandoned-token", { mode: 0o600 });
   await utimes(lock, new Date(0), new Date(0));
-  const now = performance.now.bind(performance);
-  let skipped = 0;
-  const clock = vi.spyOn(performance, "now").mockImplementation(() => now() + (skipped += 200));
-  const result = await fixture.repository
-    .mutate("drafts", add("must not commit"), session())
-    .finally(() => clock.mockRestore());
+  const repository = await FileRepository.create({
+    cwd: fixture.cwd,
+    agentDir: fixture.agentDir,
+    retention: 250,
+    lockTimeoutMs: 50
+  });
+  const result = await repository.mutate("drafts", add("must not commit"), session());
 
   expect(result).toMatchObject({
     status: "failed",

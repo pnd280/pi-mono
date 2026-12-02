@@ -80,13 +80,17 @@ export function shortId(id: string, expanded: boolean): string {
   return expanded || id.length <= SHORT_ID + 1 ? id : `${id.slice(0, SHORT_ID)}…`;
 }
 
+function labelColumn(width: number, labelWidth: number): number {
+  return width >= labelWidth + 2 ? labelWidth : 0;
+}
+
 export function field(
   theme: Theme,
   label: string,
   value: string,
   { width, labelWidth }: { width: number; labelWidth: number }
 ): string[] {
-  const column = width >= labelWidth + 2 ? labelWidth : 0;
+  const column = labelColumn(width, labelWidth);
   const rows = value ? wrapRows(value, width - column) : [""];
   const pad = " ".repeat(column);
 
@@ -291,7 +295,7 @@ class CardRow {
 
   private headingRows(view: View, card: Facts, width: number): string[] {
     const { theme } = view;
-    const labelWidth = width >= LABEL_WIDTH + 2 ? LABEL_WIDTH : 0;
+    const labelWidth = labelColumn(width, LABEL_WIDTH);
     const valueWidth = width - labelWidth;
     const pad = " ".repeat(labelWidth);
     const labelled = (label: string, value: string) =>

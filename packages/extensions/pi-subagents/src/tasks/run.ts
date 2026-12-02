@@ -109,6 +109,7 @@ export type RunHost = {
   capacity: { acquire(signal?: AbortSignal): Promise<Slot> };
   owned(taskId: string): TaskRecord;
   append(type: string, data: unknown): void;
+  warn(message: string): void;
   report(run: Run, report: RunReport): void;
 };
 
@@ -498,7 +499,11 @@ export class Run {
 
       try {
         host.append(END_ENTRY, end);
-      } catch {}
+      } catch {
+        host.warn(
+          `saving the end of task ${this.record.task_id} failed; it may show as cancelled after a restart`
+        );
+      }
     }
 
     await this.lease?.release().catch(() => {});

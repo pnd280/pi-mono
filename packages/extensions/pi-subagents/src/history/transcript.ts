@@ -10,6 +10,7 @@ import {
   type SessionEntry,
   type SessionProjection
 } from "@earendil-works/pi-coding-agent";
+import { z } from "zod";
 
 import { MARKER_ENTRY } from "../constants.ts";
 import type { RunHistory } from "./sessions.ts";
@@ -417,9 +418,26 @@ function interrupted(partial: ToolOutput | undefined): ToolOutput {
   return result;
 }
 
+const toolResultSchema = z
+  .object({
+    content: z
+      .array(
+        z.discriminatedUnion("type", [
+          z.object({
+            type: z.literal("text"),
+            text: z.string(),
+            textSignature: z.string().exactOptional()
+          }),
+          z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string() })
+        ])
+      )
+      .optional(),
+    details: z.unknown().optional()
+  })
+  .optional();
+
 function output(value: unknown, isError: boolean, durationMs?: number): ToolOutput {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const result = value as Partial<Pick<ToolOutput, "content" | "details">> | undefined;
+  const result = toolResultSchema.safeParse(value).data;
 
   return {
     content: result?.content ?? [],

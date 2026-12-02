@@ -25,6 +25,8 @@ import {
 } from "@pi-mono/libs/validation/provider";
 import { quotePosixShellArgument } from "@pi-mono/utils/shell";
 
+import { RECORD_MAX_BYTES } from "../src/constants.ts";
+
 export const FIXTURE_PROVIDER = "subagents-fixture";
 
 export const FIXTURE_MODEL = `${FIXTURE_PROVIDER}/scripted`;
@@ -35,7 +37,9 @@ let retried = false;
 
 export const PENDING_RESULT_CHANNEL = "pi-subagents-fixture:pending-result";
 
-let resultPending = false;
+let pendingResult = Promise.withResolvers<void>();
+
+let lateEditorAnswer: Promise<void> = Promise.resolve();
 
 export const HOLD_CHANNEL = "pi-subagents-fixture:hold";
 
@@ -464,7 +468,7 @@ function supervisorPlan(scenario: string, completed = 0): Call[] | undefined {
       }
     ];
   if (scenario === "delegate-long-label")
-    return [{ description: "x".repeat(1024 * 1024), prompt: "remember" }];
+    return [{ description: "x".repeat(RECORD_MAX_BYTES + 1), prompt: "remember" }];
   if (scenario === "delegate-launch-error")
     return [
       {
@@ -510,9 +514,24 @@ function planCall(call: Call, id: string) {
 
 async function holdFinalReply(scenario: string, signal: AbortSignal | undefined): Promise<void> {
   if (["background-busy", "background-busy-error"].includes(scenario))
-    while (!resultPending) await setTimeout(25, undefined, { signal });
+    await abortable(pendingResult.promise, signal);
   if (/^job-\w+-hold$/.test(scenario) || ["owner-linger", "owner-linger-abort"].includes(scenario))
     await runRelease(signal);
+}
+
+async function abortable(promise: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+  if (!signal) return promise;
+  signal.throwIfAborted();
+
+  const aborted = Promise.withResolvers<never>();
+  const onAbort = () => aborted.reject(signal.reason);
+  signal.addEventListener("abort", onAbort, { once: true });
+
+  try {
+    await Promise.race([promise, aborted.promise]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
 }
 
 async function holdToolTurn(
@@ -694,7 +713,7 @@ function createStream(
         model,
         signal,
         run: async ({ text }) => {
-          while (!existsSync(join(process.cwd(), LATE_DIALOG_ANSWERS.editor))) await setTimeout(25);
+          await abortable(lateEditorAnswer, AbortSignal.timeout(STEP_TIMEOUT_MS));
           text("Late dialogs answered");
 
           return "stop";
@@ -958,7 +977,7 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
   let idleRelease = false;
   let reportHold = false;
   pi.events.on(PENDING_RESULT_CHANNEL, () => {
-    resultPending = true;
+    pendingResult.resolve();
   });
   pi.events.on(HOLD_CHANNEL, () => {
     if (reportHold) writeFileSync(join(process.cwd(), RUN_HELD), "");
@@ -968,7 +987,7 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
     const prompt = event.messageType === "user" ? event.prompt : undefined;
 
     if (event.messageType === "user") {
-      resultPending = false;
+      pendingResult = Promise.withResolvers<void>();
       retried = false;
     }
 
@@ -1031,9 +1050,11 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
           method === "select"
             ? ctx.ui.select("Fixture late selection", ["First", "Second"])
             : ctx.ui.editor("Fixture late editor", "Late prefill");
-        void dialog.then((received) =>
+        const written = dialog.then((received) =>
           writeFile(join(ctx.cwd, file), received === undefined ? "cancelled" : `value ${received}`)
         );
+        if (method === "editor") lateEditorAnswer = written;
+        else void written;
       }
 
     return { systemPrompt: `${event.systemPrompt}\nSUBAGENTS_PREPARED_CONTEXT` };

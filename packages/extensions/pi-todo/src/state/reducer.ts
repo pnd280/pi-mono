@@ -24,6 +24,7 @@ import {
   type TaskAction,
   type TaskDetails,
   type TaskMetadata,
+  type TaskInputParams,
   type TaskMutationParams,
   type TaskMutationResult,
   type TaskStatus,
@@ -313,9 +314,9 @@ function mutationResult({
 export function applyTaskInput(
   state: TodoState,
   action: TaskAction,
-  params: TaskMutationParams,
-  metadata: unknown
+  input: TaskInputParams
 ): TaskMutationResult {
+  const { metadata, ...params } = input;
   if (metadata === undefined) return applyTaskMutation(state, action, params);
   const limitError =
     typeof metadata === "object" && metadata !== null ? metadataLimitError(metadata) : undefined;

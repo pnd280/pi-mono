@@ -46,10 +46,15 @@ export class Browser<Item> implements Component, Focusable {
     this.controls = new BrowserControls(environment.keys);
     requireCancelKey(this.controls.label("cancel"), "Browser", "tui.input.copy");
     this.controller = new BrowserController(options, {
-      changed: () => environment.tui.requestRender(),
+      changed: () => {
+        if (this.input.getValue() !== this.controller.query)
+          this.input.setValue(this.controller.query);
+        environment.tui.requestRender();
+      },
       close: environment.close,
       onError: environment.onError
     });
+    this.input.setValue(this.controller.query);
     this.textPreview = new ScrollableTextPreview({
       changed: () => environment.tui.requestRender(),
       current: () => !this.controller.closed
@@ -101,8 +106,6 @@ export class Browser<Item> implements Component, Focusable {
       !this.controller.preview &&
       !this.options.inspection
     ) {
-      if (this.input.getValue() !== this.controller.query)
-        this.input.setValue(this.controller.query);
       this.input.handleInput(data);
       const query = displayText(this.input.getValue()).replace(/\s+/gu, " ");
       if (query !== this.input.getValue()) this.input.setValue(query);
@@ -144,7 +147,7 @@ export class Browser<Item> implements Component, Focusable {
         style: (text) => theme.fg("dim", text)
       });
 
-    const hasSelection = this.resultActionsReady() && state.selected !== undefined;
+    const hasSelection = state.resultActionsReady && state.selected !== undefined;
     const primary: string[] = [];
     if (inspection) primary.push(this.controls.hint("confirm", "close"));
     else if (hasSelection && state.section.confirm)
@@ -177,10 +180,6 @@ export class Browser<Item> implements Component, Focusable {
     });
   }
 
-  private resultActionsReady(): boolean {
-    return this.controller.status === "ready" && !this.controller.searching;
-  }
-
   private secondaryHints(): string[] {
     const state = this.controller;
     if (this.options.inspection) return [];
@@ -190,7 +189,7 @@ export class Browser<Item> implements Component, Focusable {
         this.controls.hint(this.controls.label("switch") ? "switch" : "switchBack", "view")
       );
     const selected = state.selected;
-    if (!this.resultActionsReady() || selected === undefined) return hints;
+    if (!state.resultActionsReady || selected === undefined) return hints;
     if (!state.preview && this.options.preview)
       hints.push(this.controls.hint("preview", "preview"));
     if (state.section.remove?.enabled(selected))
@@ -258,7 +257,6 @@ export class Browser<Item> implements Component, Focusable {
     const lines = compact ? [""] : ["", heading];
 
     if (!state.preview && !this.options.inspection) {
-      if (this.input.getValue() !== state.query) this.input.setValue(state.query);
       const inputLines = this.input.render(width);
       lines.push(...(compact ? inputLines : ["", ...inputLines, ""]));
     }
