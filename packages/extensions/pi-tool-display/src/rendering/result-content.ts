@@ -44,29 +44,22 @@ import {
 } from "./format.ts";
 import type { Projection } from "./types.ts";
 
-/** Families whose result text continues the preceding tree item instead of forming its own items. */
 const detailFamilies: ReadonlySet<ToolFamily> = new Set(["edit", "write", "shell"]);
 
-// Mutable only while preparing a body; placements read measured items.
 type TreeItem = { rows: string[]; image?: true };
 
 type ResultBody = Readonly<{
   items: readonly TreeItem[];
   annotations: readonly string[];
-  /** Full-width patch panel rows, between the annotations and the tree. */
   panel: readonly string[];
 }>;
 
 const PREVIEW_LINES = 3;
 
-/**
- * The result placements of one prepared card: its body in the result slot, its rows under a group member heading, and the collapsed progress preview. Each placement is built on first use, so a hidden slot does no work.
- */
 export class PreparedResult {
   private body: ResultBody | undefined;
   private group: readonly string[] | undefined;
 
-  /** `card` is the prepared card that holds this result. */
   constructor(private card: Projection) {}
 
   private get cardBody(): ResultBody {
@@ -77,12 +70,10 @@ export class PreparedResult {
       : { items: [], annotations: [], panel: [] });
   }
 
-  /** Whether the card has tree items for the heading's continuation guide. */
   get hasBody(): boolean {
     return this.cardBody.items.some((item) => item.rows.length > 0);
   }
 
-  /** The card body in the result slot. Collapsed group members show it in the group. */
   rows(): string[] {
     const p = this.card;
     if (p.group && !p.expanded) return [];
@@ -100,7 +91,6 @@ export class PreparedResult {
     ];
   }
 
-  /** The result rows under a group member heading, with the same policy as the card body. */
   get groupRows(): readonly string[] {
     if (this.group) return this.group;
     const p = this.card;
@@ -114,7 +104,6 @@ export class PreparedResult {
     ]);
   }
 
-  /** The notices of a collapsed progress card without a result preview. */
   progressNotices(): string[] {
     const p = this.card;
 
@@ -126,7 +115,6 @@ export class PreparedResult {
     });
   }
 
-  /** The first logical lines of a collapsed completed progress card's retained result, then its notices. */
   progressPreview(): string[] {
     const p = this.card;
     const theme = p.theme;
@@ -139,7 +127,6 @@ export class PreparedResult {
     let remaining = COMPACT_OUTPUT_CHARACTERS;
     let truncated = false;
 
-    // Interpret complete envelopes, but bound formatting before normalising text.
     for (const [contentIndex, block] of result.content.entries()) {
       if (block.type !== "text") continue;
       const blockParts = parts(contentIndex, block.text);
@@ -169,7 +156,6 @@ export class PreparedResult {
       if (truncated) break;
     }
 
-    // Measure logical lines with the shared wrapper so each line keeps its styling.
     const allLines = wrapRows(styleResultParts(retained, p), Number.MAX_SAFE_INTEGER);
     const hasText = (line: string) => stripTerminalSequences(line).trim().length > 0;
     const first = allLines.findIndex(hasText);
@@ -177,7 +163,6 @@ export class PreparedResult {
     const lines = allLines.slice(Math.max(0, first), end);
     if (!lines.length && !truncated)
       return tree([{ rows: [theme.fg("dim", "(no output)"), ...annotations] }], p);
-    // A hint must save space, so it never replaces a single line.
     const shown = lines.length > PREVIEW_LINES + 1 ? PREVIEW_LINES : lines.length;
     const hidden = lines.length - shown;
 
@@ -207,7 +192,6 @@ export class PreparedResult {
   }
 }
 
-/** Copies only projection fields, so card-only callbacks stay unread. */
 function atWidth(p: Projection, width: number): Projection {
   const { name, adapter, context, theme, expanded, showParameters, call, result, group } = p;
 
@@ -228,7 +212,6 @@ function atWidth(p: Projection, width: number): Projection {
   };
 }
 
-/** The display adapter's parts for each text block; without the callback, a block is plain text. */
 function textParts(
   result: BorrowedToolResult,
   p: Projection,
@@ -257,7 +240,6 @@ const nestedCallStatus = {
   cancelled: { icon: TUI_GLYPHS.outcome.cancelled, color: "warning" }
 } as const;
 
-/** Cents for larger amounts, two significant digits for fractions of a cent. */
 function formatCost(cost: number): string {
   return `$${cost >= 0.01 ? cost.toFixed(2) : cost.toPrecision(2)}`;
 }
@@ -285,7 +267,6 @@ function nestedCallRows(call: NestedCall, p: Projection): string[] {
   return rows;
 }
 
-/** Compact cards keep the latest calls; the cost total still covers every call. */
 function nestedCallItems(result: BorrowedToolResult, p: Projection): TreeItem[] {
   const calls = p.adapter.nestedCalls?.(result);
   if (calls === undefined || calls.length === 0) return [];
@@ -315,13 +296,10 @@ function replacesOutput(p: Projection): boolean {
   return !p.expanded && !p.context.isError && !!p.summary && !p.summary.preserveOutput;
 }
 
-/** A displayable patch and the rows that lead its panel. */
 type PatchChange = { parsed: ParsedPatch; annotations: readonly string[] };
 
-/** The full-width panel for a patch; `footer` holds the card details that follow it. */
 function patchPanel(change: PatchChange, p: Projection, footer: readonly string[]): string[] {
   const { parsed } = change;
-  // Preserve +0 -0 for empty patches so a no-op still has visible output.
   const oneSided =
     (parsed.added > 0 && parsed.removed === 0) || (parsed.removed > 0 && parsed.added === 0);
   const totals =
@@ -389,7 +367,6 @@ function selectPatch(
   };
 }
 
-/** With a patch, `rows` are the details that follow it; otherwise they replace it. */
 function changeRows(
   result: BorrowedToolResult,
   p: Projection
@@ -420,7 +397,6 @@ function mcpItems(facts: McpFacts, p: Projection): TreeItem[] {
     } as const
   )[p.outcome];
 
-  // Consecutive text blocks share one compact budget, as in generic results.
   let run: ResultTextPart[] = [];
 
   const flushRun = () => {
@@ -558,7 +534,6 @@ function trimShellTrailingRows(text: string, p: Projection): string {
   let end = text.length;
   const trailingStyles: string[] = [];
 
-  // Work backward through normalised rows before preview budgeting. Keep internal whitespace and move SGR resets off discarded blank rows onto the final row.
   while (end > 0) {
     const newline = text.lastIndexOf("\n", end - 1);
     const row = text.slice(newline + 1, end);
@@ -661,12 +636,10 @@ function contentItems(result: BorrowedToolResult, p: Projection): TreeItem[] {
             rows: resultPartRows(previewParts(preview), p, 5, { empty: emptyOutputText(p) })
           }
         ];
-  // Saved files contain process output, not Pi's failure footer or result middleware diagnostics.
   if (preview !== undefined && !p.context.isError)
     return [...items, ...imageItems(result.content, p)];
   const parts = textParts(result, p, p.expanded);
 
-  // Consecutive text blocks share one compact budget, so output split across blocks (such as one block per codemode `text()` call) previews as one stream.
   let run: ResultTextPart[] = [];
   let runAfterImage = false;
 
@@ -683,7 +656,6 @@ function contentItems(result: BorrowedToolResult, p: Projection): TreeItem[] {
   for (const [index, block] of result.content.entries()) {
     if (block.type === "image") {
       flushRun();
-      // Suppressed text blocks must not erase the image boundary.
       runAfterImage = true;
       if (!describedImage(result.content, index, p)) items.push(...imageItems([block], p));
       continue;
@@ -762,7 +734,6 @@ function notices(result: BorrowedToolResult, p: Projection): string[] {
 }
 
 function annotateResult(items: TreeItem[], annotations: string[]): ResultBody {
-  // Call-level notices follow the output, but must not become children of an unrelated final media item. With one result item they continue its body; with several, they form a final branch. Without items they continue the root.
   if (items.length === 1) appendDetails(items, annotations);
   else if (items.length > 1 && annotations.length) items.push({ rows: [...annotations] });
   else return { items, annotations, panel: [] };
@@ -803,7 +774,6 @@ function resultBody(current: BorrowedToolResult, p: Projection): ResultBody {
   }
 
   if (change.patch) {
-    // Failure text and call notices follow the patch; images stay in the tree.
     const details = p.context.isError
       ? contentItems(current, p).flatMap((item) => (item.image ? [] : item.rows))
       : [];

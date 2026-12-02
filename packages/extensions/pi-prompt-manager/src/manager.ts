@@ -23,7 +23,6 @@ export type ViewRequest = {
   initialEditor: string;
   inspectionIndex: number | undefined;
   signal: AbortSignal;
-  /** Receives the selection only after final host closure, never during a remount. */
   afterClose(restoration: RestorationRequest | undefined): Promise<void>;
 };
 
@@ -40,7 +39,6 @@ export type ManagerPorts = {
   now(): Date;
 };
 
-/** Source is refused, never sanitized. Pi still normalizes tabs and line endings. */
 export function assertRestorable(text: string): void {
   if (hasUnsafeTerminalControls(text))
     throw new PromptError(
@@ -67,7 +65,6 @@ export class PromptManager {
     return !this.lifetime.signal.aborted;
   }
 
-  /** The lifetime drains only atomic writes; disposal also waits for cancelled transactions' cleanup. */
   private mutate(collection: Collection, operation: Mutation): Promise<MutationResult> {
     const mutation = this.ports.repository.mutate(collection, operation, this.lifetime);
     const settled = () => this.mutations.delete(mutation);
@@ -90,7 +87,6 @@ export class PromptManager {
     );
   }
 
-  /** Synchronous event observer: no collection reads/serialization on the input stack. */
   capture(source: string): void {
     if (!this.isActive()) return;
     const recordedAt = this.ports.now().toISOString();
@@ -255,7 +251,6 @@ export class PromptManager {
 
     try {
       assertRestorable(target.source.text);
-      // Advance before writing, including identical text. A pending save may not clear it.
       this.restorationRevision++;
       this.ports.editor.write(target.source.text);
 
@@ -361,9 +356,6 @@ export class PromptManager {
     }
   }
 
-  /**
-   * Stops new writes, notifications, and views before it returns its promise. The promise settles when started mutations have committed or been cancelled, and have released their locks.
-   */
   async dispose(): Promise<void> {
     const finishing = this.lifetime.dispose();
     const mutations = [...this.mutations];

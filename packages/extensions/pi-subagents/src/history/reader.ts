@@ -6,7 +6,6 @@ import type { Tasks } from "../tasks/registry.ts";
 import { branchTo, readRunFile, type RunHistory } from "./sessions.ts";
 import { Transcript } from "./transcript.ts";
 
-/** The child events after which a viewed live run reloads its entries. */
 const REFRESH_EVENTS: ReadonlySet<JsonAgentSessionEvent["type"]> = new Set([
   "entry_appended",
   "message_end",
@@ -14,7 +13,6 @@ const REFRESH_EVENTS: ReadonlySet<JsonAgentSessionEvent["type"]> = new Set([
   "compaction_end"
 ]);
 
-/** A live run's read-only connection: its agent events and its child file's entries. */
 export type RunConnection = {
   readonly cwd: string;
   readonly done: Promise<unknown>;
@@ -22,9 +20,7 @@ export type RunConnection = {
   entries(since?: string): Promise<{ entries: SessionEntry[]; leafId: string | null }>;
 };
 
-/** A run that is live in this binding, with the child file's entries that its connection reported. */
 class LiveRun {
-  /** Until the child exits; its file then holds the whole run. */
   connected = true;
   private entries = new Map<string, SessionEntry>();
   private cursor: string | undefined;
@@ -34,7 +30,6 @@ class LiveRun {
     readonly connection: RunConnection
   ) {}
 
-  /** The run's history; undefined when the child exited before its connection answered. */
   async read(): Promise<RunHistory | undefined> {
     let data;
 
@@ -57,14 +52,10 @@ class LiveRun {
   }
 }
 
-/**
- * One task's transcript, which follows the task to each new run. A run that is live in this binding streams into it from the run's start; the child file supplies every other run. The reader holds it while the run is live, and each view holds it; the last release disposes it.
- */
 class TaskSource {
   readonly transcript = new Transcript();
   cwd = "";
   unavailable: string | undefined;
-  /** Whether the transcript shows a run: a live run began, or a read succeeded. */
   ready = false;
   private live: LiveRun | undefined;
   private unsubscribeLive: (() => void) | undefined;
@@ -102,12 +93,10 @@ class TaskSource {
     for (const listener of this.listeners) listener();
   }
 
-  /** Disposal can happen while a read is in flight. */
   private isActive(): boolean {
     return this.active;
   }
 
-  /** The task's run began in this binding. Its child is not yet prompted, so no event is missed. */
   begin(record: TaskRecord, connection: RunConnection): void {
     if (!this.active) return;
     this.unsubscribeLive?.();
@@ -130,14 +119,12 @@ class TaskSource {
     this.refresh();
   }
 
-  /** The task's current record. A file source reads again; a live run reports its own changes. */
   follow(record: TaskRecord): void {
     if (!this.active || record === this.record) return;
     this.record = record;
     if (this.live?.runId !== record.run_id || !this.live.connected) this.refresh();
   }
 
-  /** The record's run history: from the run's connection while it is live, else from the file. */
   async read(record: TaskRecord): Promise<RunHistory> {
     const live = this.live;
     const history = live?.runId === record.run_id && live.connected ? await live.read() : undefined;
@@ -146,7 +133,6 @@ class TaskSource {
   }
 
   private event(event: JsonAgentSessionEvent): void {
-    // Calls that another tool made are not part of the child's own transcript.
     if (!this.active || ("parentToolCallId" in event && event.parentToolCallId)) return;
     this.transcript.event(event);
     if (REFRESH_EVENTS.has(event.type)) this.refresh();
@@ -172,7 +158,6 @@ class TaskSource {
       const history = await this.read(record);
       if (!this.isActive()) return;
 
-      // The task started another run while this read was in flight.
       if (history.runId !== this.record.run_id) {
         this.pending = true;
 
@@ -196,7 +181,6 @@ class TaskSource {
     }
   }
 
-  /** A live run's child exited; its child file now holds the whole run. */
   private finish(live: LiveRun): void {
     live.connected = false;
     if (!this.active || live !== this.live) return;
@@ -217,7 +201,6 @@ class TaskSource {
   }
 }
 
-/** A view of a task's transcript. The transcript is the same object for each run of the task. */
 export class TaskView {
   private source: TaskSource | undefined;
   private listeners = new Set<() => void>();
@@ -229,7 +212,6 @@ export class TaskView {
     source.refresh();
   }
 
-  /** The task's transcript once it shows a run. */
   get transcript(): Transcript | undefined {
     return this.source?.ready ? this.source.transcript : undefined;
   }
@@ -262,19 +244,13 @@ export class TaskView {
   }
 }
 
-/**
- * Reads tasks' runs: live from a direct task's connection while its run is active, and from the child file otherwise. It holds each live run's source from the run's start, so a view opened later still has the run's streamed events. Each source follows its task's current record.
- */
 export class RunReader {
-  /** Each task's source while its run is live here or a view shows it. */
   private sources = new Map<string, TaskSource>();
-  /** The sources that the reader holds for their live runs. */
   private live = new Map<TaskSource, RunConnection>();
   private unsubscribe: () => void;
 
   constructor(private tasks: Pick<Tasks, "subscribe" | "owned">) {
     this.unsubscribe = tasks.subscribe((event) => {
-      // Tasks reports a run before its child is prompted.
       if (event.kind === "run") this.begin(event.record, event.run);
 
       for (const [taskId, source] of this.sources) {
@@ -317,7 +293,6 @@ export class RunReader {
     });
   }
 
-  /** A task's record and the history of the run that the record names. */
   async read(taskId: string): Promise<{ record: TaskRecord; history: RunHistory }> {
     const record = this.tasks.owned(taskId);
     const source = this.sources.get(taskId);
@@ -325,7 +300,6 @@ export class RunReader {
     return { record, history: await (source ? source.read(record) : readRunFile(record)) };
   }
 
-  /** A view of a task's transcript that follows the task to each new run. */
   observe(taskId: string): TaskView {
     const record = this.tasks.owned(taskId);
     const source = this.source(record);

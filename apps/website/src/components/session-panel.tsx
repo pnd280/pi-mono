@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-/** A sample Pi session, ported from the README hero (docs/assets/hero.html). Keep the two in step. */
 export function SessionPanel() {
   return (
     <figure className="min-w-0 border border-panel-line bg-panel shadow-[0_14px_34px_var(--panel-shadow)]">
@@ -9,7 +8,6 @@ export function SessionPanel() {
         run summary.
       </figcaption>
       <div className="overflow-x-auto px-4 py-4 text-[12px] leading-[19px] whitespace-pre text-text sm:px-[22px] sm:py-[18px] sm:text-[15px] sm:leading-[23px]">
-        {/* Grow to the longest line, so diff tints span the scrolled width on narrow screens. */}
         <div className="w-max min-w-full">
           <div>
             <span className="text-accent">›</span> Accept trailing commas in the parser, then test.
@@ -59,12 +57,10 @@ export function SessionPanel() {
   );
 }
 
-// pi-tool-display's diff panel: tinted strips with one column of padding.
 function DiffRow({ tint, children }: { tint: string; children: ReactNode }) {
   return <div className={`px-[0.6em] ${tint}`}>{children}</div>;
 }
 
-// The unchanged prefix of the edited line, followed by its highlighted change.
 function Code({ children }: { children: ReactNode }) {
   return (
     <>

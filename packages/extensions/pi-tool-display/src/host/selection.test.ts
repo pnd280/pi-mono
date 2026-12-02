@@ -34,7 +34,6 @@ it("applies exact-name renderer overrides before native and extension adapters",
     ).toBeUndefined();
   }
 
-  // Prototype-like names without an override keep automatic selection: a renderer slot stays (not generic), and a tool without one gets a generic card (not original).
   const overridden = loadDisplaySettings([
     {
       path: "settings",

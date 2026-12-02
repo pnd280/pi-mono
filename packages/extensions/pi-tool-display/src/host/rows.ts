@@ -32,24 +32,17 @@ export type RowFailureStage = "bind" | "release";
 
 type RowOptions = {
   styleAssistant: boolean;
-  /** Pi's row contract is recognized; otherwise rows keep Pi's own chrome. */
   chrome: boolean;
-  /** Without mode hooks, Pi's global expansion toggles collapsed mode and verbose. */
   syncMode?: () => void;
   action?: (action: DisplayAction) => void;
-  /** A row's hooks failed to install or to release. A row without hooks stands alone. */
   failed: (stage: RowFailureStage) => void;
 };
 
-/**
- * One host's Pi rows: row ownership, visible separators, and input routing. Each transcript binding gets new row state; release drops it, and callbacks that outlive their binding become inert.
- */
 export class TranscriptRows {
   private binding: RowBinding | undefined;
 
   constructor(private host: RowHost) {}
 
-  /** Bind rows to a transcript; this releases the rows of the previous binding. */
   attach(coordinator: TranscriptCoordinator, options: RowOptions): void {
     this.release();
     const binding: RowBinding = new RowBinding(this.host, coordinator, {
@@ -65,9 +58,6 @@ export class TranscriptRows {
     binding?.dispose();
   }
 
-  /**
-   * A tool definition view with renderer slots. Lookup has only a tool name; Pi supplies the exact call ID when it constructs the row's renderer slots, before it inserts that row, so the slots claim their call on first use.
-   */
   definition(
     definition: RenderDefinition,
     name: string,
@@ -84,7 +74,6 @@ export class TranscriptRows {
         ...options,
         ...(call && binding ? { binding: { call, coordinator: binding.coordinator } } : {})
       });
-      // A row whose hooks fail draws a standalone card, which follows Pi's expansion.
       if (call)
         binding?.retainDefinition(view, call, () => {
           renderers = createToolDisplayRenderers(name, adapter, options);
@@ -111,7 +100,6 @@ export class TranscriptRows {
     return view;
   }
 
-  /** Run a host insertion, then bind separators and notices to the rows it inserted. */
   insert<T>(run: () => T, message?: unknown): T {
     const binding = this.binding;
     binding?.prepareInsertion();
@@ -121,7 +109,6 @@ export class TranscriptRows {
     return result;
   }
 
-  /** Pi's `addMessageToChat`: an assistant row sets its boundary; other messages insert rows. */
   addMessage<T>(message: unknown, run: () => T): T {
     if (record(message).role !== "assistant") return this.insert(run, message);
     const binding = this.binding;
@@ -131,13 +118,9 @@ export class TranscriptRows {
     return result;
   }
 
-  /**
-   * Pi's `handleEvent`. A compaction inserts its summary into the binding that is current when the event settles: success rebinds before it appends the summary, and a failure appends notices to the original binding. A settled run moves the user's deferred bash rows into the chat. A binding that outlives the event binds its new rows.
-   */
   async handleEvent(type: AgentSessionEvent["type"], handle: () => Promise<void>): Promise<void> {
     const host = this.host;
     const binding = this.binding;
-    // message_end updates the component and clears the host's streaming reference.
     const streaming = host.streamingComponent;
     const inserts = type === "compaction_end" || type === "agent_settled";
     if (inserts) binding?.prepareInsertion();
@@ -150,26 +133,22 @@ export class TranscriptRows {
     }
   }
 
-  /** Bind Pi rows that reconstruction inserted. */
   bind(): void {
     this.binding?.bind();
   }
 }
 
-/** The definition view that Pi's lookup returned for a row. */
 function rowDefinition(row: ToolExecutionComponent): object | undefined {
   const definition = record(row).toolDefinition;
 
   return definition !== null && typeof definition === "object" ? definition : undefined;
 }
 
-/** The row state of one transcript binding. */
 class RowBinding {
   private disposers: (() => void)[] = [];
   private bound = new WeakSet<ToolExecutionComponent>();
   private assistants = new WeakSet<AssistantMessageComponent>();
   private notices = new WeakSet<CustomMessageComponent>();
-  /** Components whose boundaries this binding set; release withdraws them. */
   private boundaryOwners = new Set<Component>();
   private trailingNotices = new Map<DisplayCall, CustomMessageComponent>();
   private pendingCalls = new Map<string, { calls: DisplayCall[]; next: number }>();
@@ -194,7 +173,6 @@ class RowBinding {
   claimCall(name: string, id: string): DisplayCall | undefined {
     if (!this.options.active()) return;
 
-    // Calls are append-only until disposal. Stop at the indexed size rather than exhausting the iterator, so later live calls remain visible to this cursor.
     while (this.indexedCalls < this.coordinator.calls.size) {
       const entry = this.unindexedCalls.next();
       if (entry.done) break;
@@ -213,11 +191,9 @@ class RowBinding {
 
     return call;
   }
-  /** `unbind` makes the definition's card standalone. */
   retainDefinition(definition: object, call: DisplayCall, unbind: () => void): void {
     this.definitions.set(definition, { call, unbind });
   }
-  /** Pi passes its theme only to renderers; row chrome reuses the latest one. */
   useTheme(theme: DisplayTheme): void {
     this.theme = theme;
   }
@@ -226,7 +202,6 @@ class RowBinding {
 
     return definition && this.definitions.get(definition)?.call;
   }
-  /** Pi appends rows during streaming and reconstruction. Only insertion/removal within an indexed prefix needs a new predecessor pass, never ordinary events. */
   private indexChildren(): Component[] {
     if (!this.options.active()) return [];
     const children = this.host.chatContainer.children;
@@ -263,7 +238,6 @@ class RowBinding {
 
     return added;
   }
-  /** Capture actual insertions, including custom entries inserted before a streaming assistant. No-op notice hooks neither copy nor scan old children. */
   prepareInsertion(): void {
     this.indexChildren();
   }
@@ -282,7 +256,6 @@ class RowBinding {
       this.boundaryBefore(component);
     }
   }
-  /** A notice joins the preceding owned run, never crossing a visible run boundary. Inspect actual rows: reconstruction may already have indexed later messages. */
   private bindNotice(row: CustomMessageComponent, summary: SummaryNotice | undefined): boolean {
     const children = this.host.chatContainer.children;
     let owner: ToolExecutionComponent | undefined;
@@ -304,13 +277,11 @@ class RowBinding {
     if (!anchorRow || !anchor) return false;
     const release = this.installed(() =>
       bindRowChrome(row, anchor, this.coordinator, {
-        // Reconstruction binds notices before rows; a standalone anchor leaves Pi's notice.
         active: () => this.options.active() && this.rowCall(anchorRow) === anchor,
         theme: () => this.theme,
         tail: () => this.trailingNotices.get(anchor) === row
       })
     );
-    // An unbound notice stays a visible boundary, as Pi renders it.
     if (!release) return false;
     this.disposers.push(release);
     this.notices.add(row);
@@ -325,7 +296,6 @@ class RowBinding {
           this.host.ui.requestRender();
         },
         requestRender: () => this.host.ui.requestRender(),
-        // Pi owns notice expansion; expanding a tool group must not toggle notices.
         setExpanded: () => {}
       })
     );
@@ -345,10 +315,8 @@ class RowBinding {
   }
   assistantBoundary(component: Component | undefined): void {
     if (!this.options.active()) return;
-    // Pi keeps rendered text/thinking and generated errors in a child Container. Final-message middleware can remove previously visible streaming content.
     if (!(component instanceof AssistantMessageComponent)) return;
 
-    // Bind each assistant once: a failed or unknown layout keeps Pi's presentation.
     if (this.options.styleAssistant && !this.assistants.has(component)) {
       this.assistants.add(component);
       const dispose = this.installed(() =>
@@ -364,7 +332,6 @@ class RowBinding {
     this.coordinator.setBoundary(component, kind ? this.precedingCall(component) : undefined, kind);
   }
   bind(): void {
-    // A host event may reconstruct the transcript before its original handler returns.
     if (!this.options.active()) return;
     this.indexChildren();
 
@@ -374,7 +341,6 @@ class RowBinding {
       if (call) this.bindRow(child, call);
     }
   }
-  /** Install one tool row's hooks, or none of them. */
   private bindRow(child: ToolExecutionComponent, call: DisplayCall): void {
     const coordinator = this.coordinator;
     const cleanup: (() => void)[] = [];
@@ -393,7 +359,6 @@ class RowBinding {
             tail: () => !this.trailingNotices.has(call)
           })
         );
-      // Retain Pi's expansion callback and explicitly rebind its original receiver.
       // oxlint-disable-next-line typescript/unbound-method
       const previous = child.setExpanded;
 
@@ -401,9 +366,7 @@ class RowBinding {
         if (this.options.active()) {
           this.options.syncMode?.();
           coordinator.expand(call, expanded);
-        }
-        // Later wrappers can retain this callback after disposal or reconstruction.
-        else previous.call(child, expanded);
+        } else previous.call(child, expanded);
       };
 
       const hooks = new OwnedHooks();
@@ -419,7 +382,6 @@ class RowBinding {
           setExpanded: (expanded) => previous.call(child, expanded)
         })
       );
-      // Pi's callback can release this binding, so record the cleanup first.
       this.disposers.push(release);
       this.bound.add(child);
       previous.call(
@@ -436,9 +398,6 @@ class RowBinding {
       this.options.failed("bind");
     }
   }
-  /**
-   * A row without hooks cannot draw run chrome or route expansion, so it releases its call and draws a standalone card. Boundaries on both sides keep the call out of groups and runs, so no other call can hide behind it. Collection keeps the call.
-   */
   private standalone(child: ToolExecutionComponent, call: DisplayCall): void {
     const definition = rowDefinition(child);
 
@@ -451,7 +410,6 @@ class RowBinding {
     this.coordinator.boundary(call);
     child.invalidate();
   }
-  /** Each installer restores its own hooks when it throws. */
   private installed<T>(install: () => T): T | undefined {
     try {
       return install();
@@ -461,7 +419,6 @@ class RowBinding {
       return undefined;
     }
   }
-  /** Release every row even when one cleanup fails, then report the failure. */
   dispose(): void {
     let failed = false;
 

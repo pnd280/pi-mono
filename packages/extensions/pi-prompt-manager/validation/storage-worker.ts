@@ -2,17 +2,14 @@ import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 
 import { FileRepository } from "../src/storage/repository.ts";
 
-// repository.test.ts passes these arguments.
 const [cwd = "", agentDir = "", label = "", count = ""] = process.argv.slice(2);
 const repository = await FileRepository.create({
   cwd,
   agentDir,
   retention: 250,
-  // The test covers mutation preservation, not the deadline; a loaded suite can starve a waiter.
   lockTimeoutMs: STEP_TIMEOUT_MS
 });
 
-// Start mutating only when both workers are ready, so their lock attempts overlap.
 const start = new Promise((resolve) => process.once("message", resolve));
 process.send?.("ready");
 await start;

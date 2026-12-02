@@ -16,7 +16,6 @@ type BrowserPorts = {
 
 type ViewState = { query: string; selected: string | undefined };
 
-/** After a query edit, the previous results stay visible this long before the search notice. */
 const searchNoticeDelayMs = 200;
 
 const navigationActions: ReadonlySet<BrowserAction> = new Set(["up", "down", "pageUp", "pageDown"]);
@@ -37,7 +36,6 @@ export class BrowserController<Item> {
   private readonly views = new Map<string, ViewState>();
   private searchNoticeShown = false;
   private searchNoticeTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The results come from a completed search of the current snapshot. */
   private settled = false;
 
   constructor(
@@ -66,7 +64,6 @@ export class BrowserController<Item> {
     });
   }
 
-  /** A method call, so that TypeScript does not narrow `closed` across callbacks that close. */
   private isClosed() {
     return this.closed;
   }
@@ -81,7 +78,6 @@ export class BrowserController<Item> {
   get searching() {
     return this.searchTask.pending;
   }
-  /** True while a pending search replaces the results. */
   get searchNotice() {
     return this.searchNoticeShown;
   }
@@ -172,7 +168,6 @@ export class BrowserController<Item> {
     this.searchNoticeShown = false;
   }
 
-  /** A query edit selects the first result and keeps the previous results visible for a moment. */
   private async filter({ nearby = 0, edited = false } = {}): Promise<void> {
     const state = this.state;
     this.showSearchNotice(edited && this.settled);

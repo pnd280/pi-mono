@@ -40,7 +40,6 @@ async function host({
 }: {
   projectTrusted?: boolean;
   projectSettings?: string;
-  /** Puts a directory at the project settings path, so reading it fails. */
   projectSettingsDirectory?: boolean;
   ancestorSettings?: string;
   globalSettings?: string;
@@ -129,7 +128,6 @@ async function host({
     modelRuntime,
     model: faux.getModel("active")!,
     thinkingLevel: "off",
-    // File-backed, because an ephemeral session gets no automatic title.
     sessionManager: SessionManager.create(cwd),
     noTools: "all"
   });
@@ -247,7 +245,6 @@ it.each([
     const projectSettings = titleSettings({ model: "project-title-fixture/title" });
     const fixture = await host({
       projectTrusted,
-      // The selected model and its thinking level come from different scopes.
       ...(selected && { globalSettings: titleSettings({ thinkingLevel: "off" }, true) }),
       ...(ancestor ? { ancestorSettings: projectSettings } : { projectSettings })
     });
@@ -268,7 +265,6 @@ it.each([
       { timeout: STEP_TIMEOUT_MS }
     );
     await fixture.command();
-    // Naming changes only native session metadata.
     expect(
       fixture.session.sessionManager
         .getEntries()
@@ -342,7 +338,6 @@ it("keeps a title saved without a change event while naming is pending", async (
   fixture.faux.setResponses([() => response.promise]);
   const pending = fixture.command();
   await vi.waitFor(() => expect(stream).toHaveBeenCalledOnce(), { timeout: STEP_TIMEOUT_MS });
-  // A direct SessionManager write emits no session_info_changed event.
   sm.appendSessionInfo("External title");
   response.resolve(fauxAssistantMessage("Late title"));
   await pending;
@@ -406,10 +401,8 @@ it("cancels automatic naming when the run is aborted after the agent loop ends",
     },
     { timeout: STEP_TIMEOUT_MS }
   );
-  // Pi is still busy, but the low-level agent signal no longer belongs to an active loop.
   const abort = fixture.session.abort();
   title.resolve(fauxAssistantMessage("Title after user abort"));
-  // Let the title response finish while the settlement gate is still held.
   await new Promise((resolve) => setImmediate(resolve));
   expect(fixture.session.sessionManager.getSessionName()).toBeUndefined();
   settle.resolve();

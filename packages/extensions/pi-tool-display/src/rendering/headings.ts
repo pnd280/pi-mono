@@ -60,7 +60,6 @@ function formatParts(
     else
       source =
         part.kind === "path" ? invocationPartText(part, p.context.cwd, relativeTo) : part.text;
-    // Bound source work before terminal normalisation can discard or expand it.
     const retained = sliceTerminalText(source, 0, remaining).text;
     const normalized = displayText(retained);
     const prefix = sliceTerminalText(normalized, 0, remaining).text;
@@ -79,7 +78,6 @@ function previewRows(
   detail: HeadingDetail,
   maximum = COMPACT_HEADING_ROWS
 ): string[] {
-  // A hint must save space, so it never replaces a single row.
   if (p.expanded || (!detail.truncated && rows.length <= maximum + 1)) return rows;
   const retained = rows.slice(0, maximum);
   retained.push(
@@ -148,7 +146,6 @@ function targetTitleRows(
   const rows = targetRows(parts, { ...options, width: p.width - indent });
 
   if (!rows) {
-    // A long action must not cost the path its file name: retry with the path below the action.
     const below = targetRows(parts, { ...options, width: bodyWidth(p.width) });
 
     return (
@@ -223,7 +220,6 @@ function callActionTone(call: DisplayCall, group: PreparedGroup): ActionTone {
 function groupActionColor(group: PreparedGroup): HeadingColor {
   const first = group.members[0];
   if (!first) return "accent";
-  // An active group shows its pending verb, so it uses the pending colour.
   if (group.members.some(isLive)) return actionColor("pending");
 
   const tone = callActionTone(first, group);
@@ -257,7 +253,6 @@ function scopeHeading(
     return rows;
   }
 
-  // Keep the failure badge with the action, moving the full scope below when necessary instead of turning the badge into a separate metadata row.
   const scope =
     targetRows(parts, {
       width: bodyWidth(p.width),
@@ -288,7 +283,6 @@ function explorationVerbs(p: PreparedCard): HeadingVerbs {
   };
 }
 
-/** A group member's verb, outcome, and lifecycle, styled before its target. */
 function groupMemberTitle(p: PreparedCard): string {
   const actionVerbs = explorationVerbs(p);
   const live = p.call !== undefined && isLive(p.call);
@@ -325,7 +319,6 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
     const titleColor = groupActionColor(group);
 
     if (group.title !== undefined) {
-      // Adapter-defined groups use a title instead of exposing their literal scope.
       const badge = summary ? `${p.theme.fg("dim", " · ")}${summary}` : "";
 
       const [titleRow = "", ...wrapped] = wrapHangingRows(
@@ -345,7 +338,6 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
     }
   }
 
-  // A call remains in its own Pi row: native images and mouse targets must not be displaced behind later summaries. Even repeated reads retain their identity.
   const relativeTo = group.scope.kind === "directory" ? group.scope.value : p.context.cwd;
   const title = groupMemberTitle(p);
   const indent = visibleWidth(title) + 1;
@@ -358,7 +350,6 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
           `${title} ${target[0] ?? ""}`,
           ...target.slice(1).map((row) => " ".repeat(indent) + row)
         ];
-      // As for standalone headings, keep the path whole on rows below the action.
       const below = targetRows(entry.parts, { ...options, width: bodyWidth(p.width) });
       if (below) return [truncateToWidth(title, bodyWidth(p.width), "…"), ...below];
 
@@ -438,7 +429,6 @@ function codeRows(code: DisplayCode, p: PreparedCard): string[] {
     ...codeHighlightLimits,
     language: code.language
   });
-  // Blank source lines keep their row; wrapping alone would drop them.
   const rows = highlighted
     .split("\n")
     .flatMap((line) => (line ? wrapRows(line, bodyWidth(p.width)) : [""]));

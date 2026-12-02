@@ -10,14 +10,12 @@ import { beginSchema, decode, encode, errorText, type ChildMessage } from "./pro
 
 const runKey = Symbol.for("pi-subagents.run");
 
-/** This child process's run. Pi reloads extension modules, so the process holds it. */
 export function currentRun(): string | undefined {
   const value: unknown = Reflect.get(process, runKey);
 
   return typeof value === "string" ? value : undefined;
 }
 
-/** Send a protocol message to the supervisor. RPC mode emits each status update unchanged. */
 export function send(ui: Pick<ExtensionUIContext, "setStatus">, message: ChildMessage): void {
   ui.setStatus(PROTOCOL_KEY, encode(message));
 }
@@ -50,7 +48,6 @@ async function start(
   pi.appendEntry(MARKER_ENTRY, { task_id: request.task_id, run_id: request.run_id });
   const markerId = ctx.sessionManager.getLeafId();
   if (markerId === null) throw new Error("Subagent run marker was not saved");
-  // From here, navigation and session replacement are refused.
   Reflect.set(process, runKey, request.run_id);
 
   return {
@@ -66,7 +63,6 @@ async function start(
   };
 }
 
-/** Handle `/subagents begin`: continue the previous run's history, then mark this run. */
 export async function begin(
   pi: ExtensionAPI,
   text: string,

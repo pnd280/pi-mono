@@ -115,6 +115,7 @@ Collections are UTF-8 JSON with the canonical `cwd` and entries in newest-first 
 
 - Escaping, metadata, unknown fields, and formatting all count toward file size. Atomic replacement needs temporary disk space.
 - "History" skips a capture whose trimmed text matches the latest saved entry. Retention runs only when a capture is committed, not on reads or skipped duplicates.
+- History retention adds up an estimate of each kept entry's encoded size instead of re-encoding each candidate document, so the estimate must match the actual encoding. The final check rejects a write whose encoded document exceeds 8 MiB, but it can't detect an estimate that is too high and has already dropped entries that would have fit.
 
 ### Capture queue
 

@@ -66,4 +66,27 @@ When revising docs, compare inline-code tokens and numbers with the previous tex
 
 ## Code comments
 
-Explain non-obvious constraints and design decisions near the code; omit obvious implementation narration.
+Source files hold no comments except directives that a tool reads, such as lint suppressions and TypeScript pragmas; the `workspace/no-comments` lint rule enforces this through the [comment baseline](development.md#code-and-tooling). Let names, types, and structure show what the code does.
+
+The source files are the regular `.ts` and `.tsx` files that Git tracks or that are untracked and not ignored, still present in the worktree, outside `lint.ignorePatterns`, and not reached through a symlink. The generated `apps/website/src/routeTree.gen.ts` is exempt through the lint override in [vite.config.ts](../vite.config.ts) that turns `workspace/no-comments` off, which the comment scripts also read.
+
+- Record a decision, constraint, or external fact that meets the [bar for an ADR](#when-a-decision-gets-an-adr) in an ADR under the owning package's `docs/adr/`, or the root `docs/adr/` for workspace tooling. Follow the shape of [ADR 0008 of pi-subagents](../packages/extensions/pi-subagents/docs/adr/0008-hold-run-for-marked-jobs.md): a sentence-case title that states the decision, a breadcrumb line with the package README and the doc that owns the topic, an intro paragraph, `## Problem`, and `## Decision` with `###` subsections whose bullets each give one decision and its reason. Leave out a reason below the bar; do not write it anywhere.
+- Fix a shortcut, or file an issue for it, instead of explaining it in the code.
+- Give a directive its reason after `--` where the tool supports it.
+
+### When a decision gets an ADR
+
+Record a decision in an ADR only when all three of these hold:
+
+1. It is a real choice: a competent maintainer could reasonably have done it another way.
+2. Undoing it unknowingly is costly. Reversing or bypassing it would cause data loss or corruption; a security or privacy exposure; a hang, deadlock, leaked process, or unbounded resource use; a race or ordering bug; breakage when Pi is updated or on another platform; a broken contract between packages or with a persisted format; or a crossing of a deliberate architectural boundary, such as who owns what or what is deliberately not built.
+3. The reason is not recoverable from the code, its names and types, its tests, or existing docs.
+
+A decision below this bar gets no record, like a comment that repeats the code. Below the bar are, for example:
+
+- How one function works, or what a value, field, or parameter means.
+- Rendering and layout details, such as widths, truncation, padding, colours, glyphs, and label wording.
+- Test mechanics, such as how a fixture is built or why a test waits. A rule about the test architecture that a newcomer would otherwise break, such as how end-to-end tests are kept off the network, can meet the bar.
+- Handling of an edge case whose failure would be a visible, minor bug.
+
+When in doubt, leave the decision out. Always record the licence attribution of copied code: its source, its URL, and its licence and copyright line.

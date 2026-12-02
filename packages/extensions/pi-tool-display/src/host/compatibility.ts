@@ -10,10 +10,8 @@ import { hookCompatible, inspectedSource } from "@pi-mono/libs/owned-hooks";
 
 import type { DisplayMode } from "../contracts.ts";
 
-/** Last selected mode per interactive host; survives rebinding and extension reloads. */
 export const hostMode = Symbol.for("pi-tool-display.mode");
 
-/** Private Pi 1.7.0 TUI contracts. Native construction belongs to native-tools/compatibility.ts. */
 export type RenderDefinition = ConstructorParameters<typeof ToolExecutionComponent>[4];
 
 export type Host = {
@@ -47,7 +45,6 @@ export type Host = {
 
 export const inspectedPiVersion = "1.7.0";
 
-// Host middleware can survive disposal under a later owner's wrapper. Hash the recorded predecessor; an unknown endpoint needs the inspected public version.
 const hostHookHashes = {
   getRegisteredToolDefinition: new Set([
     "8ca62a31c871eb461056e6f1b6594d8eb52bdf0a3698283e454ae727d68e3040",
@@ -95,7 +92,6 @@ const hostHookHashes = {
   ])
 };
 
-/** Unknown wrappers are supported only on the inspected Pi version. */
 export function hostHooksCompatible<H extends Host>(
   host: H
 ): host is H & Required<Pick<Host, keyof typeof hostHookHashes>> {
@@ -104,7 +100,6 @@ export function hostHooksCompatible<H extends Host>(
   );
 }
 
-// Pi 1.7.0: toggleToolOutputExpansion only negates toolOutputExpanded through setToolsExpanded, which updates the header, loaded resources, and chat and pending rows, then shows its status. Mode cycling depends on both bodies; recheck on upgrades. Hashes cover the unbundled API and minified installed CLI. Keep .agents/skills/pi-update/scripts/fingerprints.ts in sync with the methods hashed here.
 const modeHookHashes = {
   getStartupExpansionState: new Set([
     "b9d237d291a9faf4cac7245a6a6599463f1aeed0c50be71c9d800aed8b9d59cc",
@@ -124,14 +119,12 @@ const modeHookHashes = {
   ])
 };
 
-/** Expansion and its private startup/status dependencies must match inspected sources. */
 export function modeHooksCompatible(host: Host): boolean {
   return Object.entries(modeHookHashes).every(([name, hashes]) =>
     inspectedSource(Reflect.get(host, name), hashes)
   );
 }
 
-// Pi 1.7.0: ToolExecutionComponent.render first applies pending streamed arguments, then a self-rendered row renders a margin row, selfRenderHeight renderer rows, then image rows, and handleMouse subtracts that margin before routing to the renderer slots. Row chrome rewrites both; recheck on Pi upgrades.
 const rowContractHashes = {
   render: new Set([
     "70ff16e7e5985b4f0e7f7481e082430bd09e491f3aff90d194236c21a8ecc649",
@@ -143,7 +136,6 @@ const rowContractHashes = {
   ])
 };
 
-/** True only when row rendering and mouse routing match inspected Pi sources. */
 export function rowContractCompatible(
   prototype: object = ToolExecutionComponent.prototype
 ): boolean {
@@ -156,7 +148,6 @@ export function rowContractCompatible(
 export const hostHook = Symbol.for("pi-tool-display.hostIntegration");
 
 export function interactivePrototype(): Host & { [hostHook]?: () => void } {
-  // Pi 1.7.0 private methods are checked before installing any wrapper.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
   return InteractiveMode.prototype as unknown as Host & { [hostHook]?: () => void };
 }

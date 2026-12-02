@@ -4,7 +4,6 @@ import { expect, it } from "vite-plus/test";
 import { coordinationHost, loadOrders, ranks } from "../coordination/test-fixture.ts";
 import { joinPromptParts } from "./index.ts";
 
-/** Pi's prompt section for the append text, as the model receives it. */
 const addendum = "<addendum>\nBASE-APPEND\n\nPART-B\n\nPART-A\n</addendum>";
 
 it.each(loadOrders)(
@@ -12,7 +11,6 @@ it.each(loadOrders)(
   async (...order) => {
     const { promise: released, resolve: release } = Promise.withResolvers<void>();
     let ready = false;
-    // Loaded first, so the hold is still pending when the coordinator starts the run.
     const releaser: InlineExtension = {
       name: "releaser",
       factory: (pi) => {
@@ -34,11 +32,9 @@ it.each(loadOrders)(
             } else {
               parts.hold(
                 released.then(() => {
-                  // A rejected hold only ends its own wait; its owner handles the error.
                   const failed = Promise.reject(new Error("held failure"));
                   failed.catch(() => undefined);
                   parts.hold(failed);
-                  // Added while the run waits, so the run must wait for this hold too.
                   parts.hold(
                     new Promise((resolve) => setTimeout(resolve, 0)).then(() => {
                       ready = true;

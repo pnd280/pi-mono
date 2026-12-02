@@ -90,7 +90,7 @@ it("preserves listener order and edits, routes repeats once, and leaves retained
       expect(calls.splice(0)).toEqual([`first:${data}`, `second:${data}`]);
     }
 
-    host.send("\x1b[<64;1;1M"); // Still belongs to the viewport, not the custom view.
+    host.send("\x1b[<64;1;1M");
     expect(calls).toEqual([]);
     host.tui.removeInputListener(first);
 
@@ -121,17 +121,16 @@ it("tracks real focus loss, competing inline UI, overlay restoration, and transc
     host.send("\x1b[6~");
     expect(otherInput).toHaveBeenCalledOnce();
     expect(view.handleInput).not.toHaveBeenCalled();
-    // Pi restores an overlay when focus is set to its existing inline ancestor.
     host.tui.setFocus(presentation);
     host.send("\x1b[6~");
     expect(view.handleInput).not.toHaveBeenCalled();
-    host.send("x"); // Unclaimed input reaches Pi's deferred focus normalization.
+    host.send("x");
     expect(overlay.isFocused()).toBe(true);
     expect(otherInput).toHaveBeenCalledTimes(2);
     overlay.hide();
     host.send("\x1b[6~");
     expect(view.handleInput).toHaveBeenCalledOnce();
-    host.send("\x1b[102;6u"); // Ctrl+Shift+F opens Pi's actual transcript search.
+    host.send("\x1b[102;6u");
     expect(host.tui.getFocusedComponent()).not.toBe(presentation);
     host.send("\x1b[6~");
     expect(view.handleInput).toHaveBeenCalledOnce();
@@ -204,7 +203,6 @@ it("defers installation requested synchronously during listener traversal", asyn
   }
 });
 
-// Reorder keeps the dispatcher in the listener set but behind another listener, so only the first-position check in intact() (fullscreen-input.ts) catches it.
 it.each(["remove", "reorder", "copy"] as const)(
   "deactivates instead of competing with listener %s interference",
   async (change) => {
@@ -228,7 +226,7 @@ it.each(["remove", "reorder", "copy"] as const)(
       host.render();
       host.send("\x1b[6~");
       expect(view.handleInput).not.toHaveBeenCalled();
-      expect(host.transcript.scrollTop).toBeGreaterThan(40); // Pi's own paging still runs.
+      expect(host.transcript.scrollTop).toBeGreaterThan(40);
       expect(dispatch("\x1b[6~")).toBeUndefined();
       expect(view.unavailable).toHaveBeenCalledOnce();
     } finally {
@@ -268,7 +266,6 @@ it("shares one dispatcher and rebinds a stable reference without activating old-
     onUnavailable: unavailable
   };
   const hosts = [oldHost.tui, newHost.tui, regular.tui];
-  // Count only routing listeners; hosts may hold unrelated ones.
   const baseline = new Map(hosts.map((tui) => [tui, new Set(listeners(tui))]));
   const added = (tui: (typeof hosts)[number]) => listeners(tui).size - baseline.get(tui)!.size;
   const first = fullscreenInputRouting(options);
@@ -302,7 +299,7 @@ it("shares one dispatcher and rebinds a stable reference without activating old-
     expect(added(regular.tui)).toBe(0);
     current = newHost.tui;
     first.reconcile();
-    first.dispose(); // Cancel the pending reinstall.
+    first.dispose();
     await Promise.resolve();
     for (const tui of hosts) expect(listeners(tui)).toEqual(baseline.get(tui));
     expect(unavailable).not.toHaveBeenCalled();

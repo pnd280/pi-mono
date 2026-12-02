@@ -53,7 +53,7 @@ The two expansion methods and their called-only private dependencies, `getStartu
 
 ### Row chrome
 
-See the [source](../src/host/row-layout.ts). The [glossary](../GLOSSARY.md#transcript-structure) defines row chrome.
+[row-layout.ts](../src/host/row-layout.ts) implements this layout. The [glossary](../GLOSSARY.md#transcript-structure) defines row chrome.
 
 - [ ] `ToolExecutionComponent.render` draws a margin, then `selfRenderHeight` rows, then images.
 - [ ] Self-rendered rows get no `outputPad` padding from Pi.

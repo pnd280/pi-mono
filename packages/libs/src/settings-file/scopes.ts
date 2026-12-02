@@ -9,11 +9,9 @@ export type SettingsScope = "global" | "project";
 export type SettingsScopeOptions = {
   cwd: string;
   projectTrusted: boolean;
-  /** Defaults to Pi's agent directory. */
   agentDir?: string | undefined;
 };
 
-/** Pi's global settings and the current directory's project settings; parent directories never apply. */
 export function settingsPaths({
   cwd,
   agentDir = getAgentDir()
@@ -24,15 +22,11 @@ export function settingsPaths({
   };
 }
 
-/** One scope's value of a top-level settings key, unvalidated. */
 export type ScopedSection = { scope: SettingsScope; path: string } & (
   | { status: "read"; value: unknown }
   | { status: "unreadable" }
 );
 
-/**
- * Read `key` from global settings, then from project settings only when the project is trusted. A missing file or key reads as `undefined`. Callers own validation, failure policy, and how the project entry overrides the global one.
- */
 export function readScopedSections(
   options: SettingsScopeOptions,
   key: string

@@ -31,37 +31,24 @@ export type SessionView = {
   getBranch: ExtensionContext["sessionManager"]["getBranch"];
 };
 
-/** What the canonical session projection still shows the model about nested instructions and skills. */
 type Ledger = {
-  /** Records a direct-read attempt only while its exact, unchanged source call is projected. */
   markRead(
     call: Invocation,
     file: string,
     stamp: string | undefined
   ): SessionBoundaryDraft | undefined;
-  /** A visible direct read exists, whatever the file's current revision. */
   wasRead(file: string): boolean;
-  /** A visible direct read exists for exactly this filesystem revision. */
   readUnchanged(file: string, stamp: string): boolean;
-  /** A visible notice currently supplies this directory's instructions. */
   announced(directory: string): boolean;
-  /** Refresh treats this directory as delivered when a notice is visible or a surviving direct-read marker has a non-null stamp; the marker records an attempt, not a successful read. */
   delivered(directory: string): boolean;
-  /** The visible notice already carries this instruction file and content. */
   current(directory: string, file: string, content: string): boolean;
-  /** Directories with visible notices or direct reads. */
   directories(): string[];
-  /** The skill list that the visible listing gives for this directory; empty after a removal. */
   listing(directory: string): string | undefined;
-  /** Directories with visible skill listings. */
   listedDirectories(): string[];
 };
 
 type Projection = ReturnType<SessionView["buildSessionProjection"]>;
 
-/**
- * Finds the text that an entry's projected message still delivers. A context replacement retains the entry's details, but no longer contains that text.
- */
 function projectedTexts(projection: Projection) {
   const visible = new Map(
     projection.entries.map((entry) => [entry.sourceEntry.id, entry.messages])
@@ -80,7 +67,6 @@ function projectedTexts(projection: Projection) {
       .find((text) => digest(text) === messageDigest);
 }
 
-/** The skill list of each directory's latest listing whose message is still projected. */
 function visibleListings(
   branch: ReturnType<SessionView["getBranch"]>,
   projectedText: ReturnType<typeof projectedTexts>
@@ -99,7 +85,6 @@ function visibleListings(
   return listings;
 }
 
-/** Raw markers are useful only while their originating call is in the projection. */
 export function ledger(session: SessionView): Ledger {
   const projection = session.buildSessionProjection();
   const projectedText = projectedTexts(projection);
@@ -108,7 +93,6 @@ export function ledger(session: SessionView): Ledger {
   const reads = new Map<string, ReadMarker>();
   const scopes = new Map<string, { path: string | null; body: string }>();
   const visibleCalls = new Map<string, { name: string; arguments: unknown }>();
-  // Hash calls only when a marker needs them, not every call in the session on each turn.
   const digests = new WeakMap<object, string>();
 
   const callDigest = (part: object) => {
@@ -165,7 +149,6 @@ export function ledger(session: SessionView): Ledger {
         JSON.stringify(origin.arguments) !== JSON.stringify(call.input)
       )
         return undefined;
-      // Write only markers that the reader accepts.
       const marker = readSchema.safeParse({
         version: 1,
         path: file,
@@ -185,7 +168,6 @@ export function ledger(session: SessionView): Ledger {
     delivered(directory) {
       return (
         Boolean(scopes.get(directory)?.path) ||
-        // A null stamp means the attempted file was missing or unreadable, so nothing was delivered.
         [...reads.values()].some(
           (marker) => marker.stamp !== null && path.dirname(marker.path) === directory
         )

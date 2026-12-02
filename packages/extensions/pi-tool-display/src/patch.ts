@@ -33,10 +33,8 @@ type Hunk = PatchHunk & {
   newCount: number;
 };
 
-/** GNU diff omits a range's count when it is one. Text after the second `@@` is a heading. */
 const hunkHeader = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
-/** Index after adjacent `---` and `+++` file headers, allowing a nonempty preamble. */
 function headerEnd(lines: readonly string[]): number | undefined {
   for (const [index, line] of lines.entries()) {
     if (line.startsWith("Binary files ") && line.endsWith("differ")) return undefined;
@@ -47,7 +45,6 @@ function headerEnd(lines: readonly string[]): number | undefined {
   return undefined;
 }
 
-/** Split hunks without checking their counts. Any other line between hunks is invalid. */
 function readHunks(lines: readonly string[], start: number): Hunk[] | undefined {
   const hunks: Hunk[] = [];
   let index = start;
@@ -70,13 +67,11 @@ function readHunks(lines: readonly string[], start: number): Hunk[] | undefined 
       const text = line.slice(1);
 
       if (line.startsWith("\\")) {
-        // A missing-newline marker must follow a source line, not the hunk header.
         const previous = hunk.lines.at(-1);
         if (!previous) return undefined;
         previous.noNewline = true;
       } else if (line.startsWith("+")) hunk.lines.push({ kind: "added", text, newLine: newLine++ });
       else if (line.startsWith("-")) hunk.lines.push({ kind: "removed", text, oldLine: oldLine++ });
-      // An empty line is a context line whose leading space was stripped.
       else if (line === "" || line.startsWith(" "))
         hunk.lines.push({ kind: "context", text, oldLine: oldLine++, newLine: newLine++ });
       else break;
@@ -104,7 +99,6 @@ function validHunk({ oldStart, oldCount, newStart, newCount, lines }: Hunk): boo
   );
 }
 
-/** Empty ranges name the line before the insertion/deletion, not its first line. */
 function hunkRange(start: number, count: number): { start: number; end: number } {
   const first = count === 0 ? start : start - 1;
 
@@ -116,7 +110,6 @@ function validHunks(hunks: readonly Hunk[]): boolean {
     newEnd = 0;
 
   for (const hunk of hunks) {
-    // Header counts are untrusted until they match the hunk's lines.
     if (!validHunk(hunk)) return false;
     const oldRange = hunkRange(hunk.oldStart, hunk.oldCount);
     const newRange = hunkRange(hunk.newStart, hunk.newCount);
@@ -128,9 +121,6 @@ function validHunks(hunks: readonly Hunk[]): boolean {
   return true;
 }
 
-/**
- * Parse one unified patch, optionally without file headers, within a caller-chosen byte limit. Invalid or oversized patches return undefined.
- */
 export function parsePatch(patch: string, maxBytes: number): ParsedPatch | undefined {
   if (Buffer.byteLength(patch) > maxBytes) return undefined;
   const normalized = patch.replaceAll("\r\n", "\n").replace(/\n+$/, "");

@@ -21,7 +21,6 @@ it.each(["session_start", "session_shutdown"] as const)(
     expect(vi.getTimerCount()).toBe(0);
     await runtime.emit("agent_start", {});
     await runtime.emit("agent_settled", {});
-    // After shutdown, the late agent_start starts no run.
     expect(vi.mocked(runtime.api.appendEntry).mock.calls).toEqual(
       event === "session_shutdown"
         ? []

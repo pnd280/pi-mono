@@ -7,7 +7,6 @@ import { createFixtureMessage } from "@pi-mono/libs/validation/provider";
 
 import type { DisplayTheme } from "./rendering/types.ts";
 
-/** Leaves text unstyled, so the colours that feed diff panel tints never appear in output. */
 export const plainTheme: DisplayTheme = {
   fg: (_color, text) => text,
   bg: (_color, text) => text,
@@ -21,7 +20,6 @@ export const plainTheme: DisplayTheme = {
   }
 };
 
-/** Pi 1.7.0 injects these into render contexts; fixtures show the keybinding ID as its key. */
 export const keybindingHints: KeybindingHints = {
   keyText: (keybinding) => keybinding,
   keyHint: (keybinding, description) => `${keybinding} ${description}`
@@ -39,7 +37,6 @@ export function renderingTui(mode: TUI["mode"] = "fullscreen"): TUI {
     terminal: typeof terminal;
   };
 
-  // These row tests only request renders and update progress and program status; they never start a terminal.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
   return tui as unknown as TUI;
 }

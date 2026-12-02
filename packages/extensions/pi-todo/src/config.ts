@@ -11,7 +11,6 @@ function readSection(section: ScopedSection): z.output<typeof sectionSchema> {
   return section.status === "read" ? (sectionSchema.safeParse(section.value).data ?? {}) : {};
 }
 
-/** Only the current directory's trusted project settings participate. */
 export function loadTodoConfig(
   cwd: string,
   { projectTrusted = false, agentDir }: { projectTrusted?: boolean; agentDir?: string } = {}

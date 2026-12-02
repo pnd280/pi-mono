@@ -32,7 +32,6 @@ import { FileRepository } from "./repository.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 
-// These tests check POSIX modes or symlinks, which native Windows lacks or restricts.
 const posixIt = it.runIf(process.platform !== "win32");
 
 let fixture: Awaited<ReturnType<typeof workspace>>;
@@ -196,7 +195,6 @@ it("preserves old snapshots before rename and reports cleanup after a commit sep
     agentDir: fixture.agentDir,
     retention: 250,
     hooks: {
-      // Another owner's token makes lock release fail after the rename commits.
       beforeRename: async () => {
         await writeFile(join(fixture.storage, "drafts.json.lock"), "another owner");
       }
@@ -239,7 +237,6 @@ it("expires queued and processing work but waits for started atomic writes and o
   expect(notices).toEqual([]);
   expect((await readdir(fixture.storage)).some((name) => name.endsWith(".lock"))).toBe(false);
 
-  // A collection of 1 MiB or more is processed by the worker while the transaction holds the lock.
   const path = join(fixture.storage, "history.json");
   const large = encode({
     version: 1,
@@ -248,7 +245,6 @@ it("expires queued and processing work but waits for started atomic writes and o
   });
   await writeFile(path, large);
   const posted = Promise.withResolvers<void>();
-  // The spy calls the real method with the worker as its receiver.
   // oxlint-disable-next-line typescript/unbound-method
   const post = Worker.prototype.postMessage;
   const processing = vi.spyOn(Worker.prototype, "postMessage").mockImplementationOnce(function (
@@ -261,7 +257,6 @@ it("expires queued and processing work but waits for started atomic writes and o
   const shutdown = managerFixture({ repository: fixture.repository });
   shutdown.manager.capture("cancelled");
   await posted.promise;
-  // The worker's reply is a later task, so disposal starts while processing holds the lock.
   await shutdown.manager.dispose().finally(() => processing.mockRestore());
   expect((await readdir(fixture.storage)).some((name) => name.endsWith(".lock"))).toBe(false);
   expect(await readFile(path, "utf8")).toBe(large);
@@ -323,7 +318,6 @@ it("refuses a mutation without reclaiming an abandoned lock", async () => {
   const lock = join(fixture.storage, "drafts.json.lock");
   await writeFile(lock, "abandoned-token", { mode: 0o600 });
   await utimes(lock, new Date(0), new Date(0));
-  // Each clock reading jumps ahead, so the real retry loop reaches the lock deadline sooner.
   const now = performance.now.bind(performance);
   let skipped = 0;
   const clock = vi.spyOn(performance, "now").mockImplementation(() => now() + (skipped += 200));

@@ -18,11 +18,6 @@ import {
   nativeResultParts
 } from "./result-presentation.ts";
 
-/**
- * Native read interpretation, shared by the native and selective-read adapters. Each callback interprets its borrowed arguments and result again.
- */
-
-/** One read item per requested file; selections of one file count once. */
 export function readSummaryItems(path: string | undefined, cwd: string): SummaryItem[] | undefined {
   return path === undefined ? undefined : [pathSummaryItem("read", path, cwd)];
 }
@@ -31,7 +26,6 @@ export function readExploration(parts: InvocationPart[], path: string): Explorat
   return [{ parts, scope: { kind: "file", value: path } }];
 }
 
-/** Detail notices. Collapsed cards also keep the diagnostics of the retained text. */
 export function readNotices(result: BorrowedToolResult, expanded: boolean): DisplayNotice[] {
   return [
     ...nativeResultNotices(result.details, expanded),
@@ -39,9 +33,6 @@ export function readNotices(result: BorrowedToolResult, expanded: boolean): Disp
   ];
 }
 
-/**
- * The parts of one retained text block. `highlight` marks only completed source text; diagnostics and image captions are never source coordinates.
- */
 export function readTextParts(
   text: string,
   context: ResultTextContext,

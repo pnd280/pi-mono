@@ -4,10 +4,8 @@ import { listingSchema, listingType } from "pi-nested-instructions/skill-listing
 import type { SummaryNotice } from "../../contracts.ts";
 import { record } from "../../values.ts";
 
-/** An instruction notice or a skill listing. Only valid details have a summary. */
 export type NestedMessage = { summary: SummaryNotice | undefined };
 
-/** Pure: recognise a notice or listing message; undefined for any other message. */
 export function nestedMessage(message: unknown): NestedMessage | undefined {
   const value = record(message);
   if (value.role !== "custom") return undefined;
@@ -17,7 +15,6 @@ export function nestedMessage(message: unknown): NestedMessage | undefined {
   return undefined;
 }
 
-/** Only validated persisted facts contribute counts; never infer actions from prose. */
 function noticeSummary(details: unknown): SummaryNotice | undefined {
   const parsed = noticeSchema.safeParse(details);
   if (!parsed.success) return undefined;
@@ -46,7 +43,6 @@ const listingCounts = {
   removed: "removed skills from {n}"
 };
 
-/** Listings count directories, separately from instruction files. */
 function listingSummary(details: unknown): SummaryNotice | undefined {
   const parsed = listingSchema.safeParse(details);
   if (!parsed.success) return undefined;

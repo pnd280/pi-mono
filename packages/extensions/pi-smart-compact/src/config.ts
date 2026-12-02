@@ -33,12 +33,10 @@ const configSchema = z.strictObject({
   applyToAuto: z.boolean().optional(),
   compactionInstructionsFile: z.string().trim().min(1).optional(),
   docs: z.array(z.string().trim().min(1)).optional(),
-  // 0 and null turn an inherited step off.
   statusStep: z.union([z.literal(0), z.null(), z.number().int().min(50_000)]).optional()
 });
 const sectionSchema = configSchema.optional();
 
-/** The `ext.pi-smart-compact` settings JSON. */
 export type CompactSettings = z.input<typeof configSchema>;
 
 type ParsedSettings = z.output<typeof configSchema>;
@@ -50,7 +48,6 @@ export type CompactConfig = Omit<
   instructions?: string;
 };
 
-/** The first rule matching `provider/id` decides both fields; no match keeps native selection. */
 export function selectRule(
   config: Pick<CompactConfig, "rules">,
   model: { provider: string; id: string }
@@ -67,7 +64,6 @@ function readSection(section: ScopedSection): ParsedSettings {
     );
 
   const config = parsed.data ?? {};
-  // Relative paths belong to the scope that names them.
   const scoped = (entry: string) =>
     resolve(dirname(section.path), expandHomePath(entry, homedir()));
   if (config.compactionInstructionsFile !== undefined)
@@ -77,23 +73,17 @@ function readSection(section: ScopedSection): ParsedSettings {
   return config;
 }
 
-/** Read a selected text file, trimmed; `setting` names it in the error. */
 function readTextFile(path: string, setting: "compactionInstructionsFile" | "docs") {
   try {
     const text = readSettingsFile(path);
     if (text !== undefined) return text.trim();
-  } catch {
-    // Do not expose file contents or silently ignore configured text.
-  }
+  } catch {}
 
   throw new Error(
     `pi-smart-compact: invalid or unreadable file (expected a UTF-8 text file up to 1 MiB). Check ext.pi-smart-compact.${setting}, then /reload.`
   );
 }
 
-/**
- * Only absent fields inherit; invalid settings must not silently select another model. `docs` joins the selected files for the `context_window` description and is absent when unset. `statusStep` is absent when off.
- */
 export function loadCompactConfig(
   cwd: string,
   { projectTrusted = false, agentDir }: { projectTrusted?: boolean; agentDir?: string } = {}

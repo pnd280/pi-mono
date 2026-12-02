@@ -20,14 +20,12 @@ function startShell(
         ...options,
         stdio: ["ignore", "pipe", "pipe"]
       });
-  // A shell can close stdin before it consumes a stdin-transport command.
   child.stdin?.on("error", () => {});
   if (stdin) child.stdin?.end(command);
 
   return child;
 }
 
-/** Pi supplies the resolved command, cwd and session environment through its public operations. */
 export function jobOperations({
   shellPath,
   onData,
@@ -46,7 +44,6 @@ export function jobOperations({
       const release = onSpawn(child);
       let forced: Promise<void> | undefined;
       const state = { exited: false, closed: false };
-      // The first stop request before the shell exits classifies the exit; a later one does not replace it.
       let cause: "timeout" | "aborted" | undefined;
       let stopError: Error | undefined;
       const failedStop = Promise.withResolvers<never>();
@@ -74,7 +71,6 @@ export function jobOperations({
         child.once("error", reject);
         child.once("exit", (code: number | null) => {
           state.exited = true;
-          // Keep ownership after the shell exits, even when no member holds its output pipes.
           forced ??= stopRemainingGroup(child, stopFailed);
           resolve(code);
         });
@@ -90,7 +86,6 @@ export function jobOperations({
         signal?.removeEventListener("abort", abort);
         await forced;
         release();
-        // Escaped processes can hold inherited pipes.
         if (!(await drainOutput([child.stdout, child.stderr], () => state.closed)))
           onStopError(new Error("Output can be incomplete: job pipes did not reach EOF"));
         if (cause === "aborted") throw new Error("aborted");

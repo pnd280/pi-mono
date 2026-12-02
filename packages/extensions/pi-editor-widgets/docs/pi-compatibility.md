@@ -81,7 +81,7 @@ Shutdown releases adapters but doesn't dispose borrowed widgets. A new start loa
 
 ### Git changes
 
-[`GitChanges`](../src/git-changes.ts) keeps to the [limits on when Git runs](settings.md#git-changes), runs `git` through `pi.exec()`, and learns that a `!` command finished from the session entry count, because Pi has no event for it.
+[`GitChanges`](../src/git-changes.ts) keeps to the [limits on when Git runs](settings.md#git-changes), runs `git` through `pi.exec()`, and learns that a `!` command finished from the session entry count, because Pi has no event for it. It runs at most one `git` process at a time, so quick refreshes can't stack processes, and it checks for cancellation after `git rev-parse` and before it watches the Git directory, because hiding the item or ending the session while `git` runs must not leave a watch behind.
 
 - [ ] Aborting the signal passed to `pi.exec()` still terminates the command and sets `killed`.
 - [ ] A finished `!` command still appends a `bashExecution` entry, at once when Pi is idle or when the agent finishes if it is streaming, so `sessionManager.getEntryCount()` changes.

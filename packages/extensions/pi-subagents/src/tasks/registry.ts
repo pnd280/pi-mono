@@ -31,45 +31,30 @@ import { TaskTree } from "./tree.ts";
 
 export type TaskEvent =
   | { kind: "changed" }
-  /** A direct task's run began; its child is not yet prompted. */
   | { kind: "run"; record: TaskRecord; run: RunConnection };
 
 export const INTERRUPTED_WARNING =
   "The resumed history ends with an incomplete tool cycle. Old calls are not replayed automatically. Completed effects remain; the model can request the operation again.";
 
-/** The result of one call; the caller formats it. */
-export type Submission =
-  /** Input reached an active task, and the call returns at once. */
-  { kind: "input"; details: ToolDetails } | RunReturn;
+export type Submission = { kind: "input"; details: ToolDetails } | RunReturn;
 
-/** Process-owned children and branch-owned history; neither depends on terminal mounting. */
 export class Tasks {
   private readonly relay: Relay;
-  /** The parent of this supervisor's direct tasks: its own task ID in a child. */
   private readonly parent: string | null;
-  /** The tasks of this binding's subtree; this binding's runs and the relay feed it. */
   readonly tree: TaskTree;
   private lifetime = new AbortController();
-  /** What this binding's runs share. */
   private readonly host: RunHost;
-  /** Direct tasks whose run began and has not ended. */
   private readonly live = new Map<string, Run>();
-  /** Input, abort, and promotion for the active tasks of this subtree. */
   private readonly route: Route;
-  /** Direct tasks' runs whose child was spawned and has not ended. */
   private processes = new Set<Run>();
   private claimed = new Set<string>();
   private listeners = new Set<(event: TaskEvent) => void>();
   private closed = false;
-  /**
-   * The background results of direct tasks. An active direct background task holds the run (ADR 0001); a stopped binding keeps its last records, so it holds nothing.
-   */
   readonly results = new ResultSource(
     () =>
       !this.closed &&
       this.tree.direct().some((record) => record.state === "active" && record.background)
   );
-  /** Cards carry the session identity, so cards replayed after a reload or resume stay openable. */
   readonly bindingId: string;
 
   get activeBinding(): boolean {
@@ -85,17 +70,14 @@ export class Tasks {
       taskId?: string;
       invocation: PiInvocation;
       launch(): LaunchContext;
-      /** This process's `subagents` extension entry, when Pi loaded it from a file. */
       extension?: string;
       warn?(message: string): void;
       append(type: string, data: unknown): void;
-      /** Send a coordination message to this process's supervisor. */
       send?(message: ChildMessage): void;
     }
   ) {
     this.bindingId = options.sessionId;
     this.parent = options.depth === 0 ? null : (options.taskId ?? null);
-    // Each change reaches observers, and a live record also this process's supervisor.
     this.tree = new TaskTree(entries, this.parent, (publish) => {
       this.changed();
       if (publish) this.relay.publish(publish.record, publish.urgency);
@@ -149,24 +131,18 @@ export class Tasks {
     this.emit({ kind: "changed" });
   }
 
-  /** The latest top-level tool of an active direct task; empty for other tasks. */
   activity(taskId: string): string {
     return this.live.get(taskId)?.details.activity ?? "";
   }
 
-  /**
-   * Run one call: input to an active task, or a launch or resume that waits for capacity; `Run.launch` gives when a launch returns. Errors before the task is claimed throw; later failures return as a result.
-   */
   async submit(call: ToolInput, handlers: CallHandlers): Promise<Submission> {
     if (handlers.signal?.aborted) throw new Error("Cancelled by turn abort");
     const expanded = applyTemplate(call, this.config.templates);
-    // One bounded label for the session name, details, and run record; recovery skips a record above `RECORD_MAX_BYTES`.
     const request = { ...expanded, description: boundedText(expanded.description) };
 
     if (request.task_id !== undefined) {
       const delivery = request.delivery ?? "follow_up";
       const details = await this.route.input(request.task_id, request.prompt, delivery);
-      // Without details, the task is inactive or its run ended before input reached it.
       if (details) return { kind: "input", details };
     }
 
@@ -180,9 +156,6 @@ export class Tasks {
     }
   }
 
-  /**
-   * The requested model, thinking level, and launch arguments. A resume reuses each omitted value from the task's latest run; a new task uses the supervisor's current selection and no arguments. It throws for launch arguments that the child launch rejects, also when they come from a saved run, which no call checked, and for a model of `--agent-dir`: Pi takes that token and the next argument out of the child's arguments before it parses them, so the next argument would replace the agent directory of the launch arguments.
-   */
   private selection(request: ToolInput): Selection {
     const launch = this.options.launch();
     const previous = request.task_id === undefined ? undefined : this.owned(request.task_id);
@@ -215,9 +188,6 @@ export class Tasks {
     };
   }
 
-  /**
-   * The receiving half of the route: answer input, abort, or promotion from this process's supervisor for a task of this subtree through this process's own route. Input that reaches no run fails: only this supervisor's own calls resume its tasks.
-   */
   async control(value: Control): Promise<void> {
     let reply: ChildMessage;
 
@@ -225,7 +195,6 @@ export class Tasks {
       if (this.closed) throw new Error("Subagent session ended");
 
       if (value.kind === "abort") {
-        // The supervisor makes its own details from the record, with its own binding ID.
         const { record } = await this.route.cancel(value.task_id, value.reason, { drop: false });
         reply = { kind: "control-reply", request_id: value.request_id, record };
       } else if (value.kind === "background") {
@@ -247,7 +216,6 @@ export class Tasks {
     this.send(reply);
   }
 
-  /** Handle a slot reply from this process's supervisor. */
   slot(reply: SlotReply): Promise<void> {
     return this.relay.reply(reply);
   }
@@ -256,7 +224,6 @@ export class Tasks {
     if (this.activeBinding) this.options.warn?.(message);
   };
 
-  /** Apply a report of a direct task's run to the tree, the relay, and observers. */
   private report(run: Run, report: RunReport): void {
     const { taskId } = run;
 
@@ -269,9 +236,7 @@ export class Tasks {
         break;
       case "began":
         this.live.set(taskId, run);
-        // The record must reach every ancestor before this child can request capacity: the run prompts its child only after this report returns.
         this.tree.update(report.record, "immediate");
-        // Readers observe the run before its prompt is sent.
         this.emit({ kind: "run", record: report.record, run: run.child });
         if (report.interrupted) this.warn(INTERRUPTED_WARNING);
         break;
@@ -298,7 +263,6 @@ export class Tasks {
       case "completed": {
         const { completion } = report;
         if (this.closed) break;
-        // A call that ended with its run returned the result itself, and a dropped result goes to nobody. Either can change whether the run is held. The supervisor stops tasks at a session change.
         this.results.publish(
           completion.callReturned && !completion.dropped
             ? { kind: "result", message: taskResultMessage(completion), survivesChange: false }
@@ -313,14 +277,12 @@ export class Tasks {
     this.options.send(message);
   }
 
-  /** Send a slot reply to the direct child process that runs a task. */
   private async reply(child: string, message: SlotReply): Promise<void> {
     const run = this.live.get(child);
     if (!run || !(await run.child.command("slot", message)))
       throw new Error("Subagent process has exited");
   }
 
-  /** Cancel an active task of this subtree through `Route.cancel`. */
   abort(
     taskId: string,
     { reason = "Cancelled by user", drop = false }: { reason?: string; drop?: boolean } = {}
@@ -346,9 +308,6 @@ export class Tasks {
     this.tree.close();
   }
 
-  /**
-   * Stops every run and settles after each run ended. The binding is invalid, so no result reports a failed cleanup of a run's processes; the stop rejects with them after all runs ended.
-   */
   async shutdown(immediate = false): Promise<void> {
     this.invalidate();
     const runs = [...this.processes];
@@ -370,12 +329,10 @@ export class Tasks {
     const failed = failures.flat();
     if (!failed.length) return;
 
-    // Pi catches session_shutdown errors. The supervisor of this child supervisor reads the failures from its stderr.
     if (this.options.depth > 0) await forwardStopFailures(failed);
     throw new Error(`Task cleanup failed: ${failed.join("; ")}`);
   }
 
-  /** The current record of a task of this subtree; it throws after the binding ends. */
   owned(taskId: string): TaskRecord {
     if (this.closed) throw new Error("Subagent session ended");
 

@@ -10,9 +10,7 @@ export async function createFixtureWorkspace(
   options: {
     settings?: Record<string, unknown>;
     projectSettings?: Record<string, unknown>;
-    /** Fixture extensions that load before pi-subagents and the provider. */
     earlierExtensions?: string[];
-    /** Fixture extensions that load after pi-subagents and the provider. */
     extensions?: string[];
   } = {}
 ): Promise<string> {
@@ -45,7 +43,6 @@ export async function createFixtureWorkspace(
   });
 }
 
-/** Creates `<directory>/<name>`, a fixture working directory beside `work/`, and returns its path. */
 export async function createFixtureDirectory(directory: string, name: string): Promise<string> {
   const path = join(directory, name);
   await mkdir(path);
@@ -54,7 +51,6 @@ export async function createFixtureDirectory(directory: string, name: string): P
 }
 
 export async function fixtureLaunch(directory: string) {
-  // The launcher's `--reuse` takes any directory; start Pi only in a fixture workspace.
   if (
     (await readFile(join(directory, "work", marker), "utf8")) !== "disposable subagents workspace\n"
   )

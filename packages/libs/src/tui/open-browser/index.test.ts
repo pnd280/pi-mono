@@ -222,7 +222,6 @@ it("expires an inspection before its overlay mounts without popping an unrelated
       timeout: STEP_TIMEOUT_MS
     });
     abort.abort();
-    // The real host restores its editor snapshot before the delayed overlay returns. A surviving handle must still be able to focus its own overlay.
     other.focus();
     expect(other.isFocused()).toBe(true);
     mount.resolve();
@@ -263,12 +262,12 @@ it("removes only after two distinct Delete presses on the same item before the d
       timeout: STEP_TIMEOUT_MS
     });
     host.send("\x1b[3~");
-    host.send("\x1b[3;1:2~"); // A held key's repeat is not a second press.
+    host.send("\x1b[3;1:2~");
     host.send("\x1b[B");
-    host.send("\x1b[3~"); // Another item restarts confirmation.
+    host.send("\x1b[3~");
     const now = Date.now();
     vi.spyOn(Date, "now").mockReturnValue(now + 1500);
-    host.send("\x1b[3~"); // The deadline has passed.
+    host.send("\x1b[3~");
     expect(removed).toEqual([]);
     host.send("\x1b[3~");
     expect(removed).toEqual(["1"]);

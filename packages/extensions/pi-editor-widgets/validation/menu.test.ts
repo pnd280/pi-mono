@@ -77,7 +77,6 @@ it("retains a draft after a failed save and applies it once a retry succeeds", a
     expect(plain(menu.render(200))).toMatch(/global\*(?! \(not set\))/);
     expect(plain(menu.render(200))).toContain("Draft retained");
     expect(plain(fixture.host.widgetContainerAbove.render(80))).not.toContain("NATIVE");
-    // The failed save left the prior saved layout in effect.
     coordinator.showDraft(undefined);
     expect(plain(fixture.host.widgetContainerAbove.render(80))).toContain("NATIVE");
     rmdirSync(`${settings.paths.global}.lock`);
@@ -123,24 +122,23 @@ it("previews drafts live in the actual regions and restores the saved layout on 
   try {
     fixture.terminal.rows = 30;
     expect(above()).toBe("\nLIVE WIDGET");
-    menu.handleInput(enter); // Above editor -> rows
-    menu.handleInput(enter); // Row 1 -> contents
+    menu.handleInput(enter);
+    menu.handleInput(enter);
     menu.handleInput(remove);
     expect(above()).toBe("");
     menu.handleInput(escape);
     menu.handleInput(escape);
     menu.handleInput(down);
     menu.handleInput(down);
-    menu.handleInput(enter); // Footer -> rows
-    menu.handleInput("a"); // New row -> contents
-    menu.handleInput("a"); // Picker: separator, flex, git changes (hidden by default), then the hidden widget
+    menu.handleInput(enter);
+    menu.handleInput("a");
+    menu.handleInput("a");
     menu.handleInput(down);
     menu.handleInput(down);
     menu.handleInput(down);
     menu.handleInput(enter);
     expect(footer()).toContain("LIVE WIDGET");
     expect(above()).toBe("");
-    // No second copy inside the menu: it shrinks to leave the live regions visible.
     const text = menu.render(80);
     expect(plain(text)).not.toContain("LIVE WIDGET");
     const regionLines = [
@@ -214,7 +212,6 @@ it.each(["rows", "contents", "picker"])(
       if (view === "picker") menu.handleInput("a");
       menu.render(80);
       fixture.ui.setWidget("first", ["MOVED"], { placement: "belowEditor" });
-      // No intervening render: the stale keypress must not edit the new occupant.
       menu.handleInput(view === "picker" ? enter : remove);
       const text = plain(menu.render(200));
       expect(text).toContain("global (not set)");

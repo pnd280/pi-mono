@@ -16,7 +16,6 @@ type TerminalLauncherOptions = {
   describe(directory: string): readonly string[];
 };
 
-/** Run a consumer-validated fixture in the current terminal and return its exit code. */
 export async function runTerminalLauncher(options: TerminalLauncherOptions): Promise<number> {
   const [mode, ...args] = options.args;
 
@@ -47,7 +46,6 @@ export async function runTerminalLauncher(options: TerminalLauncherOptions): Pro
     directory = resolve(existing);
     args.splice(0, 2);
   } else directory = await options.createWorkspace();
-  // Consumers validate the marker before any process starts, including reused directories.
   const launch = await options.launch(directory);
   for (const message of options.describe(directory)) console.log(message);
   const child = spawn(launch.command, [...launch.args, "--tui-mode", parsedMode.data, ...args], {

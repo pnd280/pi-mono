@@ -163,7 +163,6 @@ it("deactivates subscriptions disposed by another callback during dispatch", asy
 
       return {
         maxSourceBytes: 1024,
-        // A sink captured for this call is retired before its own callbacks run.
         started: () => {
           const retire = retireStarted;
           retireStarted = undefined;

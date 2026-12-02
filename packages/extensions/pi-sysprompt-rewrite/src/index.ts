@@ -11,14 +11,12 @@ export default function syspromptRewrite(pi: ExtensionAPI): void {
     if (ctx.hasUI) ctx.ui.notify(`pi-sysprompt-rewrite: ${warning}`, "warning");
   };
 
-  // Startup and /reload both start a session, so edited settings apply after /reload.
   pi.on("session_start", (_event, ctx) => {
     config = loadRewriteConfig({ cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() });
 
     for (const warning of config.warnings) warn(ctx, warning);
   });
 
-  // The event holds a request-local copy of the transcript, so the saved session keeps the original text.
   pi.on("context_with_system", async (event, ctx) => {
     const rules = config?.rules ?? [];
     const docsFile = config?.docsFile;
@@ -43,7 +41,6 @@ export default function syspromptRewrite(pi: ExtensionAPI): void {
     try {
       await syncDocsFile(docsFile, docsBody);
     } catch {
-      // Turning the collapse off keeps later requests' prompts stable after a failed write.
       config.docsFile = undefined;
       warn(ctx, "piDocsCollapse disabled for this session; the docs file could not be written");
 

@@ -8,12 +8,9 @@ import type { BoundedPatchOptions, BoundedPatchResult } from "./index.ts";
 
 type WorkerResponse = BoundedPatchResult | { status: "online" };
 
-/** The accounting budget that active and waiting requests share; see the README. */
 export const PATCH_QUEUE_BYTES = 64 * 1024 * 1024;
 
-// Charge bookkeeping as well as strings so even empty requests have a bounded queue.
 const REQUEST_OVERHEAD_BYTES = 1024;
-// A loaded machine can take seconds to start a worker; the first request waits for it.
 const STARTUP_MS = 5000;
 
 function receive(
@@ -34,7 +31,6 @@ function receive(
     };
 
     const failed = () => finish({ status: "worker-failed" });
-    // Private worker protocol. Check the parent deadline even if a late message beats the timer.
     const received = (response: WorkerResponse) =>
       finish(performance.now() <= deadline ? response : undefined);
     worker.once("message", received);
@@ -44,11 +40,9 @@ function receive(
   });
 }
 
-/** Serializes bounded work across consumers, including independently loaded extensions. */
 class PatchProcessor {
   private readonly queue = new SerialWorkerQueue(new URL("./worker.ts", import.meta.url), {
     resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 16 },
-    // Module loading has a separate bounded allowance; no source is sent before readiness.
     start: async (worker) => {
       if ((await receive(worker, STARTUP_MS))?.status !== "online")
         throw new Error("The diff worker did not start.");
@@ -62,7 +56,6 @@ class PatchProcessor {
       2 * (options.before.length + options.after.length + options.path.length);
     if (this.retainedBytes + bytes > PATCH_QUEUE_BYTES)
       return Promise.resolve({ status: "queue-full" });
-    // All admitted requests wait in FIFO order, with active and waiting inputs budgeted together.
     this.retainedBytes += bytes;
     const result = this.queue.run(async (slot): Promise<BoundedPatchResult> => {
       try {

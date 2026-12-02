@@ -51,7 +51,6 @@ it.each(loadOrders)(
 );
 
 it("registers no overlapping shortcut claim, warns once per conflict, and runs only the claims that the latest bind accepted", async () => {
-  // Each conflict is a different kind of overlap: one key spelt twice, a shifted symbol, and a legacy terminal encoding.
   const claims = {
     a: ["ctrl+alt+x", "ctrl+alt+y", "alt++", "ctrl+["],
     b: ["alt+ctrl+x", "ctrl+alt+u", "alt+shift+=", "escape"]
@@ -88,13 +87,11 @@ it("registers no overlapping shortcut claim, warns once per conflict, and runs o
     return pressed.splice(0).sort();
   };
 
-  // Pi cannot remove a shortcut, so keys that a later bind drops or puts in conflict stay registered.
   claims.a = ["ctrl+alt+x", "ctrl+alt+y"];
   claims.b = ["alt+ctrl+x", "ctrl+alt+y"];
   await bind();
   expect(await pressAll()).toEqual([]);
 
-  // Each key moves to the other participant: the stale registration of `ctrl+alt+u` loads after its new claimant, and that of `ctrl+alt+y` loads before it.
   claims.a = ["ctrl+alt+u"];
   claims.b = ["ctrl+alt+y"];
   await bind();

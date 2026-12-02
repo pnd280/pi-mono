@@ -2,4 +2,4 @@
 
 ## References
 
-For discovery and persistence behaviour across a session, see [session lifetime](docs/design.md#session-lifetime).
+- [Session lifetime](docs/design.md#session-lifetime): discovery and persistence behaviour across a session.

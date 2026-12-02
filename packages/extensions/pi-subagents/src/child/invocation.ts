@@ -3,10 +3,8 @@ import { basename } from "node:path";
 
 export type PiInvocation = { command: string; args: string[] };
 
-/** The virtual entry of a compiled Bun executable on Unix and on Windows; it is not a script. */
 const BUN_ENTRY = /^(?:\/\$bunfs\/root\/|B:[\\/]~BUN[\\/]root[\\/])/;
 
-/** Same three launch cases as Pi's installed subagent example. */
 export function getPiInvocation(): PiInvocation {
   const script = process.argv[1];
 

@@ -15,11 +15,9 @@ import { z } from "zod";
 
 import { stallAbortFile } from "./auto-title-provider.ts";
 
-// Each row owns its workspace and process, so the CLI launches can overlap.
 it.concurrent.for([
   { mode: "text", prompt: "Opening request", name: "Offline session title", state: "completed" },
   { mode: "json", prompt: "Opening request", name: "Offline session title", state: "completed" },
-  // Text and JSON print modes share shutdown cancellation; JSON also fails on stray stdout.
   { mode: "json", prompt: "stall-title", name: undefined, state: "pending" }
 ])(
   "keeps $mode output clean and exits with $state naming",
@@ -91,11 +89,9 @@ it.concurrent.for([
 
       const saved = SessionManager.open(sessionPath);
       expect(saved.getSessionName()).toBe(name);
-      // Naming changes only native session metadata.
       expect(
         saved.getEntries().filter(({ type }) => type === "custom" || type === "custom_message")
       ).toEqual([]);
-      // Host cancellation, not the title deadline, released the stalled request.
       if (state === "pending")
         expect(JSON.parse(await readFile(join(directory, "work", stallAbortFile), "utf8"))).toEqual(
           { name: "AbortError", message: "This operation was aborted" }

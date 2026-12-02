@@ -47,14 +47,12 @@ it("runs fixed plans through the installed CLI and resumes without replaying mut
       "display_fixture_read"
     ]);
     expect(results.every((result) => !result.isError)).toBe(true);
-    // Replay shows Pi's measured durations from these results.
     expect(results.every((result) => typeof result.durationMs === "number")).toBe(true);
     expect(results.at(-1)?.content).toEqual([{ type: "text", text: changed }]);
     const custom = (type: string) =>
       entries.flatMap((entry) =>
         entry.type === "custom" && entry.customType === type ? [entry.data] : []
       );
-    // Each observed operation is saved. Replay derives the creation patch from content. An edit may omit its change when Pi's patch can replace it. The write's diff has a wall-clock budget in the Pi process, which suite load can exceed.
     const operation = {
       entry: expect.any(String) as unknown,
       toolCallId: expect.any(String) as unknown,

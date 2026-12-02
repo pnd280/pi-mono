@@ -66,7 +66,6 @@ export function fixture() {
       rmSync(directory, { recursive: true, force: true });
     }
   });
-  // The lifecycle coordinator registers only the fixture's events through `on`, and the extension claims no shortcut.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   entry(api as Parameters<typeof entry>[0]);
 

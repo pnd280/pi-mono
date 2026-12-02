@@ -37,19 +37,14 @@ type ToolItem = Extract<TranscriptItem, { kind: "tool" }>;
 
 type Execution = { output: ToolOutput | undefined; partial: boolean };
 
-/**
- * The compactions on the viewed branch of the child file, including those of earlier runs, and whether the child is compacting now.
- */
 export type Compactions = {
   count: number;
-  /** The context tokens before the latest compaction. */
   tokensBefore: number | undefined;
   running: boolean;
 };
 
 type MessageUpdate = Extract<JsonAgentSessionEvent, { type: "message_update" }>;
 
-/** Tool call IDs can repeat in a resumed conversation; the owning message scopes them. */
 function executionKey(owner: number, id: string): string {
   return `${owner}\0${id}`;
 }
@@ -58,35 +53,20 @@ function observedKey(owner: number): string {
   return `assistant\0${owner}`;
 }
 
-/**
- * Saved entries are authoritative. Streamed assistant messages and tool executions overlay them until the matching entries arrive. A transcript follows one task: a history or a connection of another run ends the earlier run's overlay.
- *
- * Each observed assistant message is numbered in arrival order. Timestamps are request start times in milliseconds, so distinct messages can share one; saved assistant entries match observed messages one-to-one, in order, by timestamp.
- *
- * Only entries after the branch's last run marker match observed messages or settle their executions. That marker belongs to `history.runId`, because a run's branch ends before any later marker.
- */
 export class Transcript {
-  /** The run that the overlay belongs to. */
   private run: string | undefined;
   private projection: SessionProjection | undefined;
-  /** The last saved assistant message on the branch. */
   private latest: AssistantMessage | undefined;
-  /** The assistant messages that this connection observed; the index numbers each one. */
   private messages: AssistantMessage[] = [];
-  /** The observed message that each saved assistant entry holds, by entry ID. */
   private matches = new Map<string, number>();
   private streaming: { owner: number; message: AssistantMessage } | undefined;
-  /** Argument JSON received so far, by content index of the streaming message. */
   private json = new Map<number, string>();
-  /** The observed message that owns each call that this connection observed. */
   private calls = new Map<string, number>();
   private executions = new Map<string, Execution>();
   private listeners = new Set<() => void>();
-  /** Whether a connection reports the child's events; otherwise only histories arrive. */
   private observed = false;
   private running = false;
   private compacted: Omit<Compactions, "running"> = { count: 0, tokensBefore: undefined };
-  /** Only a connection reports a compaction while it runs. */
   private compacting = false;
 
   subscribe(listener: () => void): () => void {
@@ -101,7 +81,6 @@ export class Transcript {
     for (const listener of this.listeners) listener();
   }
 
-  /** A connection reports the events of run `runId` from its start. */
   observe(runId: string): void {
     this.observed = true;
     this.running = true;
@@ -109,7 +88,6 @@ export class Transcript {
     this.changed();
   }
 
-  /** running: whether the task is active; events report this when the transcript is observed. */
   replace(history: RunHistory, running: boolean): void {
     if (!this.observed) this.running = running;
     if (history.runId !== this.run) this.reset(history.runId);
@@ -121,7 +99,6 @@ export class Transcript {
     for (const entry of this.projection.entries)
       for (const message of entry.messages) if (message.role === "assistant") this.latest = message;
     const owners = new Map<string, number>();
-    /** The first observed message that no earlier saved entry matched. */
     let next = 0;
 
     for (const entry of runEntries(entries)) {
@@ -143,7 +120,6 @@ export class Transcript {
       }
     }
 
-    // The streaming message is the latest observed one, so a match at or after it is its own.
     if (this.streaming && next > this.streaming.owner) this.streaming = undefined;
     this.changed();
   }
@@ -218,7 +194,6 @@ export class Transcript {
     this.changed();
   }
 
-  /** An assistant message starts, or ends and replaces the message that its start began. */
   private message(event: AssistantMessage, start: boolean): void {
     const owner = !start && this.streaming ? this.streaming.owner : this.messages.length;
     const message = structuredClone(event);
@@ -229,7 +204,6 @@ export class Transcript {
     this.json.clear();
   }
 
-  /** The source stopped: its unresolved calls are interrupted. */
   stop(): void {
     this.running = false;
     this.compacting = false;
@@ -279,7 +253,6 @@ export class Transcript {
         if (block?.type !== "toolCall") break;
         const json = (this.json.get(index) ?? "") + update.delta;
         this.json.set(index, json);
-        // A new object: the viewer updates arguments by identity.
         block.arguments = parseStreamingJson(json);
         break;
       }
@@ -291,12 +264,10 @@ export class Transcript {
     }
   }
 
-  /** Display rows in transcript order, keyed so components survive refreshes and saving. */
   items(): TranscriptItem[] {
     const items: TranscriptItem[] = [];
     const keys = new Set<string>();
     const open = new Map<string, ToolItem>();
-    /** Calls without a result that this connection cannot complete. */
     const stale = new Set<ToolItem>();
 
     const unique = (base: string) => {
@@ -307,7 +278,6 @@ export class Transcript {
       return key;
     };
 
-    /** An observed message keeps its key when its saved entry replaces it. */
     const assistant = (
       message: AssistantMessage,
       key: string,
@@ -329,7 +299,6 @@ export class Transcript {
           partial: failure ? false : (execution?.partial ?? false)
         };
         open.set(call.id, item);
-        // A connection observes every call it runs, so earlier unresolved calls never finish. Without one, only the calls of the latest response can still run.
         const current = this.observed
           ? owner !== undefined && this.calls.get(call.id) === owner
           : message === this.latest;
@@ -339,7 +308,6 @@ export class Transcript {
     };
 
     for (const entry of this.projection?.entries ?? []) {
-      // Removing a result from model context does not undo its recorded completion.
       const messages =
         entry.messages.length === 0 &&
         entry.sourceEntry.type === "message" &&
@@ -394,7 +362,6 @@ export class Transcript {
   }
 }
 
-/** The entries after the branch's last run marker. */
 function runEntries(entries: readonly SessionEntry[]): readonly SessionEntry[] {
   let start = 0;
   for (const [index, entry] of entries.entries())
@@ -403,7 +370,6 @@ function runEntries(entries: readonly SessionEntry[]): readonly SessionEntry[] {
   return entries.slice(start);
 }
 
-/** Count the whole branch: the model-context projection can omit older compactions. */
 function compacted(entries: readonly SessionEntry[]): Omit<Compactions, "running"> {
   let result: Omit<Compactions, "running"> = { count: 0, tokensBefore: undefined };
   for (const entry of entries)
@@ -413,7 +379,6 @@ function compacted(entries: readonly SessionEntry[]): Omit<Compactions, "running
   return result;
 }
 
-/** Derived outputs keep their identity, so the viewer updates a row only when it changes. */
 const failures = new WeakMap<AssistantMessage, ToolOutput>();
 const interruptions = new WeakMap<ToolOutput, ToolOutput>();
 const unfinished: ToolOutput = {
@@ -422,7 +387,6 @@ const unfinished: ToolOutput = {
   isError: true
 };
 
-/** Pi reports the unexecuted calls of a failed response as errors. */
 function failed(message: AssistantMessage): ToolOutput | undefined {
   if (message.stopReason !== "aborted" && message.stopReason !== "error") return;
   let result = failures.get(message);
@@ -437,7 +401,6 @@ function failed(message: AssistantMessage): ToolOutput | undefined {
   return result;
 }
 
-/** Keep partial output that an unfinished call produced. */
 function interrupted(partial: ToolOutput | undefined): ToolOutput {
   if (!partial) return unfinished;
   let result = interruptions.get(partial);
@@ -455,7 +418,6 @@ function interrupted(partial: ToolOutput | undefined): ToolOutput {
 }
 
 function output(value: unknown, isError: boolean, durationMs?: number): ToolOutput {
-  // Execution events carry AgentToolResult values, but Pi's event API erases their type.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const result = value as Partial<Pick<ToolOutput, "content" | "details">> | undefined;
 

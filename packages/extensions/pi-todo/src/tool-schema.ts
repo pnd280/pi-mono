@@ -35,16 +35,13 @@ const fields = {
     )
 };
 
-/** Raw/domain fields retain values whose rejection needs a replayable domain result. */
 export const mutationParamsSchema = z.object(fields).partial();
 
-/** Metadata must pass the budgeted preflight before its recursive JSON parser runs. */
 export const todoInputSchema = mutationParamsSchema.extend({
   action: z.enum(TASK_ACTIONS),
   metadata: z.unknown().optional()
 });
 
-// The model view shares field names and descriptions, but bounds inputs and projects metadata.
 const modelFields = z
   .object({
     ...fields,

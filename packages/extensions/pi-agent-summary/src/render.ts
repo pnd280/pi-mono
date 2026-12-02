@@ -23,7 +23,6 @@ function countSegment(
   { verb, singular, plural, count }: Omit<NonNullable<RunSummary["counters"]>[number], "id">,
   theme: SummaryTheme
 ): string {
-  // Bold's reset also ends dim, so the noun takes its own dim style.
   return [
     theme.fg("dim", verb),
     theme.bold(theme.fg("dim", String(count))),
@@ -36,7 +35,6 @@ function summaryLine(summary: RunSummary, expanded: boolean, theme: SummaryTheme
   const rate =
     summary.throughput &&
     ((summary.throughput.outputTokens / summary.throughput.durationMs) * 1000).toFixed(1);
-  // Bold's reset also ends dim, so the text after the rate takes its own dim style.
   const throughput = (value: string, before: string, after: string) =>
     `${before && theme.fg("dim", before)}${theme.bold(theme.fg("dim", value))}${theme.fg("dim", ` tok/s${after}`)}`;
 
@@ -85,7 +83,6 @@ function summaryLine(summary: RunSummary, expanded: boolean, theme: SummaryTheme
 }
 
 export function createSummaryRenderer() {
-  // Pi rebuilds entry components on invalidation. Keep local expansion across rebuilds, but let changes to the global tool-output toggle take precedence.
   const states = new WeakMap<CustomEntry, { expanded: boolean; globalExpanded: boolean }>();
 
   return function renderSummary(
@@ -100,7 +97,6 @@ export function createSummaryRenderer() {
     const expansion =
       previous?.globalExpanded === expanded ? previous : { expanded, globalExpanded: expanded };
     states.set(entry, expansion);
-    // Each TUI frame renders every chat entry; theme changes clear the cache through invalidate().
     let cache: { width: number; expanded: boolean; lines: string[] } | undefined;
 
     return new MouseRegion(
@@ -111,7 +107,6 @@ export function createSummaryRenderer() {
           const heading = summaryLine(parsed.data, expansion.expanded, theme);
           const marker = expansion.expanded ? TUI_GLYPHS.expanded : TUI_GLYPHS.bullet;
           const style = (text: string) => theme.fg("dim", text);
-          // The first row fits beside the marker; the rest wrap in the tree body.
           const [first = "", ...wrapped] = wrapHangingRows(
             heading,
             Math.max(1, width - 2),

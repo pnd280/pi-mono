@@ -17,15 +17,11 @@ import { Wrapped } from "../wrapped-lines.ts";
 import { PanelControls } from "./controls.ts";
 import { jobRows, renderViewer, Spinner, type ViewerBody } from "./viewer-frame.ts";
 
-/** A live log follows its file at this interval. */
 const LOG_REFRESH_MS = 1000;
 
-/** The end of one job's log file, inline in regular mode and overlaid in fullscreen mode. */
 export class JobLogView implements Component {
-  /** Display lines of the latest read; prepared outside render. */
   private lines: string[] = [];
   private wrapped = new Wrapped([]);
-  /** Display lines of the command; prepared outside render. */
   private command: string[];
   private working: Spinner | undefined;
   private loaded = false;
@@ -33,7 +29,6 @@ export class JobLogView implements Component {
   private error = "";
   private active = true;
   private reading = false;
-  /** An event arrived during a read; read once more after it. */
   private again = false;
   private scroll = new ScrollView(
     { render: (width) => this.wrapped.rows(width), invalidate: () => this.invalidate() },
@@ -53,7 +48,6 @@ export class JobLogView implements Component {
   ) {
     this.controls = new PanelControls(keys, "job");
     this.command = displayText(jobs.owned(jobId).command).split("\n");
-    // The last read after the exit shows the complete end of the log.
     this.unsubscribe = jobs.subscribe(() => {
       this.updateWorking();
       void this.read();
@@ -66,7 +60,6 @@ export class JobLogView implements Component {
     void this.read();
   }
 
-  /** Animate the status while the job is active. */
   private updateWorking(): void {
     const working = this.active && this.record()?.state === "active";
 
@@ -171,7 +164,6 @@ export class JobLogView implements Component {
     }).rows;
   }
 
-  /** The visible log rows, or the loading, empty, or unavailable text. A failed read leaves no log rows. */
   private body(lines: readonly string[], width: number, height: number): ViewerBody {
     this.scroll.updateLayout(lines.length, height, () => this.tui.requestRender());
     const above = this.scroll.scrollTop;

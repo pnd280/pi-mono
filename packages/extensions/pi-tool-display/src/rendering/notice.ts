@@ -45,14 +45,10 @@ const listingExplanations = {
   removed: "The earlier skill list for this directory no longer applies."
 };
 
-/** What a compact card shows for one message. */
 type Card = {
   label: string;
-  /** The path beside the label. */
   target: string | undefined;
-  /** Describes the message itself, so it continues the heading when expanded. */
   explanation: string;
-  /** The child branches of an expanded card. */
   body(width: number): readonly TreeItem[];
   invalidate(): void;
 };
@@ -105,7 +101,6 @@ function listingCard(message: CardMessage, theme: CardTheme): Card {
       action === "removed" ? listingLabels[action] : `${listingLabels[action]} (${skills.length})`,
     target: displayPath,
     explanation: listingExplanations[action],
-    // One branch per skill keeps each wrapped description under its own connector.
     body: (width) => entries.map((entry) => ({ rows: entry.render(width) })),
     invalidate() {
       for (const entry of entries) entry.invalidate();
@@ -136,12 +131,10 @@ function headerRows({
     style: (text: string) => theme.fg("dim", text),
     hasChildren
   };
-  // A title wider than the row continues in the body column, like its path.
   const [first = "", ...wrapped] = wrapHangingRows(title, width, Math.max(1, width - 4));
   if (!target) return [first, ...renderTreeContinuation(wrapped, continuation)];
   const indent = visibleWidth(title) + 1;
   const path = displayText(target);
-  // Paths wrap like tool-card targets, beside the label when at least four columns remain.
   const inline = pathRows(path, { width: width - indent, theme, expanded });
   if (inline)
     return [
@@ -158,14 +151,11 @@ function headerRows({
   return [first, ...renderTreeContinuation([...wrapped, ...rows], continuation)];
 }
 
-/** Renders nested-instruction notices. */
 export const createNoticeRenderer = () => createCardRenderer(instructionCard);
 
-/** Renders nested-skill listings. */
 export const createListingRenderer = () => createCardRenderer(listingCard);
 
 function createCardRenderer(describe: (message: CardMessage, theme: CardTheme) => Card) {
-  // Pi rebuilds renderers on invalidation. Preserve local expansion until the global tool-output toggle changes.
   const states = new WeakMap<CardMessage, { expanded: boolean; globalExpanded: boolean }>();
 
   return function renderCard(
@@ -218,7 +208,6 @@ function createCardRenderer(describe: (message: CardMessage, theme: CardTheme) =
         invalidate: () => card.invalidate()
       },
       (event) => {
-        // Leave instruction selection and scrolling alone; only the header toggles.
         if (
           event.type !== "click" ||
           event.button !== "left" ||

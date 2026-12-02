@@ -62,9 +62,7 @@ export async function createFixtureWorkspace(): Promise<string> {
   });
 }
 
-/** Unpaced launches skip the streaming pauses that make rows observable during manual checks. */
 export async function fixtureLaunch(directory: string, { paced = true }: { paced?: boolean } = {}) {
-  // `launch-terminal --reuse` accepts any directory that a maintainer types.
   const content = await readFile(join(directory, "work", marker), "utf8").catch(() => undefined);
   if (content !== "disposable tool-display workspace\n")
     throw new Error("Use the terminal fixture launcher to create a disposable workspace.");

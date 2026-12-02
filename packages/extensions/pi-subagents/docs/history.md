@@ -39,6 +39,7 @@ While a run is live, a `<session_file>.lease/` directory names its supervisor an
 - On Linux, an exited process that its parent has not reaped is not live.
 - A reused process ID can block a resume until that process exits.
 - If the supervisor cannot remove its lease entry when the child exits, its own next resume of the task removes it. A resume from another supervisor fails until this supervisor exits.
+- The supervisor keeps the list of such entries on `process` for the life of the process, because Pi reloads extension modules and a list in a module would be lost.
 - The lease protects only cooperating supervisors; a manual `pi --session` on a child file is not covered.
 
 ## Manual changes

@@ -54,7 +54,6 @@ it("preserves later wrappers and makes retained callbacks inert on disposal", ()
   expect(lines(component).join("\n")).not.toContain("•");
   expect(lines(component).join("\n")).toContain("Retained prose");
   expect(changed).not.toHaveBeenCalled();
-  // Unknown update implementations must keep their own presentation.
   expect(bindAssistantPresentation(component, changed)).toBeUndefined();
   expect(lines(component).join("\n")).not.toContain("•");
   expect(lines(component).join("\n")).toContain("Retained prose");

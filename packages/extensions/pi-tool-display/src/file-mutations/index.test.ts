@@ -34,7 +34,6 @@ const limits: PatchLimits = {
   maxSourceBytes: 1024 * 1024,
   maxPatchBytes: 128 * 1024,
   maxEditLength: 2000,
-  // These tests expect ready patches; the deadline is wall-clock time that suite load can exceed.
   timeoutMs: STEP_TIMEOUT_MS,
   contextLines: 4
 };
@@ -115,7 +114,6 @@ it("shares one pre-write read, memoizes generated patches, and preserves alias m
   expect(open).toHaveBeenCalledTimes(1);
   expect(read).not.toHaveBeenCalled();
   expect(observations[0]?.before.status).toBe("missing");
-  // Observed paths are canonical; macOS temporary paths resolve /var to /private/var.
   expect(observations[0]?.path).toBe(join(await fs.realpath(directory), "real/nested/file"));
   const patch = observations[0]!.patch(limits);
   expect(observations[1]!.patch(limits)).toBe(patch);
@@ -177,7 +175,6 @@ it("isolates observer errors and reports committed writes even if cancellation h
   expect(changes[0]?.outcome).toBe("success");
   expect(changes[0]?.after).toEqual({ status: "ready", text: "written" });
 
-  // A cancellation during the pre-write read stops the write, as in Pi's own tool.
   const capture = new AbortController();
   vi.mocked(fs.open).mockImplementationOnce(async (path, flags) => {
     capture.abort();

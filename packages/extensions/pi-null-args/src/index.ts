@@ -1,6 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-// These keywords need resolution or evaluation before a name can be treated as optional. Negations, fixed values, and property counts can require a property that no `required` list names.
 const unsupportedKeywords = [
   "$ref",
   "$dynamicRef",
@@ -24,7 +23,6 @@ type ArgumentSchema = {
 function requiredNames(schema: ArgumentSchema): string[] | undefined {
   if (unsupportedKeywords.some((keyword) => schema[keyword] !== undefined)) return undefined;
 
-  // Preserve a branch's required value even when another branch makes the name optional.
   const names = [...(schema.required ?? [])];
 
   for (const branch of [...(schema.allOf ?? []), ...(schema.anyOf ?? [])]) {
@@ -37,7 +35,6 @@ function requiredNames(schema: ArgumentSchema): string[] | undefined {
 }
 
 export default function nullArgs(pi: ExtensionAPI): void {
-  // Pi reads tool calls from the replaced message and validates them afterwards; tool_call runs after validation, which is too late.
   pi.on("message_end", ({ message }) => {
     if (message.role !== "assistant") return;
     const hasNullText = message.content.some(
@@ -52,7 +49,6 @@ export default function nullArgs(pi: ExtensionAPI): void {
       const names = block.type === "toolCall" ? required.get(block.name) : undefined;
       if (block.type !== "toolCall" || !names) return block;
 
-      // This also removes optional arguments meant as the literal text "null".
       const args = Object.entries(block.arguments).filter(
         ([name, value]) => value !== "null" || names.includes(name)
       );

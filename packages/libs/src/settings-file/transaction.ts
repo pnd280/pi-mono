@@ -22,14 +22,12 @@ const recordSchema = z.record(z.string(), z.unknown());
 
 let lockfile: typeof ProperLockfile | undefined;
 
-// Every settings reader evaluates this module at startup; only writes need the lock library, which also installs process exit handlers when loaded. Updates are synchronous, so require it.
 function loadLockfile(): typeof ProperLockfile {
   const load: (id: string) => typeof ProperLockfile = createRequire(import.meta.url);
 
   return (lockfile ??= load("proper-lockfile"));
 }
 
-/** Validate without replacing the record: schema output can omit reserved own keys. */
 export function isSettingsRecord(value: unknown): value is Record<string, unknown> {
   return recordSchema.safeParse(value).success;
 }
@@ -57,7 +55,6 @@ export function readSettingsRecord(path: string): Record<string, unknown> {
   }
 }
 
-/** The final target when `path` is a symlink. Throws for a dangling link. */
 function linkTarget(path: string): string | undefined {
   try {
     if (!lstatSync(path).isSymbolicLink()) return undefined;
@@ -66,13 +63,9 @@ function linkTarget(path: string): string | undefined {
     throw error;
   }
 
-  // Preserve dotfile symlinks; never replace a dangling link.
   return realpathSync(path);
 }
 
-/**
- * Pi locks the supplied name, so writers through different aliases of one file take different locks. A symlink's writers therefore also lock its final target, which every alias shares. Both locks are taken in canonical path order, whichever alias the writer uses.
- */
 function lockDestination(path: string, target: string | undefined): () => void {
   const { lockSync } = loadLockfile();
   const supplied = join(realpathSync(dirname(path)), basename(path));
@@ -98,14 +91,11 @@ function lockDestination(path: string, target: string | undefined): () => void {
 }
 
 type SettingsFieldReplacement = {
-  /** Top-level key of the section object. A missing section is created. */
   key: string;
-  /** The one section field that the update sets, including over an invalid old value. */
   field: string;
   value: unknown;
 };
 
-/** Pi-compatible lock around a bounded read, one field replacement, and an atomic rename. */
 export function replaceSettingsField(
   path: string,
   { key, field, value }: SettingsFieldReplacement
@@ -117,11 +107,9 @@ export function replaceSettingsField(
     mkdirSync(dirname(path), { recursive: true });
     const link = linkTarget(path);
     release = lockDestination(path, link);
-    // The locks cover only the destination chosen before they were taken.
     if (linkTarget(path) !== link) throw new Error("Settings link changed during the update.");
     const target = link ?? path;
     const record = readSettingsRecord(target);
-    // Reject malformed sections instead of discarding unrelated data to repair them.
     const section = record[key] === undefined ? {} : record[key];
     if (!isSettingsRecord(section)) throw new Error("Settings section must be an object.");
     record[key] = { ...section, [field]: value };
@@ -138,7 +126,6 @@ export function replaceSettingsField(
 
     temporary = `${target}.${randomUUID()}.tmp`;
     writeFileSync(temporary, content, { flag: "wx", mode });
-    // Creation applies the process umask; replacement must retain the original permissions.
     chmodSync(temporary, mode);
     renameWithRetrySync(temporary, target);
   } finally {

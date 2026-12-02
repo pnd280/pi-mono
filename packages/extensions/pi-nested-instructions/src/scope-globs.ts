@@ -2,13 +2,11 @@ export function hasGlob(value: string): boolean {
   return /[*?[{]/.test(value);
 }
 
-/** Finite brace alternatives only. Bound expansion, never enumerate the filesystem. */
 export function alternatives(value: string): string[] {
   let expanded = [value];
 
   for (let depth = 0; depth < 8; depth++) {
     const next = expanded.flatMap((entry) => {
-      // Skip comma-free groups such as `{1..4}` so later alternatives still expand.
       const match = /\{([^{},]*,[^{}]*)\}/.exec(entry);
       if (!match?.[1]) return [entry];
 
@@ -26,7 +24,6 @@ export function alternatives(value: string): string[] {
   throw new Error("scope alternatives are too deeply nested");
 }
 
-/** The static prefix before the first glob segment. */
 export function globRoot(expression: string): string | undefined {
   const parts = expression.split("/");
   const boundary = parts.findIndex(hasGlob);

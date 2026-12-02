@@ -20,7 +20,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { PrivateFileError, ReadLimitError } from "./errors.ts";
 import { boundedRead, checkHandle } from "./privacy.ts";
 
-// These tests check POSIX owners, modes, or symlinks, which native Windows lacks or restricts.
 const posixIt = it.runIf(process.platform !== "win32");
 
 let directory: string;

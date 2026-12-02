@@ -72,7 +72,6 @@ export class Browser<Item> implements Component, Focusable {
     this.controller.cancelConfirmation();
   }
 
-  /** A method call, so that TypeScript does not narrow `closed` across actions that close. */
   private isClosed() {
     return this.controller.closed;
   }
@@ -102,7 +101,6 @@ export class Browser<Item> implements Component, Focusable {
       !this.controller.preview &&
       !this.options.inspection
     ) {
-      // A section switch earlier in the same input batch has not rendered yet.
       if (this.input.getValue() !== this.controller.query)
         this.input.setValue(this.controller.query);
       this.input.handleInput(data);
@@ -179,7 +177,6 @@ export class Browser<Item> implements Component, Focusable {
     });
   }
 
-  /** Matches the controller, which rejects result actions while a search is pending. */
   private resultActionsReady(): boolean {
     return this.controller.status === "ready" && !this.controller.searching;
   }
@@ -380,7 +377,6 @@ export class Browser<Item> implements Component, Focusable {
       this.options.details && selected !== undefined
         ? this.detailRows(this.options.details(selected), width - 4)
         : [];
-    // Details reserve at most half of the rows. The results take the rest, up to 10 rows, and details fill any rows that the results leave.
     const half = Math.floor(available / 2);
     const space =
       available - (details.length > 0 && half >= 2 ? Math.min(details.length + 1, half) : 0);
@@ -406,7 +402,6 @@ export class Browser<Item> implements Component, Focusable {
     const shown = rows.slice(0, space);
     lines.push(...shown);
 
-    // One blank row separates the details from the results.
     const room = available - shown.length - 1;
     if (!details.length || room < 1) return;
     const cut = details.length > room;
@@ -414,7 +409,6 @@ export class Browser<Item> implements Component, Focusable {
     if (cut) lines.push(theme.fg("dim", "  …"));
   }
 
-  /** Wraps once per text and width, not on every render. */
   private detailRows(text: string, width: number): string[] {
     if (this.detailLayout?.text !== text || this.detailLayout.width !== width)
       this.detailLayout = { text, width, rows: wrapRows(text, width) };

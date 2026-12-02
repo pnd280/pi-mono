@@ -23,7 +23,6 @@ const summaries = (session: AgentSession) =>
     );
 
 it("saves one summary per settled run, also when quit cancels it, and none for a run that starts during shutdown", async () => {
-  // Only the live timer's interval is fake, so the timer count shows whether it still ticks.
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   let helper: ExtensionAPI | undefined;
   let duringShutdown: (() => Promise<void>) | undefined;
@@ -31,7 +30,6 @@ it("saves one summary per settled run, also when quit cancels it, and none for a
   const fixture = await hostFixture([
     (pi) => {
       helper = pi;
-      // Loaded before pi-agent-summary, like another lifecycle participant whose cleanup awaits during shutdown.
       joinLifecycle(pi, { id: "fixture" }).onSessionShutdown(
         () => {},
         async () => {
@@ -90,7 +88,6 @@ it("saves one summary per settled run, also when quit cancels it, and none for a
     session.setThinkingLevel("off");
     session.settingsManager.applyOverrides({ retry: { baseDelayMs: 1 } });
 
-    // A retried, multi-turn run saves one summary at settlement and stops its timer.
     const first = held(() => {
       helper?.events.emit(milestoneChannel, { text: "Published v1.2.0" });
       helper?.events.emit(counterChannel, {
@@ -114,7 +111,6 @@ it("saves one summary per settled run, also when quit cancels it, and none for a
     expect(summaries(session)).toHaveLength(1);
     expect(summaries(session)[0]).toHaveProperty("milestones");
     expect(summaries(session)[0]).toHaveProperty("counters");
-    // The next run starts without the settled run's milestones and counters, and its provider request omits the saved summary.
     let secondRequest = "";
     faux.setResponses([
       (context) => {
@@ -133,7 +129,6 @@ it("saves one summary per settled run, also when quit cancels it, and none for a
     expect(summaries(session)[1]).not.toHaveProperty("milestones");
     expect(summaries(session)[1]).not.toHaveProperty("counters");
 
-    // Another extension starts a run during shutdown, before the reloaded session starts.
     faux.setResponses([fauxAssistantMessage("Late response")]);
 
     duringShutdown = async () => {
@@ -149,12 +144,10 @@ it("saves one summary per settled run, also when quit cancels it, and none for a
     expect(vi.getTimerCount()).toBe(0);
     expect(summaries(session)).toHaveLength(2);
 
-    // After the reload, a run saves its own summary.
     faux.setResponses([fauxAssistantMessage("Third response")]);
     await start("Third run");
     expect(summaries(session)).toHaveLength(3);
 
-    // Quit cancels the run, which settles and saves its summary before shutdown.
     const last = held();
     faux.setResponses([
       fauxAssistantMessage(fauxToolCall("write", { path: "last.txt", content: "last\n" })),

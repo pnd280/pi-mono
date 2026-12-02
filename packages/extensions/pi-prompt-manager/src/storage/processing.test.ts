@@ -22,7 +22,6 @@ const raw = () =>
     })
   );
 
-// JSON.parse keeps this retained number as Infinity under an own `__proto__` key.
 const nonFinite = (padding: number) =>
   Buffer.from(
     JSON.stringify({
@@ -67,7 +66,6 @@ it("processes collections without detaching borrowed bytes or rewriting retained
     ].join("\n")
   );
 
-  // In process and through the worker, a write would turn the retained number into null.
   for (const padding of [0, 2 * 1024 * 1024]) {
     const retained = nonFinite(padding);
     expect(await readCollectionAsync({ ...options, raw: retained })).toMatchObject({
@@ -87,7 +85,6 @@ it("cancels active and queued processing, then accepts another operation", async
   const bytes = raw();
   const first = new AbortController();
   const second = new AbortController();
-  // The spy calls the real method with the worker as its receiver.
   // oxlint-disable-next-line typescript/unbound-method
   const post = Worker.prototype.postMessage;
   const posted = vi.spyOn(Worker.prototype, "postMessage").mockImplementationOnce(function (
@@ -95,7 +92,6 @@ it("cancels active and queued processing, then accepts another operation", async
     ...request
   ) {
     post.apply(this, request);
-    // The first request is active, and its reply cannot arrive before this turn ends.
     first.abort();
     second.abort();
   });
@@ -118,7 +114,6 @@ it("cancels active and queued processing, then accepts another operation", async
     this: Worker
   ) {
     ref.apply(this);
-    // Abort after the job has started but before acquisition returns the worker.
     acquiring.abort();
   });
   await expect(

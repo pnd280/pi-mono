@@ -28,7 +28,6 @@ describe("preview provenance", () => {
         unrelated: { retained: true }
       }
     };
-    // This round trip originates from the explicit typed fixture, not an external result.
     // oxlint-disable-next-line typescript/no-unsafe-assignment
     const retained: ReadResultView = JSON.parse(JSON.stringify(persisted));
     const before = structuredClone(retained);
@@ -59,7 +58,6 @@ describe("preview provenance", () => {
     }
   });
 
-  // With one block, only the positive-count schema rejects 0. With two, 2 is the boundary of the content-length check in interpretReadResult.
   it.each([
     { sourceBlocks: 0, texts: ["source"] },
     ...[0.5, 2, "1", null, undefined].map((sourceBlocks) => ({

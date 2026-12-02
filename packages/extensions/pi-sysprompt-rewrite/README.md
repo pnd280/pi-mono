@@ -47,6 +47,8 @@ Read /tmp/pi-docs.md only when asked about Pi or before extending or changing th
 - The collapse runs after the rules, so the file holds the rewritten `docs` body, and the rules don't change the pointer line. A rule that rewrites the PI_* guideline keeps it in the `rules` section.
 - The file is rewritten before a request only when its content differs. It is never deleted, because other Pi sessions can use the same file.
 - Without a `docs` section, such as with a custom `SYSTEM.md`, the collapse changes nothing.
+- The file name must be a bare name without a directory, because a trusted project's settings can set it and a path could direct writes outside the system temporary directory.
+- The extension writes a new temporary file with mode `0o600`, which restricts access to the owner on Linux and macOS, and renames it over the docs file so other sessions do not read a partial write.
 
 ## Configuration
 

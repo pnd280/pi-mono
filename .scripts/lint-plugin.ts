@@ -1,6 +1,9 @@
+import { resolve } from "node:path";
+
 import { definePlugin, defineRule, type ESTree } from "vite-plus/lint/plugins";
 
-/** The `unknown` or `any` of a `z.unknown()` or `z.any()` schema, with or without `describe` and `meta`. */
+import { noCommentsRule } from "./no-comments-rule.ts";
+
 function unknownSchema(value: ESTree.Node): string | undefined {
   let call = value;
 
@@ -21,7 +24,6 @@ function unknownSchema(value: ESTree.Node): string | undefined {
 
 const shapeBuilders = new Set(["object", "strictObject", "looseObject", "extend", "safeExtend"]);
 
-/** Only a shape passed directly to a Zod object builder. Other object literals can hold whole schemas. */
 const noRequiredUnknownKey = defineRule({
   create: (context) => ({
     CallExpression(node) {
@@ -48,5 +50,8 @@ const noRequiredUnknownKey = defineRule({
 
 export default definePlugin({
   meta: { name: "workspace" },
-  rules: { "no-required-unknown-key": noRequiredUnknownKey }
+  rules: {
+    "no-comments": noCommentsRule(resolve(import.meta.dirname, "..")),
+    "no-required-unknown-key": noRequiredUnknownKey
+  }
 });

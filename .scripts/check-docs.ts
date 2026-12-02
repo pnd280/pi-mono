@@ -1,7 +1,3 @@
-// Check workspace Markdown: relative links resolve with exact case and their heading anchors exist, inline `Class.prototype.member` names exist in the file's package source or the installed Pi declarations, and every "Last verified against Pi x.y.z" line names the installed Pi version.
-// Outside .agents/ and .resources/, also check the conventions that docs/documentation.md and docs/agents/testing.md#package-testing-guide state for bullet labels, package testing guides, compatibility docs, and extension README jsonc blocks.
-// Every run also checks each "N extensions" count in README.md and docs/assets/hero.html against packages/extensions/.
-// Usage: node .scripts/check-docs.ts [files...]   (default: all Git-visible Markdown)
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -32,17 +28,14 @@ function markdownFiles(): string[] {
     .map((file) => join(root, file));
 }
 
-// The 1-based line of a match index.
 function lineAt(text: string, index: number): number {
   return text.slice(0, index).split("\n").length;
 }
 
-// Git for Windows checks out CRLF by default; the line-anchored patterns below expect LF.
 function readMarkdown(file: string): string {
   return readFileSync(file, "utf8").replace(/\r\n?/g, "\n");
 }
 
-// macOS and Windows file systems ignore case, but Linux and GitHub links do not. Inside the workspace, each path segment must match a directory entry exactly.
 function exists(path: string): boolean {
   if (!existsSync(path)) return false;
   const local = relative(root, path);
@@ -58,19 +51,16 @@ function exists(path: string): boolean {
   return true;
 }
 
-// Fenced blocks, including indented ones in list items, hold examples, not headings or links. Blank lines replace them, so line numbers stay valid.
 function withoutFences(text: string): string {
   return text.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[`~]*[ \t]*$/gm, (block) =>
     block.replace(/[^\n]/g, "")
   );
 }
 
-// Inline code holds examples, not links.
 function prose(text: string): string {
   return withoutFences(text).replace(/`[^`\n]*`/g, "");
 }
 
-// GitHub-style heading slugs, numbered on repeats. Inline code text stays in the slug.
 const anchorCache = new Map<string, Set<string>>();
 
 function anchors(file: string): Set<string> {
@@ -102,7 +92,6 @@ function anchors(file: string): Set<string> {
   return found;
 }
 
-// Docs name test seams and patched host methods as `Class.prototype.member`. The class must exist in the Markdown file's package source or in the installed Pi declarations, and declare the member.
 const prototypeName = /`([A-Za-z_$][\w$]*)\.prototype(?:\.([A-Za-z_$][\w$]*))?(?:\(\))?`/g;
 const memberName =
   /(?:^|[;\n])\s*(?:(?:public|private|protected|static|readonly|declare|abstract|override|async|accessor|get|set)\s+)*\*?([A-Za-z_$][\w$]*)\s*[?!]?\s*[(<:=;]/g;
@@ -124,7 +113,6 @@ function typeScriptFiles(directory: string, pattern: RegExp): string[] {
   return files;
 }
 
-// The package source, then the Pi host declarations.
 function declarationFiles(file: string): string[] {
   const files: string[] = [];
 
@@ -146,7 +134,6 @@ function declarationFiles(file: string): string[] {
   return files;
 }
 
-// Index just past the closing quote of the string or template literal that starts at `start`.
 function stringEnd(text: string, start: number): number {
   const quote = text[start];
   let index = start + 1;
@@ -156,7 +143,6 @@ function stringEnd(text: string, start: number): number {
   return index + 1;
 }
 
-// The member names of `class name` in `text`, read from the class body at its own nesting level, without strings or comments. Undefined when the text declares no such class.
 function classMembers(text: string, name: string): Set<string> | undefined {
   const declaration = new RegExp(String.raw`\bclass ${name}\b[^{]*\{`).exec(text);
 
@@ -228,19 +214,15 @@ function checkPrototypeNames(file: string, text: string, name: string): string[]
   return problems;
 }
 
-// Bullet labels follow the emphasis convention in docs/documentation.md#writing-for-scanning.
 const bulletLabel = /^[ \t]*(?:[-*+]|\d+\.)[ \t]+\*\*([^*\n]+?)(?::\*\*|\*\*:)/;
 const severityLabel = /^(Critical|High), (?:e2e|integration|unit)$/;
 
 type RegressScope = {
-  /** Heading level of the open "Must not regress" section, or 0. */
   level: number;
-  /** The list after a "Must not regress (...):" paragraph, before and after its first bullet. */
   intro: "pending" | "open" | undefined;
   seenHigh: boolean;
 };
 
-// Update the scope for this line, and return the bold label that starts its bullet, if any.
 function trackRegressScope(scope: RegressScope, line: string): string | undefined {
   const heading = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
 
@@ -304,7 +286,6 @@ function checkLabels(lines: string[], name: string): string[] {
   return problems;
 }
 
-// Package testing guides follow the template in docs/agents/testing.md#package-testing-guide.
 const testingSections = ["Must not regress", "Not tested", "Manual checks"];
 
 function checkTestingGuide(lines: string[], name: string): string[] {
@@ -335,7 +316,6 @@ function checkTestingGuide(lines: string[], name: string): string[] {
   return problems;
 }
 
-// Compatibility docs follow docs/documentation.md#writing-for-scanning.
 const verifiedLine = /^> Last verified against Pi \d+\.\d+\.\d+\b.* with .+\. Not covered: .+\.$/;
 
 function checkCompatibilityDoc(lines: string[], name: string): string[] {
@@ -367,7 +347,6 @@ function checkCompatibilityDoc(lines: string[], name: string): string[] {
   return problems;
 }
 
-// Extension README jsonc blocks follow docs/documentation.md#extension-readmes.
 function checkJsonc(text: string, name: string): string[] {
   return Array.from(text.matchAll(/^```jsonc\n([\s\S]*?)^```$/gm), ({ 1: body = "", index }) => {
     try {
@@ -414,7 +393,6 @@ function checkFile(file: string): string[] {
   )) {
     const at = `${name}:${lineAt(linkText, index)}`;
 
-    // URLs point outside the workspace.
     if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
 
     const [path = "", anchor] = target.split("#", 2);
@@ -445,7 +423,6 @@ function checkFile(file: string): string[] {
   return problems;
 }
 
-// A new extension must raise the count in the README and in the hero image source.
 function checkExtensionCount(): string[] {
   const count = workspacePackages().filter(({ area }) => area === "extension").length;
 

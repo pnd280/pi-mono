@@ -54,7 +54,6 @@ export class TodoWidget {
   private uiCtx: TodoWidgetUI | undefined;
   private widgetRegistered = false;
   private collapsed = false;
-  /** Last mode seen through Pi's live TUI reference; collapse applies only in fullscreen. */
   private tuiMode: TuiMode | undefined;
   private live = false;
   private generation = 0;
@@ -79,7 +78,6 @@ export class TodoWidget {
     this.suppressions.clear();
   }
 
-  /** Regular mode always shows the expanded widget; only confirmed fullscreen mode accepts collapse commands. */
   canCollapse(): boolean {
     if (!this.widgetRegistered) this.probeMode();
 
@@ -112,7 +110,6 @@ export class TodoWidget {
 
     if (!this.widgetRegistered) {
       const registrationEpoch = ++this.registrationEpoch;
-      // Pi constructs widget factories synchronously inside setWidget().
       this.widgetRegistered = true;
       this.uiCtx.setWidget(
         WIDGET_KEY,
@@ -157,7 +154,6 @@ export class TodoWidget {
 
               return { handled: true };
             },
-            // Theme and TUI-mode switches invalidate; clear cached ANSI and pick up the new mode.
             invalidate: () => {
               cache = undefined;
               if (isCurrent()) this.observeMode(tui.mode);
@@ -203,7 +199,6 @@ export class TodoWidget {
     this.tui = undefined;
   }
 
-  /** Prepare both outputs together, without retaining the full raw task snapshot. */
   private refreshPresentation() {
     const revision = this.controller.getRevision();
     const cached = this.presentation;
@@ -217,7 +212,6 @@ export class TodoWidget {
     return presentation;
   }
 
-  /** Without a registered widget, read the mode through a transient factory that Pi constructs synchronously. */
   private probeMode(): void {
     if (!this.live || !this.uiCtx) return;
 
@@ -247,7 +241,6 @@ export class TodoWidget {
   }
 }
 
-/** Own hierarchy selection and activity; styling and width stay live at render time. */
 function prepareTodoPresentation(tasks: readonly Task[]) {
   const hierarchy = deriveTaskHierarchy(tasks);
   if (!hierarchy) return undefined;
@@ -283,7 +276,6 @@ function prepareTodoPresentation(tasks: readonly Task[]) {
   if (hiddenActive > 0) overflowParts.push(`${hiddenActive} active`);
   const overflowText = `+${hidden.length} more (${overflowParts.join(", ")})`;
 
-  // Retain only selected presentation fields, not descriptions or metadata.
   const entries = projectTaskTreeEntries(visible, { hasTrailingRoot: overflowing }).map((entry) => {
     const task: Task = {
       id: entry.task.id,

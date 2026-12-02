@@ -54,7 +54,6 @@ export async function sdkSessionServices({
   return services;
 }
 
-/** Real SDK session for routing and tool policy, without an interactive host. */
 export async function sdkSessionFixture(factories: ((pi: ExtensionAPI) => void)[]) {
   const directory = await createValidationWorkspace("pi-smart-compact-sdk-");
   const cwd = join(directory, "work");

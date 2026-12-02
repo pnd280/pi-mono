@@ -8,7 +8,6 @@ import { expect, it } from "vite-plus/test";
 
 import { createWorkspace, launch } from "./workspace.ts";
 
-// One installed-CLI process checks print-mode passivity and the collection worker, then exits.
 it("stays passive in the installed CLI's print mode, processes large collections, and exits with an idle worker", async () => {
   const directory = await createWorkspace();
 

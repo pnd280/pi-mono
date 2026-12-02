@@ -36,7 +36,6 @@ import type {
 export type ViewerOptions = {
   ui: TUI;
   cwd: string;
-  /** Renderers for tools that Pi does not build in, by name. */
   tools: ReadonlyMap<string, ToolRenderers>;
 };
 
@@ -70,7 +69,6 @@ function expandable(component: Component): component is Expandable {
 
 type Renderers = ConstructorParameters<typeof ToolExecutionComponent>[4];
 
-/** Pi's renderers receive display copies; the recorded arguments and details stay exact. */
 function displayValue(value: unknown): unknown {
   if (typeof value === "string") return displayText(value);
   if (Array.isArray(value)) return value.map(displayValue);
@@ -107,7 +105,6 @@ function displayAssistant(message: AssistantMessage): AssistantMessage {
   };
 }
 
-/** Pi's chat components receive display copies of the child's text; the recorded message stays exact. */
 function displayMessage(message: TranscriptMessage): TranscriptMessage {
   switch (message.role) {
     case "assistant":
@@ -140,7 +137,6 @@ function displayMessage(message: TranscriptMessage): TranscriptMessage {
   }
 }
 
-/** For their renderers only: these tools never run here. */
 function builtInRenderers(cwd: string): Map<string, Renderers> {
   return new Map(
     [
@@ -156,9 +152,6 @@ function builtInRenderers(cwd: string): Map<string, Renderers> {
   );
 }
 
-/**
- * A child transcript in Pi's chat components. Calls never receive `setArgsComplete`, as in Pi's own history, so renderers do not read the current files. Scrolling, keyboard focus, and mounting belong to the caller.
- */
 export class TranscriptViewer extends Container {
   private rows = new Map<string, Row>();
   private expanded = false;
@@ -178,7 +171,6 @@ export class TranscriptViewer extends Container {
     });
   }
 
-  /** Reuse components by item key, so expansion and tool state survive refreshes. */
   private sync(): void {
     const rows = new Map<string, Row>();
     this.clear();
@@ -187,7 +179,6 @@ export class TranscriptViewer extends Container {
       const row = item.kind === "tool" ? this.tool(item) : this.message(item);
       if (!row) continue;
       rows.set(item.key, row);
-      // Pi's chat separates these messages from the row above them.
       const role = row.kind === "message" ? row.message.role : "";
       if (
         (role === "user" && this.children.length > 0) ||
@@ -207,7 +198,6 @@ export class TranscriptViewer extends Container {
     const row = { kind: "message" as const, message: item.message, streaming: item.streaming };
 
     if (reused) {
-      // A streaming message changes in place; saved messages arrive as new objects.
       const same =
         reused.message === item.message
           ? !item.streaming
@@ -235,7 +225,6 @@ export class TranscriptViewer extends Container {
   private tool(item: Extract<TranscriptItem, { kind: "tool" }>): Row {
     const { call, output, partial } = item;
     const previous = this.rows.get(item.key);
-    // The package's own cards escape recorded values as they do in the main chat; Pi's renderers receive display copies.
     const own = this.options.tools.has(call.name);
     const shown = (value: unknown) => (own ? value : displayValue(value));
     let reused = previous?.kind === "tool" && previous.name === call.name ? previous : undefined;
@@ -334,7 +323,6 @@ function messageComponent(
       return text ? new UserMessageComponent(text) : undefined;
     }
 
-    // Pi's default box, without extension renderers.
     case "custom":
       return message.display ? new CustomMessageComponent(message, undefined) : undefined;
     case "compactionSummary":

@@ -26,10 +26,8 @@ test.for(cases)("$reader rejects the $kind without blocking", async ({ reader, k
   if (kind === "FIFO") await exec("mkfifo", [path], { timeout: STEP_TIMEOUT_MS });
   else if (reader === "history") {
     await writeFile(path, '{"type":"session","id":"recorded","cwd":"/fixture"}\n');
-    // Sparse padding is an unfinished final line, so parsing alone cannot reject the size.
     await truncate(path, 64 * 1024 * 1024 + 1);
   } else {
-    // Without the byte limit this is a valid, stale PID, despite its leading zeroes.
     await writeFile(path, "2147483647".padStart(1025, "0"));
   }
 
@@ -44,7 +42,6 @@ test.for(cases)("$reader rejects the $kind without blocking", async ({ reader, k
       ? "Subagent session history is unavailable"
       : "Task is running in another process";
 
-  // A blocking FIFO open must be killable without leaving a Vitest filesystem worker stuck.
   await exec(
     process.execPath,
     [

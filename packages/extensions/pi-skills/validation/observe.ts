@@ -11,7 +11,6 @@ export default function observe(pi: ExtensionAPI): void {
     );
     ctx.ui.notify(`Captured: ${JSON.stringify(event.text)}`, "info");
 
-    // Stop before the agent: completion and expansion checks need no model request.
     return { action: "handled" };
   });
 

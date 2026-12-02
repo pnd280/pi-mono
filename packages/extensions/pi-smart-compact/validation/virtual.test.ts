@@ -22,7 +22,6 @@ it.each([
       join(agentDir, "settings.json"),
       JSON.stringify({
         "ext.pi-smart-compact": {
-          // A virtual conversation model matches its own ID, not the routed physical model.
           rules: [
             selectedVirtual
               ? { match: "^compact-virtual/router$", thinkingLevel: "low" }
@@ -47,7 +46,6 @@ it.each([
     if (!summaryModel) throw new Error("Missing summary model");
     const route = vi.fn<Parameters<typeof session.modelRuntime.registerVirtualModel>[0]["route"]>(
       async () => {
-        // Cross an asynchronous routing boundary before rejecting or cancelling.
         await Promise.resolve();
         if (outcome === "rejection") throw new Error("Summary route rejected");
         if (outcome === "cancellation") session.abortCompaction();

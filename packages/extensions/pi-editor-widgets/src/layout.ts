@@ -9,7 +9,6 @@ const widgetIdSchema = z
   .max(4096)
   .regex(/^(?:builtin:.+|(?:widget|status):.*)$/su);
 
-/** Git runs only for a placed widget, so git changes start hidden. */
 const defaultHidden = ["builtin:git-changes"];
 const maxHidden = 10000;
 
@@ -24,7 +23,6 @@ export const layoutSchema = z
   })
   .strict()
   .superRefine((layout, ctx) => {
-    // Rows may repeat a contribution elsewhere; hidden means placed nowhere.
     const placed = new Set<string>();
 
     for (const region of regions)
@@ -37,7 +35,6 @@ export const layoutSchema = z
         for (const id of ids) placed.add(id);
       }
 
-    // Resolving a layout adds the default-hidden IDs, which must not push a valid layout over the limit.
     if (layout.hidden.filter((id) => !defaultHidden.includes(id)).length > maxHidden)
       ctx.addIssue({ code: "custom", message: "Too many hidden widget IDs." });
     if (new Set(layout.hidden).size !== layout.hidden.length)
@@ -73,7 +70,6 @@ function listedIds(layout: Layout): Set<string> {
   ]);
 }
 
-/** Unlisted contributions retain defaults, hidden ones included; empty regions do not implicitly hide future registrations. */
 export function resolveLayout(
   saved: Layout | undefined,
   contributions: readonly Placement[]
@@ -103,7 +99,6 @@ export function resolveLayout(
     else widgets.push(contribution);
   }
 
-  // Sorted in code unit order, so the placement follows neither the registration order of extensions nor the locale. IDs are unique here, so no two compare equal.
   for (const { id, region } of widgets.sort((a, b) => (a.id < b.id ? -1 : 1)))
     layout[region].push([id]);
 

@@ -19,16 +19,12 @@ import {
 
 type InputChainAPI = Pick<ExtensionAPI, "events" | "on">;
 
-/** Receives the input as it reached the chain. Its return value is ignored. */
 type InputObserver = ExtensionHandler<InputEvent>;
 
-/** Returns Pi's `input` result. `transform` feeds the next transform; `handled` ends the chain. */
 type InputTransform = ExtensionHandler<InputEvent, InputEventResult>;
 
 type InputChainParticipant = {
-  /** Runs before every transform, in participant ID order. Returns a function that removes it. */
   observe(observer: InputObserver): () => void;
-  /** Runs in ascending rank after all observers. Returns a function that removes it. */
   transform(rank: number, transform: InputTransform): () => void;
 };
 
@@ -40,23 +36,19 @@ type Shared = {
   transforms: Registry<InputTransform>;
 };
 
-// Increase when the shared object's shape or behaviour changes.
 const protocol = { name: "input-chain", version: 1 };
 
-/** Call during the extension factory. The first live participant's `input` handler runs the chain. */
 export function joinInputChain(pi: InputChainAPI, options: { id: string }): InputChainParticipant {
   const shared = rendezvous(pi.events, protocol, install);
   const participant = shared.roster.join(options.id);
   pi.on("session_start", (_event, ctx) => shared.roster.arrive(participant, pi.events, ctx));
   pi.on("input", (event, ctx) => {
-    // After a version mismatch, each participant runs only its own chain.
     if (shared.host.disabled(pi.events)) return runChain(shared, participant, event, ctx);
 
     return shared.emissions.first(ctx) ? runChain(shared, undefined, event, ctx) : undefined;
   });
 
   return {
-    // Observers share one rank, so participant ID and registration order decide.
     observe: (observer) => shared.observers.register(participant, 0, observer),
     transform: (rank, transform) => shared.transforms.register(participant, rank, transform)
   };
@@ -72,7 +64,6 @@ function install(host: Host): Shared {
   };
 }
 
-/** Follows Pi's own input chain: a fresh event per callback, and errors do not stop it. */
 async function runChain(
   shared: Shared,
   only: Participant | undefined,

@@ -44,7 +44,6 @@ type StatusPrototype = { setExtensionStatus: ExtensionContext["ui"]["setStatus"]
 
 export const inspectedPiVersion = "1.7.0";
 
-// Inspected Pi 1.7.0 API and bundled CLI sources, respectively.
 const hostHashes = {
   switchTuiMode: new Set([
     "4c55709bec688976c349f551d78820054d9ee12e6463eaebc871ecce003cd9c4",
@@ -71,14 +70,12 @@ const rendererHashes = new Set([
   "c608d3997f2bdb3f0fd6021ecb900954835d9e1a44f8b18d984071b88ee10bc8"
 ]);
 
-/** Unknown wrappers need the inspected version; provenance alone cannot identify native code. */
 function widgetHostMethodsCompatible(host: object): boolean {
   return Object.entries(hostHashes).every(([name, hashes]) =>
     hookCompatible(Reflect.get(host, name), hashes, inspectedPiVersion)
   );
 }
 
-/** Check the actual renderer again whenever Pi replaces it. */
 export function widgetRendererCompatible(renderer: object): boolean {
   return hookCompatible(Reflect.get(renderer, "doRender"), rendererHashes, inspectedPiVersion);
 }
@@ -122,7 +119,6 @@ function compatible(value: unknown): value is WidgetHost {
   );
 }
 
-/** A synchronous no-op probe also works when /reload retains Pi's original UI closures. */
 export function findWidgetHost(ui: ExtensionContext["ui"]) {
   const prototype: object = InteractiveMode.prototype;
   if (
@@ -131,7 +127,6 @@ export function findWidgetHost(ui: ExtensionContext["ui"]) {
     !widgetRendererCompatible(TuiAltScreen.prototype)
   )
     return undefined;
-  // Only this private method boundary is asserted; its receiver is checked before use.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const target = prototype as StatusPrototype;
   const original = target.setExtensionStatus;
@@ -143,7 +138,6 @@ export function findWidgetHost(ui: ExtensionContext["ui"]) {
   try {
     hooks.replace(target, "setExtensionStatus", function (this: unknown, id, text) {
       if (active && id === key) {
-        // Pi's public UI does not expose the host, and it is validated after the hook is restored.
         // oxlint-disable-next-line typescript/no-this-alias
         found = this;
 
@@ -152,7 +146,6 @@ export function findWidgetHost(ui: ExtensionContext["ui"]) {
 
       original.call(this, id, text);
     });
-    // Intercept before the native status registry or requestRender is touched. An unknown host can at worst clear this unique, never-registered key; no existing content is removed.
     ui.setStatus(key, undefined);
   } finally {
     active = false;

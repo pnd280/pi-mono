@@ -12,7 +12,6 @@ import { truncationNotices } from "../../truncation.ts";
 
 const TOOL_NAME = "codemode";
 const SOURCE_PATH = "builtin:codemode";
-// Pi writes this header as the first text block of a script result; rejected options have no header.
 const SCRIPT_HEADER = /^Script (completed|failed)\nWall time [\d.]+ seconds\nOutput:\n$/;
 
 const argsSchema = z.strictObject({ code: z.string() });
@@ -51,7 +50,6 @@ const codemodeDisplayAdapter: ToolDisplayAdapter = {
   family: "invocation",
   supports: (args) => argsSchema.safeParse(args).success,
   headingVerbs: () => ({ action: "Script", pending: "Running script", complete: "Ran script" }),
-  // The verbs name the tool; the script itself renders as code.
   invocation: () => [],
   code(args) {
     const code = argsSchema.safeParse(args).data?.code;
@@ -63,7 +61,6 @@ const codemodeDisplayAdapter: ToolDisplayAdapter = {
       .safeParse(result.details)
       .data?.calls.map(({ status, ...call }) => ({ ...call, status: statuses[status] }));
   },
-  // Pi's duration replaces the hidden header's wall time.
   summary: (_result, { durationMs }) =>
     durationMs === undefined
       ? undefined
@@ -73,7 +70,6 @@ const codemodeDisplayAdapter: ToolDisplayAdapter = {
 
     return [{ kind: isError ? "error" : "output", text }];
   },
-  // Pi saves the output only when it truncates it.
   notices(result, expanded) {
     const path = expanded
       ? undefined
@@ -81,12 +77,10 @@ const codemodeDisplayAdapter: ToolDisplayAdapter = {
 
     return path ? truncationNotices("Script", path) : [];
   },
-  // Count each script once; the transcript adds its nested file changes.
   summaryItems: () => [{ category: scriptCategory.id }],
   summaryCategories: [scriptCategory]
 };
 
-/** Match Pi's built-in `codemode` registration; SDK and replacement registrations stay unmatched. */
 export function builtinCodemodeAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
   if (
     tool?.name !== TOOL_NAME ||

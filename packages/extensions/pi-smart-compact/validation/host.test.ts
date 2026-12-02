@@ -57,7 +57,6 @@ function checkModelOverride(session: AgentSession, modelOverride: string | undef
   });
 }
 
-// The third run follows a reload to "{}", so it also covers native selection without settings.
 it("continues through native SDK compaction, replacement, and reload", async () => {
   const directory = await createValidationWorkspace("pi-smart-compact-host-");
   const cwd = join(directory, "work");
@@ -253,7 +252,6 @@ it("continues through native SDK compaction, replacement, and reload", async () 
       }
 
       if (run === 1) {
-        // Removing the override takes effect at reload, without keeping a stale model.
         await writeFile(join(agentDir, "settings.json"), "{}");
         await runtime.session.reload();
         expectedSummaryModel = expectedMainModel;

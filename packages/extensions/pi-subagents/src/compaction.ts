@@ -5,7 +5,6 @@ import { TASKS_MESSAGE } from "./constants.ts";
 import type { Jobs } from "./jobs/registry.ts";
 import type { Tasks } from "./tasks/registry.ts";
 
-/** Direct tasks, and the jobs on this ancestry when `jobs` is set. */
 export function remindTasks(pi: ExtensionAPI, tasks: Tasks, jobs: Jobs | undefined): void {
   const items = tasks.tree
     .direct()

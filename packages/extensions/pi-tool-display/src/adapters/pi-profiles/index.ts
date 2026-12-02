@@ -13,7 +13,6 @@ const profilesToolSearchDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-profiles:tool_search"
 };
 
-/** Pure: the transition text of a `pi-profiles.notice` message; undefined when its details are invalid. */
 export function profileNoticeText(details: unknown): string | undefined {
   const notice = profileNoticeSchema.safeParse(details).data;
   if (!notice) return undefined;
@@ -36,7 +35,6 @@ export function profileNoticeText(details: unknown): string | undefined {
   }
 }
 
-/** pi-profiles registers Pi's own `tool_search` in place of the built-in, so its calls look the same. */
 export function piProfilesAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
   if (
     tool?.name !== "tool_search" ||

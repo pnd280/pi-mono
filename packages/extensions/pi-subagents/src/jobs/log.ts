@@ -11,17 +11,13 @@ import { decodeUtf8Window } from "@pi-mono/utils/utf8";
 
 import { asError } from "../child/platform.ts";
 
-/** The one wording of both omission markers, so that the writer and the reader agree. */
 const OMITTED = "Earlier output omitted";
 
-/** Marks a tail that starts after the beginning of the log. */
 const EARLIER_OUTPUT = `[${OMITTED}]`;
 
-/** The first line of a compacted log file, with the cumulative count of omitted bytes. */
 const omittedHeader = (bytes: bigint) => `[${OMITTED}: ${bytes} bytes]\n`;
 const OMITTED_HEADER = new RegExp(`^\\[${OMITTED}: \\d+ bytes\\]\\n`);
 
-/** A byte-bounded output window, with no partial leading UTF-8 character. */
 export function formatLogTail(
   window: Buffer,
   clipped: boolean,
@@ -33,14 +29,10 @@ export function formatLogTail(
   return clipped || result.truncated ? `${EARLIER_OUTPUT}\n${result.content}` : result.content;
 }
 
-/**
- * The end of a job's log file: at most `maxBytes` and `maxLines` of output, plus omission markers. It reads the file's last bytes and its first 128 bytes, never follows a link, and never blocks on a special file. On Windows, the open can follow a link that replaced the path after `lstat`, but only the same regular file is read.
- */
 export async function readLogTail(
   path: string,
   { maxBytes = DEFAULT_MAX_BYTES, maxLines = DEFAULT_MAX_LINES } = {}
 ): Promise<string> {
-  // Windows has no O_NOFOLLOW or O_NONBLOCK, so the opened file must also be the regular file that lstat found. Big integers keep 64-bit NTFS file IDs exact.
   const entry = await lstat(path, { bigint: true });
   if (!entry.isFile()) throw new Error("Job log is not a regular file");
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -56,7 +48,6 @@ export async function readLogTail(
     const window = buffer.subarray(0, bytesRead);
     const clipped = size > length;
     const text = formatLogTail(window, clipped, { maxBytes, maxLines });
-    // The viewer's smaller window must retain the disk omission count from the file's header.
     const header = Buffer.alloc(Math.min(size, 128));
     const head = await handle.read(header, 0, header.length, 0);
     const marker = OMITTED_HEADER.exec(header.subarray(0, head.bytesRead).toString("utf8"))?.[0];
@@ -67,11 +58,9 @@ export async function readLogTail(
   }
 }
 
-/** Includes the omission marker. Compact to half the limit to avoid rewriting on every chunk. */
 const MAX_LOG_BYTES = 16 * 1024 * 1024;
 const RETAIN_LOG_BYTES = MAX_LOG_BYTES / 2;
 
-/** A private, bounded log. All writes and compactions use the original handle, never its path. */
 export class JobLog extends Writable {
   private handle: FileHandle | undefined;
   private size = 0;
@@ -144,7 +133,6 @@ export class JobLog extends Writable {
     this.omitted += BigInt(this.size - this.headerBytes + data.length - tail.length);
     const header = Buffer.from(omittedHeader(this.omitted));
     const retained = Buffer.concat([header, tail]);
-    // Shorten first: even a stalled or failed rewrite cannot grow the file beyond the cap.
     await handle.truncate(retained.length);
     await this.writeAll(handle, retained, 0);
     this.headerBytes = header.length;

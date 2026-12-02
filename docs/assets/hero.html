@@ -1,16 +1,4 @@
 <!doctype html>
-<!--
-  README hero for pi-mono. The PNGs next to this file are screenshots of it. The website copies the sample session in apps/website/src/components/session-panel.tsx and loads the fonts from fonts/; update both when you change them.
-  Re-render both from the repository root:
-
-  for theme in dark light; do
-    google-chrome --headless=new --hide-scrollbars --force-device-scale-factor=2 \
-      --window-size=1280,440 --default-background-color=00000000 \
-      --screenshot="docs/assets/hero-$theme.png" "file://$PWD/docs/assets/hero.html?theme=$theme"
-  done
-
-  Fonts in fonts/ are unmodified SIL OFL 1.1 files: JetBrains Mono from github.com/JetBrains/JetBrainsMono, and Departure Mono as served by pi.dev. The Pi logo is https://pi.dev/logo-auto.svg, cropped to its artwork.
--->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -36,7 +24,6 @@
         src: url("fonts/DepartureMono-Regular.woff2") format("woff2");
       }
 
-      /* Colours follow pi.dev's dark (:root) and light ([data-theme="light"]) tokens. */
       :root {
         --bg: #161d27;
         --grid: #d5e1f212;
@@ -104,7 +91,6 @@
         justify-content: center;
         width: 420px;
       }
-      /* Departure Mono is drawn on an 11 px grid; multiples of 11 px keep its pixels sharp. */
       .intro h1 {
         margin: 28px 0 22px;
         font:
@@ -134,7 +120,6 @@
         font-size: 18px;
         line-height: 26px;
       }
-      /* pi-tool-display's diff panel: tinted strips and changed rows, one column of padding. */
       .diff {
         display: block;
         padding: 0 0.6em;

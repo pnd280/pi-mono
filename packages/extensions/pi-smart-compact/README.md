@@ -113,3 +113,4 @@ Invalid settings, or a missing instruction or docs file, make `compact` unavaila
 - [Failed attempts](docs/requests.md#failed-attempts): behaviour when a summary model or overflow recovery fails.
 - [Test coverage](docs/testing.md): invariants and test placement.
 - [Pi compatibility](docs/pi-compatibility.md): supported Pi versions and host contracts to verify on upgrade.
+- [Route summaries without leaking conversation credentials](docs/adr/0001-route-summaries-without-leaking-credentials.md): how a rule identifies the trigger, and how routed requests keep conversation credentials out.

@@ -106,7 +106,6 @@ it("keeps a selected-source result unchanged through public cards", () => {
     renderers.renderCall(args, theme, context).render(100);
     const output = renderers.renderResult(result, context, theme, context).render(100).join("\n");
 
-    // The selected-source path renders the source without the model-only preview.
     if (expanded) {
       expect(output).toContain("界tail");
       expect(output).not.toContain("Selected source preview");

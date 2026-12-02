@@ -43,7 +43,6 @@ const cases: {
   automaticError?: RegExp;
   summaries: number;
 }[] = [
-  // "automatic only" omits applyToManual and "retry" omits applyToAuto, so both opt-in defaults stay covered.
   {
     name: "automatic only",
     config: { ...override, applyToAuto: true },
@@ -79,7 +78,6 @@ const cases: {
     automaticFocus: fileFocus,
     summaries: 2
   },
-  // Unrelated summaries and a stream callback retained past its attempt run while every override is active.
   {
     name: "unrelated summary",
     config: {
@@ -94,7 +92,6 @@ const cases: {
     automaticFocus: fileFocus,
     summaries: 1
   },
-  // Also checks the late abort alone: the branch leaf must stay unchanged (recordSummaryBeforeCompaction, src/native.ts).
   {
     name: "late abort with retained append",
     config: {},
@@ -247,7 +244,6 @@ it.each(cases)(
       );
 
       const fixture = (pi: ExtensionAPI) => {
-        // Resolve non-empty credentials so the spy can detect pre-resolved request options.
         pi.registerProvider({
           ...faux.provider,
           auth: {
@@ -316,7 +312,6 @@ it.each(cases)(
       });
       const session = runtime.session;
       const stream = session.agent.streamFunction;
-      // Pi's session stream resolves auth itself, so a summary must not pass pre-resolved credentials, which the runtime would take as an explicit API key over a stored OAuth login.
       const preResolved: string[] = [];
       const runtimeStream = session.modelRuntime.streamSimple.bind(session.modelRuntime);
       vi.spyOn(session.modelRuntime, "streamSimple").mockImplementation(
@@ -352,7 +347,6 @@ it.each(cases)(
       if (lateAbort) {
         const summarize: unknown = Reflect.get(session, "_runDefaultCompaction");
         assert.ok(typeof summarize === "function");
-        // Abort after generation resolves but before Pi performs its final abort check.
         Reflect.set(session, "_runDefaultCompaction", async (...args: unknown[]) => {
           const result: unknown = await Reflect.apply(summarize, session, args);
 
@@ -467,10 +461,8 @@ it.each(cases)(
         }
       };
 
-      // Automatic compaction follows applyToAuto independently of manual attempts.
       await checkAutomatic(automaticError);
 
-      // Reload removes both routes without changing the conversation model.
       reloaded = true;
       await writeFile(settingsPath, "{}");
       await session.reload();

@@ -11,12 +11,10 @@ export class TodoController {
     return this.state.tasks.map(cloneTask);
   }
 
-  /** Monotonic change marker letting presentation layers cache derived snapshots. */
   getRevision(): number {
     return this.revision;
   }
 
-  /** The one entry for `todo` tool input. An invalid parameter shape throws. */
   apply(input: unknown): Pick<TaskMutationResult, "content" | "details"> {
     const parsed = todoInputSchema.safeParse(input);
     if (!parsed.success) throw new Error("Invalid todo parameters");

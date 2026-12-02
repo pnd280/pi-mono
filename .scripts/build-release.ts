@@ -1,5 +1,3 @@
-// Build the tree of the `release` branch: one Pi package that holds every extension and that `pi install git:…` can install with npm, pnpm, or Bun. Then install a copy as Pi does and start the Pi CLI with every extension.
-// Usage: node .scripts/build-release.ts   (writes .tmp/release)
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
@@ -22,7 +20,6 @@ const output = join(root, ".tmp/release");
 
 rmSync(output, { recursive: true, force: true });
 
-// Apps are not released. Shared packages go under lib/ and extensions under extensions/. Package names stay the same, so imports between packages resolve through the links that the package manager creates.
 const sources = workspacePackages().flatMap(({ area, name, directory }) =>
   area === "app"
     ? []
@@ -47,7 +44,6 @@ function writeJson(path: string, value: object): void {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-// Lint keeps runtime modules from importing tests, test fixtures, and validation fixtures.
 const developmentFile = /\.test\.ts$|^test-fixture\.ts$|^AGENTS\.md$|^tsconfig\.json$/;
 
 function prune(directory: string): void {
@@ -63,7 +59,6 @@ function prune(directory: string): void {
   }
 }
 
-// `pnpm pack` replaces `workspace:` and `catalog:` specifiers, which npm rejects, with versions.
 const packResultSchema = z.object({ filename: z.string() });
 const extensionManifestSchema = z.object({ pi: z.object({ extensions: z.array(z.string()) }) });
 const extensionEntries: string[] = [];
@@ -97,7 +92,6 @@ try {
   rmSync(tarballs, { recursive: true, force: true });
 }
 
-// npm and Bun read `workspaces`; pnpm reads pnpm-workspace.yaml. pnpm 12 ignores the `--config.auto-install-peers=false` flag that Pi passes, then installs the Pi host packages and fails on their build scripts, so the workspace file turns peer installs off.
 const { version } = z.object({ version: z.string() }).parse(readObject(join(root, "package.json")));
 
 writeJson(join(output, "package.json"), {
@@ -127,7 +121,6 @@ writeFileSync(
   ].join("\n")
 );
 
-// Check a copy outside the workspace, where imports cannot fall back to the workspace's node_modules. Pi supplies only some entry points of its host packages to extensions.
 const check = mkdtempSync(join(tmpdir(), "pi-mono-release-check-"));
 
 try {
@@ -135,13 +128,11 @@ try {
   const agentDir = join(check, "agent");
   cpSync(output, release, { recursive: true });
 
-  // Pi runs this command after it clones a git package, unless the user sets `npmCommand`.
   execFileSync("npm", ["install", "--omit=dev", "--legacy-peer-deps"], {
     cwd: release,
     stdio: "inherit"
   });
 
-  // Use the CLI because it maps host packages differently from the SDK. The CLI exits with an error when an extension fails to load.
   const pi = join(root, "node_modules/.bin/pi");
   const provider = join(import.meta.dirname, "release-check-provider.ts");
   const reply = execFileSync(

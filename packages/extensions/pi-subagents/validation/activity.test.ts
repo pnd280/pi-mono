@@ -20,7 +20,6 @@ test.skipIf(process.platform !== "linux")(
       const tasks = await taskList(host);
       const task = tasks.find((item) => item.description === "Read activity task")!;
 
-      // Open only a disposable copy; the source conversations must remain unchanged.
       const original = await readFile(task.session_file, "utf8");
       const sessionFile = `${directory}/source-session.jsonl`;
       await copyFile(task.session_file, sessionFile);
@@ -50,7 +49,6 @@ test.skipIf(process.platform !== "linux")(
         });
         await bounded(run.connection.request({ type: "get_state" }), "child state");
         await expect.poll(() => run.connection.pendingCount, { timeout: STEP_TIMEOUT_MS }).toBe(0);
-        // The reader follows this run as `Tasks` would report it; the run itself is real.
         const live: TaskRecord = { ...task, session_file: sessionFile, run_id: runId };
         const records = new Map([
           [live.task_id, live],
@@ -78,7 +76,6 @@ test.skipIf(process.platform !== "linux")(
         const views: { dispose(): void }[] = [];
 
         try {
-          // Hold actual RPC bytes while the view's first read is in flight.
           run.connection.process.stdout.pause();
           for (const listener of listeners) listener({ kind: "run", record: live, run });
           const first = reader.observe(live.task_id);
@@ -103,11 +100,9 @@ test.skipIf(process.platform !== "linux")(
           expect(replacementMessages).not.toContain("activity-read");
 
           run.connection.process.stdout.resume();
-          // The reader's live source can read again after the first view is disposed.
           await expect
             .poll(() => snapshots, { timeout: STEP_TIMEOUT_MS })
             .toBeGreaterThanOrEqual(1);
-          // A subsequent round trip also lets the earlier snapshot continuation finish.
           await bounded(run.connection.request({ type: "get_state" }), "child state");
           expect(first.transcript).toBeUndefined();
           expect(first.unavailable).toBeUndefined();

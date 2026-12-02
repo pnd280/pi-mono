@@ -128,3 +128,4 @@ For key names, see [Pi key syntax](https://pi.dev/docs/latest/keybindings#key-sy
 - [Terminal checks](docs/validation.md): manual checks for cards, the panel, and viewers.
 - [Test fixtures](validation/README.md): writing and changing e2e fixtures.
 - [Maintainer compatibility checklist](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.
+- [README banner](docs/assets/README.md): re-rendering the banner screenshots and the banner layout.

@@ -1,6 +1,5 @@
 @import "tailwindcss";
 
-/* The README hero (docs/assets/hero.html) owns these font files and their licence note. */
 @font-face {
   font-family: "JetBrains Mono";
   font-display: swap;
@@ -20,7 +19,6 @@
   src: url("../../../docs/assets/fonts/DepartureMono-Regular.woff2") format("woff2");
 }
 
-/* Colours follow pi.dev's dark and light tokens, as in the README hero. */
 :root {
   color-scheme: dark;
   --bg: #161d27;

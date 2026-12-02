@@ -14,7 +14,6 @@ import type { Supervisor } from "./supervisor.ts";
 
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
 
-/** Cancels tree navigations and forks after pi-subagents' pre-event handlers run. */
 const cancelChange = fileURLToPath(new URL("./cancel-change.ts", import.meta.url));
 
 async function leaf(host: Supervisor): Promise<string | null> {
@@ -24,7 +23,6 @@ async function leaf(host: Supervisor): Promise<string | null> {
   return response.data.leafId;
 }
 
-/** The first notification of a `/subagents` command; Pi answers a handled command after it returns. */
 async function notification(host: Supervisor, command: string): Promise<string> {
   const mark = host.records.length;
   await host.request({ type: "prompt", message: `/subagents ${command}` });
@@ -46,7 +44,6 @@ function isJobEnd(record: RpcRecord): boolean {
   );
 }
 
-/** After the cancelled change, `list` and a new `subagent` call work again. */
 async function expectTasksWork(
   host: Supervisor,
   expect: ExpectStatic,
@@ -61,7 +58,6 @@ async function expectTasksWork(
   expect(second.isError).toBe(false);
 }
 
-// One host runs all cancelled changes: each step takes its own record mark or result count.
 test("keeps tasks and delivers waiting job results once after cancelled navigations and forks", async ({
   expect
 }) => {
@@ -71,7 +67,6 @@ test("keeps tasks and delivers waiting job results once after cancelled navigati
       await host.prompt("reply");
       const anchor = (await host.entries()).at(-1)!.id;
 
-      // A cancelled tree navigation keeps the task binding.
       await host.prompt("delegate-reply");
       const first = (await host.results()).at(-1)!;
       expect(first.isError).toBe(false);
@@ -88,7 +83,6 @@ test("keeps tasks and delivers waiting job results once after cancelled navigati
         "the cancelled navigation"
       );
 
-      // A cancelled parent fork keeps the task binding.
       const beforeFork = (await host.results()).at(-1)!;
       const { sessionId } = await host.state();
       await host.request({ type: "prompt", message: `/fixture-parent-fork ${anchor}` });
@@ -101,7 +95,6 @@ test("keeps tasks and delivers waiting job results once after cancelled navigati
         "the cancelled fork"
       );
 
-      // A job result that waited across a cancelled navigation arrives once in the next run.
       await host.prompt("job-barrier");
       expect(await host.jobResults()).toHaveLength(0);
       await host.request({ type: "prompt", message: `/fixture-tree ${anchor}` });
@@ -112,18 +105,14 @@ test("keeps tasks and delivers waiting job results once after cancelled navigati
         .object({ jobs: z.array(z.object({ outcome: z.string().nullable() })) })
         .parse(JSON.parse(await notification(host, "jobs")));
       expect(listed.jobs).toEqual([{ outcome: "completed" }]);
-      // The result waits for the next run.
       expect(await host.jobResults()).toHaveLength(0);
       await host.prompt("reply");
       expect(await host.jobResults()).toHaveLength(1);
 
-      // A pending fork ends a hold_run wait, and the job result arrives once in the next run.
       await rm(join(directory, "work", "job-release"));
       const after = host.records.length;
-      // After this reply, the run waits for the held job, which waits for its barrier.
       await host.reply("held-job-barrier");
       expect(host.records.slice(after).some(replies("background results 0"))).toBe(true);
-      // The provider marks the first wait that the held job holds; the run has not settled since.
       await expect
         .poll(
           () =>
@@ -143,7 +132,6 @@ test("keeps tasks and delivers waiting job results once after cancelled navigati
       const ended = host.records.length;
       await release(directory, "job-release");
       await host.wait(isJobEnd, ended);
-      // The result waits for the next run.
       expect(await host.jobResults()).toHaveLength(1);
       await host.prompt("reply");
       expect(await host.jobResults()).toHaveLength(2);

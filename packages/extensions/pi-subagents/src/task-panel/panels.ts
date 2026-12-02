@@ -9,7 +9,6 @@ import type { Jobs } from "../jobs/registry.ts";
 import type { Tasks } from "../tasks/registry.ts";
 import type { TaskPanel } from "./panel.ts";
 
-// The panel and its viewers load at the first open.
 const loadPanel = lazyImport(() => import("./panel.ts"));
 
 const detailOverlay = {
@@ -18,12 +17,10 @@ const detailOverlay = {
   maxHeight: "100%"
 } satisfies OverlayOptions;
 
-/** Opens one task panel at a time, until its tasks or jobs stop. */
 export class Panels {
   private controller = new AbortController();
   private panel: TaskPanel | undefined;
   private opened: Promise<void> | undefined;
-  /** The latest selection requested before the panel exists. */
   private select: ((panel: TaskPanel) => void) | undefined;
 
   constructor(
@@ -39,7 +36,6 @@ export class Panels {
     return this.show(taskId ? (panel) => panel.open(taskId) : undefined);
   }
 
-  /** Opens the panel at a job's log. */
   openJob(jobId: string): Promise<void> {
     this.jobs.owned(jobId);
 
@@ -59,7 +55,6 @@ export class Panels {
     this.select = select;
     this.opened = loadPanel()
       .then(({ TaskPanel }) => {
-        // The session can end while the panel loads; a panel built then would keep its timer.
         if (this.controller.signal.aborted) return;
 
         return openResponsiveCustomUI({
@@ -87,7 +82,6 @@ export class Panels {
             try {
               this.select?.(panel);
             } catch (error) {
-              // The host disposes only a returned view, so a failed selection stops the panel's timer and subscriptions here.
               panel.dispose();
               throw error;
             }
@@ -99,7 +93,6 @@ export class Panels {
         });
       })
       .catch((error: unknown) => {
-        // Every open path reports the same binding fix; other failures keep their callers' handling.
         if (!(error instanceof MissingCancelKeyError)) throw error;
         this.ctx.ui.notify(error.message, "error");
       })

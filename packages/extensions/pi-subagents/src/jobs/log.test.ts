@@ -18,7 +18,6 @@ afterEach(async () => {
     await fs.rm(directory, { recursive: true, force: true });
 });
 
-/** A directory with a regular log file and another regular file. */
 async function logs(): Promise<{ directory: string; log: string; other: string }> {
   const directory = await fs.mkdtemp(join(tmpdir(), "pi-subagents-log-"));
   directories.push(directory);
@@ -46,12 +45,9 @@ posix("refuses a FIFO without blocking", async () => {
   await expect(readLogTail(log)).rejects.toThrow("Job log is not a regular file");
 });
 
-/** What the test renames over the log path after the reader's `lstat`, and how the read fails. */
 const replacements = [
   { kind: "regular file", error: { message: "Job log changed while it was opened" } },
-  // The link leads to the file that `lstat` checked, so only the no-follow open refuses it.
   { kind: "symbolic link to the checked file", error: { code: "ELOOP" } },
-  // Without a writer, only the nonblocking open returns.
   { kind: "FIFO", error: { message: "Job log changed while it was opened" } }
 ];
 
@@ -69,7 +65,6 @@ test.for(replacements)(
       await fs.symlink(checked, other);
     }
 
-    // A blocking open must be killable without leaving a Vitest worker stuck.
     await exec(
       process.execPath,
       [
@@ -94,7 +89,6 @@ test.for(replacements)(
       { timeout: STEP_TIMEOUT_MS, killSignal: "SIGKILL" }
     );
 
-    // Without a change, the reader accepts the same file.
     if (kind === "regular file") expect(await readLogTail(log)).toBe("Other output\n");
   }
 );

@@ -10,7 +10,6 @@ type HintFooterOptions = {
   message?: { text: string; style(this: void, text: string): string; overflowText: string };
 };
 
-/** Pack display-safe hints, or replace their row budget with feedback. Never deliver notifications. */
 export function renderHintFooter(options: HintFooterOptions): string[] {
   const { hints, padding, separator, style, message } = options;
   const width = Math.max(0, Math.floor(options.width));

@@ -31,14 +31,12 @@ const abortParametersSchema = z.object({
   properties: z.object({ job_id: z.object({ type: z.literal("string") }) }),
   required: z.array(z.string()).refine((fields) => fields.includes("job_id"))
 });
-// A result message carries no call arguments; its card arguments come from the details.
 const messageArgsSchema = z.object({ description: z.string(), command: z.string() });
 
 type Inactive = z.infer<typeof inactiveJobDetailsSchema>;
 
 type ResultMessage = Pick<Parameters<MessageRenderer>[0], "content" | "details">;
 
-/** Job IDs are UUIDs; the collapsed card shows their first group. */
 const shortId = (id: string) => id.slice(0, 8);
 
 function expandedFields(id: string | undefined, timeout?: number): DisplayProgress["fields"] {
@@ -48,7 +46,6 @@ function expandedFields(id: string | undefined, timeout?: number): DisplayProgre
   ];
 }
 
-/** The run time of a task or job; an unended one has no end time. */
 export function times(details: {
   started_at: number;
   ended_at: number | null;
@@ -68,7 +65,6 @@ function outcomeStatus({ outcome }: Inactive): NonNullable<DisplayProgress["stat
   return { glyph: TUI_GLYPHS.outcome.cancelled, text: "cancelled", tone: "cancelled" };
 }
 
-/** The exit code and any recorded error of an ended job. */
 function ending(details: Inactive): string {
   return [details.exit_code === null ? "" : `exit ${details.exit_code}`, details.error]
     .filter(Boolean)
@@ -86,7 +82,6 @@ function openAction(_args: unknown, result?: BorrowedToolResult) {
     : undefined;
 }
 
-/** Strips the job envelope when it matches the validated details. */
 const envelopeText: NonNullable<ToolDisplayAdapter["textParts"]> = (text, _args, context) => {
   const details = jobDetailsSchema.safeParse(context.result.details).data;
   const body =
@@ -106,7 +101,6 @@ const envelopeText: NonNullable<ToolDisplayAdapter["textParts"]> = (text, _args,
   return [{ kind: context.isError ? "error" : "output", text: body ?? text }];
 };
 
-/** The call returns at once; its card reports the start, not the job's later state. */
 const jobDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-subagents:job",
   family: "invocation",
@@ -146,7 +140,6 @@ const jobDisplayAdapter: ToolDisplayAdapter = {
   }
 };
 
-/** The abort call succeeds; its card reports the job it stopped, or the job's own outcome. */
 const jobAbortDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-subagents:job_abort",
   family: "invocation",
@@ -187,7 +180,6 @@ const jobAbortDisplayAdapter: ToolDisplayAdapter = {
   }
 };
 
-/** Renders only the `pi-subagents.job-result` message; no tool resolves to it. */
 export const jobResultDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-subagents:job-result",
   family: "invocation",
@@ -215,7 +207,6 @@ export const jobResultDisplayAdapter: ToolDisplayAdapter = {
       description: details.description,
       identity: details.command,
       status: outcomeStatus(details),
-      // The output body ends with the log path, which a collapsed preview can omit.
       secondary: [ending(details), `log: ${details.log_file}`].filter(Boolean).join(" · "),
       ...times(details),
       fields: expandedFields(details.job_id),
@@ -224,7 +215,6 @@ export const jobResultDisplayAdapter: ToolDisplayAdapter = {
   }
 };
 
-/** A result message as a borrowed tool result, keeping its content and details. */
 export function messageResult({ content, details }: ResultMessage): BorrowedToolResult {
   return {
     content: typeof content === "string" ? [{ type: "text", text: content }] : content,
@@ -232,7 +222,6 @@ export function messageResult({ content, details }: ResultMessage): BorrowedTool
   };
 }
 
-/** Pure: a job result message as card input; undefined unless its details match. */
 export function jobResultCard(
   message: ResultMessage
 ): { args: { description: string; command: string }; result: BorrowedToolResult } | undefined {
@@ -246,7 +235,6 @@ export function jobResultCard(
     : undefined;
 }
 
-/** Expects a `job` or `job_abort` tool already verified as registered by pi-subagents. */
 export function jobAdapter(tool: ToolInfo): ToolDisplayAdapter | undefined {
   if (tool.name === "job")
     return parametersSchema.safeParse(tool.parameters).success ? jobDisplayAdapter : undefined;

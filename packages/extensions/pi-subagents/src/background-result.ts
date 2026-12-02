@@ -5,29 +5,17 @@ import { JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "./constants.ts";
 import { detailsSchema, type JobDetails, type ToolDetails } from "./details.ts";
 import { jobText, taskResult, usageDifference } from "./result.ts";
 
-/**
- * A background result message, ready for `pi.sendMessage`. This module alone builds and reads its `customType`, content text, and details, including `late_usage`; pi-tool-display and `@pi-mono/utils/task-envelope` read the same format.
- */
 export type ResultMessage = Parameters<ExtensionAPI["sendMessage"]>[0];
 
-/** What a result source reports when a background task or job finishes. */
 export type ResultEvent =
-  /**
-   * A result to deliver. Only job results survive a pending session change, because jobs stop only when the change is final; see ADR 0005.
-   */
   | { kind: "result"; message: ResultMessage; survivesChange: boolean }
-  /** No result, but the work that holds the run changed, such as after a `subagent_abort` drop. */
   | { kind: "changed" };
 
-/**
- * The finished background results of one registry: the seam that delivery reads. Delivery keeps the timing; the registry decides which results exist and whether its unfinished work holds the supervisor's run.
- */
 export class ResultSource {
   private listeners = new Set<(event: ResultEvent) => void>();
 
   constructor(private readonly holding: () => boolean) {}
 
-  /** An unfinished result of this source holds the supervisor's run; see ADR 0001 and ADR 0005. */
   holdsRun(): boolean {
     return this.holding();
   }
@@ -40,7 +28,6 @@ export class ResultSource {
     };
   }
 
-  /** Reports a finished task or job. */
   publish(event: ResultEvent): void {
     for (const listener of this.listeners) listener(event);
   }
@@ -65,20 +52,14 @@ const lateUsageSchema = z.object({
   })
 });
 
-/** The details of a task's background result message. */
 const resultDetailsSchema = detailsSchema.extend({
-  /** Background usage after the call returned, counted once when the result is persisted. */
   late_usage: lateUsageSchema.optional()
 });
 
 export type LateUsage = z.infer<typeof lateUsageSchema>;
 
-/** A model's provider and ID, kept apart: either can contain `/`. */
 export type ModelIdentity = Pick<LateUsage, "provider" | "model">;
 
-/**
- * Usage after a background call returned, or `undefined` when there is none to count. `model` is the child's applied model; a child without one has made no model request.
- */
 export function lateUsage(
   reported: SessionStats | undefined,
   end: SessionStats | undefined,
@@ -91,7 +72,6 @@ export function lateUsage(
   return { provider: model.provider, model: model.model, usage };
 }
 
-/** The result message of a background or promoted task's run, from the run's completion. */
 export function taskResultMessage({
   details,
   text,
@@ -113,22 +93,16 @@ export function taskResultMessage({
     customType: RESULT_MESSAGE,
     display: true,
     content: result.content,
-    // `late_usage` becomes a hidden usage entry when Pi persists this message; see ADR 0002.
     details: { ...result.details, ...(late ? { late_usage: late } : {}) }
   };
 }
 
-/**
- * The result message of a job whose command exited. `output` is Pi's output tail with its status line; when it does not already state the job's error (`stated`), an `Error:` line names it.
- */
 export function jobResultMessage(
   details: JobDetails & { state: "inactive" },
   output: string,
   stated: boolean
 ): ResultMessage {
-  // Pi gives details only to the UI; the model learns the reason from this text.
   const body = [
-    // Pi keeps the output's final newline; the join adds the blank line.
     output.trimEnd(),
     !stated && details.error && `Error: ${details.error}`,
     `Log file: ${details.log_file}`
@@ -149,9 +123,6 @@ export function jobResultMessage(
   };
 }
 
-/**
- * The late usage that a task's result message carries, for the ADR 0002 patch when Pi persists the message, and for a run's live usage when its child reports the message.
- */
 export function lateUsageOf(message: {
   customType: string;
   details?: unknown;

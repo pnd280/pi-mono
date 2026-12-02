@@ -5,21 +5,14 @@ import type { TaskRecord } from "../tasks/records.ts";
 import type { TaskTree, Urgency } from "../tasks/tree.ts";
 import type { ChildMessage, SlotReply } from "./protocol.ts";
 
-/** Debounce for a task's debounced updates; an immediate update is sent at once. */
 const UPDATE_DEBOUNCE_MS = 100;
 
 type RelayHost = {
-  /** This supervisor's task ID; a root supervisor has none. */
   self: string | undefined;
-  /** Send a message to this process's supervisor. */
   send(message: ChildMessage): void;
-  /** Send a slot reply to a direct child. */
   reply(childId: string, message: SlotReply): Promise<void>;
 };
 
-/**
- * Only adjacent processes exchange messages. The root alone grants whole-tree capacity. Task records travel up the same streams as slot requests; see `publish` for their order.
- */
 export class Relay {
   private active = true;
   private capacity: Capacity;
@@ -29,12 +22,10 @@ export class Relay {
     string,
     { resolve(value: Slot): void; reject(error: Error): void; dispose(): void }
   >();
-  /** Debounced updates by task ID, each with the task's latest record. */
   private updates = new Map<string, { record: TaskRecord; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(
     private host: RelayHost,
-    /** The owners of slot requests, and the store of descendant updates. */
     private tree: Pick<TaskTree, "accept" | "belongsTo">,
     private limits: { maxConcurrent: number; maxQueued: number }
   ) {
@@ -73,20 +64,12 @@ export class Relay {
     });
   }
 
-  /** Releases are idempotent; the root also releases a child subtree's slots when it exits. */
   private release(requestId: string, owner: string): void {
     try {
       this.host.send({ kind: "slot-release", request_id: requestId, owner });
-    } catch {
-      /* The ancestor releases this slot when this process exits. */
-    }
+    } catch {}
   }
 
-  /**
-   * In a child, send a task's latest record to this process's supervisor. An immediate update is sent before this call returns, and it replaces a debounced update of the same task.
-   *
-   * An ancestor drops a slot request whose owner it does not know, so a task's record must reach every ancestor before the task can request capacity. The order holds on each stream: a run's start is immediate, and its child is prompted only after the start returns; each process publishes an accepted descendant update at once, before it reads the child's next message.
-   */
   publish(record: TaskRecord, urgency: Urgency): void {
     if (this.host.self === undefined || !this.active) return;
     const taskId = record.task_id;
@@ -121,9 +104,7 @@ export class Relay {
 
     try {
       this.host.send({ kind: "task", record });
-    } catch {
-      /* An update must not interrupt process cleanup. */
-    }
+    } catch {}
   }
 
   receive(child: string, message: ChildMessage): void {
@@ -145,7 +126,6 @@ export class Relay {
     }
   }
 
-  /** At the root, return a grant; elsewhere, pass the release to the supervisor. */
   private free(requestId: string, owner: string): void {
     if (this.host.self !== undefined) {
       this.release(requestId, owner);
@@ -177,7 +157,6 @@ export class Relay {
     });
   }
 
-  /** Handle a slot reply from the supervisor: pass it down, or settle this process's request. */
   async reply(message: SlotReply): Promise<void> {
     if (!this.active) throw new Error("Subagent session ended");
 
@@ -200,7 +179,6 @@ export class Relay {
     const pending = this.pending.get(message.request_id);
 
     if (!pending) {
-      // A late grant for a request that this process no longer waits for.
       if (message.granted) this.release(message.request_id, message.owner);
 
       return;
@@ -220,7 +198,6 @@ export class Relay {
     }
   }
 
-  /** A task's process exited: free the slots that it or its descendants requested. */
   exited(taskId: string): void {
     for (const [id, route] of this.routes) {
       if (route.child !== taskId && !this.tree.belongsTo(taskId, route.owner)) continue;

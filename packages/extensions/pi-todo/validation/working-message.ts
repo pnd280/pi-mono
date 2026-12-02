@@ -12,7 +12,6 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createFixtureStream } from "@pi-mono/libs/validation/provider";
 import { registerWorkingMessage } from "@pi-mono/libs/working-message";
 
-/** Long, deterministic todo content for installed-terminal paging checks. */
 const pagingPlan = [
   { action: "clear" },
   ...Array.from({ length: 40 }, (_, index) => ({

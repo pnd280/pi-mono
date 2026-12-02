@@ -10,7 +10,6 @@ import { errorMessage, type Repository } from "./model.ts";
 import { loadSettings } from "./settings.ts";
 import { FileRepository } from "./storage/repository.ts";
 
-// The browser and its shared TUI components load on first use, not at session start.
 const loadBrowser = lazyImport(() => import("./browser.ts"));
 
 export default function promptManager(pi: ExtensionAPI): void {
@@ -20,7 +19,6 @@ export default function promptManager(pi: ExtensionAPI): void {
   let generation = 0;
   let finishing: Promise<void> = Promise.resolve();
 
-  // Synchronous: new writes, UI updates, and callbacks stop before any shutdown handler awaits.
   const revoke = () => {
     generation++;
     const previous = manager;
@@ -28,7 +26,6 @@ export default function promptManager(pi: ExtensionAPI): void {
     if (previous) finishing = Promise.all([finishing, previous.dispose()]).then(() => undefined);
   };
 
-  // Started atomic writes finish and cancelled changes release their locks before Pi can exit.
   lifecycle.onSessionShutdown(revoke, () => finishing);
   lifecycle.onSessionStart(async (_event, ctx, arrival) => {
     const activation = generation + 1;
@@ -64,7 +61,6 @@ export default function promptManager(pi: ExtensionAPI): void {
       copy: copyNative,
       notify: (message, severity) => ctx.ui.notify(message, severity),
       open: async (request) => {
-        // Read the host context before the browser loads; the session can end during the import.
         const ui = ctx.ui;
         const { openBrowser } = await loadBrowser();
 
@@ -91,7 +87,6 @@ export default function promptManager(pi: ExtensionAPI): void {
       });
     for (const warning of warnings) current.notify(`pi-prompt-manager: ${warning}`, "warning");
   });
-  // Observers run before every input-chain transform, so history keeps the typed text.
   input.observe((event, ctx) => {
     if (ctx.mode !== "tui" || event.source !== "interactive") return;
     manager?.capture(event.text);

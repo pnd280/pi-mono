@@ -6,23 +6,19 @@ import { changedLines, creationPatch } from "../diff.ts";
 import { record } from "../values.ts";
 import type { CallRecord, NestedChangeRecord } from "./metadata.ts";
 
-/** Adapters whose calls count the file changes of their nested `edit` and `write` calls. */
 export const NESTED_CHANGE_ADAPTERS: ReadonlySet<string> = new Set(["builtin:codemode"]);
 
 const NESTED_CHANGE_TOOLS: ReadonlySet<string> = new Set(["edit", "write"]);
 
-/** One entry of the `nestedCalls` record that Pi keeps on a tool result message. */
 const piNestedCallSchema = z.object({
   id: z.string(),
   name: z.string(),
-  /** Absent when Pi dropped arguments over its size limits. */
   arguments: z.unknown().optional(),
   status: z.enum(["ok", "error", "unfinished"])
 });
 
 export type PiNestedCall = z.infer<typeof piNestedCallSchema>;
 
-/** Pi's records of the calls nested under `toolCallId` at any depth, by key; invalid entries are skipped. */
 export function piNestedCalls(result: unknown, toolCallId: string): Map<string, PiNestedCall> {
   const calls = record(record(result).nestedCalls).calls;
   const entries = new Map<string, PiNestedCall>();
@@ -39,11 +35,9 @@ export function piNestedCalls(result: unknown, toolCallId: string): Map<string, 
 const PI_OUTCOMES = {
   ok: "success",
   error: "failure",
-  // Pi saves the record when its caller ends, so an unfinished call was abandoned.
   unfinished: "cancelled"
 } as const satisfies Record<PiNestedCall["status"], Outcome>;
 
-/** Every line of a created file's content argument is added. */
 function creationLines(call: PiNestedCall | undefined): ChangedLines | undefined {
   const content = call?.name === "write" ? record(call.arguments).content : undefined;
 
@@ -53,14 +47,10 @@ function creationLines(call: PiNestedCall | undefined): ChangedLines | undefined
 const sameLines = (left: ChangedLines | undefined, right: ChangedLines) =>
   left?.added === right.added && left.removed === right.removed;
 
-/** Pi's record shows success, or the change was applied and Pi reported no failure, like a direct call. */
 function succeeded(call: PiNestedCall | undefined, fact: NestedFact | undefined): boolean {
   return call?.status === "ok" || (fact?.applied === true && call?.status !== "error");
 }
 
-/**
- * The file changes of nested calls, live and on replay alike. They count only while `native` verifies the tool; a call past Pi's record limit has no name, so it needs both.
- */
 export function nestedChanges(
   pi: ReadonlyMap<string, PiNestedCall>,
   facts: ReadonlyMap<string, NestedFact>,
@@ -93,7 +83,6 @@ export function nestedChanges(
   return changes;
 }
 
-/** The observed facts that replay cannot derive from Pi's record; undefined when there are none. */
 export function nestedRecord(
   pi: ReadonlyMap<string, PiNestedCall>,
   facts: ReadonlyMap<string, NestedFact>
@@ -103,7 +92,6 @@ export function nestedRecord(
   for (const [key, fact] of facts) {
     const call = pi.get(key);
     const success = succeeded(call, fact);
-    // Replay ignores a call that Pi's record lacks unless it was applied.
     if (!call && !success) continue;
     const item: NestedChangeRecord = {};
     if (fact.path !== undefined && nativeFilePath(call?.arguments) === undefined)
@@ -122,7 +110,6 @@ export function nestedRecord(
   return Object.keys(nested).length ? nested : undefined;
 }
 
-/** Saved nested facts, by key. */
 export function recordedNestedFacts(nested: CallRecord["nested"]): Map<string, NestedFact> {
   return new Map(
     Object.entries(nested ?? {}).map(([key, item]) => [

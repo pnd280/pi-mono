@@ -21,7 +21,6 @@ const minimumHeight = 10;
 const successDurationMs = 3000;
 
 const menuControls: readonly KeyControl<Navigation>[] = [
-  // Save and close come first, so that a remapped Pi key cannot take them.
   { action: "save", key: "ctrl+s" },
   { action: "close", key: "ctrl+c" },
   { action: "back", id: "tui.select.cancel" },
@@ -34,7 +33,6 @@ const menuControls: readonly KeyControl<Navigation>[] = [
   { action: "moveUp", key: "shift+up" },
   { action: "moveDown", key: "shift+down" },
   { action: "remove", key: "delete" },
-  // The Mac key labelled Delete sends Backspace; forward Delete needs Fn.
   { action: "remove", key: "backspace" }
 ];
 
@@ -69,9 +67,7 @@ export class WidgetMenu implements Component {
     this.showDraft();
   }
 
-  /** The live regions are the preview; closing restores the saved layout. */
   private showDraft(): void {
-    // Input can close the menu, which has already restored the saved layout.
     if (this.closed) return;
     this.options.coordinator.showDraft(this.drafts.source());
   }
@@ -171,7 +167,6 @@ export class WidgetMenu implements Component {
   private setFeedback(feedback: SettingsFeedback | undefined): void {
     clearTimeout(this.successExpiry);
     this.feedback = feedback;
-    // Success clears itself; warnings and errors stay until replaced.
     if (feedback?.severity === "success")
       this.successExpiry = setTimeout(() => {
         this.feedback = undefined;
@@ -194,7 +189,6 @@ export class WidgetMenu implements Component {
       this.options.coordinator.apply(preferences.project ?? preferences.global);
       this.warning = settingsLoadFeedback(preferences.warnings);
       const feedback = settingsSaveFeedback(false, preferences.warnings);
-      // The saved project override takes effect on close; the global draft stays visible for now.
       if (this.drafts.scope === "global" && preferences.project !== undefined)
         feedback.summary = preferences.warnings.length
           ? "Saved; project applies on close.\nSettings warning. Check files."
@@ -211,7 +205,6 @@ export class WidgetMenu implements Component {
 
     return [
       controls.hint("save", "save"),
-      // Without a back key, Ctrl+C is the only way out.
       controls.label("back")
         ? controls.hint("back", view.kind === "root" ? "close" : "back")
         : controls.hint("close", "close"),
@@ -230,7 +223,6 @@ export class WidgetMenu implements Component {
 
   render(width: number): string[] {
     const rows = this.options.rows() - 2;
-    // Leave the live draft regions visible; below the 10-row frame minimum, they clip instead.
     const height = Math.max(
       1,
       Math.min(rows, minimumHeight),

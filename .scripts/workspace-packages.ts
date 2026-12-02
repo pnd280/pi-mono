@@ -1,10 +1,8 @@
-// The workspace package directories, by area, for the root tools: count-tests.ts counts every area, build-release.ts releases shared packages and extensions, and check-docs.ts counts extensions.
 import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 
-// Each root that pnpm-workspace.yaml declares as `<root>/*`.
 const areas = {
   apps: "app",
   packages: "shared",
@@ -13,9 +11,7 @@ const areas = {
 
 export type WorkspacePackage = {
   area: (typeof areas)[keyof typeof areas];
-  /** The directory name, which the release tree keeps. */
   name: string;
-  /** Absolute. */
   directory: string;
 };
 

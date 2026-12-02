@@ -9,7 +9,6 @@ const WIDGET_KEY = "pi-subagents";
 const count = (value: number, singular: string, plural: string) =>
   value ? `${value} ${value === 1 ? singular : plural}` : "";
 
-/** Active tasks and jobs; without `tasks`, such as while a session change stops them, only jobs. */
 export function taskWidget(
   tasks: Tasks | undefined,
   jobs: Jobs,

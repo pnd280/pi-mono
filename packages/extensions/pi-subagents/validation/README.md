@@ -23,3 +23,7 @@ This guide is for maintainers who write or change the e2e tests in this director
 - Hold a child with a loop that polls a barrier file in `work/`, as `hold-start.ts` does. A child that waits on a promise that never settles during its session start can exit with code 0.
 - The provider counts only background results after the current scenario prompt. A user-started run resets its busy-result and retry flags; custom-message continuations keep them.
 - Race tests hold their windows with prototype spies, and the abort-race tests hold a forced stop with a passthrough mock of `forceStop`. [ADR 0004](../docs/adr/0004-no-child-transport-seam.md) lists the seams; move a spy with its seam.
+
+## Decisions
+
+- [Isolate e2e fixtures from real projects and host state](../docs/adr/0012-isolate-e2e-fixtures-from-real-projects-and-host-state.md): read before you change the workspace marker, a provider scenario, environment isolation, or the leak check.

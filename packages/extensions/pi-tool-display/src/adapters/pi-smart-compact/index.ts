@@ -24,7 +24,6 @@ const contextParametersSchema = z.object({
   required: z.tuple([]).optional(),
   properties: z.strictObject({})
 });
-// The first NumberFormat loads locale data (~2 ms), so build it at the first usage text, not at startup.
 let numberFormat: Intl.NumberFormat | undefined;
 
 function usageText(usage: ContextUsage): string {
@@ -41,7 +40,6 @@ function usageText(usage: ContextUsage): string {
   return tokens + percent;
 }
 
-/** Pure: the usage totals of a context status message; undefined when its details are invalid. */
 export function contextStatusText(details: unknown): string | undefined {
   const status = contextStatusSchema.safeParse(details).data;
 
@@ -68,7 +66,6 @@ export const smartCompactDisplayAdapter: ToolDisplayAdapter = {
   },
   textParts(text, args, { result, isError, isPartial, isCancelled }) {
     const details = compactDetailsSchema.safeParse(result.details).data;
-    // Enrich only the published acknowledgement, never failures or arbitrary output.
     if (
       text === compactAcknowledgement &&
       !isError &&
@@ -112,7 +109,6 @@ export const contextWindowDisplayAdapter: ToolDisplayAdapter = {
   }
 };
 
-/** Match the owning extension and each tool's parameter contract, not names alone. */
 export function piSmartCompactAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
   if (!tool || !registeredBy(tool, "pi-smart-compact")) return undefined;
   if (tool.name === "compact" && compactParametersSchema.safeParse(tool.parameters).success)

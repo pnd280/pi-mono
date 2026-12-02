@@ -1,7 +1,6 @@
 import { AgentSession, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { inspectedSource } from "@pi-mono/libs/owned-hooks";
 
-/** Private Pi contracts, gated by both API and installed-CLI fingerprints. docs/pi-compatibility.md records the last verified Pi version. */
 export type SessionInternals = {
   _cwd: string;
   _baseToolsOverride?: unknown;
@@ -18,11 +17,9 @@ export function unchangedDefinition(definition: ToolDefinition, fields: ToolDefi
   );
 }
 
-/** Construction fingerprints establish this private boundary before any replacement. */
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
 export const nativeSession = (session: AgentSession) => session as unknown as SessionInternals;
 
-// Keep .agents/skills/pi-update/scripts/fingerprints.ts in sync with these methods.
 const constructionHashes = [
   {
     _buildRuntime: "a3ab89260460277fd6dff8c9f076bf16cf9e1a877ca5fbba63ac7f7cb93eb1d4",

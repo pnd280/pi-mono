@@ -12,17 +12,13 @@ import { expectChildUsageOnce } from "./fixture.ts";
 import { killFixtureProcesses, remainingProcesses } from "./processes.ts";
 import { createFixtureWorkspace, fixtureLaunch } from "./workspace.ts";
 
-// Each test owns its workspace and processes.
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
 
 test.each([
-  // Delivery.settle (src/delivery.ts) checks print and JSON mode separately before it waits, so each mode has its own rows.
   ["print", "background-pair", 2],
   ["json", "background-pair", 2],
-  // The child finishes only once settlement waits for it after the failed final reply, so no result is ready when the reply fails.
   ["print", "background-settle-error", 1],
   ["json", "background-settle-error", 1],
-  // The result is ready when the final reply fails, so the failed turn must not take it.
   ["print", "background-busy-error", 1],
   ["json", "background-busy-error", 1]
 ] as const)(
@@ -53,7 +49,6 @@ test.each([
       );
       expect(results).toHaveLength(count);
 
-      // Each result continues the run before the next result arrives.
       for (const [index, result] of results.entries()) {
         const reply = entries.findIndex(
           (entry) =>

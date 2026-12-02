@@ -31,7 +31,6 @@ export async function createWorkspace({
       }),
       { mode: 0o600 }
     );
-    // These isolated helpers never contact the user's real clipboard server.
     const helper = `#!${process.execPath}\nconst{writeFileSync}=require('node:fs');const chunks=[];process.stdin.on('data',c=>chunks.push(c));process.stdin.on('end',()=>writeFileSync(${JSON.stringify(join(directory, "clipboard.txt"))},Buffer.concat(chunks),{mode:0o600}));\n`;
 
     for (const name of ["wl-copy", "xclip", "xsel", "pbcopy", "powershell.exe"])

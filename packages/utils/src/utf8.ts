@@ -1,6 +1,5 @@
 import { StringDecoder } from "node:string_decoder";
 
-/** Decode a standalone byte window, counting bytes dropped at its incomplete edge. Complete BOMs and literal replacement characters are retained. Invalid UTF-8 otherwise follows Node's replacement decoding, not strict validation. */
 export function decodeUtf8Window(
   buffer: Buffer,
   boundary?: "head" | "tail"
@@ -10,7 +9,6 @@ export function decodeUtf8Window(
     const text = decoder.write(buffer);
     let end = buffer.length;
 
-    // Only end() output identifies a buffered, incomplete suffix. Invalid interior bytes may expand into replacement characters, so re-encoding text cannot count it.
     if (decoder.end()) {
       while (end > 0 && (buffer.readUInt8(end - 1) & 0xc0) === 0x80) end--;
       end = Math.max(0, end - 1);
@@ -20,7 +18,6 @@ export function decodeUtf8Window(
   }
 
   let start = 0;
-  // A clipped character leaves at most three continuation bytes; later ones are invalid source.
   if (boundary === "tail")
     while (start < Math.min(3, buffer.length) && (buffer.readUInt8(start) & 0xc0) === 0x80) start++;
 

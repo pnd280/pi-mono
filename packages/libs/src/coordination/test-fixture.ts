@@ -23,20 +23,15 @@ import { expect, onTestFinished, vi } from "vite-plus/test";
 
 import { isolateEnvironment } from "../validation/pi-process/environment.ts";
 
-/** Both orders in which Pi can load two participants. */
 export const loadOrders: ["a" | "b", "a" | "b"][] = [
   ["a", "b"],
   ["b", "a"]
 ];
 
-/** Rank order (`b`, `a`) is opposite to ID order, so an order by ID or by load fails a row. */
 export const ranks = { a: 200, b: 100 };
 
 type ProviderRequest = { systemPrompt: string; userText: string; images: ImageContent[] };
 
-/**
- * An offline SDK session that loads `extensions` in order and binds them with a UI, so coordinator warnings reach `notify`. Records what each provider request contains.
- */
 export async function coordinationHost(
   extensions: InlineExtension[],
   options: { appendSystemPrompt?: string } = {}
@@ -117,7 +112,6 @@ export async function coordinationHost(
   const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
   const errors: unknown[] = [];
   const ui = { ...session.extensionRunner.createContext().ui, notify };
-  /** Emits `session_start`, then `resources_discover`, as Pi does on each bind. */
   const bind = () =>
     session.bindExtensions({
       mode: "rpc",

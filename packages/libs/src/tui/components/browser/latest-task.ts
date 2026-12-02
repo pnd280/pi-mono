@@ -1,4 +1,3 @@
-/** A replaceable async query. Only the current task may commit, fail, or clear its pending state. */
 export class LatestTask {
   private generation = 0;
   private disposed = false;

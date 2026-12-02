@@ -15,7 +15,6 @@ export type FileObservation =
         | "unavailable";
     };
 
-/** Decode bytes the caller already read with the same complete-or-refuse rules. */
 export function decodeTextFile(bytes: Uint8Array, maxBytes: number): FileObservation {
   if (bytes.length > maxBytes) return { status: "too-large" };
 
@@ -29,12 +28,10 @@ export function decodeTextFile(bytes: Uint8Array, maxBytes: number): FileObserva
   }
 }
 
-/** Read complete UTF-8 source or refuse. Follows symlinks, without permission repair or clipping. */
 export async function observeTextFile(path: string, maxBytes: number): Promise<FileObservation> {
   let file;
 
   try {
-    // Do not wait for a writer when a path is a FIFO; inspect the opened descriptor first.
     try {
       file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
     } catch (error) {
@@ -48,7 +45,6 @@ export async function observeTextFile(path: string, maxBytes: number): Promise<F
     const buffer = Buffer.alloc(before.size + 1);
     let bytesRead = 0;
 
-    // Read one extra byte to detect growth; a single read may return fewer bytes.
     while (bytesRead < buffer.length) {
       const count = (await file.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead))
         .bytesRead;

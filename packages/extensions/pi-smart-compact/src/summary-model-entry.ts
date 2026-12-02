@@ -7,14 +7,12 @@ import { thinkingLevelSchema } from "./config.ts";
 
 export const summaryModelEntryType = "pi-smart-compact.model";
 
-// Ignore unknown stored fields; malformed known fields must not reach the renderer.
 const summaryModelSchema = z.object({
   model: z.string().min(1),
   thinkingLevel: thinkingLevelSchema,
   trigger: z.enum(["tool", "manual", "threshold", "overflow"])
 });
 
-/** Session entry excluded from model context; records who generated a default summary. */
 export type SummaryModelEntry = z.output<typeof summaryModelSchema>;
 
 export function renderSummaryModel(

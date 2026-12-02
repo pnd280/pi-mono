@@ -8,9 +8,6 @@ import { hasErrorCode } from "@pi-mono/utils/errors";
 import { LockTimeoutError, PrivateFileError } from "./errors.ts";
 import { checkHandle, privateOpen, sameFile } from "./privacy.ts";
 
-/**
- * Release exactly once, even when cleanup fails: release closes the descriptor. A changed lock is left in place, and release failure does not undo a committed write.
- */
 export type OwnedLock = { release(): Promise<void> };
 
 async function release(path: string, handle: FileHandle, token: string): Promise<void> {
@@ -26,7 +23,6 @@ async function release(path: string, handle: FileHandle, token: string): Promise
   }
 }
 
-/** Never reclaim an existing lock, regardless of age or process liveness. */
 export async function acquireLock(
   path: string,
   { signal, timeoutMs }: { signal: AbortSignal; timeoutMs: number }
@@ -46,7 +42,6 @@ export async function acquireLock(
     } catch (error) {
       if (!hasErrorCode(error, "EEXIST")) throw error;
 
-      // Refuse unsafe artifacts without reading a competing owner's contents.
       try {
         const existing = await privateOpen(path);
         await existing.close();

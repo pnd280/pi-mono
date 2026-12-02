@@ -55,4 +55,4 @@ pi.on("session_shutdown", () => mutations.dispose());
 - Source observations require complete, valid UTF-8. Distinguish missing files from unavailable snapshots.
 - Use `sequence`, which is assigned just before each disk write, instead of callback order for net comparisons.
 
-Related: patch limits and statuses come from [bounded patch generation](../bounded-diff/README.md).
+Related: patch limits and statuses come from [bounded patch generation](../bounded-diff/README.md), and the [faithful records decision](../../docs/adr/0003-keep-saved-records-and-patches-faithful-to-disk.md#patches-and-captured-source) records why captured source and patches describe the bytes written.

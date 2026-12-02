@@ -95,7 +95,6 @@ async function host(settings: string, { fileBacked = false } = {}) {
   const runtime = await createAgentSessionRuntime(createRuntime, {
     cwd,
     agentDir,
-    // A file-backed session has a path before Pi writes its first assistant message.
     sessionManager: fileBacked ? SessionManager.create(cwd) : SessionManager.inMemory(cwd)
   });
   resources.runtime = runtime;
@@ -123,7 +122,6 @@ async function host(settings: string, { fileBacked = false } = {}) {
   return { runtime, faux, state, errors };
 }
 
-// Naming without configuration is covered by the "missing settings" row in auto-title-host.test.ts.
 it("persists and creates a child, cancelling naming and preserving only the parent's existing name", async () => {
   const { runtime, faux, state, errors } = await host(
     JSON.stringify({

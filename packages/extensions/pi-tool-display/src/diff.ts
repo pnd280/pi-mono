@@ -19,14 +19,12 @@ const PATCH_LIMITS = {
 
 const OBSERVATION_MIB = PATCH_LIMITS.maxSourceBytes / 1024 / 1024;
 
-/** Retained tool patches share the same bound in observation, rendering, and history. */
 export function parseRetainedPatch(patch: string) {
   return parsePatch(patch, PATCH_BYTES);
 }
 
 export type PatchCandidate = { patch: string; observed: boolean };
 
-/** A call's patches in display order: the one its result published, then a different observed one. */
 export function patchCandidates(
   published: unknown,
   change: ChangeFact | undefined
@@ -40,7 +38,6 @@ export function patchCandidates(
   ];
 }
 
-/** The first candidate that parses within the retention bound. */
 export function firstRetainedPatch(
   candidates: readonly PatchCandidate[]
 ): { parsed: ParsedPatch; observed: boolean } | undefined {
@@ -52,9 +49,6 @@ export function firstRetainedPatch(
   return undefined;
 }
 
-/**
- * Lines that a successful call added and removed: from the patch its result published, else from the observed change.
- */
 export function changedLines(
   published: unknown,
   change: ChangeFact | undefined
@@ -64,7 +58,6 @@ export function changedLines(
   return selected && { added: selected.parsed.added, removed: selected.parsed.removed };
 }
 
-/** Compare the parsed hunks of two patches. Line endings, file headers, and a leading BOM are ignored. */
 export function sameRetainedHunks(left: string | undefined, right: string | undefined): boolean {
   if (left === undefined || right === undefined) return false;
 
@@ -90,15 +83,10 @@ export function sameRetainedHunks(left: string | undefined, right: string | unde
   return parsed !== undefined && parsed === comparable(right);
 }
 
-/**
- * The patch of a write that created its file, from the content argument as Node writes it: unpaired surrogates become U+FFFD and CRLF compares as LF. Unretainable content returns undefined without building an unbounded patch.
- */
 export function creationPatch(content: string): string | undefined {
-  // CRLF normalisation can halve the source length. Bound copies before decoding.
   if (content.length > PATCH_BYTES * 2) return undefined;
   const text = Buffer.from(content, "utf8").toString("utf8").replaceAll("\r\n", "\n");
   if (Buffer.byteLength(text) > PATCH_BYTES) return undefined;
-  // A hunk-only patch of empty content would be empty, which is no valid patch.
   if (!text) return "--- a\n+++ b\n";
   const patch = createPatch("", "", text, undefined, undefined, { headerOptions: OMIT_HEADERS });
 

@@ -59,7 +59,6 @@ it.each([
   vi.mocked(open).mockImplementationOnce(async (file, flags) => {
     const handle = await open(file, flags);
     const initial = await handle.stat();
-    // The file changes after its first stat, as a concurrent writer would.
     vi.spyOn(handle, "stat").mockImplementationOnce(async () => {
       await change(path);
 

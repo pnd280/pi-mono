@@ -59,14 +59,12 @@ async function completeTitle({ settings, registry, source, signal }: GenerationR
     systemPrompt,
     messages: [{ role: "user", content: source, timestamp: Date.now() }]
   };
-  // Pi normalizes the transcript and owns request-time auth and thinking mappings.
   const response = await registry
     .streamSimple(model, context, {
       ...(config.thinkingLevel === "off" ? {} : { reasoning: config.thinkingLevel }),
       signal,
       timeoutMs,
       maxRetries: 0,
-      // Virtual models can have no pre-route limit; Pi caps this budget after routing.
       maxTokens: model.maxTokens > 0 ? Math.min(model.maxTokens, maxOutputTokens) : maxOutputTokens,
       cacheRetention: "none",
       sessionId: uuidv7()
@@ -80,7 +78,6 @@ async function completeTitle({ settings, registry, source, signal }: GenerationR
   return cleanTitle(contentText(response.content));
 }
 
-/** Bound the wait even when authentication or a provider ignores cancellation. */
 export async function generateTitle(request: GenerationRequest): Promise<string | undefined> {
   const parentSignal = request.signal;
   if (parentSignal.aborted) return undefined;

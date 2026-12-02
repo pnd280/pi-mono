@@ -9,7 +9,6 @@ import { contextStatusSchema, contextStatusType, type ContextStatusDetails } fro
 
 type Projection = ReturnType<SessionManager["buildSessionProjection"]>;
 
-/** The model whose response supplies Pi's usage count: the latest projected response with usage, unless a later context edit or compaction made Pi estimate instead. */
 function countingModel(projection: Projection, branch: readonly SessionEntry[]) {
   const messages = projection.entries.flatMap(({ sourceEntry, messages }) =>
     messages.map((message) => ({ sourceEntry, message }))
@@ -37,7 +36,6 @@ function countingModel(projection: Projection, branch: readonly SessionEntry[]) 
   return undefined;
 }
 
-/** The step of the latest status since the last compaction, or 0 when its count is not comparable with the current one. */
 function reportedStep(
   branch: readonly SessionEntry[],
   step: number,
@@ -50,7 +48,6 @@ function reportedStep(
     if (entry?.type !== "custom_message" || entry.customType !== contextStatusType) continue;
     const status = contextStatusSchema.safeParse(entry.details).data;
 
-    // Tokenisers differ, so a count compares only under the same conversation model, and only on the same side of that model's first counted response. A virtual model's responses name physical models, so it is never on the counted side and keeps one step across routes.
     return status?.model === model && (status.countedBy === model) === (countedBy === model)
       ? Math.floor(status.tokens / step)
       : 0;
@@ -59,9 +56,6 @@ function reportedStep(
   return 0;
 }
 
-/**
- * The status message to append when usage is past a positive `step` boundary that the branch has not reported, in the shape of a `before_agent_start` message. The text is the `context_window` result.
- */
 export function contextStatus(
   session: Pick<SessionManager, "buildSessionProjection" | "getBranch">,
   usage: ContextUsage | undefined,

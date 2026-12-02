@@ -25,7 +25,6 @@ const markerSchema = z.object({ run_id: z.string().min(1) });
 
 const UNAVAILABLE = "Subagent session history is unavailable";
 
-/** The largest child session file that readers parse. */
 const SESSION_MAX_BYTES = 64 * 1024 * 1024;
 
 type Parsed = {
@@ -39,7 +38,6 @@ type Parsed = {
   entries: SessionEntry[];
 };
 
-/** Parsed files by path, evicted oldest first when their total size exceeds the read limit. */
 const cache = new Map<string, Parsed>();
 
 function remember(path: string, parsed: Parsed): void {
@@ -61,9 +59,6 @@ function isMarker(entry: SessionEntry, runId?: string): boolean {
   return runId === undefined || markerSchema.safeParse(entry.data).data?.run_id === runId;
 }
 
-/**
- * A run's final leaf: the last appended entry whose nearest marker ancestor is the run's marker. A manual continuation of the file's last run therefore extends that run.
- */
 function runLeaf(entries: readonly SessionEntry[], runId: string): string | undefined {
   const start = entries.findIndex((entry) => isMarker(entry, runId));
   const marker = entries[start];
@@ -80,7 +75,6 @@ function runLeaf(entries: readonly SessionEntry[], runId: string): string | unde
   return leaf;
 }
 
-/** The entries from the root to a leaf. */
 export function branchTo(entries: readonly SessionEntry[], leafId: string | null): SessionEntry[] {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const branch: SessionEntry[] = [];
@@ -95,9 +89,6 @@ export function branchTo(entries: readonly SessionEntry[], leafId: string | null
   return branch.reverse();
 }
 
-/**
- * Entries that no response answered, and state-only entries that can follow them. Pi records a changed model or thinking level when the next run starts, and an extension can name the session or label an entry after an unanswered prompt.
- */
 function unanswered(entry: SessionEntry): boolean {
   return (
     (entry.type === "message" && entry.message.role === "user") ||
@@ -109,9 +100,6 @@ function unanswered(entry: SessionEntry): boolean {
   );
 }
 
-/**
- * Where a new run continues an earlier one: its final leaf, without trailing unanswered input. The walk ends at the run's marker at the latest. `interrupted` reports a call without a result in the last response that did not fail. Pi runs no call of a failed or aborted response, and a later response continues after an earlier interruption.
- */
 export function resumePoint(
   entries: readonly SessionEntry[],
   runId: string
@@ -143,9 +131,7 @@ export function resumePoint(
   return { leafId: last.id, interrupted: pending.size > 0 };
 }
 
-/** Reject damaged complete records instead of silently building a different ancestry. */
 function parseSession(buffer: Buffer) {
-  // Cut at a byte boundary before decoding: an unfinished line can end inside a UTF-8 character.
   const complete = buffer.subarray(0, buffer.lastIndexOf(0x0a) + 1);
   let records: unknown[];
 
@@ -156,7 +142,6 @@ function parseSession(buffer: Buffer) {
       .filter((line) => line.trim())
       .map((line): unknown => JSON.parse(line));
   } catch {
-    // Decoder and JSON errors can include stored content.
     throw new Error(UNAVAILABLE);
   }
 
@@ -172,14 +157,10 @@ function parseSession(buffer: Buffer) {
     ids.add(entry.id);
   }
 
-  // The tree structure is checked above. Pi owns the entry payloads; retain their full source.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return { ...header, entries: entries as SessionEntry[] };
 }
 
-/**
- * Read a child session into owned memory; undefined when the file does not exist. Its writer can be appending, so a partial final line is ignored. Readers never open the file for writing.
- */
 async function readSession(file: string): Promise<Parsed | undefined> {
   let handle;
 
@@ -221,9 +202,6 @@ async function readSession(file: string): Promise<Parsed | undefined> {
   }
 }
 
-/**
- * Check that a task's file exists, still has the task's session identity, and belongs to `cwd`. Pi opens a session file in the directory of its header, and the child takes the project trust of the supervisor in `cwd`. As in Pi's trust manager, real paths compare, so that a symbolic link to the directory matches; when either has no real path, the resolved paths compare.
- */
 export async function checkSession(
   task: Pick<TaskRecord, "task_id" | "session_file" | "session_id">,
   cwd: string
@@ -242,16 +220,12 @@ export async function checkSession(
     );
 }
 
-/** One run's history: its child file's entries from the root to the run's final leaf. */
 export type RunHistory = {
   readonly runId: string;
   readonly cwd: string;
   readonly entries: readonly SessionEntry[];
 };
 
-/**
- * Read a run's history from its task's child file. The read keeps the file in memory and never repairs it. An active task's history is empty while its file does not exist, because Pi writes a new session file when it saves the first user or assistant message. With `descendants`, the history names the task's descendants: an active run's history then ends before its marker, because the file names the run before the run's live record arrives, and that run's descendants come only from live records.
- */
 export async function readRunFile(
   task: TaskRecord,
   { descendants = false }: { descendants?: boolean } = {}

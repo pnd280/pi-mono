@@ -49,19 +49,13 @@ const clock = {
 
 type MutableCall = { -readonly [Key in keyof DisplayCall]: DisplayCall[Key] };
 
-/**
- * Validates a copy of Pi's raw call arguments against the currently registered tool schema. Returns the raw arguments when validation fails. Never modifies them.
- */
 export type ValidatedArgs = (name: string, args: unknown) => unknown;
 
-/** A call to add, with Pi's raw arguments. Not expanded and not validated by default. */
 type CallInput = Pick<DisplayCall, "reference" | "name" | "args" | "adapter" | "origin"> &
   Partial<Pick<DisplayCall, "expanded">> & { validated?: ValidatedArgs };
 
-/** A partial result keeps the call live and ignores the outcome and duration. */
 export type ResultStatus = { outcome: Outcome; partial?: boolean; durationMs?: number | undefined };
 
-/** Without a tool registry, callbacks receive Pi's raw arguments. */
 const withoutRegistry: ValidatedArgs = (_name, args) => args;
 
 type MutableGroup = {
@@ -73,7 +67,6 @@ type MutableGroup = {
 
 type Boundary = {
   key: string;
-  /** Both separate groups; only run boundaries partition and end runs. */
   kind: "group" | "run";
 };
 
@@ -82,13 +75,10 @@ type MutableRun = {
   liveMembers: number;
   summary?: RunSummary;
   opened: boolean;
-  /** The agent ended after this run's last member. */
   closed: boolean;
-  /** Cached: no member is live and nothing more can join the run. */
   ended: boolean;
 };
 
-/** Inclusive sequence ranges, sorted, with overlapping and adjacent ranges merged. */
 function mergeRanges(ranges: readonly (readonly [number, number])[]): [number, number][] {
   const merged: [number, number][] = [];
 
@@ -101,12 +91,10 @@ function mergeRanges(ranges: readonly (readonly [number, number])[]): [number, n
   return merged;
 }
 
-/** A live call's row identity: its source message and tool-call ID. Pi keeps the row by tool-call ID when middleware moves or renames the call. */
 function liveIdentity(reference: DisplayCall["reference"]): string {
   return JSON.stringify([reference.messageTimestamp, reference.toolCallId]);
 }
 
-/** Ordered transcript state; renderers only read this model. No session or terminal dependency. */
 export class TranscriptCoordinator implements TranscriptView {
   private state = new Map<string, MutableCall>();
   get calls(): ReadonlyMap<string, DisplayCall> {
@@ -130,7 +118,6 @@ export class TranscriptCoordinator implements TranscriptView {
   private liveIdentities = new Map<string, MutableCall>();
   private activeCalls = new Set<MutableCall>();
   private rows = new Map<string, Set<RowHandle>>();
-  /** Pi's raw arguments for each call; `args` holds their validated copy, if any. */
   private rawArgs = new WeakMap<DisplayCall, unknown>();
   private interpretations = new WeakMap<
     DisplayCall,
@@ -140,19 +127,13 @@ export class TranscriptCoordinator implements TranscriptView {
   private stopAnimation: (() => void) | undefined;
   phase = 0;
   mode: DisplayMode;
-  /** Whether summary mode collapses runs; otherwise it renders like compact. */
   summaries: boolean;
   constructor(
     readonly runtime: string,
     private options: {
       cwd?: string;
-      /** Defaults to compact; the host selects the configured startup mode. */
       mode?: DisplayMode;
-      /** Defaults to true; the host enables summaries only in fullscreen. */
       summaries?: boolean;
-      /**
-       * The call's saved path, expansion, or completion changed. State consequences must not depend on whether a Pi row is attached.
-       */
       onSavedOutputChange?(call: DisplayCall): void;
       onFailure?: DisplayFailureHandler;
     } = {}
@@ -171,13 +152,11 @@ export class TranscriptCoordinator implements TranscriptView {
     validated = withoutRegistry
   }: CallInput): DisplayCall {
     const key = callKey(this.runtime, reference);
-    // Finalised assistant middleware can remove/reorder blocks around a streamed call. Keep its runtime row identity; only historical calls use source position alone.
     const identity = liveIdentity(reference);
     const existing =
       this.state.get(key) ?? (origin === "live" ? this.liveIdentities.get(identity) : undefined);
 
     if (existing) {
-      // Final middleware can also replace the tool at the same position. Pi executes the final tool, so its name and display adapter replace the streamed ones.
       const renamed = existing.name !== name;
 
       if (renamed) {
@@ -217,7 +196,6 @@ export class TranscriptCoordinator implements TranscriptView {
     this.positions.set(key, this.sequence.length);
     this.sequence.push(key);
 
-    // Append is the common path, including history reconstruction. Only the old heading and final connector can change; unrelated row caches stay valid.
     const grouping = this.interpretation(call).group;
 
     if (grouping) {
@@ -231,7 +209,6 @@ export class TranscriptCoordinator implements TranscriptView {
 
     return call;
   }
-  /** A newer tool registry can select another adapter and validate arguments differently. */
   refreshTools(view: DisplayCall, adapter: ToolDisplayAdapter, validated: ValidatedArgs): void {
     const call = this.mutable(view);
     if (!call) return;
@@ -239,9 +216,6 @@ export class TranscriptCoordinator implements TranscriptView {
     if (adapterChanged) call.adapter = adapter;
     if (this.validate(call, validated) || adapterChanged) this.changed(call);
   }
-  /**
-   * Validate the raw arguments again and report whether the call's arguments changed. Middleware can modify Pi's argument object in place, so an independent validated copy is compared by value: equal values keep the arguments and their cached interpretation. When validation returns the object that the call already holds, its earlier contents are unknown, so the call counts as changed.
-   */
   private validate(call: MutableCall, validated: ValidatedArgs): boolean {
     const args = validated(call.name, this.rawArgs.get(call));
 
@@ -256,7 +230,6 @@ export class TranscriptCoordinator implements TranscriptView {
 
     return true;
   }
-  /** Reconcile groups and invalidate each affected row once after synchronous updates. Intermediate group views are not ready for rendering or expansion. */
   batch<T>(update: () => T): T {
     this.groupingDepth++;
     this.invalidationDepth++;
@@ -275,7 +248,6 @@ export class TranscriptCoordinator implements TranscriptView {
       }
     }
   }
-  /** Reconstruction can reveal a host-generated notice after later calls were indexed. */
   boundary(after?: DisplayCall): void {
     const key = after?.key ?? this.sequence.at(-1);
     if (!key || !this.state.has(key) || this.separators.has(key)) return;
@@ -289,7 +261,6 @@ export class TranscriptCoordinator implements TranscriptView {
     const run = this.runs.get(key);
     if (run) this.refreshEnded(run);
   }
-  /** Thinking can separate visible groups without partitioning or ending a run. Each component can change or withdraw only its own boundary. */
   setBoundary(owner: object, after?: DisplayCall, kind: Boundary["kind"] = "run"): void {
     const key = after?.key;
     const previous = this.boundaries.get(owner);
@@ -326,7 +297,6 @@ export class TranscriptCoordinator implements TranscriptView {
     this.regroupBoundaries(changed("group"));
     this.repartitionRuns(changed("run"));
   }
-  /** Cached until an interpreted input changes; identities use the session cwd. */
   interpretation(call: DisplayCall): CallInterpretation {
     const inputs = [
       call.name,
@@ -353,7 +323,6 @@ export class TranscriptCoordinator implements TranscriptView {
     let evaluator = this.evaluators.get(view);
 
     if (!evaluator) {
-      // A card failure changes every display consumer, not just one renderer slot.
       evaluator = new AdapterEvaluator(
         () => view.adapter,
         this.options.onFailure,
@@ -371,7 +340,6 @@ export class TranscriptCoordinator implements TranscriptView {
   byId(id: string): DisplayCall | undefined {
     return this.latestById.get(id);
   }
-  /** The latest call in transcript order. */
   last(): DisplayCall | undefined {
     const key = this.sequence.at(-1);
 
@@ -385,7 +353,6 @@ export class TranscriptCoordinator implements TranscriptView {
   run(call: DisplayCall): DisplayRun | undefined {
     return this.runs.get(call.key);
   }
-  /** Notices stay attached to their preceding call when run boundaries change. */
   addSummaryNotice(after: DisplayCall, notice: SummaryNotice): void {
     const call = this.mutable(after);
     if (!call) return;
@@ -394,7 +361,6 @@ export class TranscriptCoordinator implements TranscriptView {
     this.notices.set(call.key, notices);
     const run = this.runs.get(call.key);
     if (run) delete run.summary;
-    // Refresh the cached line and any newly available collapse controls.
     for (const member of run?.members ?? [call]) this.invalidate(member);
   }
   summary(call: DisplayCall): RunSummary {
@@ -410,14 +376,12 @@ export class TranscriptCoordinator implements TranscriptView {
 
     return summary;
   }
-  /** Only ended runs collapse; live runs render compact cards. */
   summaryRole(call: DisplayCall): SummaryRole | undefined {
     const run = this.runs.get(call.key);
     if (!run || !this.summarized(run)) return undefined;
 
     return { kind: run.members[0] === call ? "leader" : "hidden" };
   }
-  /** Mode changes reset opened runs and re-render every row once. */
   setMode(mode: DisplayMode): void {
     if (this.mode === mode) return;
     this.mode = mode;
@@ -428,7 +392,6 @@ export class TranscriptCoordinator implements TranscriptView {
     this.summaries = enabled;
     if (this.mode === "summary") this.rerender();
   }
-  /** Close opened runs and re-render every row once. */
   private rerender(): void {
     for (const run of new Set(this.runs.values())) run.opened = false;
     this.invalidationDepth++;
@@ -440,9 +403,6 @@ export class TranscriptCoordinator implements TranscriptView {
       if (!this.invalidationDepth) this.flushInvalidations();
     }
   }
-  /**
-   * Apply a click on a call's row. A collapse control closes its run. A card click opens its run: a summarized run is handled; otherwise a grouped card toggles its group. Notice clicks keep the run open without toggling the anchor's group. Returns false when the host should handle the click itself.
-   */
   activate(view: DisplayCall, target: "card" | "notice" | "collapse"): boolean {
     const call = this.mutable(view);
     const run = call && this.runs.get(call.key);
@@ -462,16 +422,12 @@ export class TranscriptCoordinator implements TranscriptView {
 
     return true;
   }
-  /**
-   * Keep a run's compact cards until the next mode change. Opens a summarized run; a run the user interacted with before it ended stays open when it ends.
-   */
   private openRun(run: MutableRun): void {
     if (run.opened || this.mode !== "summary" || !this.summaries) return;
     const summarized = this.summarized(run);
     run.opened = true;
     if (summarized) for (const member of run.members) this.invalidate(member);
   }
-  /** An opened run with a summary to return to, from either end of its cards. */
   collapsible(call: DisplayCall): boolean {
     const run = this.runs.get(call.key);
 
@@ -490,7 +446,6 @@ export class TranscriptCoordinator implements TranscriptView {
       this.summary(first).segments.length > 0
     );
   }
-  /** Return an opened run to its summary line. */
   private closeRun(run: MutableRun): void {
     if (!this.closable(run)) return;
     run.opened = false;
@@ -510,7 +465,6 @@ export class TranscriptCoordinator implements TranscriptView {
     const call = this.mutable(view);
     if (!call || (partial && !isLive(call))) return;
     call.result = result;
-    // Results are borrowed: a producer can update and republish the same object.
     this.interpretations.delete(call);
 
     const completed = !partial && call.lifecycle !== "complete";
@@ -572,7 +526,6 @@ export class TranscriptCoordinator implements TranscriptView {
     else delete call.savedOutput;
     this.changed(call);
   }
-  /** The agent ended: unfinished calls become unavailable and the final run ends. */
   settle(): void {
     const last = this.sequence.at(-1);
     const run = last === undefined ? undefined : this.runs.get(last);
@@ -599,7 +552,6 @@ export class TranscriptCoordinator implements TranscriptView {
   }
   expand(view: DisplayCall, expanded: boolean): void {
     const call = this.mutable(view);
-    // Pi's global action visits every row; siblings already share the group's state.
     if (!call || call.expanded === expanded) return;
     const group = this.groups.get(call.key);
     if (group) group.expanded = expanded;
@@ -611,12 +563,10 @@ export class TranscriptCoordinator implements TranscriptView {
       this.options.onSavedOutputChange?.(member);
     }
   }
-  /** Disposal clears the state, so retained views become inert. */
   private mutable(view: DisplayCall): MutableCall | undefined {
     return this.state.get(view.key);
   }
   private changed(call: MutableCall): void {
-    // Ending a run can invalidate the changed call again; render it once.
     this.invalidationDepth++;
 
     try {
@@ -642,14 +592,12 @@ export class TranscriptCoordinator implements TranscriptView {
 
     this.schedule();
   }
-  /** The run shows a summary line, or a header once opened. */
   private headed(run: MutableRun): boolean {
     return this.mode === "summary" && this.summaries && run.ended;
   }
   private summarized(run: MutableRun): boolean {
     return this.headed(run) && !run.opened;
   }
-  /** A member change alters its run's summary line or header, rendered by the leader. */
   private invalidateLeader(run: MutableRun | undefined, except?: MutableCall): void {
     const leader = run?.members[0];
     if (run && leader && leader !== except && this.headed(run)) this.invalidate(leader);
@@ -670,9 +618,6 @@ export class TranscriptCoordinator implements TranscriptView {
     this.refreshEnded(current);
     this.invalidateLeader(current, call);
   }
-  /**
-   * A run ends once no member is live and nothing more can join it: a run boundary follows it, the agent ended, or it is history. Thinking is only a group boundary.
-   */
   private refreshEnded(run: MutableRun): void {
     const last = run.members.at(-1);
     const ended =
@@ -685,14 +630,12 @@ export class TranscriptCoordinator implements TranscriptView {
 
     if (summarized !== this.summarized(run))
       for (const member of run.members) this.invalidate(member);
-    // Both ends of an opened run gain or lose collapse controls.
     else if (run.opened) {
       const first = run.members[0];
       if (first) this.invalidate(first);
       if (last && last !== first) this.invalidate(last);
     }
   }
-  /** Rebuild runs around changed run boundaries, never thinking visibility changes. */
   private repartitionRuns(keys: readonly string[]): void {
     const ranges: [number, number][] = [];
 
@@ -708,7 +651,6 @@ export class TranscriptCoordinator implements TranscriptView {
 
     for (const [start, end] of mergeRanges(ranges)) this.rebuildRuns(start, end);
   }
-  /** The calls at sequence positions `start` to `end`, inclusive. */
   private callsBetween(start: number, end: number): MutableCall[] {
     return this.sequence.slice(start, end + 1).map((key) => {
       const call = this.state.get(key);
@@ -836,7 +778,6 @@ export class TranscriptCoordinator implements TranscriptView {
     const previous = this.sequence[position - 1];
     const next = this.sequence[position + 1];
 
-    // Argument streaming commonly makes the last row explorable after creation. Extend its predecessor exactly like an append, without rebuilding interiors.
     if (grouping && !previousGrouping && !next && !this.groupingDepth) {
       this.appendGroup(call, previous, grouping);
 
@@ -875,7 +816,6 @@ export class TranscriptCoordinator implements TranscriptView {
     }
 
     this.regroupPending = false;
-    // Moving a boundary can affect overlapping groups. Reconcile their final partition together so expansion never propagates through a temporary merge.
     for (const [start, end] of mergeRanges(ranges)) this.rebuildGroups(start, end);
   }
   private rebuildGroups(start: number, end: number): void {
@@ -895,7 +835,6 @@ export class TranscriptCoordinator implements TranscriptView {
       const members = group.members;
       const first = members[0];
       const old = first ? previous.get(first.key) : undefined;
-      // Keep stable group identity so boundaries and late contracts invalidate only the groups whose membership or expansion actually changed.
       if (
         old &&
         old.expanded === group.expanded &&
@@ -942,13 +881,11 @@ export class TranscriptCoordinator implements TranscriptView {
         const affected = new Set<DisplayCall>();
 
         for (const call of this.activeCalls) {
-          // Collapsed groups animate their heading; live calls never belong to a summary.
           const first = !call.expanded ? this.groups.get(call.key)?.members[0] : undefined;
 
           affected.add(first ?? call);
         }
 
-        // A phase change only affects heading markers. Invalidating Pi's row also rebuilds both renderer slots and discards unchanged body preparation.
         for (const call of affected)
           for (const row of this.rows.get(call.key) ?? []) row.requestRender();
       });

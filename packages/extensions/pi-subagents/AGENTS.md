@@ -2,6 +2,8 @@
 
 ## Code navigation
 
+Before you change a module's behaviour, read its ADR in the [decision record index](docs/adr/README.md), which says what each ADR decides.
+
 - [index.ts](src/index.ts), then the [session binding](src/binding.ts): how Pi events, tools, and commands reach tasks.
 - [`Run`](src/tasks/run.ts) and the ADR 0003 [run lifecycle](docs/adr/0003-keep-task-history-in-child-sessions.md#run-lifecycle): the order of one run (slot, lease, spawn, entries, release).
 - [config](src/config.ts) and [templates](src/tasks/templates.ts): template settings and how a call uses a template.

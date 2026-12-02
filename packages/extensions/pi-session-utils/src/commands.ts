@@ -16,7 +16,6 @@ type SessionCommandContext = Pick<
   "cwd" | "sessionManager" | "isIdle" | "switchSession" | "newSession"
 > & { ui: Pick<ExtensionCommandContext["ui"], "notify"> };
 
-/** Pi's `registerCommand`, with the handler context narrowed to what the session commands use. */
 type SessionCommandHost = {
   registerCommand(
     name: string,
@@ -26,7 +25,6 @@ type SessionCommandHost = {
   ): void;
 };
 
-/** Title naming, which `/sesh` drives through `auto-name` and cancels before persisting. */
 export type Naming = { command(args: string): Promise<void>; cancel(): void };
 
 async function persistSession(ctx: SessionCommandContext, naming: Naming): Promise<void> {
@@ -42,7 +40,6 @@ async function persistSession(ctx: SessionCommandContext, naming: Naming): Promi
     return;
   }
 
-  // A title that lands after the snapshot would change only the session being replaced.
   naming.cancel();
   const path = saveActiveBranch(ctx.cwd, ctx.sessionManager);
   const result = await ctx
@@ -52,7 +49,6 @@ async function persistSession(ctx: SessionCommandContext, naming: Naming): Promi
       }
     })
     .catch((error: unknown) => {
-      // Pi reports the command's error. The captured ctx may already be stale, so it cannot notify.
       throw new Error(
         `Session saved to ${compactDisplayText(path)}, but switching to it failed: ${displayText(errorMessage(error))}. Open it with /resume.`,
         { cause: error }
@@ -74,10 +70,8 @@ function busyChildGuidance(parentSession: string | undefined): string {
     return "The parent session has not been saved yet. Once idle, send a message before creating a child session.";
   }
 
-  // Sanitizing a copyable command would silently point it at a different file.
   if (hasUnsafeTerminalControls(parentSession) || /[\r\n\t]/.test(parentSession))
     return "The parent path contains control characters. Once idle, run /sesh create-empty-child.";
-  // POSIX quoting is wrong for cmd.exe and PowerShell.
   if (process.platform === "win32") return "Once idle, run /sesh create-empty-child.";
 
   return `To create a child session in another terminal, run:\npi --parent-session ${quotePosixShellArgument(parentSession)}`;
@@ -101,7 +95,6 @@ async function createEmptyChild(ctx: SessionCommandContext): Promise<void> {
     return;
   }
 
-  // Pi assigns a file path before writing it. A child must not point to a nonexistent parent.
   if (!existsSync(parentSession)) {
     ctx.ui.notify(
       "The parent session has not been saved yet. Send a message before creating a child session.",
@@ -146,7 +139,6 @@ export function registerSessionCommand(pi: SessionCommandHost, naming: Naming): 
     handler: async (args, ctx) => {
       const action = args.trim();
 
-      // Naming can supersede or clear pending generation, even during a session operation.
       if (/^auto-name(?:\s|$)/u.test(action)) {
         await naming.command(action.slice("auto-name".length).trim());
 

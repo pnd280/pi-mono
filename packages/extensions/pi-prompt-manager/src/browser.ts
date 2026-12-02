@@ -25,7 +25,6 @@ import { initialHistoryQuery, prepareItems, searchText, type SearchItem } from "
 
 type PromptItem = SearchItem & { removable: boolean };
 
-// Match Pi's session picker; its formatSessionDate helper is not exported.
 const relativeTimeUnits = [
   [365 * 86400, "y"],
   [30 * 86400, "mo"],
@@ -47,7 +46,6 @@ function relativeTime(time: number | undefined, now: number): string {
   return "now";
 }
 
-/** The status row: the access mode, and what a deletion can drop. The full warnings go to `report`. */
 async function browserSnapshot(
   snapshot: Snapshot,
   signal: AbortSignal,
@@ -115,7 +113,6 @@ export async function openBrowser(
     }
   };
 
-  // Each warning shows once per collection while the view is open, also across reloads.
   const reported = new Set<string>();
 
   const report = (collection: Collection) => (warnings: readonly string[]) => {
@@ -197,7 +194,6 @@ export async function openBrowser(
       ),
     afterClose: () => request.afterClose(restoration)
   }).catch((error: unknown) => {
-    // `errorMessage` hides other messages; this one only names the binding to fix.
     throw error instanceof MissingCancelKeyError ? new PromptError(error.message) : error;
   });
 }

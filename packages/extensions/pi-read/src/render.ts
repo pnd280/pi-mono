@@ -46,7 +46,6 @@ function readWindow(args: ReadWindow): string | undefined {
   return `lines ${first}-${last}`;
 }
 
-/** Style on first render and again after invalidation, so a theme change cannot retain old colours. */
 function themedText(content: () => string): Component {
   let text: Text | undefined;
 

@@ -18,13 +18,9 @@ const rulesSchema = z.array(z.unknown()).max(MAX_RULES);
 export type RewriteRule = {
   pattern: RegExp;
   replace: string;
-  /** `undefined` applies the rule to every section. */
   sections: ReadonlySet<string> | undefined;
 };
 
-/**
- * Parses the global `rules` value. Invalid rules are skipped; warnings never echo supplied keys or values.
- */
 export function parseRules(rawRules: unknown): { rules: RewriteRule[]; warnings: string[] } {
   if (rawRules === undefined) return { rules: [], warnings: [] };
 
@@ -69,7 +65,6 @@ export function parseRules(rawRules: unknown): { rules: RewriteRule[]; warnings:
   return { rules, warnings };
 }
 
-/** The body inside Pi's `<name>` wrapper; a section without that exact wrapper, such as `preamble`, is all body. */
 export function sectionBody(name: string, content: string): string {
   const open = `<${name}>\n`;
   const close = `\n</${name}>`;
@@ -79,7 +74,6 @@ export function sectionBody(name: string, content: string): string {
     : content;
 }
 
-/** Maps the section body and keeps Pi's wrapper as is. */
 export function mapSectionBody(
   name: string,
   content: string,
@@ -90,7 +84,6 @@ export function mapSectionBody(
   return body === content ? map(content) : `<${name}>\n${map(body)}\n</${name}>`;
 }
 
-/** Runs the rules that apply to section `name` in list order, on the section body. */
 export function rewriteSection(
   rules: readonly RewriteRule[],
   name: string,

@@ -28,7 +28,6 @@ export type BoundedPatchResult =
         | "worker-failed";
     };
 
-/** Generate a unified patch off-thread, with parent-enforced time and worker memory limits. */
 export async function createBoundedPatch(
   options: BoundedPatchOptions
 ): Promise<BoundedPatchResult> {
@@ -46,7 +45,6 @@ export async function createBoundedPatch(
     return { status: "source-too-large" };
   if (before.includes("\0") || after.includes("\0")) return { status: "binary" };
 
-  // Retain only budgeted fields; caller objects can carry unrelated data or non-cloneable values.
   return processPatch({
     maxSourceBytes,
     maxPatchBytes,

@@ -21,7 +21,6 @@ export function serializeParameters(input: unknown, indentation?: number): strin
   return serialized ?? UNAVAILABLE_PARAMETERS;
 }
 
-/** Serialize a JSON prefix without traversing omitted argument values. The depth and visit budgets also bound deeply nested or entirely omitted properties. */
 function parameterPreview(input: unknown, maximum: number): { text: string; truncated: boolean } {
   if (maximum === Infinity) return { text: serializeParameters(input), truncated: false };
   let text = "";
@@ -59,7 +58,6 @@ function parameterPreview(input: unknown, maximum: number): { text: string; trun
     return append(serialized);
   };
 
-  // Arguments are parsed JSON, so only nesting depth needs a bound.
   const nested = (value: unknown): unknown => {
     if (value !== null && typeof value === "object" && depth >= 64) truncated = true;
 
@@ -123,7 +121,6 @@ function parameterPreview(input: unknown, maximum: number): { text: string; trun
 
 type ParametersPart = Extract<InvocationPart, { kind: "parameters" }>;
 
-/** Serialize at most `maximum` characters; a truncated excerpt has no closing parenthesis. */
 export function parametersText(
   part: ParametersPart,
   maximum: number
@@ -137,11 +134,9 @@ export function parametersText(
   };
 }
 
-/** Resolve only explicitly tagged file targets. Retained rendering must not inspect current files or follow symlinks, and search expressions are not filesystem paths. */
 export function resolveInvocationPath(value: string, cwd: string): string | undefined {
   if (!value) return undefined;
   let path = expandHomePath(value.startsWith("@") ? value.slice(1) : value, homedir());
-  // Pi resolves Git Bash, MSYS, Cygwin, and WSL drive aliases on Windows.
   if (process.platform === "win32") path = windowsDrivePath(path);
 
   if (path.startsWith("file://")) {
@@ -165,7 +160,6 @@ export function invocationPartText(
   return displayText(path === undefined ? part.text : relativeDisplayPath(path, relativeTo));
 }
 
-/** Keep supplied values separate from generated labels; styling must not parse user text. */
 export function invocationParts(
   name: string,
   input: unknown,

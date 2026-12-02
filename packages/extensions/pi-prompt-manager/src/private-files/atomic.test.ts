@@ -31,7 +31,6 @@ it.runIf(process.platform === "linux")(
   }
 );
 
-// This test checks POSIX modes, which native Windows does not have.
 it.runIf(process.platform !== "win32")(
   "preserves bytes before rename and commits exact text privately",
   async () => {

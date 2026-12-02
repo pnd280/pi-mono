@@ -8,7 +8,6 @@ const port = parentPort;
 if (!port) throw new Error("Patch generation requires a worker port.");
 
 function generate(options: BoundedPatchOptions): BoundedPatchResult {
-  // Identical sources need only headers, not line tokens or a diff search.
   const unchanged = options.before === options.after;
   const patch = createPatch(
     options.path,
@@ -29,6 +28,5 @@ function generate(options: BoundedPatchOptions): BoundedPatchResult {
   return { status: "ready", patch };
 }
 
-// Nothing here imports Pi or session state. A throw reaches the parent as a worker error.
 port.on("message", (options: BoundedPatchOptions) => port.postMessage(generate(options)));
 port.postMessage({ status: "online" });

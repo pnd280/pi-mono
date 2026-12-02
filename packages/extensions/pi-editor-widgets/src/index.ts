@@ -5,7 +5,6 @@ import { WidgetCoordinator } from "./coordinator.ts";
 import { findWidgetHost, inspectedPiVersion } from "./host.ts";
 import { widgetSettings, type Preferences } from "./settings.ts";
 
-// The menu loads on first use to keep it out of startup.
 const loadMenu = lazyImport(() =>
   Promise.all([import("@pi-mono/libs/tui/responsive-custom-ui"), import("./menu/widget-menu.ts")])
 );
@@ -91,7 +90,6 @@ export default function editorWidgets(pi: ExtensionAPI): void {
       const settings = settingsFor(ctx);
       const preferences = settings.load();
 
-      // Read the host context before the menu loads; a new session can start during the import.
       const ui = ctx.ui;
       const signal = ctx.signal ? AbortSignal.any([ctx.signal, lifetime.signal]) : lifetime.signal;
       const theme = () => ui.theme;
@@ -123,7 +121,6 @@ export default function editorWidgets(pi: ExtensionAPI): void {
         });
       } finally {
         menuOpen = false;
-        // Discard the live draft; a successful save has already been applied.
         current.showDraft(undefined);
       }
     }

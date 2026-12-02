@@ -42,7 +42,7 @@ it("discovers preexisting native closures when enabled on reload, then survives 
     expect(host.customFooter).toBeDefined();
 
     for (let i = 0; i < 2; i++) {
-      host.resetExtensionUI(); // Native /reload resets the UI before session.reload.
+      host.resetExtensionUI();
       await session.reload();
       ui.setWidget("existing", ["RELOADED"]);
       expect(plain(host.widgetContainerBelow.render(80)).match(/RELOADED/g)).toEqual(["RELOADED"]);
@@ -130,7 +130,6 @@ it("captures the host without native status effects and restores its temporary p
 });
 
 it("stays inactive outside the TUI and explains why the settings command cannot open", async () => {
-  // Print, JSON and RPC modes share the single non-TUI branch.
   const fixture = await hostFixture([editorWidgets]);
   const before = Object.getOwnPropertyDescriptor(InteractiveMode.prototype, "setExtensionStatus");
   const ui = {

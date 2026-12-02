@@ -87,7 +87,6 @@ function textLines(frame: Frame, value: string): string[] {
   return wrapTextWithAnsi(value, Math.max(1, frame.width - 4)).map((line) => `  ${line}`);
 }
 
-/** Hint regions own their leading blank row; maxRows counts only the hints themselves. */
 function hints(frame: Frame, values: readonly string[], maxRows: number): string[] {
   const rows = renderHintFooter({
     width: frame.width,
@@ -194,13 +193,11 @@ function frameLayout(options: SettingsMenuOptions, compact: boolean) {
   let outcomeGap = outcomeRows ? 1 : 0;
   let draft = dirtyLines(options);
   let endRows = 1;
-  // Multiple items need room for either two rows or a selected row and its pagination.
   const minimumBody = options.items.length > 1 ? 2 : 1;
   const frameBudget = height - minimumBody;
   const reserved = () =>
     header.length + footer.length + outcomeRows + outcomeGap + draft.length + endRows;
 
-  // Drop decoration before scope context; preserve selection, pagination, recovery and controls.
   if (reserved() > frameBudget) outcomeGap = 0;
   if (reserved() > frameBudget) draft = [];
   if (reserved() > frameBudget) endRows = 0;
@@ -226,7 +223,6 @@ function frameLayout(options: SettingsMenuOptions, compact: boolean) {
 function menuList(options: SettingsMenuOptions, compact: boolean, available: number) {
   const { theme, items, selected, width } = options;
 
-  // Gaps depend on the centred window, so try at most eight row counts.
   for (let maxRows = Math.min(8, available); ; maxRows--) {
     const list = renderWindowedList({
       items,
@@ -246,7 +242,6 @@ function menuList(options: SettingsMenuOptions, compact: boolean, available: num
           label: compactDisplayText(item.label),
           description: compactDisplayText(item.description ?? "")
         }));
-        // Pi shows descriptions in a column only above 40 columns and when more than 10 columns remain beside its primary column.
         const primaryColumn = Math.min(
           Math.max(8, Math.min(38, Math.max(...rows.map((row) => visibleWidth(row.label))) + 2)),
           width - 6
@@ -258,7 +253,6 @@ function menuList(options: SettingsMenuOptions, compact: boolean, available: num
             if (inline && description) label += ` · ${description}`;
             if (item.disabled) label = theme.fg("dim", label);
 
-            // Pi falls back to `value` for an empty label, so it must be display-safe too.
             return { value: label, label, description: inline ? "" : description };
           }),
           layout: { minPrimaryColumnWidth: 8, maxPrimaryColumnWidth: 38 }
@@ -285,7 +279,6 @@ function feedbackDetails(options: SettingsMenuOptions, budget: number): string[]
   return fitLines(options, lines, Math.min(3, budget));
 }
 
-/** Ends cut lines with an omission marker. */
 function fitLines(options: SettingsMenuOptions, lines: readonly string[], count: number): string[] {
   const result = lines.slice(0, Math.max(0, count));
   if (lines.length > result.length && result.length)
@@ -294,7 +287,6 @@ function fitLines(options: SettingsMenuOptions, lines: readonly string[], count:
   return result;
 }
 
-/** Shared presentation only. Consumers own drafts, input, and persistence. */
 export function renderSettingsMenu(input: SettingsMenuOptions): string[] {
   const width = Math.max(0, Math.floor(input.width));
   const height = Math.max(0, Math.floor(input.height));
@@ -302,7 +294,6 @@ export function renderSettingsMenu(input: SettingsMenuOptions): string[] {
   const options = { ...input, width, height };
   const { theme, items, selected } = options;
   const crop = (text: string) => truncateToWidth(text, width);
-  // The normal minimum is 40x10. Smaller views retain the target/outcome and an honest exit route.
   if (height < 6) return smallMenu(options).map(crop);
   const compact = height < 18 || width < 60;
   const frame = frameLayout(options, compact);
@@ -317,7 +308,6 @@ export function renderSettingsMenu(input: SettingsMenuOptions): string[] {
       );
   if (items.length > list.count) body.push(theme.fg("dim", `  (${selected + 1}/${items.length})`));
   const spare = Math.max(0, frame.available - body.length);
-  // Compact frames hide details, so the summary takes the spare rows.
   const summary = compact
     ? fitLines(options, feedbackLines(options), frame.outcomeRows + spare)
     : feedbackLines(options).slice(0, frame.outcomeRows);

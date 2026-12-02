@@ -1,5 +1,3 @@
-// Count the collected tests of each workspace package, without running them.
-// Usage: node .scripts/count-tests.ts
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
@@ -26,14 +24,12 @@ function manifestOwner(directory: string): Owner {
 const packages = workspacePackages()
   .map(({ directory }) => manifestOwner(directory))
   .sort((a, b) => a.name.localeCompare(b.name));
-// The root owns the rest of the root test include, such as the pi-update scripts.
 const workspace = manifestOwner(root);
 const owners = [...packages, workspace];
 const output = join(root, ".tmp/count-tests.json");
 
 mkdirSync(dirname(output), { recursive: true });
 
-// Runtime collection expands test.each and tests declared in loops.
 execFileSync("vp", ["test", "list", "--staticParse=false", `--json=${output}`], {
   cwd: root,
   stdio: ["ignore", "inherit", "inherit"]

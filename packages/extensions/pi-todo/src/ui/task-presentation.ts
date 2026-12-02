@@ -35,7 +35,6 @@ export function formatTaskSubject(task: Task, theme: TaskTheme): string {
   return finished ? theme.strikethrough(subject) : subject;
 }
 
-/** Keep widget and browser colors identical, with optional browser context. */
 export function formatTaskLine(
   task: Task,
   theme: TaskTheme,

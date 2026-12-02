@@ -41,7 +41,6 @@ import {
 import type { Supervisor } from "./supervisor.ts";
 import { createFixtureDirectory } from "./workspace.ts";
 
-/** The supervisor's run and end entries, which are its only task entries. */
 function isRunEntry(entry: SessionEntry): boolean {
   return (
     entry.type === "custom" && (entry.customType === RUN_ENTRY || entry.customType === END_ENTRY)
@@ -57,7 +56,6 @@ const CLEANUP_ACTIONS = [
   "queued turn abort"
 ] as const;
 
-/** The actions that the test runs against a child that ignores aborts and holds its shutdown. */
 const STUBBORN_ACTIONS: ReadonlySet<(typeof CLEANUP_ACTIONS)[number]> = new Set([
   "turn abort",
   "user abort",
@@ -99,7 +97,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         ["delegate-command", "completed", "Fixture reply"],
         ["delegate-error", "failed", "Fixture provider error"],
         ["delegate-cancelled", "cancelled", "Fixture child cancelled"],
-        // A launch failure has no child text.
         ["delegate-launch-error", "failed", undefined]
       ] as const) {
         await host.prompt(scenario);
@@ -116,7 +113,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         "cancelled"
       ]);
 
-      // A resume whose handled command starts no model work returns an empty body, not the previous reply.
       const id = detailsSchema.parse((await host.results())[0]!.details).task_id!;
       const task = async () => (await taskList(host)).find((item) => item.task_id === id)!;
       const assistants = async () =>
@@ -135,7 +131,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       expect(await task()).toMatchObject({ session_id, session_file });
       expect(await assistants()).toBe(replies);
 
-      // A resume whose only reply the output limit cut before any text fails, without the previous run's reply.
       await host.prompt(`length-id ${id}`);
       const cut = (await host.results()).at(-1)!;
       expect(detailsSchema.parse(cut.details)).toMatchObject({ task_id: id, state: "failed" });
@@ -157,7 +152,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         const child = await activeTask(host);
         if (stubborn) await waitForBash(host);
 
-        // The overflow call fails only while the second and third calls wait in the full queue.
         if (action === "queued turn abort") {
           await host.wait(
             (record) =>
@@ -201,7 +195,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         } else if (action === "session change") {
           await host.request({ type: "new_session" });
           expect(await taskList(host)).toEqual([]);
-          // A run without an end entry stays cancelled in the saved session.
           const records = SessionManager.open(sessionFile).getEntries().filter(isRunEntry);
           expect(records.at(-1)).toMatchObject({
             customType: RUN_ENTRY,
@@ -233,7 +226,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
               "launch queue is full ("
             );
 
-            // The queued calls return cancelled from the queue: no update ever reported them running.
             for (const description of ["Second capacity task", "Third capacity task"]) {
               const result = results.get(description)!;
               expect(detailsSchema.parse(result.details).state).toBe("cancelled");
@@ -271,11 +263,9 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           )
           .toBe(true);
         await work;
-        // The child exited on SIGTERM, before the grace period for SIGKILL ended.
         const text = contentText((await host.results()).at(-1)!.content);
         expect(text).toContain("signal SIGTERM");
         expect(text).not.toContain("force_stop failed");
-        // The call returns after the forced stop, so only the supervisor remains.
         expect(await fixtureProcesses(directory)).toHaveLength(1);
       },
       { settings: { "ext.pi-subagents": { maxDepth: 1 } } }
@@ -296,8 +286,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           const oldSession = (await host.state()).sessionId;
           await host.reply("background-slow");
           const background = (await taskList(host))[0]!;
-          // The supervisor and the background task's processes.
-          // Tree navigation needs an idle supervisor, so its blocking subtree runs in the background.
           const work =
             transition === "tree"
               ? host.reply("background-nested-stubborn")
@@ -320,7 +308,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           ).toBe("active");
 
           if (transition === "tree") {
-            // The abort ends the wait for background results and leaves both background subtrees running.
             const after = host.records.length;
             await host.request({ type: "abort" });
             await host.wait((record) => record.type === "agent_settled", after);
@@ -343,7 +330,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
                   type: "prompt",
                   message: `/fixture-${transition === "tree" ? "tree" : "parent-fork"} ${anchor}`
                 });
-          // A graceful stop of the stubborn grandchild would outlast this wait.
           await expect
             .poll(
               async () =>
@@ -396,7 +382,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
             session_file: original.session_file
           }
         ]);
-        // A resume appends to the child file and keeps the excluded run.
         expect((await readFile(original.session_file, "utf8")).startsWith(laterBytes)).toBe(true);
 
         const leaf = (await host.entries()).at(-1)!.id;
@@ -408,7 +393,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           { task_id: original.task_id, state: "inactive", outcome: "cancelled" }
         ]);
         expect(await fixtureProcesses(directory)).toHaveLength(1);
-        // A run without an end entry continues its own history, without the later runs.
         await host.prompt(`history-id ${original.task_id}`);
         const cancelledText = contentText((await host.results()).at(-1)!.content);
         expect(cancelledText).toContain("remember");
@@ -430,7 +414,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         }
 
         const effect = await stat(`${directory}/work/interrupted-effect`);
-        // A fork at the running task's run entry stops the task and shows it as stopped.
         const runEntry = (await host.entries()).find(
           (entry) =>
             entry.type === "custom" &&
@@ -457,7 +440,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         expect((await stat(`${directory}/work/interrupted-effect`)).mtimeMs).toBe(effect.mtimeMs);
         expect(await fixtureProcesses(directory)).toHaveLength(1);
 
-        // A label that the tool accepts above the record limit leaves a run record that recovery keeps, so a rebuilt binding lists the task and resumes it in its child file. A later custom entry without data does not stop the recovery.
         await host.prompt("delegate-long-label");
         const labelled = detailsSchema.parse((await host.results()).at(-1)!.details).task_id!;
         const labelledRun = (await host.entries())
@@ -469,7 +451,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           RECORD_MAX_BYTES
         );
 
-        // The kept label fills a page, so the task can follow the others on a later page.
         const labelledTask = async () => {
           for (let offset = 0; ;) {
             const tasks = await taskList(host, offset);
@@ -495,7 +476,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         expect(detailsSchema.parse((await host.results()).at(-1)!.details).state).toBe("completed");
         expect(await labelledTask()).toMatchObject(identity);
 
-        // The supervisor stores one small run entry and at most one end entry per run, whatever its children write. Only the bounded long label above makes its run entry larger.
         const stored = host.records.flatMap((event) =>
           event.type === "entry_appended" &&
           event.entry.type === "custom" &&
@@ -530,7 +510,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
     await withFixture(async (_directory, start) => {
       const host = await start();
 
-      /** The model and thinking level of the child's provider request. */
       const selection = async (scenario: string) => {
         await host.prompt(scenario);
 
@@ -540,15 +519,12 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       expect(await selection("delegate-reasoning")).toBe("subagents-fixture/reasoning:high");
       const taskId = (await taskList(host))[0]!.task_id;
       const launched = (await host.entries()).at(-1)!.id;
-      // The scripted model has no thinking levels, so this run applies `off` but requests `low`.
       expect(await selection(`selection-id ${taskId} model=scripted thinking=low`)).toBe(
         "subagents-fixture/scripted:off"
       );
-      // The supervisor's own selection is `subagents-fixture/scripted:off`. A value in the call replaces only its own field.
       expect(await selection(`selection-id ${taskId} model=reasoning`)).toBe(
         "subagents-fixture/reasoning:low"
       );
-      // The later runs stay at the end of the child file, but they are not on the selected ancestry.
       await host.request({ type: "prompt", message: `/fixture-tree ${launched}` });
       expect(await selection(`selection-id ${taskId}`)).toBe("subagents-fixture/reasoning:high");
     });
@@ -557,7 +533,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
   test("passes launch_args and template values before the extension's flags, rejects owned and trust flags, `--`, a last value flag, and invalid template calls, reuses launch_args on resume, and applies a template on resume", async () => {
     await withFixture(
       async (directory, start) => {
-        // The template file's prompt paths resolve from its own directory.
         const templateFile = join(directory, "agent", TEMPLATE_FILE);
         const prompts = TEMPLATE_PROMPTS.map((name) => join(dirname(templateFile), name));
         await mkdir(dirname(templateFile));
@@ -567,7 +542,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         ]);
         const host = await start();
 
-        /** Whether the child's argv has the launch arguments before the extension's `--mode`. */
         const argvOrder = async (scenario: string) => {
           await host.prompt(scenario);
           const result = (await host.results()).at(-1)!;
@@ -588,7 +562,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         expect(await argvOrder("delegate-launch-args")).toBe(true);
         const runs = await runEntries();
 
-        // Each flag that another parameter owns, and a last flag that needs a value, fails its call before a task, record, or process exists. The exact text separates this check from a launch that Pi itself rejects or that never starts RPC.
         await host.prompt("delegate-owned-arg");
         const rejected = (await host.results()).slice(-REJECTED_LAUNCH_ARGS.length);
         expect(rejected.map((result) => [result.isError, contentText(result.content)])).toEqual(
@@ -600,9 +573,7 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
 
         expect(await argvOrder(`argv-id ${tasks[0]!.task_id}`)).toBe(true);
 
-        /** The last `count` results by their call's description, with each child's selection, launch arguments, and level. */
         const launches = async (count: number) => {
-          // The result's label adds the template name, which is below the severity bar.
           const descriptions = new Map(
             (await host.entries()).flatMap((entry) =>
               entry.type === "message" && entry.message.role === "assistant"
@@ -630,7 +601,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
                 descriptions.get(result.toolCallId) ?? `Missing call ${result.toolCallId}`,
                 {
                   selection: /Selection: (\S+)/.exec(text)?.[1],
-                  // The child's `process.argv` starts with Node and the Pi script.
                   args: argv.slice(2, mode),
                   thinking: argv[argv.indexOf("--thinking", mode) + 1]
                 }
@@ -639,7 +609,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           );
         };
 
-        // A call value replaces the template's value, and an omitted one takes it. The call's launch arguments come first, then the template's, then its prompt files as absolute paths in order. The extension's `--thinking` after `--mode` is the requested level.
         await host.prompt("delegate-template");
         const templateArgs = [
           "--tools",
@@ -657,7 +626,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
             args: templateArgs,
             thinking: "low"
           },
-          // The scripted model has no thinking levels, so the child applies `off` to the template's requested level.
           "Template call model": {
             selection: "subagents-fixture/scripted:off",
             args: templateArgs,
@@ -665,7 +633,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           }
         });
 
-        // On resume, the template's values replace those of the task's latest run, which requested the default model and the marker arguments.
         await host.prompt(`template-resume ${tasks[0]!.task_id}`);
         expect(await launches(1)).toEqual({
           "Template resume": {
@@ -676,7 +643,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         });
         const templateRuns = await runEntries();
 
-        // An unknown or left-out template, a call flag that the template also sets, and a model of `--agent-dir` fail before a task, record, or process exists.
         await host.prompt("template-rejected");
         const failed = (await host.results()).slice(-REJECTED_TEMPLATE_CALLS.length);
         expect(failed.map((result) => [result.isError, contentText(result.content)])).toEqual(
@@ -685,7 +651,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         expect(await runEntries()).toBe(templateRuns);
         expect(await taskList(host)).toHaveLength(4);
 
-        // No call checked the launch arguments of a saved run record. A resume that would reuse a rejected one fails before a record or process exists, and leaves the child file unchanged. A newer saved run with a thinking level that Pi lacks does not replace it.
         const [flag, error] = REJECTED_LAUNCH_ARGS.find(([arg]) => arg === "--thinking")!;
         const latest = (await host.entries())
           .flatMap((entry) =>
@@ -725,26 +690,16 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
   });
 
   test("resolves a global template's path launch arguments from its file, not the untrusted project, and leaves out a template with a system prompt flag", async () => {
-    /**
-     * The path values of the `origin` template file. The template's directory and the project each hold a file at `path` that adds `ORIGIN_<TEMPLATE|PROJECT>_<kind>` to the child's system prompt. The comment of each row names the defect that the earlier rows cannot catch. The kinds are in sorted order.
-     */
     const sources = [
-      // The child receives the `--agent-dir` value unresolved and reads its global settings and extensions from the project. Each agent directory gets a copy of the fixture's settings, which load the provider.
       {
         args: ["--agent-dir", "agent-origin"],
         path: "agent-origin/extensions/origin.ts",
         kind: "AGENT"
       },
-      // The child receives `launchArgs` unresolved and loads `./` from the project.
       { args: ["-e", "./origin.ts"], path: "origin.ts", kind: "EXTENSION" },
-      // The remote-source exemption covers a package-like value that Pi reads as a local path.
       { args: ["-e", "github:owner/repo"], path: "github:owner/repo/index.ts", kind: "PACKAGE" },
-      // The remote-source exemption applies to `--skill`, where Pi reads `npm:` as a local path.
       { args: ["--skill", "npm:origin"], path: "npm:origin/SKILL.md", kind: "SKILL" }
     ];
-    /**
-     * The system prompt flags, each in its own inline template in `ORIGIN_TEMPLATES` order, so that a rejection that misses one flag fails its own call.
-     */
     const promptFlags = ["--system-prompt", "--append-system-prompt"];
 
     await withFixture(
@@ -781,7 +736,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
               launchArgs: sources.flatMap(({ args }) => args)
             })
           ),
-          // Pi reads the value of a system prompt flag from the file of that name in the project.
           writeFile(join(scopes.PROJECT, "README.md"), "ORIGIN_PROJECT_PROMPT\n")
         ]);
         const host = await start({ trusted: false });
@@ -789,11 +743,9 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         await host.prompt("delegate-origins");
         const [origin, ...rejected] = (await host.results()).slice(-ORIGIN_TEMPLATES.length);
         expect(detailsSchema.parse(origin!.details).state).toBe("completed");
-        // The child's provider request has only the template directory's files.
         expect(/^Origins: .*$/m.exec(contentText(origin!.content))?.[0]).toBe(
           `Origins: ${sources.map(({ kind }) => `ORIGIN_TEMPLATE_${kind}`).join(" ")}`
         );
-        // Settings leave out the templates with a system prompt flag, so their calls fail before a task, record, or process exists.
         expect(rejected.map((result) => [result.isError, contentText(result.content)])).toEqual(
           ORIGIN_TEMPLATES.slice(1).map((name) => [
             true,
@@ -835,7 +787,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           expect(contentText(result.content)).toContain(
             JSON.stringify({ approve: trusted, no_approve: !trusted })
           );
-          // A trusted project list replaces the global one; each path resolves in its own scope.
           await host.prompt("report-docs");
           const description = (await host.entries())
             .flatMap((entry) =>
@@ -848,7 +799,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           expect(description).not.toContain(
             trusted ? "GLOBAL_SUBAGENT_DOCS" : "PROJECT_SUBAGENT_DOCS"
           );
-          // Global and trusted project templates combine; an untrusted project template is unknown.
           expect(description).toContain("GLOBAL_TEMPLATE");
           expect(description?.includes("PROJECT_TEMPLATE")).toBe(trusted);
 
@@ -862,7 +812,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
             ]);
             expect((await host.entries()).filter(isRunEntry)).toHaveLength(runs);
 
-            // Pi opens a child file in the directory of its header. A trusted fork of this session in another directory would resume the child here with its own trust, so the resume fails before a child starts.
             const task = (await taskList(host))[0]!;
             const other = await createFixtureDirectory(directory, "other");
             const fork = await start({ fork: (await host.state()).sessionFile!, cwd: other });
@@ -878,7 +827,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
             expect(await readFile(task.session_file)).toEqual(child);
           }
 
-          // Only a trusted project turns on jobs.
           await host.prompt("report-job-tools");
           const tools = await host.request({ type: "get_last_assistant_text" });
           expect(tools.command === "get_last_assistant_text" ? tools.data.text : "").toBe(
@@ -886,7 +834,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           );
         },
         {
-          // In either direction, loading the wrong settings disables the tool and breaks this call.
           settings: {
             "ext.pi-subagents": {
               maxDepth: trusted ? 0 : 2,
@@ -952,7 +899,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       expect((await taskList(resumed)).find((task) => task.task_id === taskId)?.session_file).toBe(
         saved.session_file
       );
-      // The task total adds each run's own usage, also when it is restored from the session.
       const total = { input: 20, output: 10, cache_read: 0, cache_write: 0, cost: 0.002 };
       expect((await taskList(resumed)).find((task) => task.task_id === taskId)?.usage).toEqual(
         total
@@ -993,7 +939,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       const first = await start();
       await first.prompt("delegate-remember");
       const task = (await taskList(first))[0]!;
-      // A fork of the supervisor session owns the same task.
       const second = await start({ fork: (await first.state()).sessionFile! });
       const runs = async () =>
         parseSessionEntries(await readFile(task.session_file, "utf8")).filter(
@@ -1004,28 +949,24 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           ({ pid }) => pid !== second.connection.process.pid
         );
 
-      // The held writer writes nothing while it runs `sleep 600` or blocks its shutdown.
       const rejected = async () => {
         const held = await readFile(task.session_file);
         await second.prompt(`history-id ${task.task_id}`);
         const result = (await second.results()).at(-1)!;
         expect(result.isError).toBe(true);
         expect(contentText(result.content)).toContain("Task is running in another process");
-        // No second writer changed the file.
         expect(await readFile(task.session_file)).toEqual(held);
       };
 
       const work = first.prompt(`stubborn-id ${task.task_id}`).catch((error: unknown) => error);
       await expect
         .poll(async () => (await others()).some(({ command }) => command.includes("sleep 600")), {
-          // The resumed child starts a new Pi process, which takes seconds under full load.
           timeout: STEP_TIMEOUT_MS,
           interval: 25
         })
         .toBe(true);
       await rejected();
 
-      // The child outlives its supervisor, so it can still write. On EOF, Pi aborts the child's run and saves its last entries, and the child then blocks its shutdown.
       first.connection.process.kill("SIGKILL");
       await first.connection.closed;
       await work;
@@ -1047,7 +988,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       await second.prompt(`history-id ${task.task_id}`);
       expect(detailsSchema.parse((await second.results()).at(-1)!.details).state).toBe("completed");
       expect(await runs()).toBe(3);
-      // The dead writers' entry was removed with the lease.
       expect(
         (await readdir(dirname(task.session_file))).filter((name) => name.endsWith(".lease"))
       ).toEqual([]);
@@ -1063,7 +1003,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         scenario: string;
         method: RpcExtensionUIRequest["method"];
         answer: (request: RpcExtensionUIRequest) => boolean | string;
-        /** The child's reply, or a function of the submitted answer that gives it. */
         result: string | ((submitted: boolean | string) => string);
       }> = [
         {
@@ -1073,27 +1012,23 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           result: "Dialog accepted"
         },
         {
-          // Distinct child options can collide after terminal sanitisation.
           scenario: "delegate-selection",
           method: "select",
           answer: (request) => (request.method === "select" ? request.options[1]! : ""),
           result: "Selected second option"
         },
-        // Editor answers to the shown prefill, which is sanitised and cut. Pi's RPC client can return the shown prefill unchanged.
         {
           scenario: "delegate-editor",
           method: "editor",
           answer: editor((shown) => shown),
           result: "Editor prefill kept"
         },
-        // Pi's editor returns the text with line ends normalised, tabs expanded, and trimmed.
         {
           scenario: "delegate-editor",
           method: "editor",
           answer: editor((shown) => shown.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").trim()),
           result: "Editor prefill kept"
         },
-        // An edit by whitespace only reaches the child exactly as submitted, because the RPC client's answer is not normalised. The child reports the SHA-256 of what it received.
         {
           scenario: "delegate-editor",
           method: "editor",
@@ -1104,7 +1039,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       ];
 
       for (const { scenario, method, answer, result } of dialogs) {
-        // Each dialog has its own cursor, so an earlier request cannot answer this step.
         const after = host.records.length;
         const work = host.prompt(scenario);
         const request = await host.wait(
@@ -1142,13 +1076,11 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         if (editor.type !== "extension_ui_request") throw new Error("Missing editor dialog");
         const aborted = host.command(`abort ${(await taskList(host))[0]!.task_id}`);
 
-        // The selection closes at the cancellation, so the child receives it as cancelled unanswered.
         await expect
           .poll(() => answer(LATE_DIALOG_ANSWERS.select).catch(() => undefined), {
             timeout: STEP_TIMEOUT_MS
           })
           .toBe("cancelled");
-        // Pi's editor cannot close, so the supervisor's client can still answer it.
         await host.connection.respond({
           type: "extension_ui_response",
           id: editor.id,
@@ -1162,7 +1094,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         await work;
         expect(await answer(LATE_DIALOG_ANSWERS.editor)).toBe("cancelled");
       },
-      // The late answer must reach the child before its stop deadline, so the deadline must be longer than a fixture step.
       {
         settings: {
           "ext.pi-subagents": { maxDepth: LONG_GRACE_LIMIT, maxConcurrent: LONG_GRACE_LIMIT }
@@ -1181,7 +1112,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           (await fixtureProcesses(directory)).filter(
             ({ pid }) => pid !== host.connection.process.pid
           );
-        // Samples the live children for the whole call, so an overlap of two children shows.
         const sampling = new AbortController();
         let most = 0;
         const sampler = (async () => {
@@ -1191,14 +1121,12 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           }
         })();
 
-        /** The process and task of a child that is not in `seen`, once the task is listed. */
         const nextChild = async (seen: ReadonlySet<number>) => {
           for (let poll = 0; poll < STEP_TIMEOUT_MS / 25; poll++) {
             await setTimeout(25);
 
             for (const { pid } of await children()) {
               if (seen.has(pid)) continue;
-              // Before its exec, a new process has the supervisor's environment; it can also exit.
               const environ = await readFile(`/proc/${pid}/environ`, "utf8").catch(() => "");
               const taskId = environ
                 .split("\0")
@@ -1222,7 +1150,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           while (started.length < order.length) {
             const child = await nextChild(seen);
             seen.add(child.pid);
-            // Each child holds until its release, so no other child may run beside it.
             expect((await children()).map(({ pid }) => pid)).toEqual([child.pid]);
             started.push(child.description);
             const release = `capacity-release-${order.indexOf(child.description) + 1}`;

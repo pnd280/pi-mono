@@ -9,7 +9,6 @@ const SOURCE_PATH = "builtin:tool-search";
 
 const argsSchema = z.strictObject({ query: z.string(), limit: z.number().optional() });
 
-/** The parameter contract of Pi's `tool_search`, also when an extension registers Pi's tool itself. */
 export const toolSearchParametersSchema = z.object({
   type: z.literal("object"),
   required: z.tuple([z.literal("query")]),
@@ -43,7 +42,6 @@ export const toolSearchDisplayAdapter: ToolDisplayAdapter = {
     return parts;
   },
   summary(result, { outcome, expanded }) {
-    // Expanded cards show the original text, which already lists every loaded tool.
     if (expanded || outcome !== "success") return undefined;
     const loaded = detailsSchema.safeParse(result.details).data?.loaded;
     if (!loaded) return undefined;
@@ -53,7 +51,6 @@ export const toolSearchDisplayAdapter: ToolDisplayAdapter = {
       text: `Loaded ${loaded.length} tool${loaded.length === 1 ? "" : "s"}: ${loaded.join(", ")}`
     };
   },
-  // Count loaded tools once by name; calls that loaded nothing count per call as `tool_search`.
   summaryItems(_args, { result }) {
     const loaded = detailsSchema.safeParse(result?.details).data?.loaded;
 
@@ -64,7 +61,6 @@ export const toolSearchDisplayAdapter: ToolDisplayAdapter = {
   summaryCategories: [loadedCategory]
 };
 
-/** Match Pi's built-in `tool_search` registration; SDK and replacement registrations stay unmatched. */
 export function builtinToolSearchAdapter(
   tool: ToolInfo | undefined
 ): ToolDisplayAdapter | undefined {

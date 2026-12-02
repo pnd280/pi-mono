@@ -47,7 +47,6 @@ function prepareCard(
       args: base.context.args,
       outcome: interpretation.outcome,
       operation: base.call?.operation,
-      // Standalone cards have no transcript call; Pi's context holds the same measurement.
       durationMs: base.call ? base.call.durationMs : base.context.durationMs,
       expanded: base.expanded
     });
@@ -101,24 +100,20 @@ type PreparedRow = {
   width: number;
   revision: number | undefined;
   animatedRows?: [string[], string[]];
-  /** Whether elapsed time has changed the progress heading rows. */
   progressStale?: () => boolean;
   animated: boolean;
   expanded: boolean;
   adapter: ToolDisplayAdapter;
-  /** The interpreted adapter, before its presentation guard. */
   interpreted: ToolDisplayAdapter;
   images: ReturnType<typeof getCapabilities>["images"];
   card: PreparedCard;
   rows: Partial<Record<Slot, string[]>>;
 };
 
-/** A Pi row owns both slots, borrowed results, and all preparation/invalidation. Slot renders check the transcript revision even when Pi reuses a component without calling the renderer again (late adapters and observation updates). */
 class CardRow {
   private callArgs: { value: unknown } | undefined;
   private result: BorrowedToolResult | undefined;
   private prepared: PreparedRow | undefined;
-  /** Bound calls use the coordinator's evaluator instead. */
   private standalone: AdapterEvaluator | undefined;
 
   constructor(
@@ -135,7 +130,6 @@ class CardRow {
     theme: DisplayTheme,
     result?: BorrowedToolResult
   ): void {
-    // Standalone owners can pass call arguments separately from the result context. Keep that authoritative reference; result-only rows use their current context.
     if (slot === "call") this.callArgs = { value: context.args };
     this.context = this.callArgs ? { ...context, args: this.callArgs.value } : context;
     this.theme = theme;
@@ -196,9 +190,6 @@ class CardRow {
     return this.prepared;
   }
 
-  /**
-   * A recorded failure changes the effective display adapter, so the retry prepares again. Pi renders the call slot first; preparing a visible result slot with it lets a result failure make the heading generic before Pi receives it.
-   */
   render(slot: Slot, width: number): string[] {
     return this.evaluator.render(
       () => this.prepared?.interpreted,
@@ -214,7 +205,6 @@ class CardRow {
     const { binding } = this.options;
     const current = this.preparedFor(width);
 
-    // Pi renders every row on an animation redraw. Only a live heading depends on the clock; its body and every completed card keep their prepared data.
     const phase = current.animated ? (binding?.coordinator.phase ?? 0) : 0;
 
     if (current.animated && current.progressStale?.()) {
@@ -227,7 +217,6 @@ class CardRow {
     ));
     if (slot !== "call" || !current.animated) return rows;
 
-    // Keep the marker visible in both phases without changing the heading or its layout.
     const marker = current.expanded ? TUI_GLYPHS.expanded : TUI_GLYPHS.bullet;
     const tint = (color: "muted" | "dim") =>
       rows.map((row, index) =>
@@ -287,11 +276,9 @@ class CardRow {
       interpretation,
       {
         ...view,
-        // Final-message middleware can rename a bound call; follow the final tool.
         name: call ? displayText(call.name) : this.name,
         showParameters:
           selected.alwaysShowParameters === true || this.options.showParameters === true,
-        // Pi can retain streamed args and the pre-message_end error flag.
         context: call ? { ...this.context, args: call.args } : this.context,
         theme: this.theme,
         call,
@@ -330,7 +317,6 @@ class CardSlot implements Component {
   }
 }
 
-/** Internal card factory. Tool authors use the public factory in api.ts. */
 export function createToolDisplayRenderers(
   name: string,
   adapter: ToolDisplayAdapter = genericAdapter,

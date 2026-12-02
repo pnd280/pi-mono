@@ -11,7 +11,6 @@ import { utf8Prefix } from "@pi-mono/utils/utf8";
 
 import type { JobRecord, ToolDetails } from "./details.ts";
 
-/** Text within the limits; unlike Pi's `truncateHead`, a first line over the byte limit keeps its start. */
 export function boundedText(
   text: string,
   maxLines = DEFAULT_MAX_LINES,
@@ -59,7 +58,6 @@ export function sumUsage(a: ToolDetails["usage"], b: ToolDetails["usage"]): Tool
 
 const ERROR_LINE_MAX = 512;
 
-/** The first non-empty line of a result, as a failed or cancelled run's error, at most `max` long. */
 export function firstLine(text: string, max = ERROR_LINE_MAX): string {
   const line =
     text
@@ -71,7 +69,6 @@ export function firstLine(text: string, max = ERROR_LINE_MAX): string {
   return kept.length < line.length ? `${kept}…` : line;
 }
 
-/** A call or message result. `notice` precedes the body; the error comes from the body alone. */
 export function taskResult({
   details: input,
   body,
@@ -107,7 +104,6 @@ export function taskResult({
   };
 }
 
-/** The model-facing `<job>` text of a call result or a result message. */
 export function jobText(record: JobRecord, body: string, summary?: string): string {
   return formatJobEnvelope(
     record.state === "inactive"

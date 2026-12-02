@@ -15,12 +15,8 @@ import { killFixtureProcesses, remainingProcesses } from "./processes.ts";
 import { Supervisor } from "./supervisor.ts";
 import { createFixtureWorkspace } from "./workspace.ts";
 
-/**
- * A `maxDepth` and `maxConcurrent` value that gives a stopping descendant at depth 2 more than `STEP_TIMEOUT_MS` of grace: each level below the smaller limit adds `STOP_GRACE_MS + KILL_GRACE_MS` to its supervisor's wait. Within a step, only an immediate stop then ends a subtree that blocks shutdown.
- */
 export const LONG_GRACE_LIMIT = 3 + Math.ceil(STEP_TIMEOUT_MS / (STOP_GRACE_MS + KILL_GRACE_MS));
 
-/** Creates a barrier file that a fixture command, child, or scripted model waits for. */
 export async function release(
   directory: string,
   name: "exit-release" | "job-release" | "run-release"
@@ -28,7 +24,6 @@ export async function release(
   await writeFile(join(directory, "work", name), "");
 }
 
-/** Fails the step when `promise` outlives `STEP_TIMEOUT_MS`, so the test still reaches its teardown. */
 export async function bounded<T>(promise: Promise<T>, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -60,7 +55,6 @@ export async function fixture(
   });
 }
 
-/** Starts supervisors on demand in one workspace; all stop, and no fixture process may remain. */
 export async function withFixture(
   body: (
     directory: string,
@@ -83,7 +77,6 @@ export async function withFixture(
   }
 }
 
-/** A failed stop still lets the workspace's processes and files go. */
 async function cleanUp(directory: string, hosts: readonly Supervisor[]): Promise<void> {
   const stops = await Promise.allSettled(hosts.map((host) => host.stop()));
   const leaked = await remainingProcesses(directory);
@@ -97,7 +90,6 @@ function tokens(usage: ToolDetails["usage"]): number {
   return usage.input + usage.output + usage.cache_read + usage.cache_write;
 }
 
-/** Each background child's usage reaches the totals once: returned with the call, the rest late. */
 export function expectChildUsageOnce(entries: readonly FileEntry[], count: number): void {
   let returned = 0;
   let late = 0;
@@ -142,7 +134,6 @@ export async function taskList(host: Supervisor, offset = 0) {
     .parse(JSON.parse((await host.command(`list --offset ${offset}`)).message)).tasks;
 }
 
-/** Descendant records reach the supervisor in memory, through the child's updates. */
 export async function descendantStarted(host: Supervisor, expect: ExpectStatic): Promise<void> {
   await expect
     .poll(async () => (await taskList(host)).some((task) => task.parent_task_id !== null), {

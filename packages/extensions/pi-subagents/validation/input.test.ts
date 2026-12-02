@@ -11,7 +11,6 @@ import { detailsSchema } from "../src/details.ts";
 import { isResult, release, taskList, withFixture } from "./fixture.ts";
 import type { Supervisor } from "./supervisor.ts";
 
-// Each test owns its workspace and processes.
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
 
 async function ready(path: string): Promise<void> {
@@ -28,9 +27,6 @@ async function ready(path: string): Promise<void> {
   throw new Error("Fixture boundary was not reached");
 }
 
-/**
- * Sends an update, then creates `run-release` when its result arrives. Held children and owners keep running until then, so the update reaches them while they run or settle.
- */
 async function sendUpdate(host: Supervisor, directory: string, message: string): Promise<void> {
   const after = host.records.length;
   const work = host.prompt(message);
@@ -58,10 +54,8 @@ test.each(["follow_up", "steer", "settling", "exiting"] as const)(
         if (mode === "settling") await ready(`${directory}/work/settle-ready`);
         if (mode === "exiting") await ready(`${directory}/work/exit-ready`);
         const message = `update-id ${id} ${mode === "steer" ? "steer" : "follow_up"}`;
-        // The settling child holds its settle hook until the input arrives.
         if (mode === "settling") await host.prompt(message);
         else if (mode === "exiting") {
-          // The exiting child holds its shutdown until the supervisor's call has started. The supervisor routes the input before its next step, so the input meets the exit.
           const after = host.records.length;
           const work = host.prompt(message);
           await host.wait(
@@ -95,7 +89,6 @@ test.each(["follow_up", "steer", "settling", "exiting"] as const)(
           output: mode === "exiting" ? 5 : 10
         });
         if (mode === "exiting") expect(update.usage).toMatchObject({ input: 10, output: 5 });
-        // The reply that the input followed stays in the result, before the input's reply.
         if (mode !== "exiting")
           expect(
             completions[0]?.type === "custom_message" ? contentText(completions[0].content) : ""
@@ -153,14 +146,12 @@ test.for(["stopped", "live"])(
           .toBe("inactive");
       } else expect((await page())[0]?.state).toBe("active");
       const saved = await readFile(child!.session_file, "utf8");
-      // A live owner stays active until this update's result arrives.
       await sendUpdate(host, directory, `update-id ${child!.task_id} follow_up`);
       const rejected = (await host.results()).at(-1)!;
       expect(rejected.isError).toBe(true);
       expect(contentText(rejected.content)).toContain("Only direct tasks can be resumed");
       expect(await readFile(child!.session_file, "utf8")).toBe(saved);
 
-      // Both owners are inactive after a restart, so only the stopped row continues.
       if (mode === "live") {
         await host.wait(isResult);
 

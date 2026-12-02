@@ -16,7 +16,6 @@ it("writes complete Unicode/control/large payloads through stdin without shell i
 
   try {
     await copyNative(text, signal(), {
-      // The deadline has its own test; a loaded suite can slow this helper past five seconds.
       timeoutMs: STEP_TIMEOUT_MS,
       helpers: [
         {
@@ -35,7 +34,6 @@ it("writes complete Unicode/control/large payloads through stdin without shell i
   }
 });
 
-// Native Windows has no process groups: `process.kill(-pid, 0)` throws there.
 it.runIf(process.platform !== "win32")(
   "runs helpers in their own process group, so suspending Pi does not stop a clipboard owner",
   async () => {
@@ -50,7 +48,6 @@ it.runIf(process.platform !== "win32")(
             command: process.execPath,
             args: [
               "-e",
-              // Signal 0 finds a process group whose ID is the helper's own PID only if it leads one.
               "process.stdin.resume();process.stdin.on('end',()=>{let own=true;try{process.kill(-process.pid,0)}catch{own=false}require('node:fs').writeFileSync(process.argv[1],String(own))});",
               path
             ]

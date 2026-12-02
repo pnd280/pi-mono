@@ -1,6 +1,3 @@
-// Hash every fingerprinted private Pi method in the workspace API build and the bundled CLI build, then report whether each owner file already lists the hash. It also fails when a workspace source file lists a hash that no method in `owners` produces, so a new or stale fingerprint cannot go unnoticed. Version-aware hook owners must also pin the public version reported by both builds, and owners in `inspectedRecords` must list each build's hashes together in one record.
-// Usage: node .agents/skills/pi-update/scripts/fingerprints.ts
-// Keep this file TypeScript: the bundled CLI maps Pi imports in .ts extensions to its bundled classes, but loads .mjs natively, which would hash the API build twice.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -77,12 +74,10 @@ const owners = {
   "packages/extensions/pi-tool-display/src/host/assistant.ts": () => ({
     updateContent: assistant("updateContent")
   }),
-  // Called, not replaced.
   "packages/extensions/pi-skills/src/editor.ts": () => ({
     tryTriggerAutocomplete: Reflect.get(Editor.prototype, "tryTriggerAutocomplete"),
     requestAutocomplete: Reflect.get(Editor.prototype, "requestAutocomplete")
   }),
-  // Called, not replaced.
   "packages/libs/src/tui/responsive-custom-ui/fullscreen-input.ts": () => ({
     getVisibleOverlayFocusRestore: Reflect.get(TuiAltScreen.prototype, "getVisibleOverlayFocusRestore")
   })
@@ -94,7 +89,6 @@ const inspectedVersions: Partial<Record<string, string>> = {
   "packages/extensions/pi-smart-compact/src/compatibility.ts": smartCompactVersion
 } satisfies Partial<Record<keyof typeof owners, string>>;
 
-// Owners whose runtime gate requires every method of a build to match one record, not any listed hash per method.
 const inspectedRecords: Partial<Record<string, readonly Readonly<Record<string, string>>[]>> = {
   "packages/extensions/pi-smart-compact/src/compatibility.ts": smartCompactRecords
 } satisfies Partial<Record<keyof typeof owners, readonly Readonly<Record<string, string>>[]>>;
@@ -105,7 +99,6 @@ function matchesRecord(hashes: Record<string, string>, record: Readonly<Record<s
   return names.length === Object.keys(record).length && names.every((name) => record[name] === hashes[name]);
 }
 
-// Every 64-hex string literal in non-test TypeScript under packages/, by file.
 function listedHashes(): Map<string, Set<string>> {
   const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "packages/*.ts"], {
     encoding: "utf8"
@@ -115,7 +108,6 @@ function listedHashes(): Map<string, Set<string>> {
   const listed = new Map<string, Set<string>>();
 
   for (const file of files) {
-    // The index still lists unstaged deletions and moves. Missing declared owners are diagnosed separately below; there is no working-tree source to scan here.
     if (!existsSync(file)) continue;
     const hashes = new Set(Array.from(readFileSync(file, "utf8").matchAll(/["']([0-9a-f]{64})["']/g), ([, hash = ""]) => hash));
 
@@ -142,7 +134,6 @@ function fingerprints(): Fingerprints {
   return { version: pi.VERSION, hashes };
 }
 
-/** Loaded by the bundled CLI as an extension: print that build's hashes. */
 export default function (): void {
   process.stderr.write(`FINGERPRINTS ${JSON.stringify(fingerprints())}\n`);
 }
@@ -154,7 +145,6 @@ function parse(stderr: string): Fingerprints {
   return fingerprintsSchema.parse(JSON.parse(line.slice("FINGERPRINTS ".length)));
 }
 
-/** Build an inspection-only invocation without inheriting credentials or project resources. */
 export function fingerprintProbe({
   cli,
   extension,
@@ -169,7 +159,6 @@ export function fingerprintProbe({
   return {
     args: [cli, "--no-extensions", "-e", extension, "--help"],
     cwd: home,
-    // os.homedir() reads USERPROFILE on Windows; Node also requires SystemRoot there.
     env: {
       PATH: parentEnv.PATH,
       SystemRoot: parentEnv.SystemRoot,
@@ -186,7 +175,6 @@ function cliFingerprints(): Fingerprints {
   const home = mkdtempSync(join(tmpdir(), "pi-fingerprints-"));
 
   try {
-    // Help loads explicit extensions, then exits without sending a model request.
     const { args, ...options } = fingerprintProbe({
       cli,
       extension: fileURLToPath(import.meta.url),

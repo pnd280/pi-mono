@@ -21,7 +21,6 @@ async function withJobs(
   try {
     const launch = await createPiLaunch({ directory, args: [] });
     const { cwd } = launch.options;
-    // The tool context isolates the environment first, so the launch environment wins.
     const ctx = await createToolContext(cwd);
     for (const key of Object.keys(process.env)) vi.stubEnv(key, undefined);
     for (const [key, value] of Object.entries(launch.options.env)) vi.stubEnv(key, value);
@@ -45,13 +44,11 @@ async function withJobs(
     await body(jobs, ctx, cwd);
   } finally {
     try {
-      // Failure cleanup must also stop processes leaked by the old runner in the red check.
       await killFixtureProcesses(directory);
       await jobs?.shutdown();
     } finally {
       vi.restoreAllMocks();
       vi.unstubAllEnvs();
-      // The isolated TMPDIR puts every job log inside this fixture directory.
       await rm(directory, { recursive: true, force: true });
     }
   }

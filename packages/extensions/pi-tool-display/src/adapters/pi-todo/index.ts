@@ -75,9 +75,6 @@ function titledVerbs(action: TaskAction): HeadingVerbs {
   };
 }
 
-/**
- * Literal scope shared by every todo call so adjacent calls join one group. The value is internal and never displayed for titled groups; keep it distinct from path filters an exploration adapter could produce.
- */
 const GROUP_SCOPE = "pi-todo:todo";
 
 function parseArgs(args: unknown) {
@@ -169,7 +166,6 @@ function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[
           { kind: "annotation", text: " todos" }
         ];
 
-      // Like the tool, an unfiltered list omits deleted todos unless asked.
       return [
         { kind: "annotation", text: parsed.includeDeleted ? "todos including deleted" : "todos" }
       ];
@@ -184,9 +180,6 @@ function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[
   }
 }
 
-/**
- * Presentation for the todo tool's own result envelope. Arguments and results are borrowed and validated; the adapter never changes retained data or model content.
- */
 export const todoDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-todo:todo",
   family: "invocation",
@@ -198,7 +191,6 @@ export const todoDisplayAdapter: ToolDisplayAdapter = {
     return action === undefined ? undefined : titledVerbs(action);
   },
   invocation,
-  // Todo bookkeeping is not work worth summarizing, including invalid calls.
   omitFromSummary: true,
   exploration(args, result) {
     const parsed = parseArgs(args);
@@ -236,12 +228,10 @@ export const todoDisplayAdapter: ToolDisplayAdapter = {
       };
     }
 
-    // Lists can omit rows while details retain every todo. Keep the producer's notice visible.
     return { text: progress, preserveOutput: parsed.action === "list" };
   }
 };
 
-/** pi-todo registers this tool; resolve its adapter only for verified provenance. */
 export function piTodoAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
   if (
     tool?.name !== "todo" ||

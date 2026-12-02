@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 import { release } from "node:os";
 
-/** Safe diagnostics never include clipboard contents or helper output. */
 export class NativeClipboardError extends Error {}
 
 type NativeHelper = { command: string; args: string[]; env?: NodeJS.ProcessEnv };
@@ -15,14 +14,12 @@ function nativeHelpers(
     throw new NativeClipboardError(
       "Remote clipboard access is unsupported. Use a local native clipboard session."
     );
-  // pbcopy decodes stdin by locale; without a UTF-8 locale (LANG unset, LC_ALL=C) it garbles non-ASCII text.
   if (platform === "darwin")
     return [{ command: "pbcopy", args: [], env: { ...env, LC_ALL: "en_US.UTF-8" } }];
   if (platform !== "linux")
     throw new NativeClipboardError("Native clipboard supports Linux, macOS, and WSL only.");
 
   if (env.WSL_DISTRO_NAME || /microsoft/i.test(osRelease)) {
-    // clip.exe can perform code-page conversion. PowerShell decodes stdin explicitly and uses the native clipboard API without adding a newline.
     return [
       {
         command: "powershell.exe",
@@ -57,7 +54,6 @@ function nativeHelpers(
 
 function runHelper(helper: NativeHelper, text: string, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    // Clipboard owners such as wl-copy can stay as daemons; their own process group keeps them running when Ctrl+Z suspends Pi, so pastes elsewhere do not wait. Like Pi, start from /: helpers ignore it, WSL cannot start powershell.exe from a path over MAX_PATH, and daemons do not hold Pi's directory.
     const child = spawn(helper.command, helper.args, {
       stdio: ["pipe", "ignore", "ignore"],
       cwd: "/",
@@ -92,9 +88,6 @@ function runHelper(helper: NativeHelper, text: string, signal: AbortSignal): Pro
   });
 }
 
-/**
- * Send the UTF-8 text to the native clipboard helper's stdin, without an OSC 52 fallback. The WSL clipboard ends the text at the first NUL, and macOS `pbcopy` stores text with an RTF or EPS header as that format. `timeoutMs` covers all helper attempts (default: 5,000); expiry throws NativeClipboardError. Cancellation can throw the signal's reason; only NativeClipboardError messages are safe for user-facing diagnostics.
- */
 export async function copyNative(
   text: string,
   signal: AbortSignal,

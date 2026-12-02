@@ -27,9 +27,6 @@ type Call = { id: string; args: JsonObject };
 
 type Execute = ReturnType<typeof createReadToolDefinition>["execute"];
 
-/**
- * Registers pi-read around a spied native read, writes the files into the session directory, and lets a faux model send the calls in one turn. Each spied native execution sends one progress update, so update forwarding is observable.
- */
 async function readCalls(
   files: Record<string, string | Buffer>,
   calls: Call[],
@@ -99,7 +96,6 @@ async function readCalls(
       const message = results.get(id);
       if (!message) throw new Error(`Expected a result for ${id}`);
 
-      // Tool results keep the details that pi-read returned.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       return { ...message, details: message.details as ReadResult["details"] };
     },
@@ -310,11 +306,9 @@ it("highlights the line that the native read executed for coerced string windows
     .renderResult(
       result,
       { expanded: true, isPartial: false },
-      // The renderer uses only these theme methods; syntax colouring is owned by the shared helper.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       themeMethods as Theme,
       {
-        // Pi passes the arguments that the model sent, before its coercion.
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion
         args: args as never,
         toolCallId: "coerced",
@@ -344,7 +338,6 @@ it("leaves native images and text-only image failure notes untouched", async () 
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==",
     "base64"
   );
-  // A BMP header that Pi recognises, with no pixel data to decode.
   const bmp = Buffer.alloc(54);
   bmp.write("BM", 0, "ascii");
   bmp.writeUInt32LE(54, 10);

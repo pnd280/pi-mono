@@ -20,11 +20,9 @@ import { UNPACED_ENV } from "./workspace.ts";
 
 type PlannedCall = { name: string; args: JsonObject };
 
-/** Pauses keep streaming states visible; unpaced tests still yield between events. */
 const pause = (ms: number, signal: AbortSignal | undefined) =>
   setTimeout(process.env[UNPACED_ENV] === "1" ? 0 : ms, undefined, { signal });
 
-/** Summary turns: optional prose starts a new run; turns without prose extend it. */
 const SUMMARY_TURNS: readonly { calls: number; text?: string }[] = [
   { calls: 3, text: "Summary fixture: prose before the first run." },
   { calls: 1 },
@@ -34,7 +32,6 @@ const SUMMARY_TURNS: readonly { calls: number; text?: string }[] = [
   { calls: 1, text: "Prose before a long-running tail." }
 ];
 
-/** Only these fixed plans execute; prompts never become shell commands or file paths. */
 function scenarios(cwd: string): ReadonlyMap<string, readonly PlannedCall[]> {
   const path = (name: string) => join(cwd, name);
   const read = (name: string): PlannedCall => ({
@@ -48,7 +45,6 @@ function scenarios(cwd: string): ReadonlyMap<string, readonly PlannedCall[]> {
     }
   });
 
-  // Fails until the edit below marks the summary final, then the same command passes.
   const summaryCheck = shell(
     `const fs = require("node:fs"); const file = ${JSON.stringify(path("summary.txt"))}; if (!fs.existsSync(file) || !fs.readFileSync(file, "utf8").includes("final")) { console.error("summary check failed: summary.txt is not final"); process.exitCode = 1; }`
   );
@@ -187,7 +183,6 @@ async function streamCalls(
   options: { buffered: boolean; signal: AbortSignal | undefined }
 ): Promise<void> {
   for (const planned of calls) {
-    // Queue shared partials without yielding to expose calls in earlier thinking/tool events, as a buffered provider response can do.
     if (!options.buffered) await pause(120, options.signal);
     const contentIndex = message.content.length;
     const call = fauxToolCall(planned.name, {}, { id: randomUUID() });
@@ -205,7 +200,6 @@ async function streamCalls(
   }
 }
 
-/** Staged prompts continue from the number of completed calls in the transcript. */
 function pendingCalls(
   prompt: string,
   plan: readonly PlannedCall[],
@@ -259,7 +253,6 @@ function createDisplayFixtureStream(cwd: string): ProviderStreams["stream"] {
           return "stop";
         }
 
-        // Context, not a closure counter, determines completion across reload/replay.
         const completed = context.messages
           .slice(userIndex + 1)
           .filter((message) => message.role === "toolResult").length;

@@ -23,7 +23,6 @@ let parent: string;
 let id: string;
 
 beforeEach(() => {
-  // Lookup returns real paths; on macOS the temporary directory is below the /var symlink.
   directory = realpathSync(mkdtempSync(join(tmpdir(), "pi-session-utils-parent-")));
   cwd = join(directory, "work");
   mkdirSync(cwd);
@@ -55,7 +54,6 @@ it("rejects IDs that match more than one session file", () => {
   expect(resolveParentSession(parent, { cwd, sessionDir: custom })).toBe(parent);
 });
 
-// Creating symlinks on Windows needs Developer Mode or administrator rights.
 it.skipIf(process.platform === "win32")("deduplicates symlinks to the same parent", () => {
   const custom = join(directory, "custom");
   mkdirSync(custom);

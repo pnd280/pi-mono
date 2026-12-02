@@ -11,7 +11,6 @@ import type { ToolDisplayAdapter } from "../../../contracts.ts";
 import { keybindingHints, plainTheme as theme } from "../../../test-fixture.ts";
 import { builtinCodemodeAdapter } from "./index.ts";
 
-// Passes the built-in `codemode` provenance and schema checks.
 const info: ToolInfo = {
   name: "codemode",
   exposure: "direct",

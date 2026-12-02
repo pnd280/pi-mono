@@ -79,7 +79,6 @@ async function host(
     "pkg/.pi/skills/release/SKILL.md",
     "---\nname: release\ndescription: HIDDEN NESTED SKILL\ndisable-model-invocation: true\n---\n"
   );
-  // A nested skill folder that no other test's tool call reaches; a test can load its skill without the extension.
   await fs.write(
     "other/.agents/skills/native/SKILL.md",
     "---\nname: native\ndescription: NATIVE SKILL BELOW NESTED FOLDER\n---\n"
@@ -377,7 +376,6 @@ it("registers and lists no nested skill in an untrusted project", async () => {
   expect(h.errors).toEqual([]);
   expect(commands).toEqual([]);
   expect(listingsIn(h.fs.manager.getBranch())).toEqual([]);
-  // The nested instructions show that the call reached the directory.
   expect(requests[0]).toContain("AUTO PARENT RULES");
   expect(requests[0]).not.toContain("NESTED DEPLOY SKILL");
 });
@@ -408,7 +406,6 @@ it("registers nested skills from the first prompt and keeps them out of every re
       }
     ],
     true,
-    // Pi loads this skill without the extension, although it lies in a nested skill folder.
     ["other/.agents/skills/native"]
   );
   await h.session.prompt("First run");
@@ -421,7 +418,6 @@ it("registers nested skills from the first prompt and keeps them out of every re
       ["skill:native", path.join(h.fs.cwd, "other/.agents/skills/native/SKILL.md")]
     ])
   );
-  // Two requests in the first run, one in the later run.
   expect(prompts).toHaveLength(3);
 
   for (const prompt of prompts) {
@@ -451,7 +447,6 @@ it("lists a directory's invocable skills once after a tool input reaches it", as
   ]);
   await h.session.prompt("Read a nested file twice");
   expect(h.errors).toEqual([]);
-  // Nothing before the first read, one listing after it, and no second listing after the repeated read.
   expect(requests.map((request) => request.match(/NESTED DEPLOY SKILL/g)?.length ?? 0)).toEqual([
     0, 1, 1
   ]);

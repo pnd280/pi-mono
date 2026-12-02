@@ -11,14 +11,10 @@ import {
 import { isSettingsRecord, replaceSettingsField } from "./transaction.ts";
 
 type SettingsSectionOptions<Value> = SettingsScopeOptions & {
-  /** Top-level settings key holding the section object, such as `ext.<package>`. */
   key: string;
-  /** The one section field that loads read and saves replace. */
   field: string;
   schema: z.ZodType<Value>;
-  /** Error message for a save whose value the schema rejects. */
   invalidValue: string;
-  /** Warning for an unreadable file, malformed section, or invalid field at a display-safe path. */
   loadWarning(path: string): string;
 };
 
@@ -33,12 +29,10 @@ export type SettingsSection<Value> = {
   save(scope: SettingsScope, value: Readonly<Value>): void;
 };
 
-/** One field of a settings section in the global and trusted project scopes. Loads never write. */
 export function settingsSection<Value>(
   options: SettingsSectionOptions<Value>
 ): SettingsSection<Value> {
   const { key, field, schema, projectTrusted } = options;
-  // Resolve Pi's agent directory once, so loads read the files that `paths` names and saves replace.
   const scopes = { cwd: options.cwd, projectTrusted, agentDir: options.agentDir ?? getAgentDir() };
   const paths = settingsPaths(scopes);
 
@@ -54,11 +48,9 @@ export function settingsSection<Value>(
       };
 
       for (const scoped of readScopedSections(scopes, key)) {
-        // A missing section loads as undefined; an unreadable file warns like a malformed section.
         if (scoped.status === "read" && scoped.value === undefined) continue;
         const record =
           scoped.status === "read" && isSettingsRecord(scoped.value) ? scoped.value : undefined;
-        // A missing field loads as undefined, without a schema default.
         if (record && record[field] === undefined) continue;
         const parsed = record ? schema.safeParse(record[field]) : undefined;
         if (parsed?.success) values[scoped.scope] = parsed.data;

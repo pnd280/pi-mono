@@ -9,7 +9,6 @@ import { withinRecordLimit } from "../history/record-limit.ts";
 export const jobInputSchema = z.strictObject({
   command: z.string().min(1).describe("The shell command to run in the background."),
   description: z.string().min(1).describe("A short label for the job."),
-  // Pi's shell timer limit. A refinement keeps the projected schema like `bash`'s.
   timeout: z
     .number()
     .refine(
@@ -38,13 +37,10 @@ export type JobAbortInput = z.infer<typeof jobAbortInputSchema>;
 
 export const jobAbortParameters = toToolSchema(jobAbortInputSchema);
 
-/** The supervisor appends one after a job's command exits. */
 const jobEndEntrySchema = z.object({
   job_id: jobEntrySchema.shape.job_id,
   outcome: jobOutcomeSchema,
-  /** Null after a timeout, a cancellation, or a start failure. */
   exit_code: z.number().nullable(),
-  /** The first line of a failed or cancelled job's reason. */
   error: z.string().optional(),
   ended_at: z.number()
 });
@@ -53,12 +49,10 @@ export type JobEntry = z.infer<typeof jobEntrySchema>;
 
 export type JobEndEntry = z.infer<typeof jobEndEntrySchema>;
 
-/** A started job's record before its end entry; without one, the job was cancelled. */
 export function stoppedJob(entry: JobEntry): JobRecord {
   return { ...entry, state: "inactive", outcome: "cancelled", exit_code: null, ended_at: null };
 }
 
-/** A job's start entry, within the record limit. */
 function jobStart(entry: SessionEntry): JobEntry | undefined {
   if (entry.type !== "custom" || entry.customType !== JOB_ENTRY || !withinRecordLimit(entry.data))
     return undefined;
@@ -66,12 +60,10 @@ function jobStart(entry: SessionEntry): JobEntry | undefined {
   return jobEntrySchema.safeParse(entry.data).data;
 }
 
-/** Whether a job's start entry is on one supervisor ancestry. */
 export function hasJobStart(entries: readonly SessionEntry[], jobId: string): boolean {
   return entries.some((entry) => jobStart(entry)?.job_id === jobId);
 }
 
-/** The jobs whose entries are on one supervisor ancestry, in start order. */
 export function jobHistory(entries: readonly SessionEntry[]): Map<string, JobRecord> {
   const jobs = new Map<string, JobRecord>();
 

@@ -7,8 +7,6 @@ import {
 
 import type { Task, TaskMetadata, TaskStatus } from "./state/model.ts";
 
-// pi-tool-display imports this module (`pi-todo/text`) for todo cards; keep it free of runtime host imports.
-
 export { TASK_ACTIONS, TASK_STATUSES } from "./state/model.ts";
 
 export const TASK_STATUS_TEXT = {
@@ -35,7 +33,6 @@ export function presentCompactTaskText(text: string): string {
   return excerpt(compactDisplayText(text).trim(), 200);
 }
 
-/** Progress over todos that are not deleted, such as `1/3 completed · 1 in progress · 1 pending`. */
 export function formatTodosSummary(tasks: readonly Pick<Task, "status">[]): string {
   const visible = tasks.filter((task) => task.status !== "deleted");
   if (!visible.length)
@@ -55,9 +52,6 @@ export function presentTaskDescription(text: string): string {
   return excerpt(sanitizeTaskDescription(text), 4000);
 }
 
-/**
- * One terminal-safe JSON line, shortened to 4,000 characters (a shortened line is not valid JSON); result details keep the stored value unchanged. `JSON.stringify` escapes C0 controls; escape DEL and C1 the same way.
- */
 export function presentTaskMetadata(metadata: TaskMetadata): string {
   // oxlint-disable-next-line no-control-regex
   const json = JSON.stringify(metadata).replace(

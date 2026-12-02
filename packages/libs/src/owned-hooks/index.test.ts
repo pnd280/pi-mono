@@ -21,7 +21,6 @@ it("preserves later values and accessor replacements without invoking getters, a
   target.later = 9;
   const get = vi.fn(() => 10);
   Object.defineProperty(target, "accessor", { get });
-  // Restoration runs in reverse order, so the locked property fails first.
   Object.defineProperty(target, "locked", { configurable: false, writable: false });
   hooks.restore();
   expect(target.restored).toBe(1);

@@ -8,7 +8,6 @@ import { defaultLayout } from "../src/layout.ts";
 const plain = (lines: readonly string[]) => lines.map(stripTerminalSequences).join("\n");
 
 it("keeps typing in the editor after a native click toggles a wrapped usage widget across redraws", async () => {
-  // Context and token widgets share one mouse path; context also exercises the reserve label.
   const widget = "context";
   const compact = "75k/200k (auto)";
   const verbose = "75k/200k (37.5%) (auto ~150k)";
@@ -54,13 +53,11 @@ it("keeps typing in the editor after a native click toggles a wrapped usage widg
       expect(footer()).toEqual(["L".repeat(32), text]);
     };
 
-    // The final footer row is docked to the bottom of the native fullscreen layout.
     const press = `\x1b[<0;1;${terminal.rows}M`;
     const release = `\x1b[<0;1;${terminal.rows}m`;
     assertDisplay(compact);
     input(press);
     assertDisplay(compact);
-    // Native dispatch must retain the pressed target when a new frame replaces its component.
     host.ui.requestRender();
     assertDisplay(compact);
     input(release);

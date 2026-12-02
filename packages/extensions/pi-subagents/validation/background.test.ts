@@ -29,7 +29,6 @@ import {
 } from "./fixture.ts";
 import { processStat } from "./processes.ts";
 
-// Each test owns its workspace and processes.
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
 
 const extensionErrorSchema = z.object({
@@ -38,21 +37,18 @@ const extensionErrorSchema = z.object({
   error: z.string()
 });
 
-/** The `group-zombie` child and `zombie` job record the PIDs of the zombie's parent and the zombie. */
 async function zombiePids(directory: string): Promise<number[]> {
   const recorded = await readFile(join(directory, "work", "zombie-pids"), "utf8").catch(() => "");
 
   return recorded.split(" ").filter(Boolean).map(Number);
 }
 
-/** Waits until the zombie is in the process group of the child or job shell that started its parent. */
 async function zombieInGroup(directory: string, expect: ExpectStatic): Promise<void> {
   await expect
     .poll(async () => (await zombiePids(directory)).length, { timeout: STEP_TIMEOUT_MS })
     .toBe(2);
   const [parent, zombie] = await zombiePids(directory);
 
-  // The parent's parent is the child or job shell, so the zombie must be in its process group.
   const inGroup = async () => {
     const [owner, member] = await Promise.all([processStat(parent!), processStat(zombie!)]);
     const starter = owner && (await processStat(owner.ppid));
@@ -63,13 +59,9 @@ async function zombieInGroup(directory: string, expect: ExpectStatic): Promise<v
   await expect.poll(inGroup, { timeout: STEP_TIMEOUT_MS }).toBe(true);
 }
 
-/**
- * Before the fixture's cleanup: the zombie's parent is outside the group; on SIGTERM, it reaps the zombie and exits. Setup can fail before the PIDs are recorded.
- */
 async function stopZombie(directory: string, expect: ExpectStatic): Promise<void> {
   const pids = await zombiePids(directory);
   if (pids[0] !== undefined && (await processStat(pids[0]))) process.kill(pids[0], "SIGTERM");
-  // A scan of working directories cannot find a zombie, so check the recorded PIDs.
   await expect
     .poll(() => Promise.all(pids.map((pid) => processStat(pid))), { timeout: STEP_TIMEOUT_MS })
     .toEqual(pids.map(() => undefined));
@@ -83,10 +75,8 @@ test.each([
   async (mode, resultDelivery) => {
     await fixture(
       async (host) => {
-        // Reuse the supervisor so prior results cannot satisfy the next scenario's checks.
         await host.prompt(`background-${mode}`);
         expectChildUsageOnce(await host.entries(), 1);
-        // A reload installs the late-usage patch again; the next result must still count once.
         await host.request({ type: "prompt", message: "/fixture-reload" });
         const start = host.records.length;
         await host.prompt(`background-${mode}`);
@@ -97,7 +87,6 @@ test.each([
         });
         const completion = await host.wait(isResult, start);
         expect(completion.type).toBe("message_end");
-        // Both cases continue the same run: idle after the `agent_end` wait, busy at settlement.
         await host.wait(
           (record) =>
             record.type === "message_end" &&
@@ -146,7 +135,6 @@ test("cancels a background call on turn abort while its child starts, without a 
       const host = await start();
       const mark = host.records.length;
       await host.request({ type: "prompt", message: "background-slow" });
-      // The call reports its run before the child acknowledges `begin`.
       await host.wait(
         (event) =>
           event.type === "tool_execution_update" &&
@@ -159,7 +147,6 @@ test("cancels a background call on turn abort while its child starts, without a 
       const [result] = await host.results();
       expect(detailsSchema.parse(result!.details).state).toBe("cancelled");
       expect(contentText(result!.content)).toContain("Cancelled by turn abort");
-      // The call returned the run's result itself; the next run would take a background result.
       await host.prompt("reply");
       expect(host.records.slice(mark).some(isResult)).toBe(false);
     },
@@ -172,10 +159,8 @@ test("cancels a background call on turn abort while its child starts, without a 
 
 test("ends a background wait on follow-up, steering, and abort without cancelling the task, and delivers a result that arrives during a manual compaction", async () => {
   await fixture(async (host, directory) => {
-    // The child holds its reply until `run-release`, so the wait stays open across the steps.
     await host.reply("background-late");
 
-    // Pi queues steering and follow-up input separately; `Delivery.next` (src/delivery.ts) must see both.
     for (const streamingBehavior of ["followUp", "steer"] as const) {
       const mark = host.records.length;
       await host.request({ type: "prompt", message: "reply", streamingBehavior });
@@ -187,7 +172,6 @@ test("ends a background wait on follow-up, steering, and abort without cancellin
     await host.request({ type: "abort" });
     await host.wait((record) => record.type === "agent_settled", start);
     expect((await taskList(host))[0]?.state).toBe("active");
-    // The task ends during a manual compaction, which ends without an event.
     await writeFile(join(directory, "work", "compact-hold"), "");
     const compacted = host.request({ type: "compact" });
     await expect
@@ -249,7 +233,6 @@ test("aborts an owned task without its result and resumes it later", async () =>
             ? [entry.message]
             : []
         );
-      // The input ends the wait; the run then ends without a remaining task.
       await host.prompt(`abort-id ${task!.task_id}`);
       const aborted = (await aborts()).at(-1)!;
       expect(aborted.isError).toBe(false);
@@ -264,16 +247,13 @@ test("aborts an owned task without its result and resumes it later", async () =>
       expect(contentText((await aborts()).at(-1)!.content)).toContain(
         "Task does not belong to this session"
       );
-      // One slot proves that the abort released capacity.
       await host.prompt(`history-id ${task!.task_id}`);
       expect(detailsSchema.parse((await host.results()).at(-1)!.details)).toMatchObject({
         task_id: task!.task_id,
         state: "completed"
       });
-      // The abort returned after the task's completion; a result would reach the following runs.
       expect(host.records.some(isResult)).toBe(false);
 
-      // S7: compaction keeps the task's ID in model context without a new turn.
       const compacted = host.records.length;
       await host.request({ type: "compact" });
       const reminders = (await host.entries()).filter(
@@ -288,7 +268,6 @@ test("aborts an owned task without its result and resumes it later", async () =>
       );
       await host.prompt("report-context");
       const text = await host.request({ type: "get_last_assistant_text" });
-      // Earlier prompts name the ID too, so require the reminder's element.
       expect(text.command === "get_last_assistant_text" ? text.data.text : "").toContain(
         `<task id="${task!.task_id}"`
       );
@@ -302,7 +281,6 @@ test("reports a descendant's failed process cleanup in the cancelled result and 
 }) => {
   await fixture(async (host, directory) => {
     try {
-      // The child supervisor's grandchild leaves a zombie; the child writes other stderr around the failure that it forwards.
       await host.reply("background-nested-zombie");
       const [task] = await taskList(host);
       await zombieInGroup(directory, expect);
@@ -334,7 +312,6 @@ test("reports a child supervisor's failed job cleanup at its exit in the task re
   await fixture(
     async (host, directory) => {
       try {
-        // The child's job leaves a zombie in the job's process group; the child exits after its final reply, which waits for `run-release`.
         const work = host.prompt("delegate-job-zombie");
         await zombieInGroup(directory, expect);
         await release(directory, "run-release");
@@ -372,7 +349,6 @@ test("reports a failed process cleanup of a task when the supervisor's session e
         await host.reply("background-group-zombie");
         await zombieInGroup(directory, expect);
         await host.stop();
-        // No result follows at the session end, so Pi reports the error of the shutdown handler.
         const errors = host.records.flatMap(
           (record) => extensionErrorSchema.safeParse(record).data ?? []
         );
@@ -384,7 +360,6 @@ test("reports a failed process cleanup of a task when the supervisor's session e
         await stopZombie(directory, expect);
       }
     },
-    // A child at the depth limit gets the shortest grace period before its forced stop.
     { maxDepth: 1 }
   );
 });
@@ -430,7 +405,6 @@ test("promotes foreground work, retains it across turn abort, and counts late us
       state: "active",
       background: true
     });
-    // The promoted child holds its final reply until now.
     await release(directory, "run-release");
     await host.wait(isResult);
     await host.wait(
@@ -445,7 +419,6 @@ test("promotes foreground work, retains it across turn abort, and counts late us
     );
     if (completion?.type !== "custom_message") throw new Error("No completion");
     const details = detailsSchema.parse(completion.details);
-    // The card keeps the full run usage; only the part after the return is counted again.
     expect(details.usage.input).toBe(20);
     expect(lateUsageOf(completion)?.usage).toMatchObject({
       totalTokens: 15,
@@ -460,7 +433,6 @@ test("promotes foreground work, retains it across turn abort, and counts late us
     expect(late[0]?.type === "usage" ? `${late[0].provider}/${late[0].model}` : "").toBe(
       details.model
     );
-    // Supervisor 30 + returned 15 + late 15.
     expect((await host.stats()).tokens.total).toBe(60);
   });
 });

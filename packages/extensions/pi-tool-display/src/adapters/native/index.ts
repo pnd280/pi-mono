@@ -34,13 +34,11 @@ function isNativeToolName(name: string): name is NativeToolName {
   return Object.hasOwn(nativeFamilies, name);
 }
 
-/** Tool authors assert compatibility; this function does not verify native provenance. */
 export function nativeAdapter(name: string): ToolDisplayAdapter | undefined {
   if (!isNativeToolName(name)) return undefined;
   const family = nativeFamilies[name];
   if (family === "read") return nativeReadAdapter;
 
-  // Commands and searches count every call via the family fallback; files and directories count once by path.
   const summaryItems = (args: unknown, context: SummaryItemContext): SummaryItem[] | undefined => {
     if (family === "shell" || family === "search") return undefined;
 
@@ -75,7 +73,6 @@ export function nativeAdapter(name: string): ToolDisplayAdapter | undefined {
 
       return {
         text: durationMs === undefined ? status : `${status} · ${formatDuration(durationMs)}`,
-        // Exit status describes execution, not the command's answer.
         preserveOutput: true
       };
     },

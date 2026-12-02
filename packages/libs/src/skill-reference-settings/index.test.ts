@@ -46,7 +46,6 @@ it("uses trusted cwd settings over global settings, not untrusted or ancestor se
 });
 
 it.each([
-  // Malformed JSON and non-object JSON share the readScopedSections "unreadable" result.
   "{malformed",
   JSON.stringify({ [key]: null }),
   JSON.stringify({ [key]: { expansionFormat: 2 } }),

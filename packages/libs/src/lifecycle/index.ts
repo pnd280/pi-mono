@@ -12,27 +12,19 @@ import { LifecycleCoordinator, type StartupHandler } from "./coordinator.ts";
 
 export type LifecycleAPI = Pick<ExtensionAPI, "events" | "on" | "registerShortcut">;
 
-/** `at` is the earliest `performance.now()` mark that any participant took for this event. */
 type RunHandler<Event> = (event: Event, ctx: ExtensionContext, at: number) => Promise<void> | void;
 
 export type LifecycleParticipant = {
-  /** Registers a `session_start` handler that takes part in the startup barrier. */
   onSessionStart(handler: StartupHandler): () => void;
-  /**
-   * Registers a `session_shutdown` handler. The first participant's handler calls every participant's `revoke` synchronously; each participant then runs its own `cleanup`.
-   */
   onSessionShutdown(
     revoke: () => void,
     cleanup?: ExtensionHandler<SessionShutdownEvent>
   ): () => void;
-  /** Registers an `agent_start` handler that receives the run's shared start mark. */
   onAgentStart(handler: RunHandler<AgentStartEvent>): () => void;
 };
 
-// Increase when the shared object's shape or behaviour changes.
 const protocol = { name: "lifecycle", version: 2 };
 
-/** Call during the extension factory. Every returned method registers through `pi`. */
 export function joinLifecycle(pi: LifecycleAPI, options: { id: string }): LifecycleParticipant {
   const coordinator = rendezvous(pi.events, protocol, (host) => new LifecycleCoordinator(host));
   const participant = coordinator.roster.join(options.id);
@@ -66,11 +58,9 @@ export function joinLifecycle(pi: LifecycleAPI, options: { id: string }): Lifecy
         (active) =>
           pi.on("session_shutdown", async (event, ctx) => {
             if (!active()) return;
-            // Runs before this handler's first await, so no participant awaits before revoking.
             const revoked = coordinator.revoke(entry, pi.events, event);
 
             try {
-              // Another participant's revoke can dispose this registration.
               if (active()) await cleanup?.(event, ctx);
             } catch (error) {
               if (!revoked) throw error;
@@ -94,9 +84,6 @@ export function joinLifecycle(pi: LifecycleAPI, options: { id: string }): Lifecy
   };
 }
 
-/**
- * Pi snapshots the handlers when an emission starts, so unsubscribing does not stop the current dispatch from calling a handler. Each handler checks `active` and does nothing after disposal.
- */
 function registration(
   subscribe: (active: () => boolean) => () => void,
   remove?: () => void

@@ -11,7 +11,6 @@ type ReadOptions = ReadParameters & { signal?: AbortSignal };
 
 type UpdateOptions = UpdateParameters & { signal?: AbortSignal };
 
-/** Structured cloning delivers a Buffer to the worker as a plain Uint8Array. */
 type WorkerInput<Options> = Omit<Options, "raw"> & { raw: Uint8Array | undefined };
 
 type ReadInput = WorkerInput<ReadParameters>;
@@ -32,12 +31,10 @@ const workerThreshold = 1024 * 1024;
 
 const queue = new SerialWorkerQueue(new URL("./collection-worker.ts", import.meta.url));
 
-/** Process one request on the shared collection worker, after earlier requests. */
 function processRequest(request: CollectionRequest, signal?: AbortSignal) {
   return queue.run(async (slot): Promise<Snapshot | UpdateResult> => {
     signal?.throwIfAborted();
     const worker = await slot.acquire();
-    // An abort while acquiring fired before the listener below exists.
     signal?.throwIfAborted();
 
     return new Promise((resolve, reject) => {
@@ -59,7 +56,6 @@ function processRequest(request: CollectionRequest, signal?: AbortSignal) {
       const exited = () =>
         finish(new PromptError("Collection processing stopped before completion."));
 
-      // This protocol is private to our worker, not input supplied by stored documents.
       const received = (response: CollectionResponse) => {
         if (response.status === "success") finish(undefined, response.value);
         else finish(new PromptError(response.message));
@@ -70,7 +66,6 @@ function processRequest(request: CollectionRequest, signal?: AbortSignal) {
       worker.once("error", failed);
       worker.once("exit", exited);
 
-      // Never transfer a borrowed Buffer's backing store (which may also be pooled).
       const raw =
         request.options.raw === undefined ? undefined : Uint8Array.from(request.options.raw);
       worker.postMessage(

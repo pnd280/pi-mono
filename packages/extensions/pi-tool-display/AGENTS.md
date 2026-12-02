@@ -1,6 +1,6 @@
 # [pi-tool-display](README.md) development
 
-For diff-panel changes, see [diff view](src/rendering/diff-view/README.md).
+For diff-panel changes, see [diff view](src/rendering/diff-view/README.md). Before you change how a layer behaves, read its records in the [architecture decision index](docs/adr/README.md).
 
 ## Constraints
 

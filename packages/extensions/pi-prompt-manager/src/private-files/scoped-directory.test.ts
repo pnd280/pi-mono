@@ -21,7 +21,6 @@ import { boundedRead } from "./privacy.ts";
 import { privateScopedDirectory, resolveDirectoryScope } from "./scoped-directory.ts";
 import { PrivateFileTransactions } from "./transaction.ts";
 
-// Native Windows has no owner IDs; elsewhere this simulates it.
 it("without owner IDs, stores only inside the user profile and keeps its permissions", async () => {
   const root = await mkdtemp(join(tmpdir(), "scoped-directory-profile-"));
   const getuid = Object.getOwnPropertyDescriptor(process, "getuid");
@@ -29,7 +28,6 @@ it("without owner IDs, stores only inside the user profile and keeps its permiss
 
   try {
     const profile = join(root, "profile");
-    // A shared name prefix is still outside the profile.
     const outside = `${profile}-other`;
     const agent = join(profile, "agent");
     await mkdir(agent, { recursive: true });
@@ -46,7 +44,6 @@ it("without owner IDs, stores only inside the user profile and keeps its permiss
       ).rejects.toThrow(
         new PrivateFileError("On Windows, private storage must be inside the user profile.")
       );
-    // A final directory that links outside is refused, as a link, before its key is created.
     await expect(
       privateScopedDirectory({ root: agent, namespace: "escape", key: "scope" })
     ).rejects.toThrow();
@@ -89,7 +86,6 @@ it("without owner IDs, stores only inside the user profile and keeps its permiss
   }
 });
 
-// This test checks POSIX modes and file symlinks, which native Windows lacks or restricts.
 it.runIf(process.platform !== "win32")(
   "shares scopes across directory aliases and confines private children beneath a trusted root",
   async () => {
@@ -109,7 +105,6 @@ it.runIf(process.platform !== "win32")(
       await symlink(root, rootAlias);
       const options = { root: rootAlias, namespace: "extension", key: scope.key };
       const directory = await privateScopedDirectory(options);
-      // macOS temporary paths are aliases: /var resolves to /private/var.
       expect(directory).toBe(join(await realpath(root), "extension", scope.key));
       expect((await stat(directory)).mode & 0o777).toBe(0o700);
       await rm(directory, { recursive: true });

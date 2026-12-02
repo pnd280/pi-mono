@@ -134,3 +134,4 @@ Mode changes from **Ctrl+O** survive `/reload` and session switches within the p
 - [Terminal checks](docs/validation.md): manual checks for clicks, keys, and layout.
 - [Adapter validation](docs/validation.md#adapter-validation): manual checks for individual adapters.
 - [Pi compatibility](docs/pi-compatibility.md): verified Pi version, host contracts, and coverage limits.
+- [Architecture decision index](docs/adr/README.md): the design decisions behind each layer, for maintainers changing it.

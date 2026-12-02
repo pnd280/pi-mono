@@ -48,9 +48,7 @@ async function fixture(before: ExtensionFactory[] = []) {
 
   const dispose = async () => {
     try {
-      // Close any dialog left open by a failed assertion.
       result.host.resetExtensionUI();
-      // Shutdown must see armed state before stopping the active operation.
       await result.dispose();
     } finally {
       for (const finish of finishes) finish();
@@ -59,17 +57,14 @@ async function fixture(before: ExtensionFactory[] = []) {
   };
 
   try {
-    // The shared fixture mounts the real host without running CLI startup. Initialise its input wiring.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const host = result.host as InputHost;
     host.setupKeyHandlers();
     const paste = vi.fn();
-    // Do not read the machine clipboard. CustomEditor still owns paste-key dispatch.
     host.defaultEditor.onPasteImage = paste;
     const workingMessage = vi.spyOn(result.ui, "setWorkingMessage");
     await result.bind();
     host.setupExtensionShortcuts(result.session.extensionRunner);
-    // Overlap the existing shortcut and paste binding with interrupt to exercise editor precedence.
     host.keybindings.setUserBindings({ "app.interrupt": ["escape", "ctrl+q", "ctrl+v"] });
     const faux = fauxProvider();
     result.session.modelRuntime.registerNativeProvider(faux.provider);
@@ -128,7 +123,6 @@ async function fixture(before: ExtensionFactory[] = []) {
 }
 
 it("routes interrupts once and isolates confirmation across operations, reload, and sessions", async () => {
-  // Keep confirmation inside its window even when the machine is busy.
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   const dispatch = vi.spyOn(CustomEditor.prototype, "handleInput");
   let current = await fixture();
@@ -175,7 +169,6 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     expect(current.abort).toHaveBeenCalledTimes(1);
     expect(current.session.messages.at(-1)).toMatchObject({ stopReason: "aborted" });
 
-    // Finish a run with confirmation armed; the following run must need two fresh presses.
     const completed = current.response();
     const completedPrompt = current.track(current.session.prompt("Finish naturally"));
     await completed.started();
@@ -192,7 +185,6 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     later.finish();
     await laterPrompt;
 
-    // Finish real manual compaction and tree navigation, successfully or not, with a pending interrupt.
     for (const operation of ["compact", "failed-compact", "tree", "failed-tree"] as const) {
       const summary = current.response(operation);
       const target = current.session.sessionManager
@@ -222,7 +214,6 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
       await nextPrompt;
     }
 
-    // A failed branch summary leaves confirmation armed; the next manual compaction or tree operation must need two fresh presses.
     for (const operation of ["compact", "tree"] as const) {
       const failed = current.response("failed-tree");
       const failedTarget = current.session.sessionManager
@@ -253,7 +244,6 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
       await pending;
     }
 
-    // Pi reloads only an idle session. A failed branch summary emits no terminal event, so its confirmation is still armed at the reload.
     const reloadSummary = current.response("failed-tree");
     const reloadTarget = current.session.sessionManager
       .getEntries()
@@ -301,7 +291,6 @@ it("guards interrupts in an editor that an earlier extension set", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   const label = "earlier editor";
 
-  // Wraps the previous editor and patches its render, as pi-profiles does.
   const earlier: ExtensionFactory = (pi) => {
     pi.on("session_start", (_event, ctx) => {
       const previous = ctx.ui.getEditorComponent();

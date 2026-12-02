@@ -20,7 +20,6 @@ const route = (provider: string) =>
     rules: [{ match: "^compact-settings/", model: `${provider}/summary`, thinkingLevel: "off" }]
   });
 
-// Both scopes share readSection (src/config.ts), so each rejected section appears in one participating scope.
 const rejected = [
   { failure: "null section", config: null },
   { failure: "missing match", config: { rules: [{ model: "compact-global/summary" }] } },

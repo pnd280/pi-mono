@@ -6,7 +6,6 @@ import { expect, it } from "vite-plus/test";
 
 import nullArgs from "./index.ts";
 
-/** Registers each schema as a probe tool, replays the calls in one turn, and returns each probe's arguments. */
 async function receivedArguments(
   schemas: Record<string, ToolDefinition["parameters"]>,
   calls: ReturnType<typeof fauxToolCall>[]
@@ -77,7 +76,6 @@ it("drops optional arguments sent as the text null and passes the rest unchanged
         // oxlint-disable-next-line unicorn/no-thenable -- JSON Schema uses "then" for conditional requirements.
         { if: { required: ["note"] }, then: { required: ["text"] } }
       ),
-      // Each schema requires `text` without a `required` list that names it.
       negated_probe: Type.Object(
         { text: Type.Optional(Type.String()) },
         { not: { not: { required: ["text"] } } }
@@ -93,7 +91,6 @@ it("drops optional arguments sent as the text null and passes the rest unchanged
       dependencies_probe: textProbe({ dependencies: { note: ["text"] } }),
       dependent_required_probe: textProbe({ dependentRequired: { note: ["text"] } }),
       dependent_schemas_probe: textProbe({ dependentSchemas: { note: { required: ["text"] } } }),
-      // Removing `text` would let both alternatives match.
       one_of_probe: Type.Object(
         {},
         {

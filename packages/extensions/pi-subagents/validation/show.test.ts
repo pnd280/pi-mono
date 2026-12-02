@@ -72,7 +72,6 @@ test("pages tool summaries on the selected ancestry once without modifying the c
     ]);
     expect(completed.usage).toMatchObject({ input: 20, output: 10, cost: 0.002 });
 
-    // The tool result completes after the cursor's assistant entry.
     const later = await show(`--since ${early.cursor}`);
     expect([...early.items, ...later.items]).toEqual(completed.items);
     expect(later.more).toBe(false);
@@ -98,7 +97,6 @@ test("pages tool summaries on the selected ancestry once without modifying the c
     await host.prompt(`digest-compact ${id}`);
     const compacted = await show();
     expect(compacted.items.slice(0, completed.items.length)).toEqual(completed.items);
-    // Two runs of the fixture's replies, and the fixture's compaction entry of 7 and 3 tokens.
     const listed = (await taskList(host))[0]!.usage;
 
     for (const usage of [compacted.usage, listed]) {
@@ -110,7 +108,6 @@ test("pages tool summaries on the selected ancestry once without modifying the c
       (await show(`--since ${completed.cursor}`)).items.filter((item) => item.type === "tools")
     ).toEqual([]);
 
-    // Resuming the first run branches the child file away from the compacted run.
     const firstEnd = (await host.entries()).find(
       (entry) => entry.type === "custom" && entry.customType === END_ENTRY
     )!;
@@ -161,7 +158,6 @@ test("pages tool summaries on the selected ancestry once without modifying the c
     );
     expect(await readFile(task.session_file, "utf8")).toBe(before);
 
-    // R4: after an abort during a tool call, `--last` returns the latest assistant text.
     await host.reply("background-abort-tool");
     const aborting = detailsSchema.parse((await host.results()).at(-1)!.details).task_id!;
     await expect
@@ -182,7 +178,6 @@ test("pages tool summaries on the selected ancestry once without modifying the c
         ? [{ id: entry.id, message: entry.message }]
         : []
     );
-    // Pi 1.6.1 and 1.7.0 request one more response after the aborted tool and record it as an empty aborted message. Without that message, this test does not cover the skip.
     expect(assistants.map(({ message }) => [message.stopReason, message.content.length])).toEqual([
       ["toolUse", 2],
       ["aborted", 0]

@@ -1,7 +1,6 @@
 import { Type } from "typebox";
 import { z } from "zod";
 
-// This is a deliberately limited tool-schema profile, not all of JSON Schema.
 const supportedKeywords = new Set([
   "type",
   "properties",
@@ -29,7 +28,6 @@ function isInteger(schema: JSONSchema): boolean {
 
 function omitIntegerBounds(schema: JSONSchema): void {
   if (isInteger(schema)) {
-    // Some providers reject even Zod's implicit safe-integer bounds.
     delete schema.minimum;
     delete schema.maximum;
   }
@@ -43,7 +41,6 @@ function hasExplicitBounds(schema: JSONSchema): boolean {
   );
 }
 
-// Omitted caller-declared bounds must stay visible to the model through a description. A field's description covers its nullable members, array items, and record values.
 function requireBoundDescriptions(
   schema: JSONSchema | boolean,
   path: string,
@@ -74,7 +71,6 @@ function projectSchema(schema: JSONSchema | boolean, path: string): void {
   omitIntegerBounds(schema);
 
   const names = schema.propertyNames;
-  // JSON object keys are already strings; Zod records can emit this redundant assertion.
   if (typeof names === "object" && names.type === "string" && Object.keys(names).length === 1)
     delete schema.propertyNames;
 
@@ -83,7 +79,6 @@ function projectSchema(schema: JSONSchema | boolean, path: string): void {
       throw new Error(`Unsupported tool schema keyword "${keyword}" at ${path}`);
   }
 
-  // Visit schema positions only; property names and const/enum values are data.
   for (const [name, child] of Object.entries(schema.properties ?? {}))
     projectSchema(child, `${path}.properties.${name}`);
   if (schema.additionalProperties !== undefined)
@@ -94,19 +89,14 @@ function projectSchema(schema: JSONSchema | boolean, path: string): void {
   schema.anyOf?.forEach((child, index) => projectSchema(child, `${path}.anyOf.${index}`));
 }
 
-/** Project model-facing input only; callers must still validate before side effects. */
 export function toToolSchema<Schema extends z.ZodType>(schema: Schema) {
   const options = { io: "input", cycles: "throw", reused: "inline" } as const;
-  // Check before omission: compacted nullable integers lose the member that carried the bounds.
   requireBoundDescriptions(z.toJSONSchema(schema, options), "<root>", false);
 
-  // Copy enumerable JSON fields only: TypeBox can expose Zod's hidden ~standard metadata.
   const { $schema: _dialect, ...parameters } = z.toJSONSchema(schema, {
     ...options,
-    // Remove bounds early so Zod can still compact nullable integers into type arrays.
     override: ({ jsonSchema }) => omitIntegerBounds(jsonSchema)
   });
-  // Zod overrides run before finalization and do not visit schemas supplied through metadata.
   projectSchema(parameters, "<root>");
 
   return Type.Unsafe<z.input<Schema>>(parameters);

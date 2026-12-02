@@ -15,18 +15,12 @@ export type PiLaunch = {
   options: { cwd: string; env: NodeJS.ProcessEnv; killSignal: NodeJS.Signals };
 };
 
-/**
- * Hang guard for one process run or one awaited fixture step. A full suite starts many Pi processes at once, so a step can take several times as long as it does alone.
- */
 export const STEP_TIMEOUT_MS = 60_000;
 
-/** Pi's content-keyed compiled-code caches under `TMPDIR`: jiti transpiles and Node's code cache. */
 const compileCaches = ["jiti", "node-compile-cache"];
 
-/** Names the directory from `createCompileCaches` that new workspaces link; see the README. */
 export const COMPILE_CACHES_ENV = "PI_MONO_VALIDATION_COMPILE_CACHES";
 
-/** Creates a private directory for `COMPILE_CACHES_ENV`; the caller removes it. */
 export async function createCompileCaches(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "pi-validation-caches-"));
   let ready = false;
@@ -41,7 +35,6 @@ export async function createCompileCaches(): Promise<string> {
   }
 }
 
-/** Creates private directories and runs consumer setup; removes them if either step fails. */
 export async function createValidationWorkspace(
   prefix: string,
   prepare?: (directory: string) => Promise<void>
@@ -55,7 +48,6 @@ export async function createValidationWorkspace(
     const caches = process.env[COMPILE_CACHES_ENV];
     if (caches)
       for (const name of compileCaches)
-        // Other platforms ignore the type; Windows junctions need no symlink privilege.
         await symlink(join(caches, name), join(directory, "tmp", name), "junction");
     await prepare?.(directory);
     ready = true;
@@ -66,7 +58,6 @@ export async function createValidationWorkspace(
   }
 }
 
-/** Resolve and validate the executable declared by the installed Pi package. */
 async function resolvePiExecutable(): Promise<string> {
   const packageDirectory = dirname(
     dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")))
@@ -80,7 +71,6 @@ async function resolvePiExecutable(): Promise<string> {
   return join(packageDirectory, parsed.data.bin.pi);
 }
 
-/** Prepare an offline launch without starting it or inheriting user credentials/settings. */
 export async function createPiLaunch(options: {
   directory: string;
   args: readonly string[];
@@ -98,10 +88,8 @@ export async function createPiLaunch(options: {
         TERM: process.env.TERM ?? "xterm-256color",
         COLORTERM: process.env.COLORTERM,
         LANG: process.env.LANG ?? "en_US.UTF-8",
-        // Node on Windows requires SystemRoot; other platforms omit the undefined value.
         SystemRoot: process.env.SystemRoot,
         ...options.env,
-        // Keep storage and offline isolation authoritative even with helper overrides.
         HOME: join(directory, "home"),
         USERPROFILE: join(directory, "home"),
         TMPDIR: join(directory, "tmp"),
@@ -110,7 +98,6 @@ export async function createPiLaunch(options: {
         PI_CODING_AGENT_DIR: join(directory, "agent"),
         PI_OFFLINE: "1"
       },
-      // Pi awaits its shutdown on SIGTERM, so a stalled shutdown would outlive a run timeout.
       killSignal: "SIGKILL"
     }
   };

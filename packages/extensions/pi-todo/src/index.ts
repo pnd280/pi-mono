@@ -18,7 +18,6 @@ import { TodoController } from "./state/controller.ts";
 import { createTodoTool } from "./tool.ts";
 import { TodoWidget, type TodoWidgetUI } from "./ui/todo-widget.ts";
 
-/** The shared working-message coordinator also handles these events, so extend its context. */
 export type TodoLifecycleContext = WorkingMessageContext & {
   ui: Omit<TodoWidgetUI, "setActivity"> & Pick<ExtensionUIContext, "addAutocompleteProvider">;
   sessionManager: { getBranch(): readonly object[] };

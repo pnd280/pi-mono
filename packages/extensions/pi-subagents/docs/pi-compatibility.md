@@ -50,6 +50,8 @@ Resume opens the task's [child file](../GLOSSARY.md#history) with `--session` an
 
 The [depth tests](../validation/descendants.test.ts) cover the active and the hidden case.
 
+Pi reloads extension modules inside one Node process, and the depth environment variable is already removed after the first load, so the process depth and the active run are kept on `process` instead of in module variables.
+
 The supervisor takes the final text from the child's assistant events and reads the statistics before stdin EOF. Because Pi loads new extension instances after `session_shutdown`, a revoked [session binding](../GLOSSARY.md#tasks-and-processes) is never opened again. Because shortcuts are set up after `resources_discover`, the panel shortcut that the startup handler claims works at once.
 
 Normal completion and graceful exit retain depth-aware escalation. Cooperative EOF remains necessary after supervisor SIGKILL. After stdin EOF during a run, a child writes the abort's entries to its [child file](../GLOSSARY.md#history) before its shutdown handlers run, so the file can change once after supervisor SIGKILL.
@@ -141,6 +143,8 @@ The libs [prompt-parts](../../../libs/src/prompt-parts/README.md) coordinator ow
 - [ ] `DEFAULT_MAX_LINES`, `DEFAULT_MAX_BYTES`, and `truncateTail` keep the 2,000-line and 50 KiB tail limits of job results and log reads.
 
 The job wrapper must supply the command prefix and resolved shell path explicitly. Jobs classify the `Command aborted` and `Command timed out` status lines before a later abort during group cleanup. The owned runner converts a signal-stopped shell to `128 + signal`, and it supports command arguments and stdin transport.
+
+With stdin transport, the runner adds an error handler to the shell's stdin before it writes the command, because a shell can close stdin before it reads the command, and an unhandled stream error would crash the supervisor.
 
 `shellOptions` in [jobs](../src/jobs/registry.ts) copies the `shellPath` rules of Pi's settings manager.
 

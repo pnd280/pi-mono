@@ -63,9 +63,6 @@ import { createFixtureWorkspace, fixtureLaunch } from "./workspace.ts";
 const test = caseTest.skipIf(process.platform !== "linux");
 const WAIT_MS = STEP_TIMEOUT_MS;
 
-/**
- * A test sets `hold` to run each forced stop of a live process through it; unset, the stop runs as is. `stop` runs the real stop, or the stop of the remaining group once the process has exited.
- */
 const stops = vi.hoisted(() => ({
   hold: undefined as ((child: ChildProcess, stop: () => Promise<void>) => Promise<void>) | undefined
 }));
@@ -141,26 +138,17 @@ function launchCall(prompt: string) {
 }
 
 type SDKFixture = {
-  /** The fixture workspace, whose `work` directory holds the barrier files. */
   directory: string;
   session: AgentSession;
-  /** The first child run of the supervisor. */
   started: Promise<ChildRun>;
   requests: TranscriptContext[];
   queue(...responses: FauxResponseStep[]): void;
-  /** Drop the coordination messages from direct children that `drop` matches. */
   intercept(drop: (message: ChildMessage) => boolean): void;
-  /** The supervisor's task records from `/subagents list`. */
   records(): Promise<TaskRecord[]>;
-  /** The notifications that the supervisor showed. */
   notes: readonly string[];
-  /** The signal of each selection dialog that the supervisor showed. A selection stays open until its signal aborts. */
   selections: readonly AbortSignal[];
 };
 
-/**
- * Without `tui`, the supervisor binds in RPC mode. With it, it binds in TUI mode with `tui`'s dialogs and custom UI. Jobs are on with `tui` unless `jobs` says otherwise.
- */
 async function fixture(
   body: (host: SDKFixture) => Promise<void>,
   release: () => void,
@@ -175,7 +163,6 @@ async function fixture(
 
   try {
     const launch = await fixtureLaunch(directory);
-    // Children inherit this environment, so it holds only the launch's names.
     for (const name of Object.keys(process.env)) vi.stubEnv(name, undefined);
     for (const [name, value] of Object.entries(launch.options.env)) vi.stubEnv(name, value);
     vi.stubEnv(DEPTH_ENV, undefined);
@@ -183,7 +170,6 @@ async function fixture(
     const invocation = { command: launch.command, args: [launch.args[0]!] };
     const started = Promise.withResolvers<ChildRun>();
     let drop: ((message: ChildMessage) => boolean) | undefined;
-    // The spy calls the real method with each run as its receiver.
     // oxlint-disable-next-line typescript/unbound-method
     const listen = ChildRun.prototype.listen;
     vi.spyOn(ChildRun.prototype, "listen").mockImplementation(function (this: ChildRun, listener) {
@@ -246,7 +232,6 @@ async function fixture(
         ...runner.createContext().ui,
         notify: (message) => notes.push(message),
         select: (_title, _options, options) => {
-          // A forwarded child dialog always carries its run's signal.
           const signal = options!.signal!;
           selections.push(signal);
 
@@ -320,12 +305,10 @@ async function fixture(
   }
 }
 
-/** Hold each completion at the result seam, so that its release reaches delivery synchronously. */
 function holdCompletions() {
   const reached = Promise.withResolvers<Extract<ResultEvent, { kind: "result" }>>();
   const held: (() => void)[] = [];
   let open = false;
-  // The wrapper forwards each listener to its original result source.
   // oxlint-disable-next-line typescript/unbound-method
   const subscribe = ResultSource.prototype.subscribe;
   vi.spyOn(ResultSource.prototype, "subscribe").mockImplementation(function (
@@ -348,7 +331,6 @@ function holdCompletions() {
   };
 }
 
-// S1/S8: each row cuts a different handoff between completion, agent_end, and abort.
 test.each(["release then abort", "abort after end", "release after aborted end"])(
   "retains one background result across %s",
   async (order) => {
@@ -431,7 +413,6 @@ test.each(["release then abort", "abort after end", "release after aborted end"]
   }
 );
 
-// S9/S1: the process has failed, but a held lease release keeps its managed record active.
 test("rejects abort after process exit and retains the real failed completion", async () => {
   const releaseLease = Promise.withResolvers<void>();
   const abortReady = Promise.withResolvers<void>();
@@ -449,7 +430,6 @@ test("rejects abort after process exit and retains the real failed completion", 
             stopReason: "toolUse"
           });
         },
-        // The task failed before the abort, so its result joins the run when the abort turn ends.
         (context) => {
           expect(completionCount(context)).toBe(1);
           expect(contentText(context.messages.at(-1)!.content)).toContain(
@@ -461,7 +441,6 @@ test("rejects abort after process exit and retains the real failed completion", 
         }
       );
       const releasing = Promise.withResolvers<void>();
-      // The wrapper releases the real lease after the held window.
       // oxlint-disable-next-line typescript/unbound-method
       const release = WriterLease.prototype.release;
       let held = false;
@@ -504,7 +483,6 @@ test("rejects abort after process exit and retains the real failed completion", 
       releaseLease.resolve();
       abortReady.resolve();
     },
-    // The abort call reaches its tool while the task is active, and the cleanup then finishes.
     (pi) => {
       pi.on("tool_call", (event) => {
         if (event.toolName === "subagent_abort") releaseLease.resolve();
@@ -513,7 +491,6 @@ test("rejects abort after process exit and retains the real failed completion", 
   );
 });
 
-// S9/R2: the owner confirms cancellation, then rejects a stale ancestor's second abort and its input.
 test("confirms descendant cancellation and propagates the owner's inactive error", async () => {
   const abortTarget = Promise.withResolvers<string>();
   const staleTarget = Promise.withResolvers<string>();
@@ -551,7 +528,6 @@ test("confirms descendant cancellation and propagates the owner's inactive error
       );
       const active = Promise.withResolvers<TaskRecord>();
       let stale: string | undefined;
-      // The owner sends the descendant's end before its abort confirmation. Dropping that record leaves the supervisor with a stale active descendant.
       host.intercept((message) => {
         if (message.kind !== "task") return false;
 
@@ -607,7 +583,6 @@ test("confirms descendant cancellation and propagates the owner's inactive error
       expect(contentText(result.content)).toContain("Task is inactive");
       expect(await history("unchanged descendant in the real owner")).toEqual(before);
       expect(await record(ownerId)).toMatchObject({ state: "active" });
-      // Only the owner resumes its inactive task: input that an ancestor routes on its stale record starts no run.
       const saved = await readFile(before!.session_file);
       inputTarget.resolve(descendant.task_id);
       const inputs = () =>
@@ -620,14 +595,12 @@ test("confirms descendant cancellation and propagates the owner's inactive error
               ? [entry.message]
               : []
           );
-      // The first result is the owner's launch.
       await vi.waitFor(() => expect(inputs()).toHaveLength(2), { timeout: WAIT_MS, interval: 10 });
       expect(inputs()[1]!.isError).toBe(true);
       expect(contentText(inputs()[1]!.content)).toContain("Task is inactive");
       expect(await history("descendant without a new run in the real owner")).toEqual(before);
       expect(await readFile(before!.session_file)).toEqual(saved);
       expect(await record(ownerId)).toMatchObject({ state: "active" });
-      // The owner holds its final reply until now.
       await releaseBarrier(host.directory, "run-release");
       await bounded(prompt, "owner completion settlement");
       expect(savedResults(host.session)).toHaveLength(1);
@@ -643,7 +616,6 @@ test("confirms descendant cancellation and propagates the owner's inactive error
   );
 });
 
-// A command captures its binding; a tree navigation replaces the binding while the abort waits.
 test("keeps a late abort command of a replaced binding out of the replacement", async () => {
   await fixture(
     async (host) => {
@@ -660,13 +632,11 @@ test("keeps a late abort command of a replaced binding out of the replacement", 
       const prompt = session.prompt("Start the slow background task");
       const run = await bounded(host.started, "child run creation");
       const id = (await bounded(run.started, "real child launch"))!.taskId;
-      // After the call returned, an abort ends the background wait and leaves the task running.
       await bounded(returned.promise, "returned background call");
       await bounded(session.abort(), "turn abort");
       await bounded(prompt, "prompt settlement");
       expect(await host.records()).toMatchObject([{ task_id: id, state: "active" }]);
       const cancelling = Promise.withResolvers<void>();
-      // The child ignores the abort's stop request, so the abort waits for the navigation's stop.
       vi.spyOn(ChildRun.prototype, "cancel").mockImplementation(function (this: ChildRun) {
         cancelling.resolve();
 
@@ -690,7 +660,6 @@ test("keeps a late abort command of a replaced binding out of the replacement", 
   );
 });
 
-// A tool call captures its binding; a tree navigation replaces the binding while the child's acknowledgement of the call's input waits.
 test("fails active-task input of a replaced binding that the child acknowledges after the change", async () => {
   const changed = Promise.withResolvers<void>();
   await fixture(
@@ -708,13 +677,11 @@ test("fails active-task input of a replaced binding that the child acknowledges 
       const prompt = session.prompt("Start the slow background task");
       const run = await bounded(host.started, "child run creation");
       const id = (await bounded(run.started, "real child launch"))!.taskId;
-      // After the call returned, an abort ends the background wait and leaves the task running.
       await bounded(returned.promise, "returned background call");
       await bounded(session.abort(), "turn abort");
       await bounded(prompt, "prompt settlement");
       expect(await host.records()).toMatchObject([{ task_id: id, state: "active" }]);
       const acknowledged = Promise.withResolvers<void>();
-      // The spy calls the real method with each run as its receiver.
       // oxlint-disable-next-line typescript/unbound-method
       const input = ChildRun.prototype.input;
       vi.spyOn(ChildRun.prototype, "input").mockImplementation(async function (
@@ -746,12 +713,10 @@ test("fails active-task input of a replaced binding that the child acknowledges 
   );
 });
 
-// RPC mode does not report a dismissed dialog to its client, so this case uses the SDK fixture's dialog signals.
 test("closes a child dialog that is still open when its run ends", async () => {
   await fixture(
     async (host) => {
       const { session } = host;
-      // The `late-dialogs` child opens a selection and an editor, and ends once the editor has its answer, which this fixture's editor gives at once.
       host.queue(
         fauxAssistantMessage(
           fauxToolCall("subagent", {
@@ -781,7 +746,6 @@ test("closes a child dialog that is still open when its run ends", async () => {
   );
 });
 
-// Child replies and dialogs, and job output, carry terminal controls; Pi draws cards, dialogs, and custom UI as given.
 test("keeps terminal controls of child and job text out of cards, dialogs, the panel, and its viewers", async () => {
   const terminal = {
     columns: 120,
@@ -807,7 +771,6 @@ test("keeps terminal controls of child and job text out of cards, dialogs, the p
   let theme: Theme | undefined;
   let events: ExtensionAPI["events"] | undefined;
   let opened: Promise<void> | undefined;
-  // An erase, a window title, or a C1 control introducer. Pi's own styling uses none of them.
   const unsafe = (lines: string[]) =>
     lines.filter((line) =>
       ["\u001b[2J", "\u001b]0;", "\u009b"].some((marker) => line.includes(marker))
@@ -890,7 +853,6 @@ test("keeps terminal controls of child and job text out of cards, dialogs, the p
         return views[0]!.render(120);
       };
 
-      // Pi puts a bash row's save failure into its truncation note.
       const child = taskHistory(session.sessionManager.getBranch(), null).get(task.task_id!)!;
       SessionManager.open(child.session_file).appendMessage({
         role: "bashExecution",
@@ -932,7 +894,6 @@ test("keeps terminal controls of child and job text out of cards, dialogs, the p
         ) => Component | Promise<Component>
       ) {
         const done = Promise.withResolvers<T>();
-        // Pi's interactive keybindings extend this manager; the panel reads only its keys.
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion
         const keys = getKeybindings() as KeybindingsManager;
         views.push(await factory(tui, theme!, keys, done.resolve));
@@ -941,11 +902,9 @@ test("keeps terminal controls of child and job text out of cards, dialogs, the p
       }
     }
   );
-  // The session's end closes the panel.
   await bounded(opened!, "panel close");
 });
 
-// J1: the first stop cause stays fixed. The held stop sends its first SIGTERM and runs the rest of the stop only once the abort reaches the job, so the abort lands while the job's process group is live under any load.
 test.for([
   { kind: "timeout", when: "after the shell exited" },
   { kind: "trapped", when: "before the shell exits" }
@@ -964,11 +923,9 @@ test.for([
       await rest();
     };
 
-    // The spy calls the real method with each registry as its receiver.
     // oxlint-disable-next-line typescript/unbound-method
     const abort = Jobs.prototype.abort;
     vi.spyOn(Jobs.prototype, "abort").mockImplementation(function (this: Jobs, ...args) {
-      // The real method aborts the job's signal before it waits for the job.
       const done = abort.apply(this, args);
       admitted.resolve();
 
@@ -1004,7 +961,6 @@ test.for([
           );
           await bounded(session.prompt("Start the timed job"), "job start");
           const job = jobDetailsSchema.parse(toolResults(session, "job")[0]?.details);
-          // The shell writes its process group once it is ready for the stop.
           const marker = join(host.directory, "work", "job-group");
           await vi.waitFor(
             async () => expect((await readFile(marker, "utf8")).trim()).not.toBe(""),
@@ -1015,12 +971,10 @@ test.for([
           ready.resolve();
 
           if (kind === "timeout")
-            // The shell exits on SIGTERM; its member ignores it.
             await vi.waitFor(async () => expect(await processStat(group)).toBeUndefined(), {
               timeout: WAIT_MS
             });
           else {
-            // The shell records the SIGTERM and runs on.
             await vi.waitFor(
               () =>
                 expect(readFile(join(host.directory, "work", "job-term"))).resolves.toBeDefined(),
@@ -1048,7 +1002,6 @@ test.for([
           expect(results[0]).toMatchObject({
             details: { state: "inactive", outcome: "failed", exit_code: null }
           });
-          // The run that took the abort consumes the result in its next request, which ends it.
           const text = contentText(results[0]!.content);
           const requests = host.requests.slice(before);
           expect(

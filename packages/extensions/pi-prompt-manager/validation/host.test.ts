@@ -19,7 +19,6 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import promptManager from "../index.ts";
 import { workspace } from "../src/test-fixture.ts";
 
-// Holds one atomic write before rename, so shutdown is observed while the write is in flight.
 const rename = vi.hoisted(() => ({
   hold: undefined as { reached: PromiseWithResolvers<void>; release: Promise<void> } | undefined
 }));
@@ -65,7 +64,6 @@ async function host(mode: ExtensionContext["mode"], before?: (pi: ExtensionAPI) 
       }
     }
   });
-  // Remove storage made by the test helper so mode guards can prove no feature I/O.
   await rm(join(fixture.agentDir, "pi-prompt-manager"), { recursive: true });
   if (mode !== "tui")
     await writeFile(
@@ -134,7 +132,6 @@ async function host(mode: ExtensionContext["mode"], before?: (pi: ExtensionAPI) 
   return { ...fixture, session, errors, notify, getEditor: () => editor };
 }
 
-// Print, JSON, and RPC share the `ctx.mode !== "tui"` gates in src/index.ts; bundle.test.ts runs print.
 it("does not register or touch feature storage/settings in RPC mode", async () => {
   const fixture = await host("rpc");
   expect(fixture.session.extensionRunner.getCommand("prompts")).toBeUndefined();
@@ -195,7 +192,6 @@ it("registers at startup and reload, keeps old callbacks inert, persists without
 });
 
 it("captures only typed interactive input, without replay across reloads", async () => {
-  // The transform joins the chain first, so it hosts the chain, and history still sees "before".
   const fixture = await host("tui", (pi) =>
     joinInputChain(pi, { id: "fixture-transform" }).transform(100, (event) =>
       event.text === "before" ? { action: "transform", text: "after" } : undefined

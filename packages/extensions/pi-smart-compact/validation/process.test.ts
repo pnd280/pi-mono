@@ -18,7 +18,6 @@ import type { CompactSettings } from "../src/config.ts";
 import { compactionResultType } from "../src/outcome.ts";
 import { summaryModelEntryType } from "../src/summary-model-entry.ts";
 
-/** The fields of the one rule that matches the CLI conversation model. */
 type SummaryRule = Omit<NonNullable<CompactSettings["rules"]>[number], "match">;
 
 const conversationMatch = "^native-compaction-fixture/scripted$";
@@ -71,7 +70,6 @@ const traceSchema = z.object({
 
 type Trace = z.infer<typeof traceSchema>[];
 
-/** Run the bundled CLI with the extension and the offline provider, then read its trace. */
 async function runPi(directory: string, scenario: string, args: string[]) {
   const tracePath = join(directory, "trace.jsonl");
   const launch = await createPiLaunch({
@@ -102,7 +100,6 @@ async function runPi(directory: string, scenario: string, args: string[]) {
   });
   child.child.stdin?.end();
   const { stdout, stderr } = await child;
-  // From Pi 1.7.0, print and JSON modes write the startup availability refresh's failure to stderr as a `models.json` warning.
   assert.equal(
     stderr,
     scenario === "auth-failure"
@@ -216,7 +213,6 @@ function checkOutput(stdout: string, scenario: string) {
     .slice(outcomeEndIndex + 1)
     .filter((event) => event.type === "message_end" && event.message?.role === "assistant");
   assert.equal(responses.length, 1);
-  // Native abort emits a final error message without another provider request.
   if (scenario === "abort") assert.match(responses[0]?.message?.errorMessage ?? "", /aborted/i);
   else assert.equal(responses[0]?.message?.stopReason, "stop");
 }
@@ -237,7 +233,6 @@ function checkFailure(trace: Trace, scenario: string) {
     (request) =>
       trace.find((event) => event.type === "provider:main" && event.request === request)?.messages
   );
-  // The continuation sends the whole pre-attempt context, then the tool batch and the outcome status.
   assert.deepEqual(after.slice(0, before.length), before);
   assert.deepEqual(
     after
@@ -392,7 +387,6 @@ function checkModelRouting(trace: Trace, config: SummaryRule | undefined, manage
   return expectedThinking;
 }
 
-/** Each default summary records its model in a context-free entry just before the compaction. */
 function checkSummaryModelEntries(
   manager: SessionManager,
   config: SummaryRule | undefined,
@@ -429,7 +423,6 @@ function checkSummaryModelEntries(
 
 const summaryModel = "summary-compaction-fixture/nested/summary";
 
-// Each row is a distinct bundled-CLI case: credential isolation, no fallback, cancellation, run abort, or ordinary continuation. Retries share the stream override in summarizeWithOverrides (src/summarize.ts), so manual.test.ts covers them. Generation and authentication failures share Pi's failed compaction_end (fromEvent, src/outcome.ts). A hook-returned cancel and an Escape abort are separate rows.
 const toolCases: {
   scenario: string;
   summaries: number;
@@ -468,7 +461,6 @@ const toolCases: {
   { scenario: "abort", summaries: 1, compactions: 0, instructions: requestedInstructions }
 ];
 
-// Each row owns its workspace and process, so the CLI launches can overlap.
 it.concurrent.each(toolCases)(
   "native compaction: $scenario ($config)",
   async ({ scenario, summaries, compactions, instructions, config }) => {
@@ -576,7 +568,6 @@ it.concurrent.each(toolCases)(
   }
 );
 
-// The SDK suite covers routing flags. Manual /compact shares the tool rows' summary override (summaryWrapper, src/native.ts), so this row proves the bundled CLI routes automatic credentials.
 it.concurrent("bundled CLI automatic compaction routes to the configured summary model", async () => {
   const directory = await createValidationWorkspace("pi-auto-compact-cli-");
 

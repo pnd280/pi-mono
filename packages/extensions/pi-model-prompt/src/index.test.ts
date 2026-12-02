@@ -13,7 +13,6 @@ import { expect, it, vi } from "vite-plus/test";
 
 import modelPrompt from "../index.ts";
 
-/** Pi's prompt section for the append text, as the model receives it. */
 const addendum = (text: string) => `<addendum>\n${text}\n</addendum>`;
 const claudeAddendum = addendum("BASE-APPEND\n\nANT-APPEND\n\nSHARED-APPEND");
 
@@ -130,7 +129,6 @@ it("selects each model's first append rule from the session snapshot and sanitis
 });
 
 it.each([
-  // CLI and APPEND_SYSTEM.md text reach the part through the same appendSystemPrompt field.
   [
     "earlier-extension text",
     { earlierAppend: "EXPLICIT-APPEND" },

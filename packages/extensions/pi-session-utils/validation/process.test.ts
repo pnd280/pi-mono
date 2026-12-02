@@ -14,7 +14,6 @@ import {
 import { it, type TestContext } from "vite-plus/test";
 import { z } from "zod";
 
-/** Each test owns its workspace and process, so the CLI launches can overlap. */
 async function createWorkspace({ onTestFinished }: TestContext) {
   const directory = await createValidationWorkspace("pi-session-utils-process-");
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
@@ -22,7 +21,6 @@ async function createWorkspace({ onTestFinished }: TestContext) {
   const file = source.getSessionFile()!;
   await writeFile(file, `${JSON.stringify(source.getHeader())}\n`);
 
-  // Lookup records the real path; on macOS the temporary directory is below the /var symlink.
   return { directory, parent: await realpath(file) };
 }
 
@@ -118,7 +116,6 @@ it.concurrent.for(
   [
     ["--parent-session"],
     ["--parent-session", "missing.jsonl"],
-    // --session, --session-id, --resume, and --fork share this check (applyStartupParent, src/startup.ts).
     ["--parent-session", "PARENT", "--continue"]
   ].map((args) => ({ args }))
 )("fails startup instead of executing the prompt: $args", async ({ args }, context) => {

@@ -18,30 +18,20 @@ import { expect, onTestFinished, vi } from "vite-plus/test";
 import { isolateEnvironment } from "../pi-process/environment.ts";
 import { createValidationWorkspace } from "../pi-process/index.ts";
 
-/** A private fixture directory with Pi's `work` directory and agent directory. */
 export type SdkWorkspace = { directory: string; cwd: string; agentDir: string };
 
 export type SdkSessionOptions = {
-  /** Loaded in order, with no other discovery. */
   extensions: ExtensionFactory[];
   provider: Provider;
   model: NonNullable<CreateAgentSessionOptions["model"]>;
-  /** Merged over disabled compaction and retry. */
   settings?: Parameters<typeof SettingsManager.inMemory>[0];
-  /** Defaults to Pi's trust default. */
   projectTrusted?: boolean;
-  /** Defaults to an in-memory session in the workspace's `cwd`. */
   sessionManager?: SessionManager;
   mode: "rpc" | "tui";
-  /** Replaces these members of Pi's default UI context. */
   ui?: Partial<ExtensionUIContext>;
 };
 
-/**
- * Creates a workspace and isolates the environment until the test finishes, then removes the workspace and restores every environment stub of the test. Call it in a test; stub other environment values after the call.
- */
 export async function createSdkWorkspace(prefix: string): Promise<SdkWorkspace> {
-  // Outside a test this throws before the fixture creates anything.
   onTestFinished(() => void vi.unstubAllEnvs());
   const directory = await createValidationWorkspace(prefix);
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
@@ -50,9 +40,6 @@ export async function createSdkWorkspace(prefix: string): Promise<SdkWorkspace> 
   return { directory, cwd: join(directory, "work"), agentDir: join(directory, "agent") };
 }
 
-/**
- * Binds an offline SDK session that has no tools and no model network access. It emits `session_shutdown` and disposes the session when the test finishes, before the workspace is removed. `errors` collects the errors that extension handlers report.
- */
 export async function createSdkSession(
   { cwd, agentDir }: SdkWorkspace,
   options: SdkSessionOptions

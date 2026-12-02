@@ -9,7 +9,6 @@ const inlineMethods = [
 
 type InlineEditor = EditorComponent & Pick<Editor, (typeof inlineMethods)[number]>;
 
-// Pi's editor has no public trigger, and completes a typed slash only when alone on the first line. Reviewed against Pi 1.7.0's API build and bundled CLI. Never learn fingerprints from the running host: an unknown editor must keep only Pi's own completion. Keep .agents/skills/pi-update/scripts/fingerprints.ts in sync with these methods.
 const fingerprints = [
   {
     tryTriggerAutocomplete: "945b59f464acf64fb5c0ac7e5f0181dcc90f2a1f9fb37c8e5b203d9c12b94bc3",
@@ -21,7 +20,6 @@ const fingerprints = [
   }
 ];
 
-/** Pi's regular completion request, as after a typed letter, for a reviewed editor only. */
 function findTrigger(editor: EditorComponent): (() => void) | undefined {
   const reviewed = fingerprints.some((expected) =>
     Object.entries(expected).every(([name, hash]) =>
@@ -37,7 +35,6 @@ function findTrigger(editor: EditorComponent): (() => void) | undefined {
   };
 }
 
-/** A slash that starts a token, except at the start of the message, where Pi opens its own picker. */
 function startsInlineCompletion(lines: string[], cursorLine: number, cursorCol: number): boolean {
   const beforeCursor = (lines[cursorLine] ?? "").slice(0, cursorCol);
 
@@ -48,9 +45,6 @@ function isInlineEditor(editor: EditorComponent): editor is InlineEditor {
   return inlineMethods.every((name) => typeof Reflect.get(editor, name) === "function");
 }
 
-/**
- * Opens completion when a typed slash starts a token after the start of the message. Returns false, and leaves the editor unchanged, when the editor is not a reviewed Pi editor.
- */
 export function completeInlineSlash(editor: EditorComponent): boolean {
   const trigger = findTrigger(editor);
 
@@ -59,7 +53,6 @@ export function completeInlineSlash(editor: EditorComponent): boolean {
   const handleInput = editor.handleInput.bind(editor);
 
   editor.handleInput = (data) => {
-    // Pi re-queries an open picker after typed text.
     const showing = editor.isShowingAutocomplete();
     const before = editor.getCursor();
     const line = editor.getLines()[before.line] ?? "";
@@ -70,7 +63,6 @@ export function completeInlineSlash(editor: EditorComponent): boolean {
 
     const lines = editor.getLines();
     const after = editor.getCursor();
-    // Compare text, not key data: terminals can encode a typed slash in more than one way. Pasting, yanking, or undoing a single slash counts too.
     const insertedSlash =
       after.line === before.line &&
       after.col === before.col + 1 &&

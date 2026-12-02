@@ -1,6 +1,5 @@
 import type { ToolInfo } from "@earendil-works/pi-coding-agent";
 
-/** Mirrors Pi 1.7.0 `createMcpToolDefinition` for a direct tool whose server omits `properties` and a description. */
 export function builtinMcpToolInfo(server: string, tool: string): ToolInfo {
   const namespace = `mcp__${server}`;
 

@@ -7,7 +7,6 @@ import { z } from "zod";
 
 const SETTINGS_KEY = "ext.pi-model-prompt";
 
-/** Pi joins multiple append sources with the same separator. */
 const SEPARATOR = "\n\n";
 
 const MAX_RULES = 100;
@@ -26,7 +25,6 @@ const sectionSchema = z.strictObject({
 
 type ModelRule = {
   pattern: RegExp;
-  /** Absolute file paths, in append order. */
   append: readonly string[] | undefined;
 };
 
@@ -37,15 +35,9 @@ type ModelPromptConfig = {
 
 export type ModelPromptSnapshot = {
   readonly warnings: readonly string[];
-  /**
-   * Matches `modelKey` as `provider/id` and returns the selected files' non-empty contents, joined in order. `undefined` means no text: no rule selects files, a selected file was not read, or every selected file is empty.
-   */
   appendTextFor(modelKey: string): string | undefined;
 };
 
-/**
- * Loads global settings and every configured file once for this session. Lookups use this snapshot without rereading settings or files.
- */
 export function loadModelPromptSnapshot(agentDir: string): ModelPromptSnapshot {
   const { rules, warnings } = loadModelPromptConfig(agentDir);
   const files = new Map<string, string>();
@@ -80,9 +72,6 @@ export function loadModelPromptSnapshot(agentDir: string): ModelPromptSnapshot {
   };
 }
 
-/**
- * Reads rules from the global settings file only; invalid rules are skipped with a warning. `append` paths expand a leading `~`, then resolve relative to the settings file's directory.
- */
 function loadModelPromptConfig(agentDir: string): ModelPromptConfig {
   const warnings: string[] = [];
   let record: Record<string, unknown>;
@@ -139,7 +128,6 @@ function loadModelPromptConfig(agentDir: string): ModelPromptConfig {
   return { rules, warnings };
 }
 
-/** Returns the append list of the first matching rule that sets one, including an empty list. */
 function selectAppendFiles(
   rules: readonly ModelRule[],
   modelKey: string
@@ -152,10 +140,8 @@ function selectAppendFiles(
 }
 
 function readPrompt(path: string): string {
-  // The shared reader opens without blocking, so a FIFO cannot stall session startup.
   const text = readSettingsFile(path);
   if (text === undefined) throw new Error();
 
-  // Matches Pi's own loader for append files.
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }

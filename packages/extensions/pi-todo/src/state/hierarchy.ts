@@ -30,9 +30,6 @@ type TraversalFrame = {
   hasDeletedAncestor: boolean;
 };
 
-/**
- * Builds the source-ordered todo forest and rejects malformed relations. Callers that render untrusted replacement state fail closed when this returns undefined.
- */
 export function deriveTaskHierarchy(tasks: readonly Task[]): TaskHierarchy | undefined {
   const tasksById = indexTasks(tasks);
   if (!tasksById) return undefined;
@@ -158,7 +155,6 @@ export function projectTaskTreeEntries(
   }));
 }
 
-/** Returns the subtree height with the requested todo as level 1. */
 export function subtreeHeight(hierarchy: TaskHierarchy, taskId: number): number {
   const depth = hierarchy.depthById.get(taskId);
   if (depth === undefined) return 0;

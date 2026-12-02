@@ -50,16 +50,11 @@ type LiveCall = {
   name: string;
   args: JsonObject;
   facts: readonly DisplayFact[];
-  /** The execution event's outcome; Pi's entry keeps only its error flag. */
   outcome: Outcome;
   details?: JsonValue;
-  /** Pi's measurement; absent when the tool did not run. */
   durationMs?: number | undefined;
 };
 
-/**
- * Pi's order: the assistant entry, the start event, observation, the end event, the result message, and then its entry.
- */
 function runLive({ coordinator, saved }: Fixture, history: SessionManager, input: LiveCall) {
   const { id, name, args, outcome, durationMs } = input;
   const published = {
@@ -76,7 +71,6 @@ function runLive({ coordinator, saved }: Fixture, history: SessionManager, input
   });
   saved.observe(call);
   for (const fact of input.facts) saved.fact(call, fact);
-  // The end event shows a host cancellation on the live card.
   if (outcome === "cancelled") coordinator.fact(call, { kind: "cancellation" });
   saved.end(call, outcome);
   const isError = outcome !== "success";
@@ -96,7 +90,6 @@ function runLive({ coordinator, saved }: Fixture, history: SessionManager, input
   return call;
 }
 
-/** Rebuild calls from Pi's entries, as reconstruction does after a reload. */
 function replay(history: SessionManager): Fixture {
   const replayed = fixture(history);
   const { coordinator, saved } = replayed;
@@ -120,7 +113,6 @@ function replay(history: SessionManager): Fixture {
           adapter: nativeAdapter(content.name)!,
           origin: "historical"
         });
-        // Replay starts before any result, which a call interrupted by shutdown lacks.
         saved.replay(call);
       }
 
@@ -196,7 +188,6 @@ it.each([
     saved: { cancelled: true, operation: true, outcome: "failure" }
   },
   {
-    // A result without a duration takes the same replay path for any facts.
     case: "a host cancellation before the tool ran",
     facts: [],
     outcome: "cancelled",
@@ -363,7 +354,6 @@ it("warns once when call entries exceed the size limit, keeping the live facts",
   const fact: DisplayFact = {
     kind: "change",
     change: "creation",
-    // Within the patch limit, but JSON escapes each quote past the record limit.
     patch: `@@ -0,0 +1,1 @@\n+${'"'.repeat(100_000)}\n`
   };
 

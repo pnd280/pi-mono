@@ -17,7 +17,6 @@ import {
 } from "./summarize.ts";
 import type { SummaryModelEntry } from "./summary-model-entry.ts";
 
-/** Keep per-call focus last without dropping it when no file focus is configured. */
 function combineInstructions(additional: string | undefined, requested: string | undefined) {
   if (!additional) return requested;
 
@@ -64,7 +63,6 @@ function hasCompactionMethods(value: object): value is Prototype {
   );
 }
 
-/** Identify the operation that owns a default summary by its abort signal. */
 function classifySummary(
   session: NativeSession,
   args: Parameters<DefaultCompaction>,
@@ -73,13 +71,11 @@ function classifySummary(
   const [reason, signal] = [args[4], args[3]];
   let trigger: SummaryModelEntry["trigger"] | undefined;
 
-  // Manual API calls and tool requests share reason: "manual", but use different controllers.
   if (reason === "manual" && signal === session._compactionAbortController?.signal)
     trigger = "manual";
   else if (signal === session._autoCompactionAbortController?.signal)
     trigger = reason === "manual" ? "tool" : reason;
 
-  // Tool requests always opt into model overrides; unrelated signals never route.
   const routed =
     trigger === "tool" ||
     (trigger !== undefined && (trigger === "manual" ? config?.applyToManual : config?.applyToAuto));
@@ -87,7 +83,6 @@ function classifySummary(
   return { trigger, routed };
 }
 
-/** Wait for Pi's final abort check before appending metadata at its persistence boundary. */
 function recordSummaryBeforeCompaction({
   session,
   registration,
@@ -102,7 +97,6 @@ function recordSummaryBeforeCompaction({
   if (signal.aborted) return;
   registration.clearSummary?.();
   const manager = session.sessionManager;
-  // Preserve the receiver of retained or borrowed wrappers with apply below.
   // oxlint-disable-next-line typescript/unbound-method
   const append = manager.appendCompaction;
   const hooks = new OwnedHooks();
@@ -123,7 +117,6 @@ function recordSummaryBeforeCompaction({
   signal.addEventListener("abort", clear, { once: true });
 
   try {
-    // Only this attempt's append can run between Pi's final abort check and compaction_end.
     hooks.replace(manager, "appendCompaction", function (this: typeof manager, ...args) {
       if (!active) return append.apply(this, args);
 
@@ -180,7 +173,6 @@ export function bindNativeCompaction(
     };
 
     const autoWrapper: AutoCompaction = function (this: NativeSession, reason, willRetry) {
-      // Tool focus was already composed at its between-response boundary.
       const additional = registrations.get(this.sessionManager)?.selection?.config.instructions;
       const run = () => originalAuto.call(this, reason, willRetry);
 
@@ -217,7 +209,6 @@ export function bindNativeCompaction(
       const registration = registrations.get(this.sessionManager);
       const request = registration?.pending;
       if (!registration || !request) return original.call(this, context);
-      // Consume before awaiting; a failed, cancelled, or skipped request is still one-shot.
       registration.pending = undefined;
       if (request.signal?.aborted || this._agentRunAbortRequested) return context;
 
@@ -226,9 +217,7 @@ export function bindNativeCompaction(
         combineInstructions(registration.selection?.config.instructions, request.instructions)
       );
 
-      // Native compaction already records success and supplies the model's summary.
       if (registration.active && outcome.status !== "completed") {
-        // Public sendMessage defers while streaming, missing this next response. The tool batch is already persisted here, so native append is safe and reports the outcome without queueing or requesting another turn.
         this._appendCustomMessage({
           role: "custom",
           customType: compactionResultType,
@@ -285,7 +274,6 @@ export function bindNativeCompaction(
       patch.registrations.delete(manager);
 
       if (patch.registrations.size === 0) {
-        // Empty registrations deactivate retained wrappers; restoration skips hooks that another extension replaced.
         patch.hooks.restore();
         if (prototype[patchKey] === patch) delete prototype[patchKey];
       }

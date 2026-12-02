@@ -33,17 +33,14 @@ const STDERR_EDGE_LINES = 20;
 
 const STDERR_LINE_BYTES = 512;
 
-/** How long pending requests wait after Pi's exit for responses that its output still holds. */
 const EXIT_RESPONSE_MS = 1_000;
 
 const envelopeSchema = z.looseObject({ type: z.string() });
 
-/** Pi owns payload schemas. Validate the envelope and use its public wire union. */
 function decodeRecord(line: string): RpcRecord {
   const value: unknown = JSON.parse(line);
   if (!envelopeSchema.safeParse(value).success) throw new Error("Invalid Pi RPC record");
 
-  // The peer is the selected Pi executable, not an arbitrary JSON service.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return value as RpcRecord;
 }
@@ -78,7 +75,6 @@ export class ChildConnection {
     process.stdout.on("error", (error: Error) => this.fail(error));
     process.stderr.on("error", (error: Error) => this.fail(error));
     process.once("error", (error) => this.fail(error));
-    // Output can still hold responses after the exit. Another process can hold the pipes open, so the wait for them is bounded.
     process.once("exit", (code, signal) => {
       this.exit = { code, signal };
       this.exitTimer = setTimeout(
@@ -101,7 +97,6 @@ export class ChildConnection {
     return this.pending.size;
   }
 
-  /** Failure text is plain model-facing text, so the notice ranges end here. */
   get stderrTail(): string {
     return this.stderr.snapshot().text;
   }
@@ -147,7 +142,6 @@ export class ChildConnection {
   closeInput(): void {
     if (this.inputClosed) return;
     this.inputClosed = true;
-    // Flush clear_queue and abort before EOF, without waiting for their RPC responses.
     void this.writes.then(() => this.process.stdin.end());
   }
 
@@ -160,7 +154,6 @@ export class ChildConnection {
     const written = this.writes.then(
       () =>
         new Promise<void>((resolve, reject) => {
-          // Awaiting the write callback also honours pipe backpressure.
           this.process.stdin.write(line, (error) => (error ? reject(error) : resolve()));
         })
     );
@@ -170,7 +163,6 @@ export class ChildConnection {
   }
 
   private ingest(text: string): void {
-    // Search only new text, so a record split over many chunks is scanned once.
     let newline = text.indexOf("\n");
 
     if (newline === -1) {
@@ -206,7 +198,6 @@ export class ChildConnection {
       pending?.resolve(record);
     }
 
-    // Observers see prompt dispositions before an empty command queue can trigger settling.
     for (const listener of this.listeners) listener(record);
 
     if (this.pending.size === 0) {

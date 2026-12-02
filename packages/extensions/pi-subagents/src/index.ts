@@ -29,7 +29,6 @@ import { createJobAbortTool, createJobTool } from "./jobs/tool.ts";
 import { installLateUsagePatch } from "./late-usage.ts";
 import { createAbortTool, createSubagentTool, templateGuidance } from "./tasks/tool.ts";
 
-// Commands load at first use.
 const loadCommands = lazyImport(() => import("./commands.ts"));
 
 const delegated: Counter = {
@@ -46,13 +45,9 @@ const startedJobs: Counter = {
   plural: "jobs"
 };
 
-/** A job runs commands through Pi's built-in shell, outside another extension's `bash`. */
 const FOREIGN_BASH_WARNING =
   "pi-subagents: job and job_abort are off because another extension owns bash";
 
-/**
- * The Pi adapter: it maps Pi's events, tools, and commands to the session binding. Pi gives no options; an in-process host sets `invocation` when its own entry does not start Pi.
- */
 export default function subagents(
   pi: ExtensionAPI,
   options: { invocation?: PiInvocation } = {}
@@ -74,7 +69,6 @@ export default function subagents(
     z.object({ task_id: z.string().min(1), binding_id: z.string().min(1) }),
     z.object({ job_id: z.string().min(1), binding_id: z.string().min(1) })
   ]);
-  // Subscribed at load, so a click during startup waits for the binding instead of being lost.
   const unsubscribe = pi.events.on(OPEN_EVENT, (value) => {
     const parsed = action.safeParse(value).data;
     if (!parsed) return;
@@ -88,9 +82,7 @@ export default function subagents(
         } else if (parsed.binding_id === bound.tasks.bindingId)
           return bound.panels.open(parsed.task_id);
       })
-      .catch(() => {
-        /* Foreign or stale task and job actions are ignored. */
-      });
+      .catch(() => {});
   });
   const emitOpen = (task_id: string, binding_id?: string) =>
     pi.events.emit(OPEN_EVENT, { task_id, binding_id });
@@ -111,7 +103,6 @@ export default function subagents(
     return bound.jobs;
   };
 
-  /** The current binding offers the job tools. */
   let jobsOn = false;
   const foreignBash = () =>
     pi.getAllTools().some((tool) => tool.name === "bash" && tool.sourceInfo.source !== "builtin");
@@ -119,7 +110,6 @@ export default function subagents(
     description:
       "List tasks or jobs, show <task_id> (--since, --limit, --last) or <job_id>, abort <task_id|job_id>, or background [task_id]",
     handler: async (args, ctx) => {
-      // Reserved subcommands from this child's supervisor. Pi reports them as handled even when they throw; their replies travel through the protocol status.
       const reserved = /^(begin|slot|control) (.*)$/s.exec(args.trim());
 
       if (reserved && depth > 0 && taskId) {
@@ -147,21 +137,18 @@ export default function subagents(
 
       return runCommand(args, bound, {
         notify: (message, type) => {
-          // Stopped bindings write nothing, so a command that outlives its session shows no output.
           if (binding.isCurrent(bound)) ctx.ui.notify(message, type);
         }
       });
     }
   });
 
-  /** The binding's view of the session in `ctx`, after the warnings of its settings. */
   const session = (ctx: ExtensionContext): BindingSession & { docs: string } => {
     const { docs, warnings, ...config } = loadConfig(ctx.cwd, {
       projectTrusted: ctx.isProjectTrusted()
     });
     for (const warning of warnings)
       ctx.ui.notify(displayText(`pi-subagents: ${warning}`), "warning");
-    // An inline or built-in source names no file that a child could load.
     const extension = pi
       .getCommands()
       .find((command) => command.source === "extension" && command.name === "subagents")
@@ -204,9 +191,6 @@ export default function subagents(
 
   let registered: { key: string; tasks: boolean; jobs: boolean } | undefined;
 
-  /**
-   * Registers the four tools when their exposure, docs, templates, or delivery changed since the last registration. Pi cannot remove a tool, so turned-off tools are hidden. Without `--tools`, Pi activates a `model-only` tool when it is first registered or when its exposure changes to `model-only`. With `--tools`, every registration activates each listed tool again, which would undo the active tools that a profile chose. A later registration therefore keeps the active tools from before it, and adds only the owned tools whose exposure turned on.
-   */
   const registerTools = ({
     tasks,
     jobs,
@@ -224,7 +208,6 @@ export default function subagents(
     if (key === registered?.key) return;
     const previous = registered;
     registered = { key, tasks, jobs };
-    // The factory registration has no active tools to keep.
     const active = previous ? pi.getActiveTools() : [];
     const taskExposure = tasks ? "model-only" : "hidden";
     const jobExposure = jobs ? "model-only" : "hidden";
@@ -268,18 +251,14 @@ export default function subagents(
     if (kept.length < now.length) pi.setActiveTools(kept);
   };
 
-  // Registered at load, so Pi activates them before any session_start handler, such as a profile, chooses the active tools.
   registerTools({ tasks: true, jobs: true, docs: "", templates: "", delivers: depth === 0 });
 
-  /** Opens the binding on the session and selected ancestry in `ctx`, then offers its tools. */
   const open = async (ctx: ExtensionContext, { docs, ...opened } = session(ctx)) => {
     await binding.open(opened);
     const { maxDepth, jobs, templates } = opened.config;
-    // Jobs apply at all depths. They run commands through Pi's built-in shell.
     const foreign = jobs && foreignBash();
     if (foreign) ctx.ui.notify(FOREIGN_BASH_WARNING, "warning");
     jobsOn = jobs && !foreign;
-    // Print, JSON, and child runs end with their final reply, and their jobs end with them.
     const delivers = depth === 0 && ctx.mode !== "print" && ctx.mode !== "json";
     registerTools({
       tasks: depth < maxDepth,
@@ -292,14 +271,12 @@ export default function subagents(
 
   lifecycle.onSessionStart(async (_event, ctx, arrival) => {
     const started = session(ctx);
-    // A claim that overlaps another participant's claim is not registered, with a warning.
     arrival.claimShortcut(started.config.shortcut, {
       description: "Open the subagents panel",
       handler: async () => (await binding.current())?.panels.open()
     });
     await open(ctx, started);
   });
-  // A begun run is one chain under its marker; see ADR 0003.
   pi.on("session_before_tree", async (event, ctx) => {
     if (currentRun() !== undefined) return { cancel: true };
     const { targetId } = event.preparation;
@@ -310,9 +287,7 @@ export default function subagents(
       await binding.beforeChange();
   });
   pi.on("session_tree", async (event, ctx) => {
-    // The navigation is final: jobs of the previous leaf stop before the new ancestry binds.
     if (event.oldLeafId !== event.newLeafId) await open(ctx);
-    // The binding stays; tasks that a cancelled change stopped reopen.
     else await binding.current();
   });
   pi.on("session_before_fork", async () => {
@@ -323,7 +298,6 @@ export default function subagents(
     if (currentRun() !== undefined) return { cancel: true };
     await binding.beforeChange();
   });
-  // The handler awaits the binding, so its run mark keeps later participants' run timing exact.
   lifecycle.onAgentStart(() => binding.runStarted());
   pi.on("turn_end", (event) => binding.delivery?.turn(event));
   pi.on("agent_end", (event, ctx) => binding.delivery?.end(event, ctx));
@@ -333,7 +307,6 @@ export default function subagents(
     const bound = await binding.current();
     if (bound) remindTasks(pi, bound.tasks, jobsOn ? bound.jobs : undefined);
   });
-  // The revoke runs before any participant's shutdown handler awaits, so no task or job starts, writes an entry, or delivers a result after shutdown begins. Cleanup then stops them.
   lifecycle.onSessionShutdown(
     () => {
       unsubscribe();

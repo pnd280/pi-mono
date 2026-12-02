@@ -16,7 +16,6 @@ it.skipIf(process.platform === "win32")(
       const fifo = join(directory, "settings.json");
       execFileSync("mkfifo", [fifo], { timeout: STEP_TIMEOUT_MS });
 
-      // Isolate the synchronous startup reader so a blocking open cannot hang the runner.
       const result = spawnSync(
         process.execPath,
         [

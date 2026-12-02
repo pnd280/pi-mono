@@ -22,7 +22,6 @@ it("does not invoke the highlighter for undetected languages or exceeded byte/li
 });
 
 it("marks each range of unhighlighted source without its terminal commands", () => {
-  // The first range ends inside the OSC title command; limits bypass highlighting.
   const source = "ab\u001b]0;evil\u0007cd ef";
   const result = highlightCodeSelection(source, {
     maxBytes: 1,

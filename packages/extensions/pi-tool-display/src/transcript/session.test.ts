@@ -7,7 +7,6 @@ import type { OperationFact } from "../contracts.ts";
 import { assistantMessage } from "../test-fixture.ts";
 import { DisplaySession, type ToolSnapshot } from "./session.ts";
 
-/** A registry snapshot whose validation keeps the raw arguments. */
 function tools(adapter: ToolSnapshot["adapter"]): () => ToolSnapshot {
   return () => ({ adapter, args: (_name, args) => args });
 }

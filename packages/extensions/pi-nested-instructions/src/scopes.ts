@@ -11,12 +11,10 @@ import type { PathHint } from "./bash.ts";
 import { alternatives, globRoot, hasGlob } from "./scope-globs.ts";
 import { instructionNames } from "./storage.ts";
 
-// The shell parser loads on the first Bash call instead of at startup.
 const loadBash = lazyImport(() => import("./bash.ts"));
 
 export type Invocation = {
   toolCallId: string;
-  /** The persisted assistant entry for a direct call; nested calls have no transcript entry. */
   callEntryId?: string;
   parentToolCallId?: string;
   toolName: string;
@@ -38,7 +36,6 @@ const inputSchema = z.object({
 type Input = z.infer<typeof inputSchema>;
 
 export function nestedPath(cwd: string, target: string): boolean {
-  // Compare through path.relative so case-insensitive Windows paths equal to cwd stay excluded.
   return containsPath(cwd, target) && path.relative(cwd, target) !== "";
 }
 
@@ -52,7 +49,6 @@ async function hints(invocation: Invocation, cwd: string): Promise<PathHint[]> {
   return parsed.success ? nativeHints(invocation.toolName, parsed.data, cwd) : [];
 }
 
-// Pi's native tool path syntax, kept separate from Bash path semantics.
 function nativePath(value: string | null | undefined): string | undefined {
   if (value == null) return undefined;
   let normalized = value.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ").replace(/^@/, "");
@@ -83,7 +79,6 @@ async function nativeHints(name: string, input: Input, cwd: string): Promise<Pat
 
     case "find":
       add(searchPath, { kind: "directory", read: false });
-      // Unrooted filename patterns do not identify a directory.
       if (input.pattern?.includes("/"))
         add(input.pattern, { kind: "auto", read: false, pattern: true, cwd: base });
       break;
@@ -129,12 +124,9 @@ export async function inferScope(invocation: Invocation, cwd: string): Promise<S
       const absolute = resolveInput(value, hint.cwd, hint.expandHome !== false);
       if (!nestedPath(cwd, absolute)) continue;
 
-      // Existence only disambiguates file vs directory; failed accesses still have lexical scope.
       try {
         directory = (await stat(absolute)).isDirectory();
-      } catch {
-        /* Keep the input's declared kind. */
-      }
+      } catch {}
 
       if (
         !directory &&

@@ -1,4 +1,3 @@
-/** Whether a thrown value carries one of `codes`, such as a Node system error's `ENOENT`. */
 export function hasErrorCode<const Code extends string>(
   error: unknown,
   ...codes: readonly Code[]
@@ -12,7 +11,6 @@ export function hasErrorCode<const Code extends string>(
   );
 }
 
-/** The message of an `Error`, or the string form of any other thrown value. */
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

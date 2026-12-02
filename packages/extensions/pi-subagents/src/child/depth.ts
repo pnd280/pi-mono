@@ -5,10 +5,8 @@ const retained: unknown = Reflect.get(process, depthKey);
 const value = process.env[DEPTH_ENV];
 delete process.env[DEPTH_ENV];
 
-/** Keep the process depth across session replacement; shell tools must not inherit it. */
 export const processDepth = typeof retained === "number" ? retained : Number(value ?? 0);
 
-// Pi reloads extension modules. Keep depth process-owned after removing the inherited variable.
 Reflect.set(process, depthKey, processDepth);
 const taskKey = Symbol.for("pi-subagents.task-id");
 const retainedTask: unknown = Reflect.get(process, taskKey);

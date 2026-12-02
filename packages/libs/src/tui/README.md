@@ -44,3 +44,7 @@ The collection browser has no component tests. The [browser host tests](open-bro
 - [Interactive host fixture](../validation/interactive-host/README.md) and e2e tests in `open-browser/` and `responsive-custom-ui/`: mounting, fullscreen input routing, and presentation lifetime.
 - Prompt manager's [presentation scenarios](../../../extensions/pi-prompt-manager/docs/validation.md#presentation-preview-or-responsive-mounting): manual checks for browser sections, actions, layout, hint footers, windowed lists, and real-terminal appearance.
 - Tool display's [host interaction checks](../../../extensions/pi-tool-display/docs/validation.md#host-interaction-checks): manual checks for the settings menu's keyboard handling and real-terminal appearance.
+
+## Decisions
+
+- [Change Pi's renderer state only outside its traversals](../../docs/adr/0002-change-pi-renderer-state-outside-traversals.md): read before you change responsive custom UI remounts or fullscreen input routing.

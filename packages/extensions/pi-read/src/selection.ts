@@ -2,7 +2,6 @@ import { z } from "zod";
 
 const coordinate = z.int().min(1);
 
-/** Absolute file lines and Unicode code point columns, all starting at one. */
 export const selectionInputSchema = z.strictObject({
   startLine: coordinate.describe("First selected file line, starting at 1"),
   startColumn: coordinate
@@ -40,7 +39,6 @@ export type SelectedSource = {
   partial: boolean;
 };
 
-/** Coordinates address raw code points, before terminal sanitisation or tab expansion. */
 export function selectSource(
   lines: readonly string[],
   firstLine: number,

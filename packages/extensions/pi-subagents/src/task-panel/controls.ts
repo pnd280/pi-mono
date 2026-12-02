@@ -33,9 +33,6 @@ const configured = [
   ["expand", "app.tools.expand"]
 ] as const;
 
-/**
- * Navigation, hints, and fullscreen ownership use the same live bindings and precedence. Cancel is the first control of every kind, so the panel and both viewers reach it with the same key, and construction fails without one.
- */
 export class PanelControls {
   private readonly controls: KeyControls<PanelAction>;
 
@@ -62,7 +59,6 @@ export class PanelControls {
         .map(([action, id]): KeyControl<PanelAction> => ({
           action,
           id,
-          // Leave copying and interruption to the host, as the shared browser does.
           ...(action === "cancel" ? { exclude: (key: KeyId) => key === "ctrl+c" } : {})
         })),
       ...fixed.map(([action, key]) => ({ action, key }))
@@ -78,7 +74,6 @@ export class PanelControls {
     return this.controls.hint(action, label);
   }
 
-  /** The forward view key, or the reverse key when a remapping takes the forward one. */
   viewHint(): string {
     return this.hint(this.controls.label("nextView") ? "nextView" : "previousView", "view");
   }

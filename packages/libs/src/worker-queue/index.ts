@@ -3,21 +3,16 @@ import { Worker, type ResourceLimits } from "node:worker_threads";
 
 const IDLE_MS = 30000;
 
-/** The worker access of one queued job. */
 export type WorkerSlot = {
-  /** The queue's worker, started on first use and referenced until the job settles. */
   acquire(): Promise<Worker>;
-  /** Terminate the acquired worker; the next job starts a new one. */
   retire(): Promise<void>;
 };
 
 type SerialWorkerQueueOptions = {
   resourceLimits?: ResourceLimits;
-  /** Wait until a new worker can take requests; a rejection retires it and rejects `acquire`. */
   start?: (worker: Worker) => Promise<void>;
 };
 
-/** Runs jobs one at a time on one lazy worker; an idle worker neither keeps the process alive nor outlives 30 seconds. */
 export class SerialWorkerQueue {
   private worker: Worker | undefined;
   private idle: ReturnType<typeof setTimeout> | undefined;
@@ -28,7 +23,6 @@ export class SerialWorkerQueue {
     private readonly options: SerialWorkerQueueOptions = {}
   ) {}
 
-  /** Run `use` after every earlier job has settled, whatever their outcome. */
   run<T>(use: (slot: WorkerSlot) => Promise<T>): Promise<T> {
     const result = this.tail.then(() => this.execute(use));
     this.tail = result.then(
@@ -88,7 +82,6 @@ export class SerialWorkerQueue {
     return created;
   }
 
-  /** Terminate a worker, and release ownership only if a replacement has not taken it. */
   private async stop(worker: Worker): Promise<void> {
     if (this.worker === worker) {
       this.worker = undefined;

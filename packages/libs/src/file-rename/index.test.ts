@@ -51,7 +51,6 @@ it.each([
       await fsp.writeFile(target, "old");
       const rename = variant.rename();
 
-      // Each injected failure precedes the real rename.
       const fail = () => {
         throw error;
       };

@@ -11,10 +11,8 @@ export type CodeHighlightOptions = {
   language?: string;
 };
 
-/** Zero-based line and UTF-16 offsets within the original, unsanitised line. */
 export type CodeSelectionRange = { line: number; start: number; end: number };
 
-/** Accept display-safe source; return it unchanged when language or budget prevents highlighting. */
 export function highlightCodeBounded(text: string, options: CodeHighlightOptions): string {
   const { maxBytes, maxLines, maxLineBytes } = options;
   const language = options.language ?? getLanguageFromPath(options.path ?? "");
@@ -26,7 +24,6 @@ export function highlightCodeBounded(text: string, options: CodeHighlightOptions
   return highlightCode(text, language).join("\n");
 }
 
-/** Sanitise whole lines before applying selection backgrounds to highlighted code. */
 export function highlightCodeSelection(
   source: string,
   options: CodeHighlightOptions & {
@@ -42,7 +39,6 @@ export function highlightCodeSelection(
   for (const { line, start, end } of options.ranges) {
     const raw = lines[line];
     if (raw === undefined || end <= start) continue;
-    // Whole-line slicing preserves terminal sequences and graphemes crossing an endpoint.
     const selected = sliceTerminalText(raw, start, end).text;
     const prefix = sliceTerminalText(raw, 0, end).text;
     const length = visibleWidth(displayLine(selected));
@@ -53,7 +49,6 @@ export function highlightCodeSelection(
     selections.set(line, spans);
   }
 
-  // Slice every segment from the unmarked line, so earlier marks cannot leak into later slices.
   for (const [line, spans] of selections) {
     const current = styled[line] ?? "";
     let marked = "",

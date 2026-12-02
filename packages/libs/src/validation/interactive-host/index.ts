@@ -61,7 +61,6 @@ type FixtureHost = {
   setExtensionFooter: ExtensionContext["ui"]["setFooter"];
 };
 
-/** Binds the session's extensions and throws the errors that their handlers reported meanwhile. */
 async function bindExtensions(session: AgentSession, uiContext: ExtensionContext["ui"]) {
   const errors: ExtensionError[] = [];
   const unsubscribe = session.extensionRunner.onError((error) => errors.push(error));
@@ -87,10 +86,8 @@ export async function hostFixture(
   const agentDir = join(directory, "agent");
   const resources: { session?: AgentSession; host?: FixtureHost } = {};
 
-  // Every step runs even when an earlier one throws, so a failing disposer leaks nothing.
   const dispose = async () => {
     const steps = [
-      // Like Pi's quit, which aborts an active run and lets it settle before `session_shutdown`.
       () => resources.session?.abort(),
       () => resources.session?.extensionRunner.emit({ type: "session_shutdown", reason: "quit" }),
       () => resources.host?.clearExtensionWidgets(),
@@ -173,17 +170,14 @@ export async function hostFixture(
       clearScreen() {},
       setTitle() {}
     } satisfies Terminal;
-    // Construction only consumes these runtime callbacks. Registries, renderer and UI proxy are real.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const mode = new InteractiveMode(runtime as AgentSessionRuntime, {
       terminal,
       tuiMode
     });
-    // Test the installed private boundary, not a reproduction of its registration implementation.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
     const host = mode as unknown as FixtureHost;
     resources.host = host;
-    // Use Pi's actual fixed input dock in fullscreen without startup downloads or signal handlers.
     const viewportUrl = new URL(
       "./modes/interactive/chat-viewport.js",
       import.meta.resolve("@earendil-works/pi-coding-agent")
@@ -237,7 +231,6 @@ export async function hostFixture(
   }
 }
 
-/** Opt-in terminal input for tests of the installed host's custom-UI lifecycle. */
 export async function inputHostFixture(tuiMode: TuiMode = "fullscreen") {
   const fixture = await hostFixture([], tuiMode);
   onTestFinished(fixture.dispose);
@@ -269,7 +262,6 @@ export async function inputHostFixture(tuiMode: TuiMode = "fullscreen") {
     render: () => Array.from({ length: 100 }, (_, index) => `Transcript ${index}`),
     invalidate() {}
   });
-  // As in Pi's startup, the editor has focus before the renderer starts.
   fixture.host.ui.setFocus(fixture.host.editor);
   fixture.host.ui.start();
 

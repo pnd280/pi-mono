@@ -43,7 +43,6 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-/** The append text in Pi's prompt section, as the model receives it. */
 const addendum = (prompt: string) => /<addendum>\n([\s\S]*)\n<\/addendum>/u.exec(prompt)?.[1];
 
 const plan = {
@@ -54,7 +53,6 @@ const plan = {
   appendSystemPrompts: ["plan-a.md", "plan-b.md"],
   tools: { deny: ["beta"] }
 };
-/** Files by path from the fixture root. Global paths resolve from `agent`, project paths from `work/.pi`. */
 const planPrompts = { "agent/plan-a.md": "PLAN-A\n", "agent/plan-b.md": "PLAN-B\n" };
 const build = { name: "build", description: "Build", tools: { deny: ["alpha"] } };
 const focus = { name: "focus", description: "Focus", tools: { allow: ["gamma"] } };
@@ -67,7 +65,6 @@ const testTools: [string, ToolExposure][] = [
   ["epsilon", "deferred"]
 ];
 
-/** An extension that registers the tools. */
 const toolsExtension = (tools: readonly [string, ToolExposure][]) => (pi: ExtensionAPI) => {
   for (const [name, exposure] of tools) {
     pi.registerTool({
@@ -82,7 +79,6 @@ const toolsExtension = (tools: readonly [string, ToolExposure][]) => (pi: Extens
   }
 };
 
-/** Registers tools of each exposure and append text, as an extension loaded earlier would. */
 function earlierExtension(pi: ExtensionAPI) {
   toolsExtension(testTools)(pi);
 
@@ -91,7 +87,6 @@ function earlierExtension(pi: ExtensionAPI) {
   });
 }
 
-/** Registers another `tool_search` after loading, which Pi prefers because it loaded first. */
 function foreignSearch(pi: ExtensionAPI) {
   pi.on("session_start", () => {
     pi.registerTool({
@@ -105,9 +100,6 @@ function foreignSearch(pi: ExtensionAPI) {
   });
 }
 
-/**
- * Records the active tools when each `tool_search` call returns, before the turn-end enforcement of `deny` removes any.
- */
 function searchResults() {
   const results: { active: string[] }[] = [];
 
@@ -123,9 +115,6 @@ function searchResults() {
 
 type McpMessage = Parameters<ReturnType<McpTransportFactory>["send"]>[0];
 
-/**
- * Pi's MCP extension with in-memory servers. Each server offers one tool, which its entry's first argument names, or else `ping`, so a server with `direct` exposure shows in the declared tools while it is connected, and the tool shows which entry connected. `events` records each connection and close, by server name.
- */
 function fakeMcp() {
   const events: string[] = [];
 
@@ -176,7 +165,6 @@ function fakeMcp() {
     };
   };
 
-  /** The MCP tools that Pi registered and does not hide, active or not, which shows that their servers listed them. */
   const registered = (session: AgentSession) =>
     session
       .getAllTools()
@@ -184,7 +172,6 @@ function fakeMcp() {
       .map(({ name }) => name)
       .sort();
 
-  /** The declarable MCP tools, and how often each server connected and closed. */
   const state = (session: AgentSession) => {
     const active = session.getActiveToolNames();
     const count = (kind: string) =>
@@ -204,10 +191,8 @@ function fakeMcp() {
   return { events, registered, state, extension: createMcpExtension({ createTransport }) };
 }
 
-/** The command of every test MCP server entry. It has no secret, so a session file that contains it keeps a server entry. */
 const MCP_COMMAND = "fake-mcp-server";
 
-/** An MCP server entry whose tool, `ping` unless named, the model sees directly. */
 const directServer = (env: Record<string, string> = {}, tool = "ping") => ({
   command: MCP_COMMAND,
   args: [tool],
@@ -263,11 +248,9 @@ type HostOptions = {
   replies?: (() => AssistantMessage | Promise<AssistantMessage>)[];
   runtimeOwned?: boolean;
   sessionManager?: SessionManager;
-  /** Pi's `--tools` allowlist. */
   tools?: string[];
 };
 
-/** Loads no resources besides the extensions. */
 const onlyExtensions = {
   noExtensions: true,
   noSkills: true,
@@ -276,7 +259,6 @@ const onlyExtensions = {
   noPromptTemplates: true
 };
 
-/** Binds the session's extensions, and records their errors and the error notifications that they show. */
 async function bind(
   session: AgentSession,
   mode: ExtensionContext["mode"],
@@ -284,7 +266,6 @@ async function bind(
 ) {
   await session.bindExtensions({
     mode,
-    // A copy of Pi's no-op UI, so that `ctx.hasUI` is true, as in TUI and RPC runs.
     uiContext: {
       ...session.extensionRunner.createContext().ui,
       notify: (message, type = "info") => {
@@ -312,7 +293,6 @@ async function host(
     tools
   }: HostOptions = {}
 ) {
-  // Pi restores recorded tools only for sessions that use `defaultTools`.
   const settingsManager = SettingsManager.inMemory({
     compaction: { enabled: false, keepRecentTokens: 1 },
     retry: { enabled: false },
@@ -331,7 +311,6 @@ async function host(
   });
   await resourceLoader.reload();
   expect(resourceLoader.getExtensions().errors).toEqual([]);
-  // Pi's CLI stores parsed extension flags here after the extensions load.
   for (const [name, value] of Object.entries(flags))
     resourceLoader.getExtensions().runtime.flagValues.set(name, value);
 
@@ -374,7 +353,6 @@ async function host(
     allowModelNetwork: false
   });
   modelRuntime.registerNativeProvider(faux.provider);
-  // Extensions select only models whose provider passed the availability check.
   await modelRuntime.refresh({ allowNetwork: false });
   const { session } = await createAgentSession({
     cwd,
@@ -396,7 +374,6 @@ async function host(
     });
   }
 
-  // Pi's interactive mode loads a theme, which the footer status of MCP presets uses.
   if (mode === "tui") initTheme("dark", false);
   const errors: unknown[] = [];
   const errorNotifications: string[] = [];
@@ -414,9 +391,6 @@ async function host(
   return { session, requests, errors, errorNotifications, services };
 }
 
-/**
- * A host whose later sessions, after `/new`, `/resume`, or `/fork`, load the same extensions and flags, as Pi's CLI does. It takes no `--tools` or excluded tools, which those sessions would not get.
- */
 async function runtimeHost(
   dirs: Awaited<ReturnType<typeof workspace>>,
   options: Omit<HostOptions, "excludeTools" | "loadFromFile" | "runtimeOwned" | "tools"> = {}
@@ -456,7 +430,6 @@ it("applies the profile's model, thinking, tools, and prompts, and undoes them o
 
   await fixture.session.prompt("/profile plan");
   await fixture.session.prompt("one");
-  // A tool change after the switch stays, because a switch undoes only the previous profile.
   fixture.session.setActiveToolsByName(["alpha", "gamma"]);
   await fixture.session.prompt("/profile clear");
   await fixture.session.prompt("none");
@@ -466,7 +439,6 @@ it("applies the profile's model, thinking, tools, and prompts, and undoes them o
   await fixture.session.prompt("three");
   await fixture.session.prompt("/profile build");
   await fixture.session.prompt("four");
-  // pi-profiles' tool_search replaces Pi's built-in also when no profile defers tools.
   fixture.session.setActiveToolsByName(["beta", "gamma", "tool_search"]);
   replies.push(() =>
     fauxAssistantMessage(fauxToolCall("tool_search", { query: "delta epsilon" }), {
@@ -521,7 +493,6 @@ it("defers unused tools of any exposure only when tool_search can load them agai
   const file = first.session.sessionManager.getSessionFile()!;
   const beforeDeny = SessionManager.forkFrom(file, dirs.cwd, dirs.sessionDir);
 
-  // Another extension owns tool_search, so `direct` tools stay declared, on restore and on switch.
   const foreign = await host(dirs, {
     extensions: [earlierExtension, modelOnly, foreignSearch],
     sessionManager: SessionManager.forkFrom(file, dirs.cwd, dirs.sessionDir)
@@ -530,7 +501,6 @@ it("defers unused tools of any exposure only when tool_search can load them agai
   await foreign.session.prompt("/profile lean");
   await foreign.session.prompt("switched");
 
-  // Without any tool_search, restoration must also declare native deferred and codemode tools.
   const withoutSearch = await host(dirs, {
     extensions: [earlierExtension, modelOnly],
     excludeTools: ["tool_search"],
@@ -565,7 +535,6 @@ it("defers unused tools of any exposure only when tool_search can load them agai
     ["alpha", "delta", "epsilon", "gamma", "zeta"]
   ]);
 
-  // A `tool_search` that the profile now denies is not available, so restoration declares the deferred tools again.
   await writeFile(
     join(dirs.agentDir, "settings.json"),
     JSON.stringify({
@@ -610,7 +579,6 @@ it("matches * patterns in deny and defer against the registered tools, and in al
     fauxAssistantMessage(fauxToolCall("tool_search", { query: "alpha" }), {
       stopReason: "toolUse"
     });
-  // zeta (model-only) matches `*a` and is selected; theta (deferred, not a base tool) matches it and is not.
   const fixture = await host(await workspace({ profiles: [wild, single] }), {
     extensions: [
       earlierExtension,
@@ -623,10 +591,8 @@ it("matches * patterns in deny and defer against the registered tools, and in al
   });
   fixture.session.setActiveToolsByName(["alpha", "beta", "gamma"]);
 
-  // `*a` keeps the base tool gamma. As in Pi's `--tools`, it does not turn on the codemode tool delta.
   await fixture.session.prompt("/profile wild");
   await fixture.session.prompt("search");
-  // `*a` matches alpha and gamma, but loading alpha does not load gamma.
   await fixture.session.prompt("/profile single");
   await fixture.session.prompt("search again");
 
@@ -640,7 +606,6 @@ it("matches * patterns in deny and defer against the registered tools, and in al
 });
 
 it("keeps deny tools off for the whole selection when an extension or --tools turns them on again", async () => {
-  /** Turns on beta, and registers a new tool, from tool calls during a run. */
   const toolChanges = (pi: ExtensionAPI) => {
     const tool = (name: string, run: () => void) => {
       pi.registerTool({
@@ -668,7 +633,6 @@ it("keeps deny tools off for the whole selection when an extension or --tools tu
     fauxAssistantMessage(fauxToolCall(name, {}), { stopReason: "toolUse" });
   const dirs = await workspace({ profiles: [plan] });
 
-  // Another extension turns beta on before a run and during it.
   const extension = await host(dirs, {
     extensions: [earlierExtension, toolChanges],
     replies: [call("enable_beta")]
@@ -677,7 +641,6 @@ it("keeps deny tools off for the whole selection when an extension or --tools tu
   extension.session.setActiveToolsByName([...extension.session.getActiveToolNames(), "beta"]);
   await extension.session.prompt("enable beta");
 
-  // With `--tools`, each registry refresh turns on every listed tool again, beta too.
   const allowlist = await host(dirs, {
     extensions: [earlierExtension, toolChanges],
     replies: [call("register_late")],
@@ -688,7 +651,6 @@ it("keeps deny tools off for the whole selection when an extension or --tools tu
 
   const requests = [...extension.requests, ...allowlist.requests].map(({ tools }) => tools);
   expect(requests.map((tools) => tools.includes("beta"))).toEqual([false, false, false, false]);
-  // The second request follows the registry refresh that the late registration caused.
   expect(requests[3]).toContain("late");
   expect([...extension.errors, ...allowlist.errors]).toEqual([]);
 });
@@ -698,7 +660,6 @@ it("gives each tool to its first defer entry, defers a group only as a whole, an
     name: "grouped",
     description: "Grouped",
     tools: {
-      // epsilon belongs to its own entry, the first that matches it, so it does not load with alpha.
       defer: ["epsilon", ["alpha", "g*", "epsilon"], ["beta", "delta"]]
     }
   };
@@ -723,12 +684,10 @@ it("gives each tool to its first defer entry, defers a group only as a whole, an
   first.session.setActiveToolsByName(["alpha", "beta", "gamma", "delta", "epsilon"]);
 
   await first.session.prompt("use beta");
-  // The branch used beta, so its group stays declared; the other group is deferred.
   await first.session.prompt("/profile grouped");
   const file = first.session.sessionManager.getSessionFile()!;
   const beforeDeny = SessionManager.forkFrom(file, dirs.cwd, dirs.sessionDir);
 
-  // Another extension's `tool_search` cannot load a group together, so it stays declared, on restoration and on a switch, also when Pi's search could load each of its tools.
   const foreign = await host(dirs, {
     extensions: [earlierExtension, foreignSearch],
     sessionManager: SessionManager.forkFrom(file, dirs.cwd, dirs.sessionDir)
@@ -737,7 +696,6 @@ it("gives each tool to its first defer entry, defers a group only as a whole, an
   await foreign.session.prompt("/profile native");
   await foreign.session.prompt("switched");
 
-  // A query that matches only alpha also loads gamma, after resume and in the switched session.
   const resumed = await host(dirs, {
     replies: [search],
     sessionManager: SessionManager.open(file)
@@ -756,7 +714,6 @@ it("gives each tool to its first defer entry, defers a group only as a whole, an
   expect(resumed.requests.map(({ tools }) => tools)).toEqual(loaded);
   expect(first.requests.slice(-2).map(({ tools }) => tools)).toEqual(loaded);
 
-  // After `deny` gains alpha, loading gamma does not load alpha with its saved group, and tool_search does not load alpha by name.
   await writeFile(
     join(dirs.agentDir, "settings.json"),
     JSON.stringify({
@@ -784,7 +741,6 @@ it("gives each tool to its first defer entry, defers a group only as a whole, an
 });
 
 it("restores the branch's latest selection after tree navigation, resume, and reload", async () => {
-  // `allow` removes beta, so the `deny` enforcement does not hide whether /reload turns it on again.
   const allowPlan = { ...plan, tools: { allow: ["alpha"] } };
   const dirs = await workspace({ profiles: [allowPlan, build], defaultProfile: "build" });
   const first = await host(dirs, {
@@ -796,7 +752,6 @@ it("restores the branch's latest selection after tree navigation, resume, and re
   await first.session.prompt("one");
   const beforeSelection = first.session.sessionManager.getLeafId()!;
   await first.session.prompt("/profile plan");
-  // The compaction checkpoint copies the tools recorded before the selection.
   await first.session.compact();
   const selection = first.session.sessionManager.getLeafId()!;
 
@@ -811,7 +766,6 @@ it("restores the branch's latest selection after tree navigation, resume, and re
     sessionManager: SessionManager.open(first.session.sessionManager.getSessionFile()!)
   });
   await resumed.session.prompt("two");
-  // Later changes win over the selection, also when /reload turns on `direct` tools again.
   resumed.session.setActiveToolsByName(["alpha", "gamma"]);
   await resumed.session.prompt("three");
   resumed.session.setActiveToolsByName(["alpha", "gamma", "epsilon"]);
@@ -819,10 +773,8 @@ it("restores the branch's latest selection after tree navigation, resume, and re
   await resumed.session.prompt("four");
   const again = await host(dirs, { mode: "tui", sessionManager: SessionManager.open(file) });
   await again.session.prompt("five");
-  // On the branch before the selection, its default profile adds no prompts.
   await again.session.navigateTree(beforeSelection);
   await again.session.prompt("six");
-  // A request with the recorded tools and prompt can add no system message, but it follows the switch.
   await again.session.prompt("/profile clear");
   again.session.setActiveToolsByName(["beta"]);
   await again.session.prompt("seven");
@@ -844,7 +796,6 @@ it("restores the branch's latest selection after tree navigation, resume, and re
   expect(last.requests).toMatchObject([{ tools: ["beta"], append: "EARLIER" }]);
   expect([...first.errors, ...resumed.errors, ...again.errors, ...last.errors]).toEqual([]);
 
-  // Pi has no tool record before the first request, so leaving a selection must undo its tools.
   const unselected = await host(dirs);
   const initialLeaf = unselected.session.sessionManager.getLeafId()!;
   await unselected.session.prompt("/profile build");
@@ -853,7 +804,6 @@ it("restores the branch's latest selection after tree navigation, resume, and re
   expect(unselected.requests.at(-1)).toMatchObject({ tools: ["alpha", "beta"], append: "EARLIER" });
   expect(unselected.errors).toEqual([]);
 
-  // Tree navigation must not move a switch's selection onto the destination branch while the switch waits for a model_select handler.
   const releaseModel = Promise.withResolvers<void>();
   let modelSelected = false;
   const concurrent = await host(dirs, {
@@ -886,7 +836,6 @@ it("restores the branch's latest selection after tree navigation, resume, and re
   expect(concurrent.requests.at(-1)).toMatchObject({ tools: ["beta"], append: "EARLIER" });
   expect(concurrent.errors).toEqual([]);
 
-  // A same-file resume must wait for the switch before Pi opens the destination session file.
   const releaseResumeModel = Promise.withResolvers<void>();
   let resumeModelSelected = false;
   const extensions = [
@@ -969,7 +918,6 @@ it.each([
         "work/.pi/project.md": "PROJECT"
       }
     );
-    // No global profile defers tools, so only the project profile can need tool_search.
     const fixture = await host(dirs, {
       mode: "tui",
       projectTrusted,
@@ -999,7 +947,6 @@ it.each([
     expect(fixture.errors).toEqual([]);
     if (!projectTrusted) return;
 
-    // Denied trust on resume: the saved selection of the project plan, with no request after it, must not restore its tools or prompts, also though a global profile has its name. Pi keeps the tools of the last request.
     await fixture.session.prompt("/profile plan");
     const resumed = await host(dirs, {
       mode: "tui",
@@ -1014,11 +961,9 @@ it.each([
       ]
     });
     await resumed.session.prompt("four");
-    // Leaving the project plan's selection for the start of the session, before any selection or request, must not undo its saved removal of `beta`.
     resumed.session.setActiveToolsByName(["alpha"]);
     await resumed.session.navigateTree(fixture.session.sessionManager.getEntries()[0]!.id);
     await resumed.session.prompt("five");
-    // On the project profile's branch, its saved deferral must not let tool_search load `alpha`.
     await resumed.session.navigateTree(afterProject);
     await resumed.session.prompt("six");
 
@@ -1052,7 +997,6 @@ it.each([null, "missing"])(
 
 it.each([
   ["tui", "second", ["alpha"]],
-  // RPC, print, and JSON share the `ctx.mode === "tui"` default-profile gate in startProfile (src/index.ts).
   ["rpc", "first", ["alpha", "beta"]]
 ] as const)(
   "applies --profile at startup in any mode, else the default profile only in interactive sessions without a selection (%s)",
@@ -1066,7 +1010,6 @@ it.each([
     await first.session.prompt("one");
     await first.session.prompt("/profile clear");
 
-    // No profile is a selection, so the default profile does not apply when the session resumes.
     const resumed = await host(dirs, {
       mode,
       loadFromFile: true,
@@ -1074,7 +1017,6 @@ it.each([
     });
     await resumed.session.prompt("two");
 
-    // When Pi starts, --profile replaces the resumed selection.
     const flagged = await host(dirs, {
       mode,
       loadFromFile: true,
@@ -1120,7 +1062,6 @@ it("connects only the selected profile's MCP servers on a switch, no profile, tr
   await fixture.session.prompt("one");
   const oneLeaf = fixture.session.sessionManager.getLeafId()!;
 
-  // `shared` keeps its connection, because its entry stays the same.
   await fixture.session.prompt("/profile two");
   await settled({
     tools: ["mcp__other__ping", "mcp__shared__ping"],
@@ -1217,7 +1158,6 @@ it("skips a trusted project profile or MCP preset whose MCP server sends a Pi lo
 
   await fixture.session.prompt("/profile leak");
   await fixture.session.prompt("/mcp-presets leaky");
-  // The project's other profile and preset connect their servers, so the skip comes from `auth`.
   await fixture.session.prompt("/profile safe");
   await fixture.session.prompt("/mcp-presets ok");
   await expect
@@ -1262,7 +1202,6 @@ it("saves only the names and scopes of active MCP presets, and restores a saved 
   const projectDb = { presets: [{ name: "db", scope: "project" }] };
   expect(savedPresets()).toStrictEqual([projectDb]);
 
-  // With trust, resume connects the saved project preset again.
   const trustedMcp = fakeMcp();
   const trusted = await host(dirs, {
     projectTrusted: true,
@@ -1275,7 +1214,6 @@ it("saves only the names and scopes of active MCP presets, and restores a saved 
   await trusted.session.prompt("trusted");
   expect(savedPresets()).toStrictEqual([projectDb]);
 
-  // Without trust, the saved project preset stays off, and the global preset of its name connects only when turned on.
   const untrustedMcp = fakeMcp();
   const untrusted = await host(dirs, {
     extensions: [earlierExtension, untrustedMcp.extension],
@@ -1290,7 +1228,6 @@ it("saves only the names and scopes of active MCP presets, and restores a saved 
   const globalDb = { presets: [{ name: "db", scope: "global" }] };
   expect(savedPresets()).toStrictEqual([projectDb, globalDb]);
 
-  // With trust again, the saved global preset stays off, because the project preset of its name replaces it, and that project preset does not connect in its place.
   const regainedMcp = fakeMcp();
   const regained = await host(dirs, {
     projectTrusted: true,
@@ -1305,7 +1242,6 @@ it("saves only the names and scopes of active MCP presets, and restores a saved 
   expect(mcpTools(untrusted.requests)).toEqual([[], ["mcp__global_db__ping"]]);
   expect(regainedMcp.events).toEqual([]);
   expect(mcpTools(regained.requests)).toEqual([[]]);
-  // Any other record that keeps a server entry would contain its command, with or without secrets.
   const saved = await readFile(file, "utf8");
   expect(saved).not.toContain("SECRET-");
   expect(saved).not.toContain(MCP_COMMAND);
@@ -1315,7 +1251,6 @@ it("saves only the names and scopes of active MCP presets, and restores a saved 
 });
 
 it("lets an MCP preset replace a profile server of its name or namespace without an error and restore it when off, keeps clashing presets apart and restores the one that the current settings list first, and saves the presets of a switch only to a profile that lists them", async () => {
-  /** With `clash`, preset `c` comes before `a` and has a server in `a`'s namespace. */
   const settings = (clash: boolean) => {
     const a = { mcpServers: { "x-y": directServer({}, "ping_a") } };
     const c = {
@@ -1355,13 +1290,11 @@ it("lets an MCP preset replace a profile server of its name or namespace without
   const file = fixture.session.sessionManager.getSessionFile()!;
   let seen = 0;
 
-  /** Waits until Pi registered exactly these MCP tools. */
   const registered = (session: AgentSession, tools: string[], servers = mcp) =>
     expect
       .poll(() => servers.registered(session), { timeout: STEP_TIMEOUT_MS })
       .toEqual([...tools].sort());
 
-  /** Runs the action, waits until exactly these connections and closes followed the previous step, and until Pi registered exactly these tools. */
   const step = async (action: string, events: string[], tools: string[]) => {
     await fixture.session.prompt(action);
     await expect
@@ -1371,7 +1304,6 @@ it("lets an MCP preset replace a profile server of its name or namespace without
     await registered(fixture.session, tools);
   };
 
-  /** Starts Pi on a copy of the session file, and returns its connections and the MCP tools of its first request. */
   const reopened = async (tools: string[]) => {
     const reopenedMcp = fakeMcp();
     const copy = await host(dirs, {
@@ -1388,7 +1320,6 @@ it("lets an MCP preset replace a profile server of its name or namespace without
   const profileServers = ["mcp__keep__ping_profile", "mcp__my_db__ping_profile"];
   await step("/profile p", ["connect my-db", "connect keep"], profileServers);
   const replacing = fixture.errorNotifications.length;
-  // A preset server in the namespace of a profile server replaces it, and so does one with its name.
   await step(
     "/mcp-presets db",
     ["close my-db", "connect my_db"],
@@ -1412,14 +1343,12 @@ it("lets an MCP preset replace a profile server of its name or namespace without
     "mcp__x_y__ping_a"
   ];
   await step("/mcp-presets a", ["connect x-y"], [...profileServers, "mcp__x_y__ping_a"]);
-  // `b` clashes with the active `a`, so it stays off, and `a` turns off and on again without `x_y`.
   await step("/mcp-presets b", [], [...profileServers, "mcp__x_y__ping_a"]);
   await step("/mcp-presets a", ["close x-y"], profileServers);
   await step("/mcp-presets a", ["connect x-y"], [...profileServers, "mcp__x_y__ping_a"]);
   await step("/mcp-presets c", ["connect cee"], clashing);
   await fixture.session.prompt("clash refused");
 
-  // No profile, a profile without `mcpPresets`, and a failed switch keep the active presets.
   await step(
     "/profile clear",
     ["close my-db", "close keep"],
@@ -1428,7 +1357,6 @@ it("lets an MCP preset replace a profile server of its name or namespace without
   await step("/profile p", ["connect my-db", "connect keep"], clashing);
   await step("/profile bad", [], clashing);
   await fixture.session.prompt("kept");
-  // `mcpPresets` replaces them, and `[]` turns them all off, also when Pi starts again on the session.
   await step(
     "/profile on",
     ["close my-db", "close keep", "close x-y", "close cee", "connect extra"],
@@ -1442,7 +1370,6 @@ it("lets an MCP preset replace a profile server of its name or namespace without
   await fixture.session.prompt("replaced");
   expect(await reopened([])).toEqual({ events: [], tools: [[]] });
 
-  // Of two saved presets that now clash, the one that the current settings list first stays on, here neither the first saved nor the first by name.
   await step("/mcp-presets a", ["connect x-y"], ["mcp__x_y__ping_a"]);
   await step("/mcp-presets c", ["connect cee"], ["mcp__cee__ping", "mcp__x_y__ping_a"]);
   await writeFile(
@@ -1453,7 +1380,6 @@ it("lets an MCP preset replace a profile server of its name or namespace without
   await registered(fixture.session, ["mcp__x_y__ping_c"]);
   seen = mcp.events.length;
   await fixture.session.prompt("restored");
-  // The dropped `a` stayed off, so it clashes with the active `c`.
   await step("/mcp-presets a", [], ["mcp__x_y__ping_c"]);
   await step("/mcp-presets c", ["close x_y"], []);
 
@@ -1489,7 +1415,6 @@ it("applies a valid --mcp-presets at startup in place of the saved presets and t
   await saving.session.prompt("saved");
   const file = saving.session.sessionManager.getSessionFile()!;
   const copy = (from: string) => SessionManager.forkFrom(from, dirs.cwd, dirs.sessionDir);
-  // A branch that saved that no preset is active.
   const clearing = await host(dirs, {
     extensions: [earlierExtension, fakeMcp().extension],
     sessionManager: copy(file)
@@ -1498,15 +1423,11 @@ it("applies a valid --mcp-presets at startup in place of the saved presets and t
   await clearing.session.prompt("cleared");
   const cleared = clearing.session.sessionManager.getSessionFile()!;
 
-  /** Waits until Pi registered exactly these MCP tools, and runs a prompt. */
   const run = async (session: AgentSession, mcp: ReturnType<typeof fakeMcp>, tools: string[]) => {
     await expect.poll(() => mcp.registered(session), { timeout: STEP_TIMEOUT_MS }).toEqual(tools);
     await session.prompt("run");
   };
 
-  /**
-   * Starts Pi on a copy of a saved session, and returns the events and request tools of its first run, and the events when Pi starts again on that session without flags.
-   */
   const start = async (
     options: Pick<HostOptions, "flags" | "mode">,
     tools: string[],
@@ -1556,7 +1477,6 @@ it("applies a valid --mcp-presets at startup in place of the saved presets and t
     });
   }
 
-  // A later session of the run, here a resume, keeps its saved presets, also none, and also with --profile.
   const mcp = fakeMcp();
   const fixture = await runtimeHost(dirs, {
     flags: { profile: "q", "mcp-presets": "db" },
@@ -1571,7 +1491,6 @@ it("applies a valid --mcp-presets at startup in place of the saved presets and t
   await fixture.runtime.switchSession(cleared);
   expect(mcp.events.at(-1)).toBe("close x-y");
   await run(session(), mcp, []);
-  // The startup session saved the flag's presets.
   await fixture.runtime.switchSession(started);
   await run(session(), mcp, ["mcp__my_db__ping"]);
 
@@ -1607,7 +1526,6 @@ it("restores the branch's MCP presets on tree navigation, also to a branch witho
   });
   const session = () => fixture.runtime.session;
 
-  /** Waits until Pi registered exactly the servers' tools, declared or not, then runs a prompt. */
   const run = async (text: string, tools: string[]) => {
     await expect
       .poll(() => mcp.registered(session()), { timeout: STEP_TIMEOUT_MS })
@@ -1621,7 +1539,6 @@ it("restores the branch's MCP presets on tree navigation, also to a branch witho
 
   await session().prompt("zero");
   const beforePresets = session().sessionManager.getLeafId()!;
-  // The selection comes first, so it does not know the preset servers' tools.
   await session().prompt("/profile guard");
   await session().prompt("/mcp-presets db");
   await session().prompt("/mcp-presets a");
@@ -1637,7 +1554,6 @@ it("restores the branch's MCP presets on tree navigation, also to a branch witho
   const beforeTree = mcp.events.length;
 
   await session().navigateTree(withA);
-  // `db` and `blk` keep their connections, and only `db`'s tool stays declared.
   const active = session().getActiveToolNames();
   expect(active).toContain(dbTool);
   expect(active).not.toContain(blockedTool);
@@ -1677,12 +1593,10 @@ it("appends one profile-change notice per changed run across transitions, idle s
     sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
   });
 
-  // First run adds no notice even after a switch.
   await fixture.session.prompt("/profile plan");
   await fixture.session.prompt("first");
   expect(noticeEntries(fixture.session)).toEqual([]);
 
-  // Idle switches coalesce to one net transition, and a cycle back to the same profile adds none.
   await fixture.session.prompt("/profile build");
   await fixture.session.prompt("/profile plan");
   await fixture.session.prompt("same again");
@@ -1704,7 +1618,6 @@ it("appends one profile-change notice per changed run across transitions, idle s
   expect(afterSwitch[0]?.content).toContain("focus (Focus)");
   expect(fixture.requests.at(-1)?.texts).toContain(afterSwitch[0]?.content);
 
-  // Clearing emits a cleared notice; reapplying emits a set notice.
   await fixture.session.prompt("/profile clear");
   await fixture.session.prompt("cleared");
   await fixture.session.prompt("/profile build");
@@ -1719,7 +1632,6 @@ it("appends one profile-change notice per changed run across transitions, idle s
     { kind: "set", to: { name: "build", scope: "global" } }
   ]);
 
-  // Removing the active profile from settings and reloading produces an unavailable notice; restoring it produces a set notice.
   await writeFile(
     join(dirs.agentDir, "settings.json"),
     JSON.stringify({ "ext.pi-profiles": { profiles: [plan, focus] } })
@@ -1733,7 +1645,6 @@ it("appends one profile-change notice per changed run across transitions, idle s
   await fixture.session.reload();
   await fixture.session.prompt("restored");
 
-  // Same-name profile across global and project scopes qualifies both scopes in the notice.
   await writeFile(
     join(dirs.cwd, ".pi", "settings.json"),
     JSON.stringify({
@@ -1767,7 +1678,6 @@ it("appends one profile-change notice per changed run across transitions, idle s
   expect(tail[1]?.content).toContain("build (Build)");
   expect(tail[2]?.content).toContain("build (global) to build (project) (Project build)");
 
-  // Navigating to the first run's user prompt returns to a branch with no prior run, so the next run adds no notice.
   const firstUser = fixture.session.sessionManager
     .getEntries()
     .find((entry) => entry.type === "message" && entry.message.role === "user");
@@ -1777,7 +1687,6 @@ it("appends one profile-change notice per changed run across transitions, idle s
   await fixture.session.prompt("new first run on branch");
   expect(noticeEntries(fixture.session)).toEqual([]);
 
-  // When a branch's first run has an unavailable selection, pi-profiles.run records that it ran without a profile so restoring the profile emits a set notice on the next run.
   const unavailableDirs = await workspace({ profiles: [plan] });
   const unavailable = await host(unavailableDirs, {
     sessionManager: SessionManager.create(unavailableDirs.cwd, unavailableDirs.sessionDir)

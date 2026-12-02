@@ -21,14 +21,11 @@ import {
 import { fixtureProcesses, remainingProcesses } from "./processes.ts";
 import { Supervisor } from "./supervisor.ts";
 
-// Each test owns its workspace and processes.
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
 
-/** The PIDs of fixture processes whose environment sets `name` to `value`. */
 async function processesWith(directory: string, name: string, value: string): Promise<number[]> {
   const found = await Promise.all(
     (await fixtureProcesses(directory)).map(async ({ pid }) => {
-      // A process can exit after the listing.
       const environment = await readFile(`/proc/${pid}/environ`, "utf8").catch(() => "");
 
       return environment.split("\0").includes(`${name}=${value}`) ? [pid] : [];
@@ -88,13 +85,11 @@ test("retains the child depth limit when a child session resumes and reloads", a
     expect(await subagentTools(first)).toBe("subagent tools: true true");
     const { sessionId } = await first.state();
     await first.stop();
-    // Children resume with `--session` and no `--tools`, so Pi restores the recorded tools.
     const below = await start({ sessionId, depth: 1 });
     expect(await subagentTools(below)).toBe("subagent tools: true true");
     await below.stop();
     const atLimit = await start({ sessionId, depth: 2 });
     expect(await subagentTools(atLimit)).toBe("subagent tools: false false");
-    // A reload registers the tools again; the depth limit still hides them.
     await atLimit.request({ type: "prompt", message: "/fixture-reload" });
     expect(await subagentTools(atLimit)).toBe("subagent tools: false false");
   });
@@ -103,7 +98,6 @@ test("retains the child depth limit when a child session resumes and reloads", a
 test.for(["user abort", "turn abort", "shutdown", "SIGKILL", "blocked shutdown"])(
   "stops a settling subtree on %s",
   async (action, { expect }) => {
-    // With these limits, a graceful stop of the stubborn grandchild outlasts a step.
     const limits =
       action === "turn abort"
         ? { maxConcurrent: LONG_GRACE_LIMIT, maxDepth: LONG_GRACE_LIMIT }
@@ -119,7 +113,6 @@ test.for(["user abort", "turn abort", "shutdown", "SIGKILL", "blocked shutdown"]
       await descendantStarted(host, expect);
 
       if (action === "blocked shutdown" || action === "turn abort") {
-        // Wait until the grandchild has started its shutdown-blocking scenario.
         for (let index = 0; index < STEP_TIMEOUT_MS / 25; index++) {
           const processes = await remainingProcesses(directory, 0);
           if (processes.some((process) => process.command.includes("sleep 600"))) break;
@@ -131,7 +124,6 @@ test.for(["user abort", "turn abort", "shutdown", "SIGKILL", "blocked shutdown"]
 
       if (action === "turn abort") {
         const abort = host.request({ type: "abort" });
-        // Only an immediate stop ends the subtree within this wait. Observe exit, not only a kill request.
         await expect
           .poll(
             async () =>
@@ -203,7 +195,6 @@ test("settles a child after its grandchild, keeps earlier descendants, and shows
   await fixture(
     async (host, directory) => {
       await host.prompt("nested-background");
-      // S4: the child settles only after its background grandchild's result is consumed.
       const result = (await host.results()).at(-1)!;
       expect(detailsSchema.parse(result.details).state).toBe("completed");
       expect(contentText(result.content)).toContain("background results 1");
@@ -214,15 +205,12 @@ test("settles a child after its grandchild, keeps earlier descendants, and shows
           (entry) => entry.type === "custom_message" && entry.customType === RESULT_MESSAGE
         )
       ).toHaveLength(0);
-      // The child counts its grandchild's late usage, so the root receives it with the child's.
       const delegated = (await taskList(host)).find(
         (task) => task.task_id === detailsSchema.parse(result.details).task_id
       )!;
       const entries = parseSessionEntries(await readFile(delegated.session_file, "utf8"));
       expectChildUsageOnce(entries, 1);
-      // Three child requests and one grandchild request each use 15 tokens and cost 0.001.
       expect(result.usage).toMatchObject({ totalTokens: 60, cost: { total: 0.004 } });
-      // The run's recorded usage includes the late usage that the child counted.
       expect(delegated.usage).toEqual({
         input: 40,
         output: 20,
@@ -232,13 +220,11 @@ test("settles a child after its grandchild, keeps earlier descendants, and shows
       });
       const { sessionId } = await host.state();
       await host.stop();
-      // After a restart, the supervisor knows the earlier descendant only from the owner's file.
       const restarted = await Supervisor.start(directory, { sessionId });
 
       try {
         const [owner, earlier] = await taskList(restarted);
         expect(earlier).toMatchObject({ parent_task_id: owner!.task_id, outcome: "completed" });
-        // The resumed owner starts a child, and the child starts a grandchild.
         const work = restarted.prompt(`extend-id ${owner!.task_id}`);
         await expect
           .poll(async () => (await processesWith(directory, DEPTH_ENV, "3")).length, {
@@ -246,7 +232,6 @@ test("settles a child after its grandchild, keeps earlier descendants, and shows
             interval: 5
           })
           .toBeGreaterThan(0);
-        // The grandchild's live record can reach the supervisor only through the owner.
         const [pid] = await processesWith(directory, TASK_ID_ENV, owner!.task_id);
         process.kill(pid!, "SIGSTOP");
         let childId: string | undefined;
@@ -270,7 +255,6 @@ test("settles a child after its grandchild, keeps earlier descendants, and shows
             { timeout: STEP_TIMEOUT_MS, interval: 10 }
           );
 
-          // The child's file names the grandchild before the grandchild's live record arrives.
           const tasks = await taskList(restarted);
           expect(
             tasks.filter((task) => task.state === "inactive" && task.ended_at === null)
@@ -306,7 +290,6 @@ test("routes promotion to the owner and frees subtree capacity for queued top-le
       const tasks = await taskList(host);
       const [child, grandchild] = tasks;
       expect(tasks).toHaveLength(2);
-      // Another supervisor cannot promote or abort the descendant.
       const other = await Supervisor.start(directory);
 
       try {

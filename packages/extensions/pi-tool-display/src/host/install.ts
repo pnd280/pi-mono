@@ -34,12 +34,10 @@ const nextMode: Record<DisplayMode, DisplayMode> = {
   verbose: "summary"
 };
 
-/** Summaries collapse only in fullscreen, where no transcript row is already in scrollback, and only when row chrome can draw summary lines. */
 function summaries(host: Host, rowChrome: boolean): boolean {
   return rowChrome && host.ui.mode === "fullscreen";
 }
 
-/** Without summaries, summary renders as compact, so the cycle skips the identical step. */
 function cycle(mode: DisplayMode, summarized: boolean): DisplayMode {
   return mode !== "verbose" && !summarized ? "verbose" : nextMode[mode];
 }
@@ -75,7 +73,6 @@ export function installHostIntegration(
     return rows;
   }
 
-  /** Row failures leave the session usable. */
   function rowFailure(stage: RowFailureStage): void {
     collection.warning(
       stage === "bind"
@@ -95,7 +92,6 @@ export function installHostIntegration(
   function ensure(host: Host, reset = false): Binding | undefined {
     if (!active) return undefined;
     let binding = hosts.get(host);
-    // Replaces the collector after a session change, and rejects a foreign session.
     const collector = collection.get(host.session);
 
     if (
@@ -107,7 +103,6 @@ export function installHostIntegration(
     }
 
     if (binding) {
-      // Pi's fallback toggle visits only existing rows; an empty transcript has none.
       if (!modeHooks) syncFallbackMode(binding);
 
       return binding;
@@ -161,14 +156,12 @@ export function installHostIntegration(
     return current;
   }
 
-  /** Without mode hooks, Pi's expansion bit selects verbose or the collapsed mode. */
   function syncFallbackMode({ host, display, collector }: Binding): void {
     display.coordinator.setMode(
       host.toolOutputExpanded ? "verbose" : collector.settings.collapsedMode
     );
   }
 
-  /** Pi's --verbose expands startup output; it starts tool output in verbose mode too. */
   function initialMode(host: Host, configuration: DisplaySettings): DisplayMode {
     const collapsed = configuration.collapsedMode;
     if (host.toolOutputExpanded) return "verbose";
@@ -177,7 +170,6 @@ export function installHostIntegration(
     if (stored === "summary" || stored === "compact") return stored;
 
     if (stored === undefined && host.getStartupExpansionState?.call(host)) {
-      // Keep Pi's own state consistent so later rows and toggles agree.
       host.toolOutputExpanded = true;
 
       return "verbose";
@@ -186,7 +178,6 @@ export function installHostIntegration(
     return collapsed;
   }
 
-  /** Pi's header and resources expand only when crossing the verbose boundary. */
   function transition(host: Host, binding: Binding, mode: DisplayMode): void {
     const coordinator = binding.display.coordinator;
     const current = coordinator.mode;
@@ -201,12 +192,11 @@ export function installHostIntegration(
     } else coordinator.setMode(mode);
 
     host[hostMode] = mode;
-    // Replaces Pi's expanded/collapsed status on the same line.
     host.showStatus?.(`Tool output: ${shownMode(mode, summaries(host, rowChrome))}`);
   }
 
   const lookup: Host["getRegisteredToolDefinition"] = function (this: Host, name) {
-    const definition = previousLookup.call(this, name); // Exactly once; preserve failures.
+    const definition = previousLookup.call(this, name);
     if (!active) return definition;
 
     try {
@@ -246,7 +236,6 @@ export function installHostIntegration(
   try {
     hooks.replace(prototype, "getRegisteredToolDefinition", lookup);
 
-    // Pi can suppress custom entries or insert notices before streaming rows. Observe actual insertion, not registration or the last indexed call.
     for (const key of [
       "maybeShowThinkingDropNotice",
       "addCacheMissNotice",
@@ -255,7 +244,6 @@ export function installHostIntegration(
     ] as const)
       hooks.replace(prototype, key, observeInsertion(prototype[key]));
 
-    // Pi also uses showStatus for thinking toggles, which must not split runs.
     hooks.replace(
       prototype,
       "showExtensionNotify",
@@ -265,7 +253,6 @@ export function installHostIntegration(
     if (modeHooks && originalToggle && originalSetExpanded) {
       hooks.replace(prototype, "toggleToolOutputExpansion", function (this: Host) {
         const binding = hosts.get(this);
-        // Invalid settings keep original rendering, where summary and compact are identical.
         if (!binding?.collector.settings.valid) return originalToggle.call(this);
         transition(
           this,
@@ -278,13 +265,11 @@ export function installHostIntegration(
         if (!binding?.collector.settings.valid) return originalSetExpanded.call(this, expanded);
         const mode = binding.display.coordinator.mode;
         if (expanded) transition(this, binding, "verbose");
-        // Collapsing applies only to verbose; summary and compact are both collapsed.
         else if (mode === "verbose")
           transition(this, binding, binding.collector.settings.collapsedMode);
       });
     }
 
-    // Pi switches renderers from /settings and back to regular before printing on exit.
     const switchMode = prototype.switchTuiMode;
     hooks.replace(prototype, "switchTuiMode", function (this: Host, ...args: unknown[]) {
       const result = switchMode.apply(this, args);
@@ -296,7 +281,6 @@ export function installHostIntegration(
     const thinkingVisibility = prototype.updateThinkingBlockVisibility;
     hooks.replace(prototype, "updateThinkingBlockVisibility", function (this: Host) {
       const binding = hosts.get(this);
-      // A global toggle visits every assistant row. Reconcile only after all boundaries reflect final visibility, never through intermediate merges.
       if (binding) return binding.display.coordinator.batch(() => thinkingVisibility.call(this));
 
       return thinkingVisibility.call(this);
@@ -308,16 +292,13 @@ export function installHostIntegration(
     });
     const reconstruct = prototype.renderSessionItems;
     const handle = prototype.handleEvent;
-    // Pi 1.7.0 passes (items, messageMeta, options); forward every argument so footer, editor history, and saved-message metadata reach Pi's rows.
     hooks.replace(prototype, "renderSessionItems", function (this: Host, items, ...rest) {
-      // Pi appends replay slices around a boundary compaction summary. Retain earlier rows and their ownership until the host clears the transcript.
       const binding = ensure(this, this.chatContainer.children.length === 0);
       if (!binding) return reconstruct.call(this, items, ...rest);
       const result = binding.display.reconstruct(() => {
         for (const item of items)
           binding.display.message(binding.messages.read(item), "historical");
 
-        // Pi discovers visible assistant/notice boundaries while creating rows. Reconcile once after those insertions, before binding expansion state.
         return reconstruct.call(this, items, ...rest);
       });
 
@@ -331,7 +312,6 @@ export function installHostIntegration(
       if (binding) {
         if (event.type === "message_update")
           trackThinkingCompletion(this.streamingComponent, event.assistantMessageEvent);
-        // The collector deduplicates the public event if its subscriber ran first.
         binding.collector.event(event);
       }
 

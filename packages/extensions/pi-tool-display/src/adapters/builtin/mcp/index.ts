@@ -13,13 +13,11 @@ const SOURCE_PATH = "builtin:mcp";
 const NAME_PREFIX = "mcp__";
 
 const argsSchema = z.record(z.string(), z.unknown());
-// Pi projects every MCP input schema to an object schema with properties.
 const parametersSchema = z.object({
   type: z.literal("object"),
   properties: z.record(z.string(), z.unknown())
 });
 const nonempty = z.string().min(1);
-// Results and progress updates carry the unsanitized server and tool names.
 const detailsSchema = z.object({
   server: nonempty,
   tool: nonempty,
@@ -35,11 +33,9 @@ function mcpFacts(_args: unknown, result?: BorrowedToolResult): McpFacts | undef
   const identity = details(result);
   if (!identity || !result) return undefined;
 
-  // Pi's error flag, not these facts, marks returned MCP errors as failures.
   return {
     server: identity.server,
     tool: identity.tool,
-    // Pi keeps the image bytes; the facts carry ordered text and media labels.
     content: result.content.map((block) =>
       block.type === "text"
         ? { type: "text", text: block.text }
@@ -49,7 +45,6 @@ function mcpFacts(_args: unknown, result?: BorrowedToolResult): McpFacts | undef
 }
 
 function notices(result: BorrowedToolResult, expanded: boolean): DisplayNotice[] {
-  // Pi saves the output only when it truncates it.
   const path = expanded ? undefined : details(result)?.fullOutputPath;
 
   return path ? truncationNotices("MCP", path) : [];
@@ -58,9 +53,7 @@ function notices(result: BorrowedToolResult, expanded: boolean): DisplayNotice[]
 const mcpToolDisplayAdapter: ToolDisplayAdapter = {
   id: "builtin:mcp",
   family: "invocation",
-  // MCP tool names alone may not explain the request.
   alwaysShowParameters: true,
-  // Pi's agent core gives thrown and blocked calls an empty details object.
   supports: (args, result) =>
     argsSchema.safeParse(args).success && resultDetailsSchema.safeParse(result.details).success,
   mcp: mcpFacts,
@@ -68,7 +61,6 @@ const mcpToolDisplayAdapter: ToolDisplayAdapter = {
   summaryItems: () => [{ category: "mcp" }]
 };
 
-/** Match MCP server tools registered by Pi's built-in MCP extension; resource tools stay unmatched. */
 export function builtinMcpAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
   if (
     !tool?.name.startsWith(NAME_PREFIX) ||

@@ -65,7 +65,6 @@ it.each([
   ["malformed input", "{broken"],
   ["invalid UTF-8 input", Buffer.from('{"unused":"\xff"}', "latin1")],
   ["a non-object JSON root", "[]"],
-  // This row covers the output limit only: the input and the compact output with the change fit the limit, and only the formatted output does not.
   ["output above 1 MiB after formatting", JSON.stringify({ unused: "x".repeat(1024 * 1024 - 64) })]
 ])("refuses %s without replacing the file", (_case, content) => {
   const { directory, path } = fixture();
@@ -74,7 +73,6 @@ it.each([
   expect(() =>
     replaceSettingsField(path, { key: "added", field: "order", value: ["a"] })
   ).toThrow();
-  // Buffer.equals: a deep toEqual over 1 MiB takes seconds and times out under load.
   expect(readFileSync(path).equals(before)).toBe(true);
   expect(readdirSync(directory)).toEqual(["settings.json"]);
 });
@@ -87,7 +85,6 @@ it("follows an existing settings symlink, excludes writers through other aliases
   replaceSettingsField(path, { key: "ext.test", field: "order", value: ["a"] });
   expect(lstatSync(path).isSymbolicLink()).toBe(true);
   expect(readSettingsRecord(target)).toEqual({ theme: "dark", "ext.test": { order: ["a"] } });
-  // A writer through the target alias must not commit between this update's read and rename. Serialisation runs in that window, so toJSON attempts the competing update there.
   const value = {
     toJSON: () => {
       expect(() =>
@@ -115,7 +112,6 @@ it.runIf(process.platform !== "win32")(
     expect(statSync(path).mode & 0o777).toBe(0o600);
     rmSync(path);
     writeFileSync(path, "{}");
-    // Existing permissions can include bits masked out by the writer's umask.
     chmodSync(path, 0o666);
     const mode = statSync(path).mode & 0o777;
     replaceSettingsField(path, { key: "ext.test", field: "second", value: true });

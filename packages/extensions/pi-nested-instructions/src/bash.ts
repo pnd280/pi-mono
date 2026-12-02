@@ -24,31 +24,21 @@ export type PathHint = {
 };
 
 type CommandSpec = {
-  /** Options that consume a value. */
   values?: readonly string[];
   flags?: readonly string[];
-  /** Options whose value is an inline program; the first positional is then a path. */
   scripts?: readonly string[];
-  /** Options whose value is a program file path. */
   scriptFiles?: readonly string[];
-  /** Options whose positive values are path patterns. */
   globs?: readonly string[];
-  /** Output modes that return no file content, such as filename, count, and quiet modes. */
   listing?: readonly string[];
-  /** Options that make every positional a path. */
   filesOnly?: readonly string[];
-  /** The first positional is a pattern or program, not a path. */
   patternFirst?: boolean;
-  /** Accepts obsolete `-NUM` counts, such as `head -20`. */
   counts?: boolean;
-  /** Whether operands are content reads unless a listing option applies. */
   reads: boolean;
 };
 
 const names = (list: string): readonly string[] => list.split(" ");
 const programOptions = { scripts: names("e regexp expression"), scriptFiles: names("f file") };
 
-// Unknown options discard that command instead of treating option values as paths.
 const commands: Record<string, CommandSpec> = {
   cat: {
     flags: names(
@@ -69,7 +59,6 @@ const commands: Record<string, CommandSpec> = {
     reads: true
   },
   ls: {
-    // GNU `--color[=WHEN]` takes its value only when attached, so it is a flag here.
     values: names("I ignore hide format sort time quoting-style block-size width tabsize"),
     flags: names(
       "a A l h R d t r S s F p 1 n i L H all almost-all recursive directory human-readable color"
@@ -131,7 +120,6 @@ function supportedPart(part: WordPart): boolean {
     case "Glob":
       return part.parts?.every(supportedPart) ?? true;
     case "BraceExpansion":
-      // Scope alternatives do not interpret shell quotes or escapes inside braces.
       return (
         !/[\\"']/.test(part.text) &&
         (part.parts?.every(
@@ -155,14 +143,12 @@ function redirectTarget(redirect: Redirection): Word | undefined {
 }
 
 function supportedCommand(command: Command): boolean {
-  // Assignment arguments, such as `export a=b`, are validated through their values.
   const assigned = command.args.flatMap((arg) =>
     arg.type === "Word"
       ? []
       : [arg.index, ...(arg.value.type === "Word" ? [arg.value] : arg.value.elements)]
   );
 
-  // Word parts are lazy. Inspect them even in ignored arguments and redirect destinations.
   return (
     command.prefix.every(({ type }) => type !== "Assignment") &&
     [
@@ -175,7 +161,6 @@ function supportedCommand(command: Command): boolean {
       if (!(word.parts?.every(supportedPart) ?? true)) return false;
       if (!wordPattern(word)) return true;
 
-      // A dequoted scope pattern cannot distinguish literal and active metacharacters.
       return (
         !word.text.match(/\\[\s\S]/g)?.some(hasGlob) &&
         !word.parts?.some(
@@ -210,9 +195,6 @@ function wordPattern(word: Word): boolean {
     : unescapedGlob(word.text);
 }
 
-/**
- * On Windows, Pi's Bash can be Git Bash, MSYS2, Cygwin, or WSL. Map the Git Bash and MSYS2 drive path `/c/dir` to `c:/dir`, and skip other POSIX-rooted paths, whose mount root is unknown.
- */
 function nativeHint(hint: PathHint): PathHint | undefined {
   if (path.sep !== "\\" || !hint.value.startsWith("/")) return hint;
   const drive = /^\/([a-zA-Z])(?:\/|$)/.exec(hint.value)?.[1];
@@ -383,7 +365,6 @@ export function bashHints(
     return true;
   }
 
-  // Negation and `time` are pipeline prefixes, and redirected compound commands are separate nodes; all stay unsupported.
   function visit(node: Statement | AndOr | PipelineNode, separator = "", piped = false): boolean {
     switch (node.type) {
       case "Statement":
@@ -399,7 +380,6 @@ export function bashHints(
       case "Command":
         if (!supportedCommand(node)) return false;
 
-        // Keep validating after inference stops, so later unsupported syntax discards all hints.
         if (!stopped) {
           if (node.name) stopped = !infer(node, path.basename(node.name.value), piped);
           stopped ||= separator === "||";

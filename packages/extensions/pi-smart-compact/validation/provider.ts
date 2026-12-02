@@ -32,7 +32,6 @@ export default function offlineFixture(pi: ExtensionAPI) {
   let hadOwnDefault = false;
   let hadOwnEmit = false;
   const instructions = "Preserve NATIVE_FOCUS_MARKER and the remaining tests.";
-  // The original method is invoked with its original session receiver via apply().
   // oxlint-disable-next-line typescript/unbound-method
   const originalPrompt = AgentSession.prototype.prompt;
   const originalPrepare: unknown = Reflect.get(
@@ -60,7 +59,6 @@ export default function offlineFixture(pi: ExtensionAPI) {
   };
 
   AgentSession.prototype.prompt = async function (...args) {
-    // Restoration traces and later compaction or abort requests need the prompted session outside this hook.
     // oxlint-disable-next-line typescript/no-this-alias
     session = this;
     runner = this.extensionRunner;

@@ -54,7 +54,6 @@ it("replaces only the owned field in fresh settings, leaving unrelated fields an
   const { section, write } = fixture();
   write("global", { theme: "dark", "ext.test": { order: ["a"] } });
   section.load();
-  // An invalid old value is replaced; the rest of the section survives.
   write("global", {
     theme: "light",
     "ext.test": { ["__proto__"]: "kept", order: 123, future: true },
@@ -72,7 +71,6 @@ it("replaces only the owned field in fresh settings, leaving unrelated fields an
   expect(section.load()).toEqual({ global: ["b"], project: ["c"], warnings: [] });
 });
 
-// A null section's refused save is also covered by the diagnostic-path test below.
 it.each([[], "invalid"])("warns about a %j section and refuses to repair it", (malformed) => {
   const { section, write } = fixture();
   write("global", { "ext.test": malformed });
@@ -105,7 +103,6 @@ it("writes nothing on load or invalid saves, and reports lock and file failures 
   expect(readFileSync(section.paths.project, "utf8")).toBe("{broken");
 });
 
-// Windows file names cannot contain control characters.
 it.runIf(process.platform !== "win32")(
   "sanitises diagnostic paths without changing settings destinations",
   () => {

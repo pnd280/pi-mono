@@ -315,6 +315,7 @@ Expanding a completed shell card loads a preview of Pi's temporary output file: 
 
 - Expanding a completed shell card reads the file in the background. An expanded running card reads it when the call completes. Collapsed cards never read it.
 - On failure, Pi's published result stays beside the preview. A missing, unreadable, changing, or non-regular file keeps the output, with a limitation notice.
+- `readSavedOutput` opens the path with `O_RDONLY | O_NONBLOCK` so a FIFO never blocks the read, and follows symlinks without inspecting or rewriting permissions; renderers sanitise the returned text before display.
 - The session keeps the 8 most recently used previews, including failed reads, until `/reload` or a session change. Expanding the card again reuses its preview.
 - When a ninth preview loads, the oldest one is dropped. Its card shows Pi's published output until you collapse and expand it again.
 - When a call's saved-output path changes, its card drops the old preview.

@@ -151,15 +151,14 @@ it("closes /widgets on the first Ctrl+C after a native registration moves and re
       timeout: STEP_TIMEOUT_MS
     });
     const menu = fixture.host.editorContainer.children[0]!;
-    menu.handleInput?.("\t"); // Preview the unset global scope instead of the project override.
+    menu.handleInput?.("\t");
     expect(above()).toContain("SAVED");
     expect(below()).not.toContain("SAVED");
-    menu.handleInput?.("\r"); // Above editor -> rows
-    menu.handleInput?.("\x1b[B"); // Select the moving widget's native row.
-    menu.handleInput?.("\r"); // Row -> contents
+    menu.handleInput?.("\r");
+    menu.handleInput?.("\x1b[B");
+    menu.handleInput?.("\r");
     menu.render(80);
     fixture.ui.setWidget("moving", ["MOVED"], { placement: "belowEditor" });
-    // No intervening render: close must not be consumed by stale-selection rejection.
     menu.handleInput?.("\x03");
     await vi.waitFor(() => expect(fixture.host.editorContainer.children[0]).toBe(editor), {
       interval: 1,

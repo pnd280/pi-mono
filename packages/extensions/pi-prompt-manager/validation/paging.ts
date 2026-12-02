@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { resolveDirectoryScope } from "../src/private-files/index.ts";
 
-/** Initialize only new isolated fixtures, before any Pi process can access them. */
 export async function seedPagingCollections(directory: string): Promise<void> {
   const { path: cwd, key: hash } = await resolveDirectoryScope(join(directory, "work"));
   const namespace = join(directory, "agent", "pi-prompt-manager");

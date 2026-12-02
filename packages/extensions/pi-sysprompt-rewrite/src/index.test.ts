@@ -16,7 +16,6 @@ it("rewrites prompt sections and later section patches from global rules only, w
   await writeFile(
     join(agentDir, "settings.json"),
     settings([
-      // Without the m flag, ^ and $ only match if rules see the section body without its tags.
       { match: "^MARK-(\\d)$", replace: "SEEN-$1", sections: ["note"] },
       { match: "SEEN-", replace: "CHAINED-" }
     ])
@@ -39,7 +38,6 @@ it("rewrites prompt sections and later section patches from global rules only, w
   const { session, errors } = await createSdkSession(workspace, {
     extensions: [
       (pi) => {
-        // A changed section on the second prompt makes Pi add a section patch to the transcript.
         pi.on("before_agent_start", (event) => {
           turn += 1;
           event.systemPromptOptions.sections.note = `MARK-${turn}`;

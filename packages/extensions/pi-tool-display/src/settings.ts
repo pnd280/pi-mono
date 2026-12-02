@@ -4,7 +4,6 @@ import { z } from "zod";
 export const SETTINGS_KEY = "ext.pi-tool-display";
 
 const rendererModeSchema = z.enum(["auto", "generic", "original"]);
-// Zod records omit __proto__, but every exact tool name must be validated and retained.
 const rendererOverridesSchema = z
   .preprocess(
     (value) => {
@@ -25,7 +24,6 @@ const sourceSchema = z.object({ [SETTINGS_KEY]: z.unknown().optional() });
 
 export type RendererMode = z.infer<typeof rendererModeSchema>;
 
-/** Startup mode and programmatic collapse target; verbose is never a setting. */
 export type CollapsedMode = z.infer<typeof collapsedModeSchema>;
 
 export type DisplaySettings = {
@@ -41,7 +39,6 @@ export type SettingsSource = {
   settings: unknown;
 };
 
-/** Validate every applicable source before merging, including values overridden later. */
 export function loadDisplaySettings(sources: readonly SettingsSource[]): DisplaySettings {
   const rendererOverrides: Record<string, RendererMode> = {};
   Object.setPrototypeOf(rendererOverrides, null);

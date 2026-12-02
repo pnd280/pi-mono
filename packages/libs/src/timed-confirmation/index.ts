@@ -7,7 +7,6 @@ type TimedConfirmationOptions = {
   expired(): void;
 };
 
-/** Requires the identical target twice before the deadline. Callers cancel on context changes. */
 export class TimedConfirmation<Target> {
   private state: { target: Target; deadline: number } | undefined;
   private expiry: ReturnType<typeof setTimeout> | undefined;

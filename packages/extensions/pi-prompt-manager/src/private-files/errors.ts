@@ -1,4 +1,3 @@
-/** Safe diagnostics for privacy checks; underlying OS errors remain untrusted. */
 export class PrivateFileError extends Error {}
 
 export class ReadLimitError extends PrivateFileError {

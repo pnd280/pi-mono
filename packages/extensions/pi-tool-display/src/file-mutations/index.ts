@@ -28,7 +28,6 @@ export type FileMutation = {
   readonly before: FileObservation;
   readonly after: FileObservation;
   readonly outcome: "success" | "failure";
-  /** Call-scoped cache. Do not retain this closure: it owns the captured source. */
   readonly patch: (limits: PatchLimits) => Promise<MutationPatch>;
 };
 
@@ -45,14 +44,12 @@ export type MutationObserver = {
 
 const patchSchema = z.object({ patch: z.string() });
 let sequence = 0;
-// Linux's limit on symlinks followed in one lookup; deeper chains and loops stay unresolved.
 const MAX_LINK_HOPS = 40;
 
 function safely<T>(action: () => T): T | undefined {
   try {
     return action();
   } catch {
-    // Observation must never fail a tool or hide its original error.
     return undefined;
   }
 }
@@ -64,7 +61,6 @@ async function canonicalPath(path: string, hops = 0): Promise<string> {
     const parent = dirname(path);
     if (parent === path) return path;
     const directory = await canonicalPath(parent, hops);
-    // A write through a dangling link creates its target, so later writes name the target.
     const target = hops < MAX_LINK_HOPS ? await readlink(path).catch(() => undefined) : undefined;
 
     return target === undefined
@@ -80,7 +76,6 @@ function observedSource(observation: FileObservation): string | undefined {
   return undefined;
 }
 
-/** Reuses native edit I/O. Writes perform one shared bounded pre-write read inside Pi's queue. */
 export function observeMutationDefinition(
   original: ToolDefinition,
   cwd: string,
@@ -100,9 +95,7 @@ export function observeMutationDefinition(
       const performWrite = async (path: string, content: string) => {
         if (original.name === "write") before = await observeTextFile(path, maxBytes);
         const identity = await canonicalPath(path);
-        // Pi checks for an abort after each await; a cancelled capture must not write.
         if (signal?.aborted) throw new Error("Operation aborted");
-        // Node replaces unpaired surrogates when writing UTF-8. Observe those bytes, not a JS string that cannot be read back; a native patch may describe the latter.
         const after: FileObservation =
           Buffer.byteLength(content) <= maxBytes
             ? { status: "ready", text: Buffer.from(content, "utf8").toString("utf8") }
@@ -182,7 +175,6 @@ export function observeMutationDefinition(
       try {
         const result = await definition.execute(id, args, signal, onUpdate, context);
         const candidate = patchSchema.safeParse(result.details).data?.patch;
-        // A patch containing unpaired surrogates describes pre-encoding text, not disk contents.
         if (candidate && !/\p{Surrogate}/u.test(candidate)) nativePatch = candidate;
 
         return result;
@@ -209,7 +201,6 @@ class SharedMutations {
     wrap: (session, original, settings) =>
       observeMutationDefinition(original, settings.cwd, (id) =>
         [...this.observers].flatMap((subscription) => {
-          // An earlier eligibility or begin callback can dispose a later subscription.
           if (!this.observers.has(subscription)) return [];
           const { observer } = subscription;
           const sink = safely(() =>
@@ -255,7 +246,6 @@ class SharedMutations {
   }
 }
 
-/** Install before runtime construction, then bind after establishing session eligibility. */
 export function observeFileMutations(observer: MutationObserver) {
   const prototype: object & { [sharedKey]?: SharedMutations } = AgentSession.prototype;
   let shared = prototype[sharedKey];

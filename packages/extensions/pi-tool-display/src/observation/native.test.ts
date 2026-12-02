@@ -36,7 +36,6 @@ function observeMutation(
   ]);
 }
 
-// The fixture runs POSIX commands through /bin/bash.
 it.skipIf(process.platform === "win32")(
   "preserves shell settings, environment, bytes, errors and structured operation outcomes",
   async () => {
@@ -69,7 +68,6 @@ it.skipIf(process.platform === "win32")(
         (value) => updates.push(value),
         context
       );
-      // Each execution measures its own wall time, rounded to 0.1 s.
       const untimed = (value: { structuredContent?: unknown }) => ({
         ...value,
         structuredContent: { ...record(value.structuredContent), wall_time_seconds: 0 }
@@ -141,7 +139,6 @@ it.each(["edit", "write"] as const)(
         undefined,
         context
       );
-      // The shared capture reads for the native edit and opens before a write; display adds no I/O.
       expect(reads).toHaveBeenCalledTimes(name === "edit" ? 1 : 0);
       expect(opens).toHaveBeenCalledTimes(name === "edit" ? 0 : 1);
       expect(await readFile(join(directory, "file"), "utf8")).toBe(after);
@@ -310,7 +307,6 @@ it("preserves edit aliases, CRLF, cancellation, and write change facts", async (
     );
     const context = await createToolContext(directory);
     await writeFile(join(directory, "file"), "alpha\r\nbeta\r\n");
-    // Windows file symlinks need extra privilege; a directory junction aliases the same file.
     const alias = process.platform === "win32" ? join("linked", "file") : "alias";
     if (process.platform === "win32")
       await symlink(directory, join(directory, "linked"), "junction");

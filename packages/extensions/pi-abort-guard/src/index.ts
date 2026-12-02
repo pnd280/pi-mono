@@ -4,12 +4,9 @@ import { TimedConfirmation } from "@pi-mono/libs/timed-confirmation";
 import { overrideWorkingMessage } from "@pi-mono/libs/working-message";
 
 const interrupt = "app.interrupt";
-// Long enough to read the hint before the second press.
 const confirmationMs = 1500;
 
-/** Holds back interrupt presses in an editor that Pi or an earlier extension built. */
 function guardEditor(editor: EditorComponent, holdInterrupt: () => boolean): void {
-  // An earlier extension's editor can draw the working status in the top border.
   if ("embedWorkingStatus" in editor)
     Object.assign(editor, { embedWorkingStatus: false } satisfies Partial<CustomEditor>);
 
@@ -17,7 +14,6 @@ function guardEditor(editor: EditorComponent, holdInterrupt: () => boolean): voi
   const guarded: EditorComponent & Partial<Pick<CustomEditor, "onEscape">> = editor;
 
   guarded.handleInput = (data) => {
-    // Pi sets onEscape after the factory returns, so read it at key time. Let the editor resolve shortcuts, paste bindings, and autocomplete before guarding an interrupt.
     const onEscape = guarded.onEscape;
 
     if (onEscape)
@@ -61,7 +57,6 @@ export default function abortGuard(pi: ExtensionAPI): void {
       return true;
     };
 
-    // Pi clears the factory before session_start, so a previous one belongs to an earlier extension.
     const previous = ctx.ui.getEditorComponent();
     ctx.ui.setEditorComponent((tui, theme, keybindings) => {
       const editor =
@@ -72,14 +67,12 @@ export default function abortGuard(pi: ExtensionAPI): void {
     });
   });
 
-  // A press near the end of one operation must not count toward the next one.
   const clearConfirmation = () => {
     if (!confirmation?.armed) return;
     confirmation.cancel();
     hint.setText();
   };
 
-  // A failed branch summary emits no terminal event, so also clear when the next operation starts.
   pi.on("agent_start", clearConfirmation);
   pi.on("session_before_compact", clearConfirmation);
   pi.on("session_before_tree", clearConfirmation);

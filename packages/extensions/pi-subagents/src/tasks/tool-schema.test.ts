@@ -2,7 +2,6 @@ import { describe, expect, test } from "vite-plus/test";
 
 import { checkLaunchArgs, checkTemplateArgs, resolveLaunchPaths } from "./tool-schema.ts";
 
-// Pi takes each `--agent-dir` and the token after it out of its arguments before it parses the others.
 const resolved = (args: string[]) => resolveLaunchPaths(args, (path) => `/template/${path}`);
 
 describe("resolveLaunchPaths", () => {

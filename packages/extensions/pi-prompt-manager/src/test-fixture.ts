@@ -14,7 +14,6 @@ import { FileRepository } from "./storage/repository.ts";
 
 export const recordedAt = "2026-01-01T12:00:00.000Z";
 
-/** Fixed boundaries from docs/storage.md, independent of the production limit declarations. */
 export const documentedLimits = {
   draftText: 256 * 1024,
   draftCount: 1000,
@@ -22,7 +21,6 @@ export const documentedLimits = {
   read: 64 * 1024 * 1024
 } as const;
 
-/** Make the next atomic write's descriptor close fail after the descriptor closes, which is after its rename commits. The calling test file must declare `vi.mock("node:fs/promises", { spy: true })`. */
 export async function failTemporaryClose(): Promise<void> {
   const { open: realOpen } = await vi.importActual<typeof fs>("node:fs/promises");
   vi.mocked(open).mockImplementation(async (...args) => {

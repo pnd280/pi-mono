@@ -68,7 +68,6 @@ const configuredActions = [
   ["pageDown", "tui.select.pageDown"]
 ] as const satisfies readonly [TodoAction, string][];
 
-/** Index of the entry whose row range contains `row`, or the nearest earlier entry. */
 function firstEntryAtOrBefore(rowStart: readonly number[], row: number): number {
   let low = 0;
   let high = rowStart.length;
@@ -86,7 +85,6 @@ function clampScroll(scroll: number, totalRows: number, capacity: number): numbe
   return Math.max(0, Math.min(scroll, Math.max(0, totalRows - capacity)));
 }
 
-/** Todo routes and selection policy; shared helpers own wrapping and hint layout. */
 export class TodosView implements Component {
   private selected = 0;
   private detail = false;
@@ -119,7 +117,6 @@ export class TodosView implements Component {
 
   private layout(width: number, bodyLength: number): ViewLayout {
     const rows = this.options.tui.terminal.rows;
-    // Leave room for Pi's footer in inline views.
     const reserve = Math.min(4, Math.floor(rows / 4), Math.max(0, rows - 8));
     const budget = rows - reserve;
     const hasEntries = this.entries.length > 0;
@@ -128,7 +125,6 @@ export class TodosView implements Component {
       borders = budget >= 7,
       summary = budget >= 8 && hasEntries && !this.detail;
     const chromeRows = Number(title) * 2 + Number(borders) * 2 + Number(summary);
-    // Keep one body row and the blank separator before the footer.
     const maxFooterRows = hints ? Math.max(1, budget - chromeRows - 2) : 0;
     let capacity = Math.min(16, Math.max(1, budget - chromeRows - (hints ? 2 : 0)));
     let footer: string[] = [];
@@ -204,7 +200,6 @@ export class TodosView implements Component {
     return this.emptyRows(width).length;
   }
 
-  /** Indented and dimmed like the empty states of the shared browser. */
   private emptyRows(width: number): string[] {
     const message = this.options.tasks.length ? this.summary : EMPTY_TODOS_MESSAGE;
 
@@ -223,7 +218,6 @@ export class TodosView implements Component {
     return this.listBody(width, capacity);
   }
 
-  /** Detail text only changes with the selected todo, so cache wrapped rows by width. */
   private detailRowsFor(task: Task, width: number): string[] {
     let cached = this.detailRows;
 
@@ -337,7 +331,6 @@ export class TodosView implements Component {
     return layout;
   }
 
-  /** Materialize only the entries intersecting the viewport so selection stays cheap. */
   private visibleRows(layout: ListLayout, width: number, capacity: number): string[] {
     const start = this.scroll;
     const end = Math.min(layout.totalRows, start + capacity);
@@ -365,9 +358,6 @@ export class TodosView implements Component {
     return rows;
   }
 
-  /**
-   * Children hang from the status glyph, so wrapped rows align after it and carry a stem down to the children, after the ancestors' guides and this todo's own sibling guide.
-   */
   private entryRows(index: number, width: number, marker: string): string[] {
     const { theme } = this.options;
     const entry = this.entries[index];
@@ -376,10 +366,8 @@ export class TodosView implements Component {
     const ancestors = entry.ancestorHasFollowingSibling
       .map((next) => (next ? `${guide}  ` : "   "))
       .join("");
-    // Pre-order entries put a todo's first child directly after it.
     const hasChildren = this.entries[index + 1]?.task.parentId === entry.task.id;
     const glyph = statusGlyph(entry.task.status, theme);
-    // The line starts with the status glyph and a space.
     const content = formatTaskLine(entry.task, theme, { showId: true, showStatus: true }).slice(
       glyph.length + 1
     );

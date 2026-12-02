@@ -6,7 +6,6 @@ import { renameWithRetry } from "@pi-mono/libs/file-rename";
 
 import { checkHandle, sameFile } from "./privacy.ts";
 
-/** Tests use hooks around real I/O; production callers omit them. */
 export type WriteHooks = {
   beforeWrite?(): Promise<void>;
   beforeRename?(): Promise<void>;
@@ -14,9 +13,6 @@ export type WriteHooks = {
 
 export type AtomicWriteWarning = "close";
 
-/**
- * Replace a file under caller-established private parents and an owned lock. Check cancellation before calling; once started, allow the write to finish. Rename commits the mutation: pre-commit errors throw and leave the destination unchanged, and a post-commit descriptor-close failure returns a warning. Do not retry a committed write. The parent directory is not fsynced, so process-crash atomicity does not guarantee power-loss durability.
- */
 export async function atomicReplace(
   path: string,
   content: string,
@@ -42,9 +38,7 @@ export async function atomicReplace(
   } catch (error) {
     try {
       if (await sameFile(temporary, handle)) await unlink(temporary);
-    } catch {
-      // The prior destination is intact. Only our temporary file may remain.
-    }
+    } catch {}
 
     throw error;
   } finally {

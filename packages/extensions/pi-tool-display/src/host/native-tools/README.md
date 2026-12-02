@@ -2,7 +2,7 @@
 
 [pi-tool-display](../../../README.md)
 
-The display collectors and [file mutation observation](../../file-mutations/README.md) both react to native Pi tools, and would each wrap the same tools if they worked alone. [`observeNativeTools`](index.ts) shares one observation of verified native Pi tool definitions, from both the API and the CLI, across those subscribers.
+The display collectors and [file mutation observation](../../file-mutations/README.md) both react to native Pi tools, and would each wrap the same tools if they worked alone. [`observeNativeTools`](index.ts) shares one observation of verified native Pi tool definitions, from both the API and the CLI, across those subscribers, including subscribers in independently loaded copies of the extension.
 
 ## Behaviour
 

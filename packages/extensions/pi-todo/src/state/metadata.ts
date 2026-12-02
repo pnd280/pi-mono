@@ -4,7 +4,6 @@ import { z } from "zod";
 import { isPlainObject } from "./limits.ts";
 import type { TaskMetadata } from "./model.ts";
 
-/** Parse entries so literal __proto__ keys survive without changing object prototypes. */
 export const jsonMetadataSchema: z.ZodType<TaskMetadata> = z
   .custom<object>(isPlainObject)
   .transform((value) => Object.entries(value))

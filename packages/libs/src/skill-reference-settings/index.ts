@@ -21,13 +21,9 @@ function readExpansionFormat(section: ScopedSection): string | undefined {
 }
 
 type SkillReferenceFormatOptions = Omit<SettingsScopeOptions, "projectTrusted"> & {
-  /** Defaults to untrusted. */
   projectTrusted?: boolean | undefined;
 };
 
-/**
- * The `expansionFormat` of the `key` section: the trusted current directory's valid value, then the global valid value, then the shared default. Invalid or unreadable sections are ignored without a warning.
- */
 export function loadSkillReferenceFormat(
   key: string,
   { projectTrusted = false, ...scope }: SkillReferenceFormatOptions

@@ -10,9 +10,6 @@ import type { SkillFolders } from "./skill-folders.ts";
 import { listingEntry, listSkills } from "./skill-listings.ts";
 import { instructionFiles, selectInstruction, type InstructionFiles } from "./storage.ts";
 
-/**
- * Process a whole batch so a sibling direct read wins before any content is loaded. Each directory's skill listing follows its notice.
- */
 export async function discover(
   calls: Invocation[],
   cwd: string,
@@ -34,14 +31,11 @@ export async function discover(
         const entry = visible.markRead(call, file, stamp);
         if (entry) entries.push(entry);
       }
-    } catch {
-      /* Malformed/unsupported scope inference must not affect tool execution. */
-    }
+    } catch {}
   }
 
   for (const directory of sortDirectories(directories)) {
     if (!visible.announced(directory)) {
-      // Ordinary accesses retain snapshots: any visible direct read suppresses, even if changed.
       const selected = await selectInstruction(directory, files, (file) => visible.wasRead(file));
       if (selected?.content !== undefined)
         entries.push(
@@ -64,7 +58,6 @@ export async function discover(
   return entries;
 }
 
-/** Startup/resume/reload only. Ordinary accesses retain model-visible snapshots. */
 export async function refresh(
   cwd: string,
   session: SessionView,

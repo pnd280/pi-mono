@@ -208,7 +208,6 @@ describe("todo session state", () => {
       undefined
     );
 
-    // Nesting this deep overflows the recursive metadata schema; replay must skip the snapshot, not throw.
     let nested: Record<string, unknown> = {};
     for (let level = 0; level < 1_500; level += 1) nested = { a: nested };
     const valid = { version: TASK_DETAILS_VERSION, tasks: [task], nextId: 2 };
@@ -234,7 +233,6 @@ describe("todo session state", () => {
     first.metadata = metadata;
     const state = { tasks, nextId: 129 };
     metadata.padding = "m".repeat(MAX_SNAPSHOT_BYTES - Buffer.byteLength(JSON.stringify(state)));
-    // Results saved by earlier versions also carry `action` and `params`.
     const details = { version: TASK_DETAILS_VERSION, action: "list", params: {}, ...state };
     assert.deepEqual(parseTodoStateSnapshot(details), state);
     assert.equal(
@@ -244,13 +242,11 @@ describe("todo session state", () => {
     metadata.padding += "m";
     assert.equal(parseTodoStateSnapshot(details), undefined);
 
-    // An own `__proto__` key from JSON is dropped by Zod but still counts towards the details limit.
     const protoKey: unknown = JSON.parse(
       `{"version":${TASK_DETAILS_VERSION},"tasks":[],"nextId":1,"__proto__":"${"x".repeat(MAX_SNAPSHOT_BYTES + MAX_DETAILS_OVERHEAD_BYTES)}"}`
     );
     assert.equal(parseTodoStateSnapshot(protoKey), undefined);
 
-    // Saved state over the limit is rejected even when sanitization (here, of control characters) would shrink it below.
     const unsanitized = {
       tasks: Array.from({ length: 40 }, (_, index): Task => ({
         id: index + 1,

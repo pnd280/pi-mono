@@ -29,12 +29,10 @@ import type { Jobs } from "./registry.ts";
 
 type Kind = "job" | "job_abort";
 
-// Untyped arguments: Pi also draws replayed calls before the tool registers.
 type Definition = ToolDefinition<ToolDefinition["parameters"], JobDetails, CardState>;
 
 type Renderers = Required<Pick<Definition, "renderCall" | "renderResult">>;
 
-// Streamed and replayed arguments can be partial; unknown fields are ignored.
 const argsSchema = z.object({
   description: z.string().optional(),
   command: z.string().optional(),
@@ -44,7 +42,6 @@ const argsSchema = z.object({
 const LABEL_WIDTH = 9;
 const COMMAND_LINES = 10;
 
-/** Rows built at each render from prepared text; builders fit each row to the width. */
 class Rows implements Component {
   constructor(private build: (width: number) => string[]) {}
 
@@ -57,7 +54,6 @@ class Rows implements Component {
 
 const fit = (rows: string[], width: number) => rows.map((row) => truncateToWidth(row, width, ""));
 
-/** The abort call succeeded; a job that ended first keeps its own outcome. */
 function status(kind: Kind, details: JobDetails): { text: string; color: "accent" | "success" } {
   if (kind === "job" || details.state === "active")
     return {
@@ -72,7 +68,6 @@ function status(kind: Kind, details: JobDetails): { text: string; color: "accent
     : { text: `already ${details.outcome}${time}`, color: "success" };
 }
 
-/** The call's title and command lines, prepared when the arguments or expansion change. */
 function callRows(
   kind: Kind,
   args: unknown,
@@ -113,7 +108,6 @@ function callRows(
   };
 }
 
-/** The result's labelled rows and body, prepared when the result or expansion change. */
 function resultRows({
   kind,
   result,
@@ -187,7 +181,6 @@ function resultRows({
   };
 }
 
-/** Cards in Pi's default tool box. A click on a card with a job opens its log. */
 function createJobRenderers(
   open: (id: string, binding?: string) => void,
   kind: Kind = "job"
@@ -202,7 +195,6 @@ function createJobRenderers(
     },
     renderResult(result, options, theme, context) {
       const details = jobDetailsSchema.safeParse(result.details).data;
-      // Both slots read the latest identity, including when Pi retains the call component.
       context.state.id = details?.job_id;
       context.state.bindingId = details?.binding_id;
 
@@ -224,16 +216,12 @@ function createJobRenderers(
   };
 }
 
-/**
- * Where job results go: a supervisor that receives them later, or a run whose end stops the jobs that do not hold it. The `hold_run` parameter describes held jobs.
- */
 function jobDelivery(delivers: boolean): string {
   return delivers
     ? "The result arrives automatically when the command exits."
     : "Jobs without hold_run stop when your final reply ends this run, so use them only for processes that you need during the run, such as a server that you test.";
 }
 
-/** The log path, and the poll rule when a result will arrive. */
 function jobStarted(logFile: string, delivers: boolean, hold: boolean): string {
   const log = `Log file: ${logFile}`;
 
@@ -242,7 +230,6 @@ function jobStarted(logFile: string, delivers: boolean, hold: boolean): string {
     : log;
 }
 
-/** Guidance for the model; `delivers` is false where the run's end stops jobs without `hold_run`. */
 function jobGuidance(delivers: boolean): string {
   return [
     "Run a shell command in the background, such as a build, a test run, a server, or a watcher. Returns at once with the job_id and the path of a log file that receives the command's output.",
@@ -251,7 +238,6 @@ function jobGuidance(delivers: boolean): string {
   ].join(" ");
 }
 
-/** `current` resolves the jobs of the current session binding at each call. */
 export function createJobTool(
   current: () => Promise<Jobs>,
   open: (id: string, binding?: string) => void,
@@ -273,13 +259,11 @@ export function createJobTool(
       ctx: ExtensionToolContext
     ) {
       const parsed = jobInputSchema.safeParse(raw);
-      // Pi's schema check does not see the timeout refinement; its message names the limit.
       if (!parsed.success)
         throw new Error(
           `Invalid job parameters: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`
         );
       const jobs = await current();
-      // The job owns its abort controller, so a turn abort does not stop it.
       const details = await jobs.start(parsed.data, ctx);
 
       return {
@@ -316,7 +300,6 @@ export function createJobAbortTool(
       const parsed = jobAbortInputSchema.safeParse(raw);
       if (!parsed.success) throw new Error("Invalid job_abort parameters");
       const jobs = await current();
-      // The model gave up this job's result; a job that completes or fails during cleanup keeps its result.
       const record = await jobs.abort(parsed.data.job_id, { drop: true });
       const details = jobs.details(record);
       let body = `The job is stopped.\n\nLog file: ${record.log_file}`;

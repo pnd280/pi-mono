@@ -11,15 +11,12 @@ const countSchema = z.int().nonnegative();
 
 type ThinkingLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
 
-/** `never` when the host has a thinking level that the shared list lacks. */
 type HostLevels = ThinkingLevel extends (typeof MODEL_THINKING_LEVELS)[number]
   ? readonly ThinkingLevel[]
   : never;
 
-// Rejects both missing and unknown host thinking levels at compile time.
 const thinkingLevels = MODEL_THINKING_LEVELS satisfies HostLevels;
 
-/** Ignore unknown fields, but never render invalid statistics from session JSON. */
 export const summarySchema = z.object({
   durationMs: countSchema,
   finishedAt: countSchema.max(8_640_000_000_000_000),
@@ -30,21 +27,17 @@ export const summarySchema = z.object({
       durationMs: z.number().positive()
     })
     .optional(),
-  // Models that answered, in order of first use. Absent in runs without a response.
   models: z
     .array(
       z.object({
         provider: z.string().min(1),
         id: z.string().min(1),
-        // Absent for responses Pi did not request with a thinking level.
         thinkingLevel: z.enum(thinkingLevels).optional()
       })
     )
     .min(1)
     .optional(),
-  // Milestones other extensions declared, in order of first declaration.
   milestones: z.array(milestoneSchema.shape.text).min(1).max(maxMilestones).optional(),
-  // Counters other extensions added to, in order of first addition.
   counters: z
     .array(counterSchema.extend({ count: countSchema.positive() }))
     .min(1)

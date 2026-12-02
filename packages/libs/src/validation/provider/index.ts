@@ -13,7 +13,6 @@ type FixtureModel = Pick<Model<Api>, "api" | "provider" | "id">;
 
 type CompletionReason = Extract<StopReason, "stop" | "length" | "toolUse">;
 
-/** Fresh nested objects for every message; no usage state is shared between fixtures. */
 export function zeroUsage(): Usage {
   return {
     input: 0,
@@ -44,18 +43,15 @@ export function createFixtureMessage(
 export type FixtureStreamContext = {
   message: AssistantMessage;
   events: AssistantMessageEventStream;
-  /** Append one complete text block and emit its start, delta, and end events. */
   text: (text: string) => void;
 };
 
 type FixtureStreamOptions = {
   model: FixtureModel;
   signal?: AbortSignal | undefined;
-  /** Scenarios, delays, tool calls, and cooperative cancellation remain in the fixture. */
   run: (context: FixtureStreamContext) => Promise<CompletionReason>;
 };
 
-/** Standard message lifecycle using Pi's event stream. No provider registration or transport. */
 export function createFixtureStream({
   model,
   signal,
@@ -74,7 +70,6 @@ export function createFixtureStream({
         events,
         text(text) {
           const contentIndex = message.content.length;
-          // Pi's protocol starts a text block empty; only the delta fills it.
           const block = { type: "text" as const, text: "" };
           message.content.push(block);
           events.push({ type: "text_start", contentIndex, partial: message });

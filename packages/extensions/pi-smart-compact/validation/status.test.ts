@@ -17,7 +17,6 @@ import { contextStatusSchema, contextStatusType } from "../src/result.ts";
 import { sdkSessionFixture } from "./sdk-session.ts";
 
 const step = 50_000;
-// The faux provider counts four characters as one token, so a block is 60,000 tokens: more than one step and less than two.
 const block = "WORK ".repeat(48_000);
 const work = () =>
   fauxAssistantMessage([fauxToolCall("fixture_work", {})], { stopReason: "toolUse" });
@@ -31,7 +30,6 @@ async function statusFixture(
     provider,
     models: models.map((id) => ({ id, contextWindow: 1_000_000 }))
   });
-  // The observer loads first, so its handlers run before the extension's.
   const fixture = await sdkSessionFixture([
     (pi) => {
       pi.registerProvider(faux.provider);
@@ -77,7 +75,6 @@ async function statusFixture(
   };
 }
 
-/** The branch as its conversation roles, with each context status as `status`. */
 function shape(session: AgentSession) {
   return session.sessionManager.getBranch().flatMap((entry) => {
     if (entry.type === "message")
@@ -89,7 +86,6 @@ function shape(session: AgentSession) {
   });
 }
 
-/** The model credited with each context status's count on the branch, or `undefined` for an estimate. */
 function countedBy(session: AgentSession) {
   return session.sessionManager
     .getBranch()
@@ -121,14 +117,12 @@ it("gives the model each newly passed usage boundary without starting a request"
 
   try {
     await fixture.select("offline");
-    // The tool result passes the first boundary, and the long final response passes the second.
     await fixture.run("Do the work.", work(), (context) => {
       requests.push(statusTexts(context.messages));
 
       return fauxAssistantMessage(block.slice(0, block.length - 40_000));
     });
     expect(faux.state.callCount).toBe(2);
-    // Content that arrives between runs passes the third boundary, which the next run reports at its start.
     await session.sendCustomMessage({ customType: "fixture", content: block, display: false });
     await fixture.run("Continue.", (context) => {
       requests.push(statusTexts(context.messages));
@@ -137,7 +131,6 @@ it("gives the model each newly passed usage boundary without starting a request"
     });
     expect(faux.state.callCount).toBe(3);
 
-    // Checks run at: first run start, tool-call response, final response, second run start, final response.
     expect(checks.map((usage) => Math.floor((usage?.tokens ?? 0) / step))).toEqual([0, 1, 2, 3, 3]);
     const expected = checks.slice(1, 4).map((usage) => `Context usage: ${JSON.stringify(usage)}`);
     expect(shape(session)).toEqual([
@@ -181,13 +174,11 @@ it("reports a boundary once per branch, and again after a compaction or a model 
     await fixture.run("Do the work.", work(), done());
     const reported = ["user", "assistant", "toolResult", "status", "assistant"];
     expect(shape(session)).toEqual(reported);
-    // The saved status still covers the boundary after a reload.
     await session.reload();
     await fixture.run("Carry on.", done());
     reported.push("user", "assistant");
     expect(shape(session)).toEqual(reported);
 
-    // Another model counts differently: one status from the old model's count, then one from its own.
     await fixture.select("second");
     await fixture.run("Carry on.", done());
     const ownResponse = session.sessionManager
@@ -201,18 +192,15 @@ it("reports a boundary once per branch, and again after a compaction or a model 
     expect(shape(session)).toEqual(reported);
     expect(countedBy(session).slice(-2)).toEqual(["status-branch/first", "status-branch/second"]);
 
-    // This tool result passes the second boundary, but its count predates the compaction that another extension adds.
     compactNext = true;
     await fixture.run("Do the work.", work(), done());
     reported.push("user", "assistant", "toolResult", "compaction", "assistant");
     expect(shape(session)).toEqual(reported);
 
-    // After the compaction, the first boundary is new again.
     await fixture.run("Do the work.", work(), done());
     reported.push("user", "assistant", "toolResult", "status", "assistant");
     expect(shape(session)).toEqual(reported);
 
-    // The branch that ends at the second model's first response does not hold the status that followed it, so the next run reports the boundary again.
     await session.navigateTree(ownResponse.id);
     await fixture.run("Carry on.", done());
     expect(shape(session)).toEqual([...beforeOwnStatus, "user", "status", "assistant"]);

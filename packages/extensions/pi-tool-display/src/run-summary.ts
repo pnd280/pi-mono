@@ -16,7 +16,6 @@ import type { CallInterpretation } from "./interpretation.ts";
 import { resolveInvocationPath } from "./invocation.ts";
 import { record } from "./values.ts";
 
-/** Category IDs with this prefix count calls per tool name. */
 const TOOL_PREFIX = "other:";
 
 const builtinCategories: ReadonlyMap<string, SummaryCategory> = new Map(
@@ -31,12 +30,10 @@ const builtinCategories: ReadonlyMap<string, SummaryCategory> = new Map(
   ].map((category) => [category.id, category])
 );
 
-/** Observed creation counts as created; modifications and unknown history count as edits. */
 export function writeCategory(change: ChangeFact | undefined): "create" | "edit" {
   return change?.change === "creation" ? "create" : "edit";
 }
 
-/** Files and directories are identified by their lexically resolved path, never by lookup. */
 export function pathSummaryItem(
   category: string,
   path: string,
@@ -51,7 +48,6 @@ export function pathSummaryItem(
   };
 }
 
-/** Adapters without summary items count each call once in their family's category. */
 export function fallbackItems(
   family: ToolFamily,
   tool: string,
@@ -77,38 +73,26 @@ export type SummaryCounts = {
   readonly unavailable: number;
 };
 
-/** One rendered item: a category's counted entries. Problems qualify it; they never reorder it. */
 export type SummarySegment = {
   readonly category: SummaryCategory;
-  /** Distinct identities plus calls without one. */
   readonly count: number;
   readonly counts: SummaryCounts;
-  /** The wording leads with a tool name, which is an identifier rather than a verb. */
   readonly toolNamed: boolean;
 };
 
-/** A file that `create` or `edit` items of the run name. */
 export type ChangedFile = {
-  /** Relative to Pi's cwd when inside it, else absolute. */
   readonly path: string;
-  /** A call of the run created the file. */
   readonly created: boolean;
-  /** Of the latest call on the file. */
   readonly outcome: Outcome;
-  /** Successful calls on the file. */
   readonly changes: number;
-  /** Summed over the successful calls on the file; undefined when none succeeded or any lacks a readable patch. */
   readonly lines: { readonly added: number; readonly removed: number } | undefined;
 };
 
 export type RunSummary = {
-  /** Categories in the order of their first call or notice. */
   readonly segments: readonly SummarySegment[];
-  /** In the order of each file's first call. */
   readonly changes: readonly ChangedFile[];
 };
 
-/** Built-in, then adapter-declared categories. Other IDs count per tool name. */
 function resolveCategory(
   id: string,
   declared: ReadonlyMap<string, SummaryCategory>
@@ -136,7 +120,6 @@ export function counts(states: readonly Outcome[]): SummaryCounts {
   };
 }
 
-/** Line counts after one more successful call: undefined once any successful call on the file has none. */
 function addedLines(
   previous: ChangedFile | undefined,
   lines: ChangedFile["lines"]
@@ -157,14 +140,12 @@ type FileChange = {
   lines: ChangedFile["lines"];
 };
 
-/** A nested change counts like a native edit or write of its file. */
 function nestedItem(change: NestedChange, cwd: string): SummaryItem {
   const category = change.created ? "create" : "edit";
 
   return change.path === undefined ? { category } : pathSummaryItem(category, change.path, cwd);
 }
 
-/** The call's own `create` and `edit` items, then the changes of its nested calls. */
 function fileChanges(
   call: DisplayCall,
   { adapter, outcome, summaryItems }: CallInterpretation,
@@ -190,13 +171,11 @@ function fileChanges(
   return [...own, ...nested];
 }
 
-/** The files that the calls' `create` and `edit` items name, without reading them. */
 function changedFiles(
   members: readonly DisplayCall[],
   cwd: string,
   interpretation: (call: DisplayCall) => CallInterpretation
 ): ChangedFile[] {
-  // Keyed by resolved path, so a file that is created and then edited is one entry.
   const files = new Map<string, ChangedFile>();
 
   for (const call of members)
@@ -216,9 +195,6 @@ function changedFiles(
   return [...files.values()];
 }
 
-/**
- * Pure: derive a run's summary from calls and their following notices without touching files. `cwd` resolves nested target paths and shortens the paths of changed files.
- */
 export function buildRunSummary(
   members: readonly DisplayCall[],
   cwd: string,
@@ -226,7 +202,6 @@ export function buildRunSummary(
   notices: (call: DisplayCall) => readonly SummaryNotice[] = () => []
 ): RunSummary {
   const declared = new Map<string, SummaryCategory>();
-  // Latest state per entry key, per category; Map order is first appearance.
   const categories = new Map<string, Map<string, Outcome>>();
 
   const declare = (category: SummaryCategory) => {
@@ -237,13 +212,11 @@ export function buildRunSummary(
   const add = (category: string, key: string, outcome: Outcome) => {
     const entries = categories.get(category) ?? new Map<string, Outcome>();
     categories.set(category, entries);
-    // Only the latest outcome per identity counts: a later success clears a failure.
     entries.set(key, outcome);
   };
 
   for (const call of members) {
     const interpreted = interpretation(call);
-    // An empty list omits the call, but not its notices.
     const supplied = interpreted.summaryItems;
     if (supplied.length) interpreted.summaryCategories.forEach(declare);
 
@@ -253,7 +226,6 @@ export function buildRunSummary(
       add(item.category, key, interpreted.outcome);
     });
 
-    // Nested changes count after the call's own items, under their own outcomes.
     (call.nestedChanges ?? []).forEach((change, position) => {
       const item = nestedItem(change, cwd);
       const key =

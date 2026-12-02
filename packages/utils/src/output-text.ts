@@ -3,14 +3,10 @@ type OutputOmission = {
   unit: "bytes" | "lines" | "retained-lines";
 };
 
-/**
- * Consumers own notice wording and any surrounding style resets. Mark the notice with `outputOmission`: text outside the returned ranges reads as process output.
- */
 export type OmissionFormatter = (omission: OutputOmission) => OutputText;
 
 export type OutputText = {
   text: string;
-  /** UTF-16 ranges of inserted budget notices, never inferred from process output. */
   omissions?: readonly { readonly start: number; readonly end: number }[];
 };
 
@@ -26,7 +22,6 @@ function assertValidOmissions(output: OutputText): void {
   }
 }
 
-/** Partition by generated UTF-16 ranges, never by matching notice wording. */
 export function splitOutputText(output: OutputText): OutputFragment[] {
   assertValidOmissions(output);
   const fragments: OutputFragment[] = [];

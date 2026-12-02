@@ -26,9 +26,7 @@ export class Supervisor {
       sessionId?: string;
       fork?: string;
       depth?: number;
-      /** A working directory other than `work/`, from `createFixtureDirectory`. */
       cwd?: string;
-      /** More Pi arguments, after the fixture's own. */
       args?: string[];
     } = {}
   ): Promise<Supervisor> {
@@ -57,7 +55,6 @@ export class Supervisor {
     try {
       await host.state();
     } catch (error) {
-      // The caller never receives this supervisor, so its teardown cannot stop it.
       await host.stop().catch(() => undefined);
       throw error;
     }
@@ -65,7 +62,6 @@ export class Supervisor {
     return host;
   }
 
-  /** A live supervisor that does not answer fails the step, so the test still reaches its teardown. */
   async request(command: RpcCommand) {
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<never>((_resolve, reject) => {
@@ -134,7 +130,6 @@ export class Supervisor {
     await this.wait((record) => record.type === "agent_settled", after);
   }
 
-  /** Returns when the model ends its reply; the supervisor can still wait for background tasks. */
   async reply(message: string): Promise<void> {
     const after = this.records.length;
     const response = await this.request({ type: "prompt", message, streamingBehavior: "followUp" });
@@ -149,9 +144,6 @@ export class Supervisor {
     );
   }
 
-  /**
-   * Pi answers a handled command after its handler returns, so the notification arrives first. pi-subagents sends none from a session binding that is no longer current.
-   */
   async command(command: string): Promise<Extract<RpcExtensionUIRequest, { method: "notify" }>> {
     const after = this.records.length;
     const response = await this.request({
@@ -194,9 +186,6 @@ export class Supervisor {
     });
   }
 
-  /**
-   * Returns the supervisor's exit. Rejects when the supervisor or a process that holds its output pipes outlives the step limit. The supervisor is then killed and its pipes closed, so the wait still ends.
-   */
   async stop(): Promise<ProcessExit> {
     const child = this.connection.process;
     this.connection.closeInput();

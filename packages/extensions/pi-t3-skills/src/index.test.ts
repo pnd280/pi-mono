@@ -15,7 +15,6 @@ import t3Skills from "../index.ts";
 import t3InputHook from "../validation/t3-input-hook.ts";
 
 interface HostOptions {
-  /** File contents keyed by path relative to the workspace, which holds `agent` and `work`. */
   files?: Record<string, string>;
   projectTrusted?: boolean;
   t3ExtensionPath?: string | undefined;
@@ -74,7 +73,6 @@ async function host(
 
 it.each([
   { order: "after this extension", extensions: [t3Skills, t3InputHook] },
-  // pi-skills would expand the /skill: token in T3's block before an exact match at its rank.
   { order: "before this extension and pi-skills", extensions: [t3InputHook, t3Skills, skills] }
 ])(
   "sends T3 skill chips as references without skill blocks when T3's hook loads $order",

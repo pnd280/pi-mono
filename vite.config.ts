@@ -94,7 +94,6 @@ export default defineConfig({
                   disallow: {
                     dependency: {
                       source: "@(./|../|/)*([\\s\\S])",
-                      // Separate package elements have no relationship (null).
                       relationship: { to: [null, "!internal"] }
                     }
                   },
@@ -228,7 +227,8 @@ export default defineConfig({
           "boundaries/no-unknown-dependencies": "error",
           "boundaries/no-unknown-files": "error"
         }
-      }
+      },
+      { files: ["apps/website/src/routeTree.gen.ts"], rules: { "workspace/no-comments": "off" } }
     ],
     plugins: ["typescript", "import", "unicorn"],
     rules: {
@@ -279,7 +279,6 @@ export default defineConfig({
       "slop/no-static-only-class": "error",
       "slop/no-trivial-functions": "error",
       "slop/no-trivial-type-aliases": "error",
-      "slop/prefer-jsdoc": "error",
       "typescript/consistent-type-assertions": [
         "error",
         {
@@ -330,6 +329,7 @@ export default defineConfig({
         }
       ],
       "vite-plus/prefer-vite-plus-imports": "error",
+      "workspace/no-comments": "error",
       "workspace/no-required-unknown-key": "error"
     },
     settings: {
@@ -386,16 +386,14 @@ export default defineConfig({
     }
   },
   test: {
-    // Hang guards only. Tests do not set their own limits: a full suite starts many Pi processes at once, so a test can take several times as long as it does alone.
     testTimeout: 120_000,
-    // E2e tests start several Pi processes each. Limit them so that a full run leaves the machine usable.
     maxWorkers: 4,
     maxConcurrency: 2,
     expect: { poll: { timeout: 10_000 } },
-    // Absolute: package `test` scripts load this config with the package as the root.
     globalSetup: [`${import.meta.dirname}/packages/libs/src/validation/pi-process/global-setup.ts`],
     include: [
       ".agents/skills/pi-update/scripts/*.test.ts",
+      ".scripts/*.test.ts",
       "src/**/*.test.ts",
       "validation/**/*.test.ts",
       "packages/*/src/**/*.test.ts",

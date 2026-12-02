@@ -27,7 +27,6 @@ function fixture() {
     path: async () => path,
     scope,
     maxReadBytes: 100,
-    // Lock waits are wall-clock time that suite load can stretch; no test here asserts them.
     timeoutMs: STEP_TIMEOUT_MS,
     update: (raw) => {
       const value = Number(raw?.toString() ?? "0") + 1;
@@ -41,7 +40,6 @@ function fixture() {
 
 it("serializes fresh reads and leaves unchanged data intact after a failed update", async () => {
   const { path, scope, transactions, options } = fixture();
-  // Separate queues, as in separate processes: only the data path's lock orders these reads, and either transaction can take it first.
   const writes = await Promise.all([
     transactions.run("data", options),
     new PrivateFileTransactions().run("data", options)

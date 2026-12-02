@@ -14,7 +14,7 @@ Showing a patch inside Pi needs rows that fit the terminal and respect expansion
 - Patches remain unmodified.
 - Every row is exactly the supplied width.
 
-For padding, theme colours, and the strips that show header rows, hunk numbers, and footer rows, see the [diff viewer layout](../../../docs/presentation.md#layout).
+For padding, theme colours, and the strips that show header rows, hunk numbers, and footer rows, see the [diff viewer layout](../../../docs/presentation.md#layout). The [bounded diff work decision](../../../docs/adr/0004-bound-diff-work-on-and-off-the-main-thread.md#inline-comparison-in-diff-panels) records why the panel bounds inline comparison.
 
 ## Usage
 

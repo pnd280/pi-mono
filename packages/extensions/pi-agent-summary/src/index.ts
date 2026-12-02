@@ -36,7 +36,6 @@ export type SummaryExtensionAPI = Pick<
   ): void;
 };
 
-// Pi's `VIRTUAL_MODEL_API`, which the package index does not export.
 const virtualModelApi = "pi-virtual";
 
 export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): void {
@@ -64,10 +63,8 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
     | undefined;
   const timer = new AgentTimer((text) => {
     elapsed.setText(text);
-    // The rate shares the timer's interval, so it refreshes and clears with the timer.
     rate.setText(text === undefined ? undefined : run?.throughput.text());
   });
-  // Set by the shutdown revoke: until a new session starts, no run starts.
   let revoked = false;
 
   const reset = () => {
@@ -94,7 +91,6 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
     revoked = false;
     reset();
   });
-  // Run marks time the run from the first agent_start to agent_settled. The earliest lifecycle participant takes the start mark, so only handlers loaded before every participant can delay it. The settle mark is taken at the start of this extension's own settle handler.
   lifecycle.onAgentStart((_event, ctx, at) => {
     if (revoked) return;
     run ??= {
@@ -111,7 +107,6 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
     const message = event.message;
     if (message.role !== "assistant" || !run) return;
     run.throughput.end(message.usage.output, message.durationMs);
-    // Assistant messages name the physical model a virtual selection routed to. Failed requests did not answer, and routing that fails or is aborted leaves the virtual model on the message.
     if (message.stopReason === "error" || message.api === virtualModelApi) return;
     const { provider, model: id, thinkingLevel } = message;
     if (
@@ -128,7 +123,6 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
   pi.on("agent_settled", () => {
     const at = performance.now();
     if (!run) return;
-    // The wall-clock time of the settle mark.
     const finishedAt = Math.round(Date.now() - (performance.now() - at));
     const finished = run;
     run = undefined;
@@ -145,7 +139,6 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
       bashCalls: finished.bashCalls.size
     });
   });
-  // The revoke runs before any participant's shutdown handler awaits, so a run that another extension starts during shutdown cannot restart the timer.
   lifecycle.onSessionShutdown(() => {
     revoked = true;
     reset();

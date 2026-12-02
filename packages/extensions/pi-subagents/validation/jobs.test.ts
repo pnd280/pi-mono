@@ -21,7 +21,6 @@ import { createFixtureWorkspace, fixtureLaunch } from "./workspace.ts";
 
 const JOBS = { "ext.pi-subagents": { jobs: true } };
 
-/** A fixture with jobs on, unless `options` sets other settings. */
 function withJobs(
   body: Parameters<typeof withFixture>[0],
   options: Parameters<typeof withFixture>[1] = {}
@@ -79,7 +78,6 @@ function isJobEnd(record: RpcRecord): boolean {
   );
 }
 
-/** Waits for a job result after `after`, then for the end of the run that it joined or started. */
 async function settledAfterJobResult(host: Supervisor, after: number) {
   const result = await host.wait(isJobResult, after);
   await host.wait((record) => record.type === "agent_settled", host.records.indexOf(result));
@@ -87,7 +85,6 @@ async function settledAfterJobResult(host: Supervisor, after: number) {
   return result;
 }
 
-/** The process group of the `group` fixture job, which holds its shell and two sleeps. */
 async function jobGroup(directory: string): Promise<number> {
   for (let index = 0; index < STEP_TIMEOUT_MS / 25; index++) {
     const text = (
@@ -111,7 +108,6 @@ function groupAlive(group: number): boolean {
   }
 }
 
-/** Checked before `Supervisor.stop()`, which can force-kill the supervisor and hide a leak. */
 async function groupGone(group: number): Promise<boolean> {
   for (let index = 0; index < STEP_TIMEOUT_MS / 25 && groupAlive(group); index++)
     await setTimeout(25);
@@ -123,7 +119,6 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
   test("J1: settles while a job runs, delivers its result once when idle, and keeps its ID after compaction", async () => {
     await withJobs(async (directory, start) => {
       const host = await start();
-      // The run settles without a hold while the job waits for its barrier.
       await host.prompt("job-barrier");
       const job = await startedJob(host);
       expect(await jobList(host)).toMatchObject([{ job_id: job.job_id, state: "active" }]);
@@ -161,21 +156,18 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
   test("J1: delivers one job result while busy and while settling after an abort", async () => {
     await withJobs(async (directory, start) => {
       const host = await start();
-      // Busy: the job ends while the scripted model holds the run.
       let after = host.records.length;
       let work = host.prompt("job-fast-hold");
       await host.wait(isJobEnd, after);
       await release(directory, "run-release");
       await work;
       const records = host.records.slice(after);
-      // The result continues the same run.
       expect(records.filter((record) => record.type === "agent_settled")).toHaveLength(1);
       expect(records.findIndex(replies("background results 1"))).toBeGreaterThan(
         records.findIndex(isJobResult)
       );
       expect(await host.jobResults()).toHaveLength(1);
 
-      // Settling after an abort: the model holds the run again until the abort.
       await rm(join(directory, "work", "run-release"));
       after = host.records.length;
       work = host.prompt("job-fast-hold").catch(() => undefined);
@@ -197,11 +189,9 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
           const host = await start();
           const after = host.records.length;
           const work = host.prompt("job-turn");
-          // Pi emits the RPC turn_end after the turn_end handlers, so the job ends in the next turn.
           const started = await host.wait(isToolResult("job"), after);
           await host.wait((record) => record.type === "turn_end", host.records.indexOf(started));
           await release(directory, "job-release");
-          // The model holds its second tool turn until the job has ended.
           await host.wait(isJobEnd, after);
           await release(directory, "run-release");
           await work;
@@ -215,10 +205,8 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
           expect(records.filter(isJobResult)).toHaveLength(1);
 
           if (resultDelivery === "turn_end") {
-            // The request after the tool turn already contains the result.
             expect(early).toBe(-1);
           } else {
-            // The result waits for the final reply.
             expect(early).toBeGreaterThan(read);
             expect(early).toBeLessThan(result);
           }
@@ -275,9 +263,7 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
       await host.prompt("reply");
       const anchor = (await host.entries()).at(-1)!.id;
 
-      // Tree and fork use the anchor of this session; graceful exit ends the supervisor, so it runs last.
       for (const action of ["tree", "fork", "switch", "reload", "graceful exit"]) {
-        // Each step starts its own job, so a group left by an earlier step cannot pass this check.
         await rm(join(directory, "work", "job-group"), { force: true });
         await host.prompt("job-group");
         const group = await jobGroup(directory);
@@ -302,7 +288,6 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
     await withJobs(async (directory, start) => {
       const host = await start();
       const work = host.prompt("delegate-job");
-      // The child ends only after its job has written its group.
       const group = await jobGroup(directory);
       await release(directory, "run-release");
       await work;
@@ -329,7 +314,6 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
           { ...launch.options, timeout: STEP_TIMEOUT_MS }
         );
         child.child.stdin?.end();
-        // The run ends only after the job has written its group.
         const group = await jobGroup(directory);
         await release(directory, "run-release");
         const { stdout } = await child;
@@ -348,7 +332,6 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
 
     try {
       const launch = await fixtureLaunch(directory);
-      // The job exits only after delivery waits for it, so the result needs the hold.
       const child = promisify(execFile)(
         launch.command,
         [...launch.args, "--print", "held-job-waited"],

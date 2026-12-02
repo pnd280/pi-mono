@@ -16,9 +16,9 @@ After a [version mismatch](../coordination/README.md#version-mismatch), each par
 
 Leave gaps between ranks so that new participants can fit between existing ones. The pi-t3-skills reasons also place pi-skills.
 
-| Participant       | Registration                                                                                                   |
-| ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| pi-prompt-manager | Observer                                                                                                       |
-| pi-t3-skills      | Transform at `90`, to remove T3 Code's skill blocks ([reasons](../../../extensions/pi-t3-skills/src/index.ts)) |
-| pi-skills         | Transform at `100`                                                                                             |
-| pi-t3-skills      | Transform at `110`, to rewrite skill chips ([reasons](../../../extensions/pi-t3-skills/src/index.ts))          |
+| Participant       | Registration                                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| pi-prompt-manager | Observer                                                                                                                           |
+| pi-t3-skills      | Transform at `90`, to remove T3 Code's skill blocks ([reasons](../../../extensions/pi-t3-skills/docs/rules.md#use-with-pi-skills)) |
+| pi-skills         | Transform at `100`                                                                                                                 |
+| pi-t3-skills      | Transform at `110`, to rewrite skill chips ([reasons](../../../extensions/pi-t3-skills/docs/rules.md#use-with-pi-skills))          |

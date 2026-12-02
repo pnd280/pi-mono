@@ -123,7 +123,6 @@ function taskListResultText(taskList: readonly Task[], params: TaskMutationParam
   return boundedListLines(visibleEntries, params.status).join("\n");
 }
 
-/** Bound model-facing list text; the result details still carry the full snapshot. */
 function boundedListLines(
   entries: readonly TaskHierarchyEntry[],
   statusFilter: TaskStatus | undefined
@@ -144,7 +143,6 @@ function boundedListLines(
   if (omitted === 0) return lines;
   let notice = omittedTasksNotice(omitted);
 
-  // Keep the notice inside both output budgets, retaining at least the first todo.
   while (
     lines.length > 1 &&
     (lines.length >= MAX_LIST_LINES || characters + 1 + notice.length > MAX_LIST_CHARACTERS)
@@ -312,7 +310,6 @@ function mutationResult({
   }
 }
 
-/** Tool-input entry: raw metadata passes the bounded preflight before its recursive JSON parse. */
 export function applyTaskInput(
   state: TodoState,
   action: TaskAction,
@@ -343,7 +340,6 @@ function sanitizeTaskMutationParams(params: TaskMutationParams): TaskMutationPar
   return sanitized;
 }
 
-/** Applies parsed params whose metadata already passed the bounded preflight. */
 function applyTaskMutation(
   state: TodoState,
   action: TaskAction,
@@ -816,7 +812,6 @@ function validateUpdatedMetadata(
 
   for (const [key, value] of Object.entries(params.metadata)) {
     if (value === null) delete mergedMetadata[key];
-    // Preserve a model-supplied "__proto__" as metadata rather than mutating this map's prototype.
     else
       Object.defineProperty(mergedMetadata, key, {
         configurable: true,
@@ -921,7 +916,6 @@ function applyDeleteTaskMutation(state: TodoState, params: TaskMutationParams): 
   });
 }
 
-/** Field limits are checked again because sanitization can expand descriptions. */
 export function stateFitsCurrentLimits(state: TodoState): boolean {
   return (
     state.tasks.every(

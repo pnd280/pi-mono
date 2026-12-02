@@ -2,7 +2,7 @@
 
 [Library index](../../README.md#usage)
 
-Pi runs extension handlers in load order, so extensions that share an event can get different results when users install them in a different order. The coordinators in this package remove that dependency for the [input chain](../input-chain/README.md), [prompt parts](../prompt-parts/README.md), [lifecycle](../lifecycle/README.md), and [working message](../working-message/README.md). Callers start from those READMEs; the rules below apply to all four.
+Pi runs extension handlers in load order, so extensions that share an event can get different results when users install them in a different order. The coordinators in this package remove that dependency for the [input chain](../input-chain/README.md), [prompt parts](../prompt-parts/README.md), [lifecycle](../lifecycle/README.md), and [working message](../working-message/README.md). Callers start from those READMEs; the rules below apply to all four. The reasons for protocol version bumps and for guarding disposal during dispatch are in [Version shared coordinators and guard disposal during dispatch](../../docs/adr/0001-version-coordinators-and-guard-disposal-during-dispatch.md).
 
 ## Rendezvous
 

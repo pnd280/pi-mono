@@ -12,7 +12,6 @@ const baseKeys = new Set<string>(Object.values(Key).filter((key) => typeof key =
 const modifiers = ["ctrl", "shift", "alt", "super"];
 const symbolKeys = new Set([...baseKeys].filter((key) => /^[^a-z0-9]$/.test(key)));
 
-// Modifiers end in "+", so a final "+" names the plus key, as in "+" or "ctrl++".
 function splitKey(value: string): { parts: string[]; base: string } {
   const [, prefix = "", base = ""] = /^((?:[a-z]+\+)*)(.+)$/.exec(value) ?? [];
 
@@ -33,7 +32,6 @@ function normalizeKey(value: string): KeyId | undefined {
   if (base === "return") base = "enter";
   if (base === "pageup") base = "pageUp";
   if (base === "pagedown") base = "pageDown";
-  // Pi 1.7.0 cannot dispatch modified Escape.
   if (!base || (parts.length > 0 && base === "escape")) return undefined;
   if (parts.some((part) => !modifiers.includes(part)) || new Set(parts).size !== parts.length)
     return undefined;
@@ -59,7 +57,6 @@ function canonicalKey(value: string): KeyId | undefined {
 }
 
 function formatKeyLabel(key: string): string {
-  // A capital letter alone reads as Shift plus that letter.
   if (/^[a-z]$/.test(key)) return key;
 
   return key
@@ -73,9 +70,6 @@ function formatKeyLabel(key: string): string {
     .join("+");
 }
 
-/**
- * Hint a paired up/down action from `formatKeyLabel` output; `undefined` marks a direction unavailable. Arrow keys with the same modifiers share one label, such as `↑↓` or `Shift+↑↓`.
- */
 function navigationHints(
   up: string | undefined,
   down: string | undefined,
@@ -102,9 +96,6 @@ type KeybindingCandidate<Action extends string = string> = {
   exclude?: (key: KeyId) => boolean;
 };
 
-/**
- * Pi 1.7.0 matches a Shift press both as `shift+<key>` and as the symbol it types, so `ctrl++` and `ctrl+shift+=` can be one keypress. The layout decides which key types which symbol, so treat a symbol and any shifted digit or symbol with the same other modifiers as overlapping.
- */
 function shiftOverlap(a: KeyId, b: KeyId): boolean {
   const slot = (key: KeyId) => {
     const { parts, base } = splitKey(key);
@@ -119,7 +110,6 @@ function shiftOverlap(a: KeyId, b: KeyId): boolean {
   return !!first && !!second && first.shifted !== second.shifted && first.others === second.others;
 }
 
-// Pi accepts these legacy sequences for more than one key ID. Ask its matcher about both IDs so protocol and platform rules stay with the host.
 const legacyInputs = new Map<string, readonly string[]>([
   ["escape", ["\x1b"]],
   ["enter", ["\r", "\n"]],
@@ -145,12 +135,10 @@ function legacyOverlap(a: KeyId, b: KeyId): boolean {
   );
 }
 
-/** True for equal keys, keys that share a Pi input alias, and Shift-symbol pairs that can collide on some keyboard layout (conservative). */
 export function keysOverlap(a: KeyId, b: KeyId): boolean {
   return a === b || shiftOverlap(a, b) || legacyOverlap(a, b);
 }
 
-/** Claim alternatives in order so dispatch and user-facing hints share precedence. */
 export function resolveKeybindings<Action extends string>(
   candidates: readonly KeybindingCandidate<Action>[]
 ): Array<{ action: Action; key: KeyId }> {
@@ -172,14 +160,10 @@ export function resolveKeybindings<Action extends string>(
 
 export type KeybindingSource = Pick<KeybindingsManager, "getKeys">;
 
-/** A view refused to open because no key closes it. Its message tells the user how to fix the binding. */
 export class MissingCancelKeyError extends Error {
   override name = "MissingCancelKeyError";
 }
 
-/**
- * Refuse to open a view whose cancel action has no key. Ctrl+C stays with the host, so it never counts; `shadowedBy` names a binding that takes precedence over cancel in the view.
- */
 export function requireCancelKey(
   label: string | undefined,
   view: string,
@@ -193,14 +177,10 @@ export function requireCancelKey(
   );
 }
 
-/** An action bound to the keys of Pi keybinding `id`, or to one fixed `key`. */
 export type KeyControl<Action extends string> =
   | { action: Action; id: Keybinding; exclude?: (key: KeyId) => boolean }
   | { action: Action; key: KeyId };
 
-/**
- * Dispatch and hints of one view, resolved from its ordered controls at each call so that live keybinding changes apply. An earlier control takes the keys that overlap a later one.
- */
 export class KeyControls<Action extends string> {
   constructor(
     private readonly keys: KeybindingSource,
@@ -217,14 +197,12 @@ export class KeyControls<Action extends string> {
     );
   }
 
-  /** The action of a keypress; key releases have none. */
   actionFor(data: string): Action | undefined {
     if (isKeyRelease(data)) return undefined;
 
     return this.bindings().find(({ key }) => matchesKey(data, key))?.action;
   }
 
-  /** The label of the action's first key, or `undefined` when no key reaches it. */
   label(action: Action): string | undefined {
     const binding = this.bindings().find((candidate) => candidate.action === action);
 

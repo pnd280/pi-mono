@@ -42,7 +42,6 @@ it.each([
 
 it("bounds the original record, including unknown fields", () => {
   const value = { ...call, cancelled: true };
-  // Unknown fields are not returned, but they count toward the limit.
   expect(parseCallRecord({ ...value, extra: "x" })).toEqual(value);
   expect(parseCallRecord({ ...value, extra: "é".repeat(90 * 1024) })).toBeUndefined();
 });

@@ -7,13 +7,9 @@ const PATCHED = Symbol.for("pi-subagents.late-usage-patch");
 
 type Append = SessionManager["appendCustomMessageEntry"];
 
-/**
- * Adds a hidden usage entry after Pi persists a background result with late usage. Pi's extension API has no usage writer; see docs/adr/0002-count-late-background-usage.md. The patch is process-wide; the symbol guard prevents double counting after reload.
- */
 export function installLateUsagePatch(): void {
   const proto = SessionManager.prototype as SessionManager & { [PATCHED]?: true };
   if (proto[PATCHED]) return;
-  // The wrapper below calls Pi's method with the session as its receiver.
   // oxlint-disable-next-line typescript/unbound-method
   const append = proto.appendCustomMessageEntry;
   proto[PATCHED] = true;

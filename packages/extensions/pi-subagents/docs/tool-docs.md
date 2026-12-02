@@ -6,6 +6,8 @@ Use the [`docs`](../README.md#configuration) setting to tell the model how to us
 
 The [built-in description](../src/tasks/tool.ts) states how tasks work and how to write a prompt. It sets no rule for when to delegate. The workspace's [delegation file](../../../../.resources/pi-subagents/delegation.md) is an example of such a rule.
 
+The text that a background task start returns, which tells the model not to poll for the task or repeat its work, is adapted from OpenCode's `task.ts` at commit `907b3bc`.
+
 ## Where the text appears
 
 The text goes into the tool's description, so it accompanies the current tool declaration:

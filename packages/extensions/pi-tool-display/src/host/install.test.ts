@@ -60,7 +60,6 @@ function installHostIntegration(): (() => void) | undefined {
 
 type RenderDefinition = ConstructorParameters<typeof ToolExecutionComponent>[4];
 
-// Pi 1.7.0's lookup is private; exercise its actual implementation without starting a terminal.
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
 const host = InteractiveMode.prototype as unknown as {
   getRegisteredToolDefinition: (this: { session: AgentSession }, name: string) => RenderDefinition;
@@ -98,10 +97,8 @@ function interactiveHost(session: AgentSession, tuiMode: TUI["mode"] = "fullscre
     AgentSessionRuntime,
     "session" | "setBeforeSessionInvalidate" | "setRebindSession"
   >;
-  // Construction only reads the session and registers these lifecycle callbacks.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const mode = new InteractiveMode(runtime as AgentSessionRuntime);
-  // Exercise Pi 1.7.0's private reconstruction/event paths without terminal startup.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
   const boundary = mode as unknown as Host & {
     ui: TUI;
@@ -125,14 +122,12 @@ function text(row: ToolExecutionComponent): string {
   return row.render(80).map(stripTerminalSequences).join("\n");
 }
 
-/** Data of this extension's session entries of one type. */
 function saved(session: AgentSession, type: string): unknown[] {
   return session.sessionManager
     .getEntries()
     .flatMap((entry) => (entry.type === "custom" && entry.customType === type ? [entry.data] : []));
 }
 
-/** Tool result messages saved in the session, in order. */
 function toolResults(session: AgentSession) {
   return session.sessionManager
     .getEntries()
@@ -141,7 +136,6 @@ function toolResults(session: AgentSession) {
     );
 }
 
-/** Selects an offline faux model whose responses the caller sets. */
 async function fauxModel(session: AgentSession, provider: string) {
   const faux = fauxProvider({ provider, models: [{ id: "offline" }] });
   session.modelRuntime.registerNativeProvider(faux.provider);
@@ -185,7 +179,6 @@ function preserveRegistry(session: AgentSession): () => void {
   };
 }
 
-/** Set by the fixture's configured shell, so output shows which shell ran a command. */
 const SHELL_MARKER = "TOOL_DISPLAY_SHELL";
 
 async function withSession(
@@ -199,7 +192,6 @@ async function withSession(
   baseToolsOverride?: ConstructorParameters<typeof AgentSession>[0]["baseToolsOverride"],
   builtinExtensions: readonly InlineExtension[] = [],
   persisted = false,
-  /** Written to the project's settings file, which starts untrusted. */
   projectDisplay?: unknown
 ): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "pi-tool-display-"));
@@ -215,7 +207,6 @@ async function withSession(
   let session: AgentSession | undefined;
   let replaced: AgentSession | undefined;
 
-  // Card contracts use compact mode unless a test selects another collapsed mode.
   const display: Record<string, unknown> = {
     "ext.pi-tool-display":
       displayConfiguration !== null && typeof displayConfiguration === "object"
@@ -224,7 +215,6 @@ async function withSession(
   };
 
   try {
-    // Unlike Pi's default /bin/bash, the configured shell marks its commands' environment. Windows has no /bin/bash; Pi finds Git Bash there when shellPath is unset.
     const shellPath = join(directory, "configured-shell");
     if (process.platform !== "win32")
       await writeFile(
@@ -262,9 +252,7 @@ async function withSession(
       noPromptTemplates: true,
       noThemes: true,
       noContextFiles: true,
-      // Built-ins load through their `builtin:<name>` paths, which give their tools builtin provenance.
       additionalExtensionPaths: builtinExtensions.map(({ name }) => `builtin:${name}`),
-      // Pi snapshots the factory list; this fixture deliberately changes registrations on reload.
       extensionFactories: [
         ...builtinExtensions,
         (pi) => {
@@ -336,7 +324,6 @@ it("preserves live and restored cards and native registries through initializati
   await withSession(async ({ session, extensionFactories, assertNoRegistration }) => {
     const errors: unknown[] = [];
     let assertPreserved = preserveRegistry(session);
-    // Startup reconstruction also happens before session_start.
     expect(text(readRow(session))).toContain("• Read example.txt");
     assertPreserved();
     await session.bindExtensions({
@@ -345,7 +332,6 @@ it("preserves live and restored cards and native registries through initializati
         errors.push(error);
       }
     });
-    // Session start installs verified native observation in every mode.
     assertPreserved = preserveRegistry(session);
     assertNoRegistration();
     assertPreserved();
@@ -368,7 +354,6 @@ it("preserves live and restored cards and native registries through initializati
       let restored: ToolExecutionComponent | undefined;
       await session.reload({
         beforeSessionStart: () => {
-          // Pi rebuilds its definitions on reload; compare identity within each runtime.
           assertPreserved = preserveRegistry(session);
           restored = readRow(session);
           assertPreserved();
@@ -421,7 +406,6 @@ it("ignores an invalid untrusted project section until the project is trusted", 
         }
       ];
 
-      // Reconstruction renders the row through the host binding's collector settings.
       const attachedRow = () => {
         tui.chatContainer.clear();
         tui.renderSessionItems(history);
@@ -442,7 +426,6 @@ it("ignores an invalid untrusted project section until the project is trusted", 
             throw new Error(error.error);
           }
         });
-        // The valid global settings activate display cards.
         expect(attachedRow()).toContain("• Read example.txt");
         expect(notify).not.toHaveBeenCalled();
         session.settingsManager.setProjectTrusted(true);
@@ -515,7 +498,6 @@ it("observes native calls through real transcript rows before Pi middleware wrap
         .at(-1)!;
       shellRow.setExpanded(true);
       expect(text(shellRow)).toContain("Exit 0 · 1.5s");
-      // A message_end replacement can drop Pi's duration; the card follows the final result.
       const shellResult = {
         role: "toolResult" as const,
         toolCallId: "native-shell",
@@ -525,7 +507,6 @@ it("observes native calls through real transcript rows before Pi middleware wrap
         timestamp: 3
       };
       await tui.handleEvent({ type: "message_end", message: shellResult });
-      // Pi's successful result implies exit 0, so only the observed operation is saved.
       expect(saved(session, CALL_TYPE)).toEqual([
         { entry: expect.any(String) as unknown, toolCallId: "native-shell", operation: true }
       ]);
@@ -674,7 +655,6 @@ it.each(["removal", "reconstruction"])(
 it("preserves native construction settings when settings change before TUI binding", async () => {
   await withSession(async ({ session }) => {
     const original = session.agent.state.tools.find((tool) => tool.name === "bash")!;
-    // A nonzero exit code is saved only for an observed call.
     const args = { command: `printf "%s|%s" "$TOOL_DISPLAY_TEST" "$${SHELL_MARKER}"; exit 3` };
     const output = `preserved|${process.platform === "win32" ? "" : "configured"}`;
     session.settingsManager.setShellCommandPrefix("export TOOL_DISPLAY_TEST=changed");
@@ -693,7 +673,6 @@ it("preserves native construction settings when settings change before TUI bindi
       await tui.handleEvent({ type: "message_end", message });
       const observed = session.agent.state.tools.find((tool) => tool.name === "bash")!;
       const result = await observed.execute("observed-settings", args);
-      // Separate real shell runs can report different elapsed times.
       expect(result).toEqual({
         ...expected,
         structuredContent: {
@@ -718,7 +697,6 @@ it("preserves native construction settings when settings change before TUI bindi
         isError: true,
         timestamp: 2
       };
-      // Facts are saved with Pi's final result message, before Pi appends its entry.
       await tui.handleEvent({ type: "message_end", message: final });
       expect(saved(session, CALL_TYPE)).toEqual([
         {
@@ -742,9 +720,7 @@ it("keeps a replaced collector from updating or persisting into the replacement 
       tui.renderSessionItems([]);
       await session.bindExtensions({ mode: "tui" });
 
-      /** Runs an observed shell call up to Pi's final result message, which saves its facts. */
       const run = async (id: string) => {
-        // A nonzero exit code is saved only for an observed call.
         const args = { command: "exit 3" };
         const message = assistantMessage([fauxToolCall("bash", args, { id })]);
         session.sessionManager.appendMessage(message);
@@ -771,7 +747,6 @@ it("keeps a replaced collector from updating or persisting into the replacement 
       };
 
       const outgoing = await run("outgoing");
-      // The host replaces the session in place; mounting its transcript replaces the collector.
       session.sessionManager.newSession();
       tui.chatContainer.clear();
       tui.renderSessionItems([]);
@@ -821,7 +796,6 @@ it.each(["observation", "session-entry"] as const)(
         };
 
         const callbacks = { started: vi.fn(fail), fact: vi.fn(fail), preview: vi.fn(fail) };
-        // The spy invokes the original method with the live display session.
         // oxlint-disable-next-line typescript/unbound-method
         const begin = DisplaySession.prototype.beginObservation;
         const observation = vi.spyOn(DisplaySession.prototype, "beginObservation");
@@ -966,11 +940,9 @@ it("keeps real SDK base overrides generic despite their builtin source label", a
   );
 });
 
-// "original" overrides share the non-"auto" check in Collection.eligible (src/host/collection.ts); the headless test's reload covers its invalid-settings check.
 it("avoids native observation of live calls for a generic override", async () => {
   await withSession(
     async ({ session }) => {
-      // Observed, these calls would save an exit code and a creation fact.
       const shellArgs = { command: 'printf "%s" "$TOOL_DISPLAY_TEST"; exit 3' };
       const writeArgs = { path: "new.txt", content: "unchanged execution" };
       const expected = await session.agent.state.tools
@@ -1212,7 +1184,6 @@ it.each(["thinking", "tool"])(
           });
 
           for (const [contentIndex, block] of message.content.entries()) {
-            // Pi queues references to mutable partials. An earlier event can expose later tool calls before those calls' own events have been consumed.
             const partial = {
               ...message,
               content:
@@ -1330,7 +1301,6 @@ it.each(["auto", "generic"])(
             ["successful", "retained text"]
           ]);
 
-          // Result order differs from source order: failures finish before the abort.
           for (const call of [calls[1]!, calls[3]!, calls[0]!, calls[2]!]) {
             signal.mockReturnValue(
               call.id === "cancelled" || call.id === "successful" ? AbortSignal.abort() : undefined
@@ -1390,7 +1360,6 @@ it.each(["auto", "generic"])(
             expect(text(rows[3]!)).toContain(renderer === "auto" ? "Read failed" : "Call failed");
           }
 
-          // Pi's result has no cancellation flag; the other outcomes follow from isError.
           expect(saved(session, CALL_TYPE)).toEqual([
             { entry: expect.any(String) as unknown, toolCallId: "cancelled", cancelled: true }
           ]);
@@ -1455,7 +1424,6 @@ it.each([
           isError,
           timestamp: 2
         };
-        // Pi's message_end replacement is authoritative after tool_execution_end.
         await tui.handleEvent({ type: "message_start", message });
         await tui.handleEvent({ type: "message_end", message });
         session.sessionManager.appendMessage(message);
@@ -1583,7 +1551,6 @@ it("keeps source terminal controls of skill listings out of rendered rows", asyn
         true,
         listing.details
       );
-      // Invalid details make the card fall back to the message text.
       session.sessionManager.appendCustomMessageEntry(listingType, `Fallback${unsafe}`, true, {});
       tui.renderSessionEntries(session.sessionManager.buildContextEntries());
       const rows = tui.chatContainer.children.filter(
@@ -1640,7 +1607,6 @@ it.each([
 ])(
   "uses finalized calls $finalization in $renderer live summaries, expanded parameters, and saved facts",
   async ({ renderer, inPlace, renamed, moved, unchanged }) => {
-    // Only the specialised write adapter observes the creation and shows its diff.
     const observed = renamed && renderer === "auto";
     const args = { path: "after.ts", ...(renamed ? { content: "AFTER_TARGET" } : {}) };
 
@@ -1670,7 +1636,6 @@ it.each([
               partial: streamed
             }
           });
-          // message_end handlers can return a new argument object, modify Pi's object in place, or replace the tool and move it to another content position, which Pi then executes in the same row.
           const call = inPlace
             ? streamedCall
             : fauxToolCall(renamed ? "write" : "read", args, { id: streamedCall.id });
@@ -1763,7 +1728,6 @@ it.each([
   }
 );
 
-// Print and JSON share the non-TUI, no-UI branch of the session_start handler (src/index.ts).
 it.each(["rpc", "print"] as const)(
   "collects native facts in %s with trusted overrides and middleware, without TUI hooks, through reload",
   async (mode) => {
@@ -1772,14 +1736,12 @@ it.each(["rpc", "print"] as const)(
       async ({ session, extensionFactories, assertNoRegistration }) => {
         await session.bindExtensions({ mode, onError: () => {} });
         const manager = session.settingsManager;
-        // The trusted project override re-enables the observation that the global one disables.
         const project = {
           ...manager.getProjectSettings(),
           "ext.pi-tool-display": { rendererOverrides: { bash: "auto" } }
         };
         vi.spyOn(manager, "getProjectSettings").mockReturnValue(project);
         manager.setProjectTrusted(true);
-        // Pi's middleware changes the observed call's input and its result.
         extensionFactories.push((pi) => {
           pi.on("tool_call", (event) => {
             if (isToolCallEventType("bash", event)) event.input.command += "; exit 3";
@@ -1793,7 +1755,6 @@ it.each(["rpc", "print"] as const)(
         expect(host.getRegisteredToolDefinition).toBe(original);
         const faux = await fauxModel(session, "display-headless");
         let requested: string[] = [];
-        // A nonzero exit code is saved only for an observed call.
         faux.setResponses([
           fauxAssistantMessage([
             fauxToolCall(
@@ -1811,7 +1772,6 @@ it.each(["rpc", "print"] as const)(
           }
         ]);
         await session.prompt("Run the native command");
-        // Call facts are custom entries, so the next model request carries no display-fact message.
         expect(requested).toEqual(["user", "assistant", "toolResult"]);
         const entries = session.sessionManager.getEntries();
         const facts = [
@@ -1865,7 +1825,6 @@ it("replays session facts and Pi's duration after a fork and reload without reru
 
       try {
         tui.renderSessionItems([]);
-        // Pi's interactive mode binds an error listener, so reload rebuilds the transcript before session_start.
         await session.bindExtensions({
           mode: "tui",
           onError: (error) => {
@@ -1873,7 +1832,6 @@ it("replays session facts and Pi's duration after a fork and reload without reru
           }
         });
         const faux = await fauxModel(session, "display-replay");
-        // Separate assistant messages can share a timestamp; each call keeps its own facts and duration, which the delay makes differ.
         const timestamp = Date.now();
         faux.setResponses([
           fauxAssistantMessage(
@@ -1898,7 +1856,6 @@ it("replays session facts and Pi's duration after a fork and reload without reru
           fauxAssistantMessage("done")
         ]);
         const manager = session.sessionManager;
-        // Pi loads historical assistant messages without content; replay of later calls must not depend on it.
         const empty = manager.appendMessage({
           ...fauxAssistantMessage(""),
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
@@ -1906,7 +1863,6 @@ it("replays session facts and Pi's duration after a fork and reload without reru
         });
         await session.prompt("Run the native command");
         const cwd = manager.getCwd();
-        // Replay shows the saved creation, not the file as it is now.
         await writeFile(join(cwd, "replayed.txt"), "changed on disk\n");
         const source = manager
           .getEntries()
@@ -1954,7 +1910,6 @@ it("replays session facts and Pi's duration after a fork and reload without reru
 
         const replayed = async () => {
           const facts = saved(session, CALL_TYPE);
-          // Like Pi's /reload, rebuild the transcript before session_start.
           await session.reload({
             beforeSessionStart: () => {
               tui.chatContainer.clear();
@@ -1968,7 +1923,6 @@ it("replays session facts and Pi's duration after a fork and reload without reru
           for (const row of [shell, write, second]) row.setExpanded(true);
           expect(text(write)).toContain("written line");
           expect(text(write)).not.toContain("changed on disk");
-          // Replay neither reruns the shell nor saves newly observed facts.
           expect(await readFile(join(cwd, "runs.txt"), "utf8")).toBe("run");
           expect(saved(session, CALL_TYPE)).toEqual(facts);
 
@@ -1978,7 +1932,6 @@ it("replays session facts and Pi's duration after a fork and reload without reru
         const matching = await replayed();
         matching.forEach((row, index) => expect(text(row)).toContain(statuses[index]));
         const file = manager.getSessionFile();
-        // Like /fork and /clone: a new session file with the same selected entry IDs.
         manager.createBranchedSession(manager.getLeafId()!);
         expect(manager.getSessionFile()).not.toBe(file);
         const forked = await replayed();
@@ -2012,7 +1965,6 @@ it("replays the changed files and line counts of a script's nested edits and wri
         const cwd = session.sessionManager.getCwd();
         await writeFile(join(cwd, "existing.txt"), "keep\nold\n");
         const faux = await fauxModel(session, "display-nested");
-        // Pi keeps no arguments of a nested call over 8 KiB, so only observation names this file.
         const script = [
           `await tools.write({ path: "created.txt", content: "one\\ntwo\\n" });`,
           `await tools.edit({ path: "existing.txt", edits: [{ oldText: "old", newText: "new" }] });`,
@@ -2054,7 +2006,6 @@ it("replays the changed files and line counts of a script's nested edits and wri
   );
 });
 
-/** A frozen owner tool with the given renderer slots, as own or inherited properties. */
 function ownedTool(
   name: string,
   slots: Pick<ToolDefinition, "renderCall" | "renderResult"> = {},
@@ -2068,7 +2019,6 @@ function ownedTool(
   return Object.freeze(tool);
 }
 
-/** Reconstructs one completed call of each tool in a cleared transcript and returns their rows. */
 function completedRows(
   tui: ReturnType<typeof interactiveHost>,
   names: readonly string[]
@@ -2084,7 +2034,6 @@ function completedRows(
       toolCallId: call.id,
       toolName: call.name,
       content: [{ type: "text", text: `${call.name} output` }],
-      // The identity of an MCP result; other renderers ignore it.
       details: { server: "fixture", tool: "search" },
       isError: false,
       timestamp: 2
@@ -2126,7 +2075,6 @@ it("keeps definition renderer slots of unverified tools, including built-in name
 it("keeps resolver renderers of registered tools and upgrades earlier generic cards on registration", async () => {
   const name = "mcp__fixture__search";
   const execute = vi.fn<ToolDefinition["execute"]>();
-  // Like Pi's MCP extension, this built-in registers its tools after transcript reconstruction.
   let mcp: ExtensionAPI | undefined;
   await withSession(
     async ({ session, extensionFactories }) => {
@@ -2135,7 +2083,6 @@ it("keeps resolver renderers of registered tools and upgrades earlier generic ca
       try {
         await session.bindExtensions({ mode: "tui" });
         extensionFactories.push((pi) => {
-          // Like Pi's MCP fallback, the resolver also answers names that are not registered (yet).
           pi.registerToolRenderer((tool, base) =>
             tool === "external_tool" || tool === "external_generic" || tool === name
               ? { renderCall: () => new Text("resolver call") }
@@ -2157,7 +2104,6 @@ it("keeps resolver renderers of registered tools and upgrades earlier generic ca
         for (const row of [generic!, unregistered!])
           expect(text(row)).not.toContain("resolver call");
         mcp!.registerTool({ ...ownedTool(name), namespace: { name: "mcp__fixture" }, execute });
-        // The existing card now shows the MCP identity from its result.
         expect(text(unregistered!)).toContain('Called fixture.search({"path":"example.txt"})');
         expect(execute).not.toHaveBeenCalled();
       } finally {
@@ -2179,7 +2125,6 @@ it("keeps resolver renderers of registered tools and upgrades earlier generic ca
   );
 });
 
-/** The values of a prototype's own string-keyed properties. */
 function ownValues(target: object): [string, unknown][] {
   return Object.getOwnPropertyNames(target).map((name): [string, unknown] => [
     name,
@@ -2187,7 +2132,6 @@ function ownValues(target: object): [string, unknown][] {
   ]);
 }
 
-// The first host hook, the last host hook, and the second native hook.
 it.each([
   { key: "getRegisteredToolDefinition", availability: "missing", warning: "original rendering" },
   {
@@ -2222,7 +2166,6 @@ it.each([
         expect(ownValues(target)).toEqual(original);
         if (target === InteractiveMode.prototype)
           expect(interactivePrototype()[hostHook]).toBeUndefined();
-        // Pi needs its lookup for tool rows, so a text turn shows that the session stays usable.
         const tui = interactiveHost(session);
 
         try {
@@ -2257,7 +2200,6 @@ it("keeps calls reachable and disposal complete when one row's hooks fail to ins
         [AssistantMessageComponent, "updateContent"]
       ]);
 
-      // Another owner locks one instance property of the first assistant and tool rows. Pi's prototype contracts still match, so only those rows fail to bind.
       tui.chatContainer.addChild = (child) => {
         const key = lockedKeys.get(child.constructor);
 
@@ -2310,7 +2252,6 @@ it("keeps calls reachable and disposal complete when one row's hooks fail to ins
           ]
         ]);
 
-        // The failed tool row keeps no partial hooks; its sibling still binds.
         for (const key of ["invalidate", "render", "setExpanded"])
           expect([Object.hasOwn(rows[0]!, key), Object.hasOwn(rows[1]!, key)]).toEqual([
             false,
@@ -2320,7 +2261,6 @@ it("keeps calls reachable and disposal complete when one row's hooks fail to ins
         expect(rendered(assistants[1]!)).toContain("• Bound prose");
         expect(rendered(assistants[2]!)).toContain("• Live prose");
 
-        // The failed row stands alone with its card, so the bound call keeps its own summary line. Both results stay reachable after a mode change and a return to summary mode.
         for (const modes of [[], ["compact", "verbose"], ["summary"]]) {
           for (const mode of modes) {
             tui.toggleToolOutputExpansion?.();
@@ -2340,7 +2280,6 @@ it("keeps calls reachable and disposal complete when one row's hooks fail to ins
             ]);
         }
 
-        // A later owner's callback fails while the first bound row is released.
         assistants[1]!.invalidate = () => {
           throw new Error("later owner invalidate failure");
         };
@@ -2375,7 +2314,6 @@ it("replaces repeated installations and preserves later wrappers during repeated
     const wrapped: string[] = [];
 
     try {
-      // A replaced installation's disposal leaves the current one in place.
       firstDispose?.();
       expect(text(readRow(session))).toContain(card);
       const installed = host.getRegisteredToolDefinition;
@@ -2388,7 +2326,6 @@ it("replaces repeated installations and preserves later wrappers during repeated
 
       secondDispose?.();
       secondDispose?.();
-      // Pi's own card, reached through the later wrapper.
       const plain = text(readRow(session));
       expect(plain).toContain("read example.txt");
       expect(plain).not.toContain(card);
@@ -2438,14 +2375,12 @@ function transcriptText(tui: ReturnType<typeof interactiveHost>): string {
   return tui.chatContainer.render(100).map(stripTerminalSequences).join("\n");
 }
 
-/** Runs one prompt and replays its events through the interactive host, as Pi's TUI does. */
 async function promptThroughHost(
   session: AgentSession,
   tui: ReturnType<typeof interactiveHost>,
   prompt: string
 ): Promise<void> {
   let pending = Promise.resolve();
-  // The fixture host has no footer or status widgets; these events only build transcript rows.
   const rendered = new Set<AgentSessionEvent["type"]>([
     "message_start",
     "message_update",
@@ -2467,7 +2402,6 @@ async function promptThroughHost(
   }
 }
 
-/** Completes one live shell call through the host and checks Pi's saved result. */
 async function liveShellTurn(session: AgentSession, tui: ReturnType<typeof interactiveHost>) {
   const faux = await fauxModel(session, "display-live");
   faux.setResponses([
@@ -2488,7 +2422,6 @@ it("keeps summary rendering and toggles verbose when Pi's expansion methods diff
   const prototype = interactivePrototype();
   const originalToggle = prototype.toggleToolOutputExpansion;
 
-  // A different method body disables mode hooks; Pi's own toggle keeps working.
   prototype.toggleToolOutputExpansion = function (this: Host) {
     originalToggle?.call(this);
   };
@@ -2537,7 +2470,6 @@ it("keeps Pi's row chrome and disables summaries when Pi's row contract differs"
   // oxlint-disable-next-line typescript/unbound-method
   const handleMouse = row.handleMouse;
 
-  // A different method body disables row chrome; groups keep Pi's margin rows.
   row.handleMouse = function (this: ToolExecutionComponent, event) {
     return handleMouse.call(this, event);
   };
@@ -2597,7 +2529,6 @@ it("restores expansion methods on disposal and preserves later wrappers", async 
         };
 
         dispose?.();
-        // Pi's own toggle expands and collapses the rows through the later wrapper.
         tui.toggleToolOutputExpansion?.();
         expect(transcriptText(tui)).toContain("retained a");
         expect(transcriptText(tui)).toContain("Tool output: expanded");
@@ -2605,7 +2536,6 @@ it("restores expansion methods on disposal and preserves later wrappers", async 
         expect(transcriptText(tui)).not.toContain("retained a");
         expect(later).toEqual([true, false]);
 
-        // Once the later owner leaves, a new installation hooks Pi's restored methods again.
         Reflect.set(prototype, "setToolsExpanded", setExpanded);
         dispose = installHostIntegration();
         tui.chatContainer.clear();

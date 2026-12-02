@@ -160,7 +160,6 @@ it.each([
   }
 });
 
-// All replacements share one rollback (hooks.restore in bindNativeCompaction, src/native.ts); failing on the last one requires every earlier hook to be restored.
 it("rolls back if compact cannot be patched", () => {
   const method = "compact";
   const prototype = AgentSession.prototype;
@@ -213,7 +212,6 @@ it("does not publish an outcome after its session binding is disposed", async ()
   }
 });
 
-// Each row breaks a separate comparison in the conflict check (bindNativeCompaction, src/native.ts).
 it.each([boundary, "_runDefaultCompaction", "_runAutoCompaction", "compact"])(
   "does not overwrite a later %s wrapper and restores the hooks it still owns",
   (method) => {

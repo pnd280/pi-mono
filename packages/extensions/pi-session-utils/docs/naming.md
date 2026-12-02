@@ -54,3 +54,5 @@ Any of these turn off naming, but not saving or child sessions:
 - A merged `titleModel` that lacks `model` or `thinkingLevel`, or `autoTitle` turned on without `titleModel`.
 
 Automatic naming then makes no request and shows no error, and `/sesh auto-name` reports the error. Clearing still works.
+
+Naming doesn't skip an invalid settings section and merge the remaining scopes, because ignoring an invalid override could select another title model and send conversation text to a provider you didn't choose.
