@@ -7,9 +7,10 @@
 
 [![Pi 1.7.0](https://img.shields.io/badge/Pi-1.7.0-111111)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 
-pi-mono is a monorepo of opinionated [extensions](#extensions) for the [Pi coding agent](https://github.com/earendil-works/pi/tree/main/packages/coding-agent). Fork or clone it, then [adapt the extensions](#make-it-your-own) to your workflow. The workspace has instructions and skills for coding agents, so Pi can make the changes for you.
+pi-mono is a monorepo of opinionated [extensions](#extensions) for the [Pi coding agent](https://github.com/earendil-works/pi/tree/main/packages/coding-agent). You can use them in two ways:
 
-To try the extensions as they are, [install](#install) the `release` branch. It has all extensions without the development files, and Pi installs it like any other package.
+- [Install the package](#install): install the prebuilt `release` branch directly with Pi and use the extensions as they are.
+- [Clone the workspace](#clone-the-workspace): fork or clone this repository to edit, remove, or add extensions. The workspace has instructions and skills for coding agents, so Pi can make the changes for you.
 
 Only Linux support is guaranteed. Windows and macOS are not thoroughly tested.
 
@@ -35,60 +36,17 @@ Only Linux support is guaranteed. Windows and macOS are not thoroughly tested.
 | [pi-editor-widgets](packages/extensions/pi-editor-widgets/README.md)           | Moves widgets and statuses above the editor, below it, or into the footer.                            |
 | [pi-sysprompt-rewrite](packages/extensions/pi-sysprompt-rewrite/README.md)     | Rewrites system prompt sections with regex rules, and can move Pi's docs section to a temporary file. |
 
-## Make it your own
-
-To change the extensions, remove them, or add your own, fork or clone this repository and develop in it. The workspace is the source of the `release` branch, so your copy has the same extensions, tests, and checks.
-
-### Setup
-
-Use Node.js from [.node-version](.node-version) and the [Vite+ CLI (`vp`)](https://viteplus.dev/guide/). From the repository root:
-
-```sh
-vp install --frozen-lockfile
-```
-
-Pi loads extensions from their TypeScript source, so there's no build step.
-
-### Load an extension
-
-Run the workspace copy of Pi with an extension directory:
-
-```sh
-vp exec pi -e ./packages/extensions/pi-tool-display
-```
-
-Repeat `-e` to load more extensions. To keep extensions loaded across launches, use Pi's [package installation](https://pi.dev/docs/latest/packages#install-and-manage-packages).
-
-Links to published Pi documentation point to the latest version, which can be newer than the version that this workspace uses. Maintainers can check the [installed API references](docs/agents/pi-docs.md) for the pinned version.
-
-### Install your build
-
-To use your changes, [load the extensions](#load-an-extension) from your copy by path.
-
-Each push to `master` runs the [release workflow](docs/development.md#release-branch), which checks the workspace and builds the `release` branch. In a fork, the workflow runs only the checks. To publish from your fork:
-
-1. Enable workflows on the fork's Actions tab. GitHub turns them off in a new fork.
-2. Remove the fork condition from the `release` job in [release.yml](.github/workflows/release.yml). A repository that is not a GitHub fork publishes without this change.
-3. Push to `master`. The next successful run creates the `release` branch if it does not exist.
-4. [Install](#install) that branch with your repository in place of `pnd280/pi-mono`.
-
-### Development
-
-| When you…                                     | Read                                                                                                                                   |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Run checks, edit tooling, or add dependencies | [Development](docs/development.md)                                                                                                     |
-| Write extension code against Pi's API         | Pi's [extension documentation](https://pi.dev/docs/latest/extensions), then the workspace's [Pi API contracts](docs/agents/pi-apis.md) |
-| Find the package that owns a feature          | [Architecture](docs/architecture.md)                                                                                                   |
-
 ## Install
 
-Install all extensions as one Pi package from the `release` branch:
+Install all extensions directly as one Pi package from the `release` branch, without cloning the repository or installing development files:
 
 ```sh
 pi install git:github.com/pnd280/pi-mono@release
 ```
 
 To try the extensions for one session without installing them, run `pi -e git:github.com/pnd280/pi-mono@release`.
+
+### Select extensions
 
 To load only some extensions, install the package and turn the others off with `pi config`. Or list the extensions to load in `~/.pi/agent/settings.json`:
 
@@ -105,10 +63,59 @@ To load only some extensions, install the package and turn the others off with `
 
 Write each path in full, because `index.ts` alone matches every extension. Pi's [package filters](https://pi.dev/docs/latest/packages#select-package-resources) describe the other pattern forms.
 
+### Updates and versions
+
 `pi update --extensions` moves the installation to the newest `release` commit. `pi update` alone updates only Pi. Pi counts a source with a branch as pinned, so it doesn't report new commits at startup.
 
 To stay on one version, install its tag, such as `git:github.com/pnd280/pi-mono@v0.1.0`. `pi update --extensions` keeps a tag; to change the version, install another tag. To stay on a build between versions, install its commit with the full 40-character hash. Pi fetches the ref again on update, and Git can't fetch an abbreviated hash.
 
 The extensions require the Pi version on the badge at the top of this page. To upgrade, run `pi update` first, then `pi update --extensions`. On an older Pi, pi-editor-widgets and pi-smart-compact show a warning about the Pi version in the TUI, and pi-tool-display warns that it keeps Pi's native rendering. In print mode, only pi-tool-display can warn, on stderr, when it cannot observe Pi's native tools. To keep an older Pi, install the tag of the last version that supports it, such as `git:github.com/pnd280/pi-mono@v0.1.3` for Pi 1.5.0. The [changelogs](changelog/) name the Pi version that each version requires.
 
+### Startup warnings
+
 With all extensions loaded, Pi shows two warnings at each start. pi-profiles replaces Pi's built-in `tool-search` extension; its [side effects](packages/extensions/pi-profiles/README.md#side-effects) section tells how to stop the warning. pi-prompt-manager takes **Ctrl+R** from session renaming; its [configuration](packages/extensions/pi-prompt-manager/README.md#configuration) sets other keys.
+
+## Clone the workspace
+
+To edit the extensions, remove them, or add your own, fork or clone this repository instead of using the prebuilt package. The workspace is the source of the `release` branch, so your copy has the same extensions, tests, and checks.
+
+### Setup
+
+Use Node.js from [.node-version](.node-version) and the [Vite+ CLI (`vp`)](https://viteplus.dev/guide/). Clone the repository, then run from its root:
+
+```sh
+git clone https://github.com/pnd280/pi-mono.git
+cd pi-mono
+vp install --frozen-lockfile
+```
+
+Pi loads extensions from their TypeScript source, so there's no build step.
+
+### Load local extensions
+
+Run the workspace copy of Pi with an extension directory:
+
+```sh
+vp exec pi -e ./packages/extensions/pi-tool-display
+```
+
+Repeat `-e` to load more extensions. To keep local extensions loaded across launches, install their package directories by path as Pi's [package installation](https://pi.dev/docs/latest/packages#install-and-manage-packages) describes.
+
+Links to published Pi documentation point to the latest version, which can be newer than the version that this workspace uses. Maintainers can check the [installed API references](docs/agents/pi-docs.md) for the pinned version.
+
+### Publish from your fork
+
+To use your changes without publishing a branch, [load local extensions](#load-local-extensions) from your clone.
+
+Each push to `master` runs the [release workflow](docs/development.md#release-branch), which checks the workspace and builds the `release` branch. In a fork, the workflow runs only the checks. To publish a `release` branch from your fork:
+
+1. Enable workflows on the fork's Actions tab. GitHub turns them off in a new fork.
+2. Remove the fork condition from the `release` job in [release.yml](.github/workflows/release.yml). A repository that is not a GitHub fork publishes without this change.
+3. Push to `master`. The next successful run creates the `release` branch if it does not exist.
+4. [Install](#install) that branch with your repository in place of `pnd280/pi-mono`.
+
+### Development
+
+- [Development](docs/development.md): workspace checks, tooling, and dependencies.
+- [Architecture](docs/architecture.md): package layers and feature ownership.
+- Pi's [extension documentation](https://pi.dev/docs/latest/extensions) and the workspace's [Pi API contracts](docs/agents/pi-apis.md): writing extension code against Pi's API.

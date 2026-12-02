@@ -12,11 +12,11 @@ Extensions that append to the system prompt in `before_agent_start` add their te
 
 A part that throws is [reported](../coordination/README.md#errors), and the other parts are still appended. A hold that never settles delays the run, as an awaited handler would. When a `before_agent_start` handler returns `systemPrompt`, Pi uses that prompt for the run and ignores `appendSystemPrompt`, so the parts reach the model only when that prompt contains them, for example when the handler builds it from `event.systemPrompt` after the parts were appended.
 
-| When you…                                                        | Read                                            |
-| ---------------------------------------------------------------- | ----------------------------------------------- |
-| Choose a part rank or check which extensions take part           | [Recommended ranks](order.md#recommended-ranks) |
-| Debug where the parts arrive among `before_agent_start` handlers | [Part placement](order.md#part-placement)       |
-| Check what changes when two library versions meet                | [Version mismatch](order.md#version-mismatch)   |
+More detail in [order.md](order.md):
+
+- [Recommended ranks](order.md#recommended-ranks): part ranks and participating extensions.
+- [Part placement](order.md#part-placement): where parts arrive among `before_agent_start` handlers.
+- [Version mismatch](order.md#version-mismatch): behaviour when two library versions meet.
 
 ## Usage
 

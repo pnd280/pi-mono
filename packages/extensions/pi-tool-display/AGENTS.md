@@ -1,8 +1,6 @@
 # [pi-tool-display](README.md) development
 
-| When you…             | Read                                           |
-| --------------------- | ---------------------------------------------- |
-| Change the diff panel | [Diff view](src/rendering/diff-view/README.md) |
+For diff-panel changes, see [diff view](src/rendering/diff-view/README.md).
 
 ## Constraints
 

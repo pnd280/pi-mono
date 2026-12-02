@@ -37,7 +37,5 @@ The extension holds back the first press by wrapping the input handling of Pi's 
 
 ## Docs
 
-| When you…                   | Read                                         |
-| --------------------------- | -------------------------------------------- |
-| Decide where a test belongs | [Testing](docs/testing.md)                   |
-| Upgrade Pi                  | [Pi compatibility](docs/pi-compatibility.md) |
+- [Testing](docs/testing.md): invariants and test placement.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

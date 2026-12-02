@@ -55,7 +55,7 @@ link target
 - [ ] The agent-doc exception for installed copies is written down.
 - [ ] If published docs track `latest` but the project pins an older version, the drift is acknowledged.
 - [ ] At most one or two inline links per paragraph, with the gist stated before the link.
-- [ ] Routing lives in a "When you… / Read" table, not chained prose.
+- [ ] Routing links live in a scannable `[Title](path): what it covers.` bullet list (or a sentence for one or two links), not chained prose or a table.
 - [ ] Renamed or removed headings have their incoming anchor links updated.
 
 ## 3. Entry documents

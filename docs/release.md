@@ -4,7 +4,7 @@
 
 Work happens on `dev`. A version reaches `master` through a pull request from `dev`.
 
-1. Write `changelog/<version>.md` by invoking the [changelog skill](../.agents/skills/changelog/SKILL.md) with the target version.
+1. Write `changelog/<version>.md` by following the [changelog procedure](agents/changelog.md) for the target version.
 2. Raise `version` in the root `package.json`, and commit it with the changelog.
 3. Open the pull request from `dev` to `master`. Use absolute links in its body, because relative links do not resolve there.
 4. Merge with a merge commit. The `release` job then builds the tree and adds the tag.

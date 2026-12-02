@@ -2,23 +2,21 @@
 
 ## Code navigation
 
-| When you change…                                               | Read                                                                                                                                                                                                                        |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How Pi events, tools, and commands reach tasks                 | [index.ts](src/index.ts), then the [session binding](src/binding.ts)                                                                                                                                                        |
-| The order of one run: slot, lease, spawn, entries, release     | [`Run`](src/tasks/run.ts) and the ADR 0003 [run lifecycle](docs/adr/0003-keep-task-history-in-child-sessions.md#run-lifecycle)                                                                                              |
-| Template settings, or how a call uses a template               | [config](src/config.ts) and [templates](src/tasks/templates.ts)                                                                                                                                                             |
-| Task claims, records, launches, or resumes                     | [`Tasks`](src/tasks/registry.ts) and [records](src/tasks/records.ts)                                                                                                                                                        |
-| Input, cancellation, or promotion, including for descendants   | [`Route`](src/tasks/route.ts)                                                                                                                                                                                               |
-| Which descendants the task tree shows, and their order         | [`TaskTree`](src/tasks/tree.ts)                                                                                                                                                                                             |
-| Capacity slots or messages between supervisors                 | [`Capacity`](src/tasks/capacity.ts), [`Relay`](src/coordination/relay.ts), and the [protocol](src/coordination/protocol.ts)                                                                                                 |
-| Child spawn, RPC requests, or process-tree stops               | [`ChildRun`](src/child/run.ts), [`ChildConnection`](src/child/connection.ts), [platform](src/child/platform.ts), and [stop failures](src/child/stop-failures.ts)                                                            |
-| Child-file reads, the writer lease, or resume points           | [`RunReader`](src/history/reader.ts), [`WriterLease`](src/history/lease.ts), and [sessions](src/history/sessions.ts)                                                                                                        |
-| [Background result](GLOSSARY.md#results) content or late usage | [`ResultSource`](src/background-result.ts) and the [late-usage patch](src/late-usage.ts)                                                                                                                                    |
-| When background results arrive                                 | [`Delivery`](src/delivery.ts), [ADR 0001](docs/adr/0001-hold-run-for-background-results.md), and [ADR 0006](docs/adr/0006-deliver-background-results-at-turn-end.md)                                                        |
-| [Jobs](GLOSSARY.md#tasks-and-processes)                        | [Jobs](src/jobs/registry.ts), [tools](src/jobs/tool.ts), [ADR 0005](docs/adr/0005-background-jobs.md), [ADR 0007](docs/adr/0007-own-job-processes-and-bound-logs.md), [ADR 0008](docs/adr/0008-hold-run-for-marked-jobs.md) |
-| Tool details, cards, or result text                            | [details](src/details.ts), [result](src/result.ts), [card renderers](src/tasks/render.ts), and the consumers under [Boundaries](#boundaries)                                                                                |
-| The `subagent` guidance or a child's result instructions       | [tool](src/tasks/tool.ts) and the [child prompt](src/child/prompt.ts)                                                                                                                                                       |
-| The task panel, viewers, or widget                             | [`Panels`](src/task-panel/panels.ts), [`TaskPanel`](src/task-panel/panel.ts), and the [widget](src/widget.ts)                                                                                                               |
+- [index.ts](src/index.ts), then the [session binding](src/binding.ts): how Pi events, tools, and commands reach tasks.
+- [`Run`](src/tasks/run.ts) and the ADR 0003 [run lifecycle](docs/adr/0003-keep-task-history-in-child-sessions.md#run-lifecycle): the order of one run (slot, lease, spawn, entries, release).
+- [config](src/config.ts) and [templates](src/tasks/templates.ts): template settings and how a call uses a template.
+- [`Tasks`](src/tasks/registry.ts) and [records](src/tasks/records.ts): task claims, records, launches, and resumes.
+- [`Route`](src/tasks/route.ts): input, cancellation, and promotion, including for descendants.
+- [`TaskTree`](src/tasks/tree.ts): which descendants the task tree shows and their order.
+- [`Capacity`](src/tasks/capacity.ts), [`Relay`](src/coordination/relay.ts), and the [protocol](src/coordination/protocol.ts): capacity slots and messages between supervisors.
+- [`ChildRun`](src/child/run.ts), [`ChildConnection`](src/child/connection.ts), [platform](src/child/platform.ts), and [stop failures](src/child/stop-failures.ts): child spawn, RPC requests, and process-tree stops.
+- [`RunReader`](src/history/reader.ts), [`WriterLease`](src/history/lease.ts), and [sessions](src/history/sessions.ts): child-file reads, the writer lease, and resume points.
+- [`ResultSource`](src/background-result.ts) and the [late-usage patch](src/late-usage.ts): [background result](GLOSSARY.md#results) content and late usage.
+- [`Delivery`](src/delivery.ts), [ADR 0001](docs/adr/0001-hold-run-for-background-results.md), and [ADR 0006](docs/adr/0006-deliver-background-results-at-turn-end.md): when background results arrive.
+- [Jobs](src/jobs/registry.ts), [tools](src/jobs/tool.ts), [ADR 0005](docs/adr/0005-background-jobs.md), [ADR 0007](docs/adr/0007-own-job-processes-and-bound-logs.md), and [ADR 0008](docs/adr/0008-hold-run-for-marked-jobs.md): [jobs](GLOSSARY.md#tasks-and-processes).
+- [details](src/details.ts), [result](src/result.ts), [card renderers](src/tasks/render.ts), and the consumers under [Boundaries](#boundaries): tool details, cards, and result text.
+- [tool](src/tasks/tool.ts) and the [child prompt](src/child/prompt.ts): the `subagent` guidance and a child's result instructions.
+- [`Panels`](src/task-panel/panels.ts), [`TaskPanel`](src/task-panel/panel.ts), and the [widget](src/widget.ts): the task panel, viewers, and widget.
 
 ## Boundaries
 

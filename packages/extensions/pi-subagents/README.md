@@ -114,19 +114,17 @@ For key names, see [Pi key syntax](https://pi.dev/docs/latest/keybindings#key-sy
 
 ## Docs
 
-| When you…                                                         | Read                                                               |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Send input to a task, resume it, pick its model, or cancel it     | [Continue and cancel tasks](docs/tasks.md)                         |
-| Need to know what a child inherits and which extensions it loads  | [Child processes](docs/children.md)                                |
-| Need to know when background results arrive and how waits work    | [Background results](docs/background-results.md)                   |
-| Turn on background shell commands                                 | [Background jobs](docs/jobs.md)                                    |
-| Script `/subagents` or read its JSON pages and transcript digests | [Commands](docs/commands.md)                                       |
-| Use the task panel, viewers, tool cards, or widget                | [Task panel, viewers, and cards](docs/interface.md)                |
-| Navigate, fork, or resume and want to know what a task keeps      | [Task history and branches](docs/history.md)                       |
-| Need to know how and when child processes stop                    | [Process shutdown](docs/shutdown.md)                               |
-| Add your own instructions to the `subagent` tool                  | [Subagent tool docs](docs/tool-docs.md)                            |
-| Change behaviour or add tests                                     | [Test coverage](docs/testing.md)                                   |
-| Launch the offline terminal fixture                               | [Terminal fixture](docs/validation.md#launch-the-terminal-fixture) |
-| Check cards, the panel, or viewers manually                       | [Terminal checks](docs/validation.md)                              |
-| Write or change e2e fixtures                                      | [Test fixtures](validation/README.md)                              |
-| Upgrade Pi                                                        | [Maintainer compatibility checklist](docs/pi-compatibility.md)     |
+- [Continue and cancel tasks](docs/tasks.md): sending input to a task, resuming, picking its model, and cancelling.
+- [Child processes](docs/children.md): what a child inherits and which extensions it loads.
+- [Background results](docs/background-results.md): when background results arrive and how waits work.
+- [Background jobs](docs/jobs.md): enabling and running background shell commands.
+- [Commands](docs/commands.md): scripting `/subagents` and reading its JSON pages and transcript digests.
+- [Task panel, viewers, and cards](docs/interface.md): the task panel, viewers, tool cards, and widget.
+- [Task history and branches](docs/history.md): what a task keeps across navigation, forks, and resumes.
+- [Process shutdown](docs/shutdown.md): how and when child processes stop.
+- [Subagent tool docs](docs/tool-docs.md): adding custom instructions to the `subagent` tool.
+- [Test coverage](docs/testing.md): invariants and test placement.
+- [Terminal fixture](docs/validation.md#launch-the-terminal-fixture): launching the offline terminal fixture.
+- [Terminal checks](docs/validation.md): manual checks for cards, the panel, and viewers.
+- [Test fixtures](validation/README.md): writing and changing e2e fixtures.
+- [Maintainer compatibility checklist](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

@@ -17,11 +17,11 @@ Pi runs session and run handlers in extension load order, so startup side effect
 
 Each method registers the participant's own Pi handler through its own `pi`. The module does not see shortcuts that other extensions register directly or Pi's built-in keys, and it cannot remove a shortcut from Pi.
 
-| When you…                                                 | Read                                                                                 |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Choose a commit rank or check which extensions take part  | [Recommended ranks and registrations](phases.md#recommended-ranks-and-registrations) |
-| Debug the order of commits, claims, revokes, or run marks | [Lifecycle phases](phases.md)                                                        |
-| Check what changes when two library versions meet         | [Version mismatch](phases.md#version-mismatch)                                       |
+More detail in [phases.md](phases.md):
+
+- [Recommended ranks and registrations](phases.md#recommended-ranks-and-registrations): commit ranks and participating extensions.
+- [Lifecycle phases](phases.md): ordering of commits, shortcut claims, revokes, and run marks.
+- [Version mismatch](phases.md#version-mismatch): behaviour when two library versions meet.
 
 ## Usage
 

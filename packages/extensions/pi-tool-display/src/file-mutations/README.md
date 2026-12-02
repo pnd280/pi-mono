@@ -13,10 +13,7 @@ Change cards and saved patches need to know what native `edit` and `write` calls
 - Completion callbacks settle before the tool returns. Callback failures do not change tool execution or other subscribers.
 - Separately loaded copies of pi-tool-display subscribe to one registry under `Symbol.for("pi-mono.file-mutations")` on `AgentSession.prototype`, so `edit` and `write` get one wrapper whatever the number of copies.
 
-| When you…                                                     | Read                                                |
-| ------------------------------------------------------------- | --------------------------------------------------- |
-| Interpret a source observation, an outcome, or a patch status | [Capture and patches](capture.md)                   |
-| Wrap an already verified native definition directly           | [Custom definitions](capture.md#custom-definitions) |
+For source observations, outcomes, and patch statuses, see [capture and patches](capture.md); for wrapping an already verified native definition directly, see [custom definitions](capture.md#custom-definitions).
 
 ## Usage
 

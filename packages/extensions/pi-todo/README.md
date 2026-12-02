@@ -58,12 +58,10 @@ pi-todo ignores invalid settings. The working-message order is a separate settin
 
 ## Docs
 
-| When you…                                                                | Read                                                                          |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| Want the exact actions, parameters, rules, and limits of the `todo` tool | [The todo tool](docs/todo-tool.md) and its [limits](docs/todo-tool.md#limits) |
-| Use remapped browser keys or fullscreen key priority                     | [Browser controls](docs/controls.md#the-todos-browser)                        |
-| Need the settings file locations or the rules for invalid files          | [Settings](docs/controls.md#settings)                                         |
-| Want to reorder or save the working message                              | [Working-message order](docs/controls.md#working-message-order)               |
-| Change paging, the widget, or the working message                        | [Offline terminal checks](docs/validation.md) in both modes                   |
-| Check what the tests protect                                             | [Testing](docs/testing.md)                                                    |
-| Upgrade Pi                                                               | [Pi compatibility](docs/pi-compatibility.md)                                  |
+- [The `todo` tool](docs/todo-tool.md) and its [limits](docs/todo-tool.md#limits): actions, parameters, rules, and limits.
+- [Browser controls](docs/controls.md#the-todos-browser): remapped browser keys and fullscreen key priority.
+- [Settings](docs/controls.md#settings): settings file locations and invalid-file rules.
+- [Working-message order](docs/controls.md#working-message-order): reordering and saving the working message.
+- [Offline terminal checks](docs/validation.md): manual checks for paging, the widget, and the working message in both modes.
+- [Testing](docs/testing.md): invariants and test coverage.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

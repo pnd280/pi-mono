@@ -13,12 +13,12 @@ Extension records such as saved prompts must stay readable only by their owner, 
 - Replacement is atomic across process crashes, but power-loss durability is not guaranteed.
 - Network filesystems and cross-machine coordination are unsupported.
 
-| When you…                                                       | Read                                                                       |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Choose a storage location or check platform support             | [Filesystem assumptions](transactions.md#filesystem-assumptions)           |
-| Create a storage directory or derive a storage key              | [Scoped directories](transactions.md#scoped-directories)                   |
-| Write a record, cancel writes, or interpret transaction results | [Serialised transactions](transactions.md#serialised-transactions)         |
-| Need the Windows threat model                                   | [Windows storage decision](../../docs/adr/0001-windows-private-storage.md) |
+More detail:
+
+- [Filesystem assumptions](transactions.md#filesystem-assumptions): storage locations and platform support.
+- [Scoped directories](transactions.md#scoped-directories): creating a storage directory and deriving a storage key.
+- [Serialised transactions](transactions.md#serialised-transactions): writing records, cancelling writes, and interpreting transaction results.
+- [Windows storage decision](../../docs/adr/0001-windows-private-storage.md): the Windows threat model.
 
 ## Usage
 

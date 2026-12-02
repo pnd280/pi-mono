@@ -23,10 +23,7 @@ When `replace()` installs a function, it records the preceding data-property val
 - It returns `undefined` for a cycle, an ambiguous reused function, or an accessor predecessor.
 - It does not call getters.
 
-| When you…                                                     | Read                                                           |
-| ------------------------------------------------------------- | -------------------------------------------------------------- |
-| Decide what an `unwrapHook` result proves about a host method | [What provenance proves](provenance.md#what-provenance-proves) |
-| Gate a feature on host fingerprints                           | [Host fingerprints](provenance.md#host-fingerprints)           |
+For what an `unwrapHook` result proves about a host method, see [what provenance proves](provenance.md#what-provenance-proves); for gating a feature on host fingerprints, see [host fingerprints](provenance.md#host-fingerprints).
 
 ## Usage
 

@@ -102,7 +102,5 @@ This example shows every field. It turns on the docs collapse, and rewrites two 
 
 ## Docs
 
-| When you…                   | Read                                                |
-| --------------------------- | --------------------------------------------------- |
-| Decide where a test belongs | [Testing](docs/testing.md)                          |
-| Upgrade Pi                  | [Compatibility checklist](docs/pi-compatibility.md) |
+- [Testing](docs/testing.md): invariants and test placement.
+- [Compatibility checklist](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

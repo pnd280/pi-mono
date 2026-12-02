@@ -14,11 +14,11 @@ Extensions that keep settings in JSON files such as Pi's `settings.json` must re
 - Malformed JSON and invalid UTF-8 are refused, never repaired. Saves also refuse dangling links; `readSettingsRecord` and section loads treat them as missing files.
 - Reads and serialised writes are limited to 1 MiB.
 
-| When you…                                                             | Read                                                                      |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Read a whole file or one key in both scopes, or check what it returns | [Scopes](reads-and-saves.md#scopes) and [reads](reads-and-saves.md#reads) |
-| Check section load warnings, save refusals, or error messages         | [Section loads and saves](reads-and-saves.md#section-loads-and-saves)     |
-| Check lock order, symlink handling, or file creation during a save    | [Locked updates](reads-and-saves.md#locked-updates)                       |
+More detail in [reads-and-saves.md](reads-and-saves.md):
+
+- [Scopes](reads-and-saves.md#scopes) and [reads](reads-and-saves.md#reads): reading a whole file or one key across both scopes, and return values.
+- [Section loads and saves](reads-and-saves.md#section-loads-and-saves): load warnings, save refusals, and error messages.
+- [Locked updates](reads-and-saves.md#locked-updates): lock order, symlink handling, and file creation during saves.
 
 ### Sections
 

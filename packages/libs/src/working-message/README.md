@@ -18,12 +18,10 @@ Pi shows one working message while the agent runs, so extensions that each set i
 - `setText()` or `setText("")` clears only that component, and `dispose()` unregisters it. Stale or disposed handles cannot mutate replacements.
 - The extension whose component has the lowest `ownerRank` hosts `/working-message`; see the [command owner](command-owner.md#command-owner) rules.
 
-| When you…                                         | Read                                                                |
-| ------------------------------------------------- | ------------------------------------------------------------------- |
-| Choose an `ownerRank`                             | [Recommended owner ranks](command-owner.md#recommended-owner-ranks) |
-| Debug why `/working-message` is missing           | [Command owner](command-owner.md#command-owner)                     |
-| Check what changes when two library versions meet | [Version mismatch](command-owner.md#version-mismatch)               |
-| Change the menu, its keys, or saved ordering      | [Ordering and settings](ordering.md)                                |
+- [Recommended owner ranks](command-owner.md#recommended-owner-ranks): choosing an `ownerRank`.
+- [Command owner](command-owner.md#command-owner): how `/working-message` ownership resolves, and why it can be missing.
+- [Version mismatch](command-owner.md#version-mismatch): behaviour when two library versions meet.
+- [Ordering and settings](ordering.md): the `/working-message` menu, its keys, and saved ordering.
 
 ### Settings menu
 

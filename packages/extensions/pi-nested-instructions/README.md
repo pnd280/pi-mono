@@ -43,13 +43,11 @@ With [pi-tool-display](../pi-tool-display/README.md) loaded, notices and skill l
 
 ## Docs
 
-| When you…                                                                              | Read                                                                                                                                       |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Want the full filename order, symlink rules, or reload and compaction rules            | [Instruction loading rules](docs/loading.md)                                                                                               |
-| Want to know which skill folders are found, which skill wins a name, or what is listed | [Nested skill rules](docs/skills.md)                                                                                                       |
-| Want to know which tool inputs and Bash syntax trigger discovery                       | [Input discovery](docs/input-discovery.md)                                                                                                 |
-| Understand notices or listings with invalid metadata                                   | [Invalid notice metadata](docs/loading.md#invalid-notice-metadata) and [invalid listing metadata](docs/skills.md#invalid-listing-metadata) |
-| Look up a term, such as scope, read marker, notice, or skill listing                   | [Glossary](GLOSSARY.md)                                                                                                                    |
-| Decode notices or listings in a display extension                                      | [Persisted contracts](docs/pi-compatibility.md#persisted-contracts)                                                                        |
-| Change adapter policy, selection, the skill search, or refresh                         | [Test coverage](docs/testing.md) and [Pi compatibility](docs/pi-compatibility.md)                                                          |
-| Change notice or listing presentation                                                  | [pi-tool-display adapter checks](../pi-tool-display/src/adapters/pi-nested-instructions/README.md#validation)                              |
+- [Instruction loading rules](docs/loading.md): filename order, symlink rules, and reload and compaction behaviour.
+- [Nested skill rules](docs/skills.md): skill folder discovery, name conflicts, and listings.
+- [Input discovery](docs/input-discovery.md): tool inputs and Bash syntax that trigger discovery.
+- [Invalid notice metadata](docs/loading.md#invalid-notice-metadata) and [invalid listing metadata](docs/skills.md#invalid-listing-metadata): handling notices or listings with invalid metadata.
+- [Glossary](GLOSSARY.md): definitions for terms such as scope, read marker, notice, and skill listing.
+- [Persisted contracts](docs/pi-compatibility.md#persisted-contracts): decoding notices or listings in a display extension.
+- [Test coverage](docs/testing.md) and [Pi compatibility](docs/pi-compatibility.md): adapter policy, selection, skill search, refresh, and host contracts.
+- [pi-tool-display adapter checks](../pi-tool-display/src/adapters/pi-nested-instructions/README.md#validation): checks for notice and listing presentation.

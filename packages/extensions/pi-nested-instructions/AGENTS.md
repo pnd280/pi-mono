@@ -2,6 +2,4 @@
 
 ## References
 
-| When you…                       | Read                                                |
-| ------------------------------- | --------------------------------------------------- |
-| Change discovery or persistence | [Session lifetime](docs/design.md#session-lifetime) |
+For discovery and persistence behaviour across a session, see [session lifetime](docs/design.md#session-lifetime).

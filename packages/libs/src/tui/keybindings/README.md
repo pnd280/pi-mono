@@ -15,9 +15,7 @@ Extension settings accept user-typed shortcuts that must match Pi's canonical fo
 - `requireCancelKey(label, view, shadowedBy?)` throws a `MissingCancelKeyError` when `label`, the view's resolved cancel label, is `undefined`. Its message says that `view` needs a `tui.select.cancel` key other than **Ctrl+C**, not used by `shadowedBy` when given, and to `/reload` after the fix.
 - `KeyControls.navigationHints` combines the labels of a paired up and down action into hints. Two available keys share one hint, and arrow keys with the same modifiers show as `↑↓` or, for example, `Shift+↑↓`. A missing key gives its direction an "unavailable" hint, so remapped or unbound keys are never shown as arrows.
 
-| When you…                                                           | Read                                                                          |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Need to know why a key is skipped, or bind the plus key or a symbol | [Keybinding overlap and Pi dispatch limits](../../../docs/tui-keybindings.md) |
+For why a key is skipped, or how to bind the plus key or a symbol, see [keybinding overlap and Pi dispatch limits](../../../docs/tui-keybindings.md).
 
 ## Usage
 

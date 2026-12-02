@@ -82,11 +82,9 @@ Each ID is at most 4,096 Unicode code points, and the whole settings file is lim
 
 ## Docs
 
-| When you…                                                               | Read                                                |
-| ----------------------------------------------------------------------- | --------------------------------------------------- |
-| Edit layouts as JSON, or need scope rules, row entries, and every limit | [Widget settings and layouts](docs/settings.md)     |
-| Want to know how empty widgets, image widgets, and alignment render     | [How rows render](docs/settings.md#how-rows-render) |
-| Want to know what the git changes item counts and when it updates       | [Git changes](docs/settings.md#git-changes)         |
-| Change menu or layout behaviour                                         | [Terminal validation](docs/validation.md)           |
-| Decide where a test belongs                                             | [Test coverage](docs/testing.md)                    |
-| Upgrade Pi                                                              | [Compatibility checklist](docs/pi-compatibility.md) |
+- [Widget settings and layouts](docs/settings.md): JSON layouts, scope rules, row entries, and every limit.
+- [How rows render](docs/settings.md#how-rows-render): empty widgets, image widgets, and alignment.
+- [Git changes](docs/settings.md#git-changes): what the git changes item counts and when it updates.
+- [Terminal validation](docs/validation.md): manual checks for menu and layout behaviour.
+- [Test coverage](docs/testing.md): invariants and test placement.
+- [Compatibility checklist](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

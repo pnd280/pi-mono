@@ -72,9 +72,7 @@ Other extensions can add to a _counter_, such as delegated tasks, during the act
 
 ## Docs
 
-| When you…                                                                                    | Read                                                                             |
-| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Want to know how each summary value is measured and when it is left out                      | [Summary fields](docs/summary-fields.md)                                         |
-| Emit milestones or counters: the event channels, payload limits, and which run an emit joins | [Milestones and counters for extension authors](docs/milestones-and-counters.md) |
-| Change tests or check TUI changes by hand                                                    | [Test coverage](docs/testing.md)                                                 |
-| Upgrade Pi or change how runs are observed                                                   | [Pi compatibility](docs/pi-compatibility.md)                                     |
+- [Summary fields](docs/summary-fields.md): how each summary value is measured and when it is left out.
+- [Milestones and counters for extension authors](docs/milestones-and-counters.md): event channels, payload limits, and which run an emit joins.
+- [Test coverage](docs/testing.md): invariants, test placement, and manual TUI checks.
+- [Pi compatibility](docs/pi-compatibility.md): run observation contracts to verify when upgrading Pi.

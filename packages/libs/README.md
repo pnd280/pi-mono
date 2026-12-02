@@ -50,6 +50,4 @@ Each library has its own effects; none makes network requests.
 
 ## Validation
 
-| When you…                             | Read                                                         |
-| ------------------------------------- | ------------------------------------------------------------ |
-| Upgrade Pi or check a host assumption | [Pi compatibility for maintainers](docs/pi-compatibility.md) |
+See [Pi compatibility for maintainers](docs/pi-compatibility.md) for host assumptions to check when upgrading Pi.

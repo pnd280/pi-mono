@@ -11,10 +11,8 @@ Treat every change as greenfield: make breaking changes directly, and delete wha
 
 ## Task references
 
-| When you…                                                                                                          | Read                                                       |
-| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| Implement or refactor behaviour, or share it between packages                                                      | [Code organisation and reuse](docs/agents/architecture.md) |
-| Run checks, edit TypeScript or tooling, configure packages, or update dependencies                                 | [Development](docs/development.md)                         |
-| Change Pi behaviour or use Pi APIs: patch Pi, gate a host hook, name a custom entry or message, or notify the user | [Pi API contracts](docs/agents/pi-apis.md)                 |
-| Validate configuration, persisted JSON, external data, or tool parameters                                          | [Runtime validation](docs/agents/runtime-validation.md)    |
-| Write or edit docs, including `AGENTS.md`                                                                          | [Documentation conventions](docs/documentation.md)         |
+- [Code organisation and reuse](docs/agents/architecture.md): implementing or refactoring behaviour, or sharing it between packages.
+- [Development](docs/development.md): running checks, editing TypeScript or tooling, configuring packages, or updating dependencies.
+- [Pi API contracts](docs/agents/pi-apis.md): changing Pi behaviour or using Pi APIs (patching Pi, gating a host hook, naming a custom entry or message, or notifying the user).
+- [Runtime validation](docs/agents/runtime-validation.md): validating configuration, persisted JSON, external data, or tool parameters.
+- [Documentation conventions](docs/documentation.md): writing or editing docs, including `AGENTS.md`.

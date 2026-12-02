@@ -32,9 +32,9 @@ The join callback receives an envelope with the protocol version, the shared sta
 - The first participant that becomes live while another version is live warns once for the runtime.
 - Without shared work, each participant does only its own work in its own handlers, at its place in Pi's load order.
 
-| When you check what changes after a mismatch in… | Read                                                                                     |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| Lifecycle                                        | [Lifecycle version mismatch](../lifecycle/phases.md#version-mismatch)                    |
-| Input chain                                      | [Input-chain version mismatch](../input-chain/order.md#version-mismatch)                 |
-| Prompt parts                                     | [Prompt-part version mismatch](../prompt-parts/order.md#version-mismatch)                |
-| Working message                                  | [Working-message version mismatch](../working-message/command-owner.md#version-mismatch) |
+Coordinator-specific behaviour after a mismatch:
+
+- [Lifecycle version mismatch](../lifecycle/phases.md#version-mismatch)
+- [Input-chain version mismatch](../input-chain/order.md#version-mismatch)
+- [Prompt-part version mismatch](../prompt-parts/order.md#version-mismatch)
+- [Working-message version mismatch](../working-message/command-owner.md#version-mismatch)

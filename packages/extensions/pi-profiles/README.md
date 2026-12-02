@@ -115,15 +115,13 @@ Here `~/.pi/agent/profiles/plan.md` contains the instructions for the `plan` pro
 
 ## Docs
 
-| When you…                                                                             | Read                                                     |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Need the merge rules, every limit, or the warnings for invalid settings               | [Profile settings](docs/configuration.md)                |
-| Want the exact effect of a switch, of no profile, or why a switch fails               | [Profile switches](docs/switching.md)                    |
-| Use `*` patterns, `defer`, groups, MCP tools, or `tool_search`                        | [Profile tools](docs/tools.md)                           |
-| Define MCP servers in a profile                                                       | [Profile MCP servers](docs/tools.md#profile-mcp-servers) |
-| Turn sets of MCP servers on and off with any profile                                  | [MCP presets](docs/tools.md#mcp-presets)                 |
-| Use the `/profile` menu and its tool states                                           | [Profile menu](docs/menu.md)                             |
-| Resume, fork, use `/tree` or `/reload`, or start with a profile                       | [Profiles across sessions](docs/sessions.md)             |
-| Change how a selection resolves, searches, or restores tools, or how MCP presets work | [Profiles internals](docs/internals.md)                  |
-| Check what the tests protect                                                          | [Testing](docs/testing.md)                               |
-| Upgrade Pi                                                                            | [Pi compatibility](docs/pi-compatibility.md)             |
+- [Profile settings](docs/configuration.md): merge rules, limits, and warnings for invalid settings.
+- [Profile switches](docs/switching.md): effects of switching, using no profile, and switch failures.
+- [Profile tools](docs/tools.md): `*` patterns, `defer`, groups, MCP tools, and `tool_search`.
+- [Profile MCP servers](docs/tools.md#profile-mcp-servers): defining MCP servers in a profile.
+- [MCP presets](docs/tools.md#mcp-presets): toggling sets of MCP servers alongside any profile.
+- [Profile menu](docs/menu.md): the `/profile` menu and its tool states.
+- [Profiles across sessions](docs/sessions.md): resume, fork, `/tree`, `/reload`, and starting with a profile.
+- [Profiles internals](docs/internals.md): tool resolution, search, restoration, and MCP preset mechanics.
+- [Testing](docs/testing.md): invariants and test coverage.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

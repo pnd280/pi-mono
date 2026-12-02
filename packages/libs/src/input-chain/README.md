@@ -13,11 +13,11 @@ Pi passes input through `input` handlers in extension load order, so an extensio
 
 Each callback receives a fresh event object and the context of the emission. An error in an observer or transform is [reported](../coordination/README.md#errors), and the chain continues with the previous text.
 
-| When you…                                                   | Read                                            |
-| ----------------------------------------------------------- | ----------------------------------------------- |
-| Choose a transform rank or check which extensions take part | [Recommended ranks](order.md#recommended-ranks) |
-| Debug where the chain runs among Pi's `input` handlers      | [Chain placement](order.md#chain-placement)     |
-| Check what changes when two library versions meet           | [Version mismatch](order.md#version-mismatch)   |
+More detail in [order.md](order.md):
+
+- [Recommended ranks](order.md#recommended-ranks): transform ranks and participating extensions.
+- [Chain placement](order.md#chain-placement): where the chain runs among Pi's `input` handlers.
+- [Version mismatch](order.md#version-mismatch): behaviour when two library versions meet.
 
 ## Usage
 

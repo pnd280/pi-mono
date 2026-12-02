@@ -6,9 +6,7 @@
 
 ## References
 
-| When you change…                                        | Read                                                 |
-| ------------------------------------------------------- | ---------------------------------------------------- |
-| Patterns, `defer`, groups, or the menu's change preview | [Tool resolution](docs/internals.md#tool-resolution) |
-| The extension's `tool_search`                           | [Tool search](docs/internals.md#tool-search)         |
-| Resume, `/fork`, `/tree`, or `/reload` handling         | [Restoration](docs/internals.md#restoration)         |
-| The editor label                                        | [Editor](docs/internals.md#editor)                   |
+- [Tool resolution](docs/internals.md#tool-resolution): patterns, `defer`, groups, and the menu's change preview.
+- [Tool search](docs/internals.md#tool-search): the extension's `tool_search` implementation.
+- [Restoration](docs/internals.md#restoration): resume, `/fork`, `/tree`, and `/reload` handling.
+- [Editor](docs/internals.md#editor): the editor label.

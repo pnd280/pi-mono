@@ -84,11 +84,9 @@ To turn off automatic naming in a trusted project, set `"autoTitle": false` in i
 
 ## Docs
 
-| When you…                                                                            | Read                                                         |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| Want the exact rules for `persist` and `create-empty-child`, or a busy agent         | [Session operations](docs/sessions.md)                       |
-| Pass a parent by ID, or combine `--parent-session` with other session options        | [Parent lookup](docs/sessions.md#parent-lookup-from-the-cli) |
-| Use a custom session directory                                                       | [Session directories](docs/sessions.md#session-directories)  |
-| Want to know what text is sent, what cancels naming, or use print, JSON, or RPC mode | [Automatic naming](docs/naming.md)                           |
-| Run or change the tests                                                              | [Testing](docs/testing.md)                                   |
-| Upgrade Pi                                                                           | [Pi compatibility](docs/pi-compatibility.md)                 |
+- [Session operations](docs/sessions.md): exact rules for `persist`, `create-empty-child`, and busy agents.
+- [Parent lookup](docs/sessions.md#parent-lookup-from-the-cli): passing a parent by ID and combining `--parent-session` with other session options.
+- [Session directories](docs/sessions.md#session-directories): custom session directory handling.
+- [Automatic naming](docs/naming.md): what text is sent, what cancels naming, and print, JSON, and RPC mode behaviour.
+- [Testing](docs/testing.md): running and changing tests.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

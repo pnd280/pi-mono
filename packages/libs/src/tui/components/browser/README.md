@@ -19,12 +19,12 @@ Extensions that let a user pick from a collection need searchable sections, sele
 - The browser aborts the activation signal on reactivation or final closure, not on remount.
 - The [layout policy](layout.ts) chooses inline or overlay presentation.
 
-| When you…                                                        | Read                                                                                         |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Need the loading delay or the controls available while pending   | [Searches and pending actions](../../../../docs/tui-browser.md#searches-and-pending-actions) |
-| Size `details` or add a preview                                  | [Details and preview](../../../../docs/tui-browser.md#details-and-preview)                   |
-| Remap keys, or debug key precedence and small-terminal behaviour | [Browser keys](../../../../docs/tui-browser.md#keys)                                         |
-| Need the exact cancel and close rules                            | [Cancellation](../../../../docs/tui-browser.md#cancellation)                                 |
+More detail in [tui-browser.md](../../../../docs/tui-browser.md):
+
+- [Searches and pending actions](../../../../docs/tui-browser.md#searches-and-pending-actions): loading delay and controls available while pending.
+- [Details and preview](../../../../docs/tui-browser.md#details-and-preview): sizing `details` and adding a preview.
+- [Browser keys](../../../../docs/tui-browser.md#keys): remapped keys, key precedence, and small-terminal behaviour.
+- [Cancellation](../../../../docs/tui-browser.md#cancellation): exact cancel and close rules.
 
 ## Usage
 

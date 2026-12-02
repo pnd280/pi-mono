@@ -6,7 +6,5 @@
 
 ## References
 
-| When you…                                                | Read                                                                                      |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Change filesystem code                                   | [Private-file integration](src/private-files/README.md).                                  |
-| Run checks, or change clipboard, interaction, or privacy | [Validation](docs/validation.md), including the conditional terminal and platform checks. |
+- [Private-file integration](src/private-files/README.md): filesystem storage and transaction contracts.
+- [Validation](docs/validation.md): checks, including conditional terminal and platform scenarios for clipboard, interaction, and privacy changes.
