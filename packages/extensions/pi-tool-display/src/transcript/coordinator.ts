@@ -170,8 +170,7 @@ export class TranscriptCoordinator implements TranscriptView {
         existing.reference.toolCallId !== reference.toolCallId ||
         existing.reference.messageEntryId !== reference.messageEntryId;
       if (referenceChanged) existing.reference = reference;
-      this.rawArgs.set(existing, args);
-      if (this.validate(existing, validated) || renamed) this.changed(existing);
+      if (this.validate(existing, validated, args) || renamed) this.changed(existing);
 
       return existing;
     }
@@ -214,19 +213,17 @@ export class TranscriptCoordinator implements TranscriptView {
     if (!call) return;
     const adapterChanged = call.adapter.id !== adapter.id;
     if (adapterChanged) call.adapter = adapter;
-    if (this.validate(call, validated) || adapterChanged) this.changed(call);
+    if (this.validate(call, validated, this.rawArgs.get(call)) || adapterChanged)
+      this.changed(call);
   }
-  private validate(call: MutableCall, validated: ValidatedArgs): boolean {
-    const args = validated(call.name, this.rawArgs.get(call));
-
-    if (args === call.args && typeof args === "object" && args !== null) {
-      this.interpretations.delete(call);
-
-      return true;
-    }
-
-    if (isDeepStrictEqual(call.args, args)) return false;
+  private validate(call: MutableCall, validated: ValidatedArgs, raw: unknown): boolean {
+    const borrowed =
+      call.args === this.rawArgs.get(call) && typeof call.args === "object" && call.args !== null;
+    this.rawArgs.set(call, raw);
+    const args = validated(call.name, raw);
+    if (!borrowed && isDeepStrictEqual(call.args, args)) return false;
     call.args = args;
+    this.interpretations.delete(call);
 
     return true;
   }
