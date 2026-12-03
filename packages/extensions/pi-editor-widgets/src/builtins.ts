@@ -194,6 +194,10 @@ export function builtinText(
       "builtin:session-title",
       theme.fg("dim", compactDisplayText(session.sessionManager.getSessionName() ?? ""))
     ],
+    [
+      "builtin:no-session",
+      session.sessionManager.isPersisted() ? "" : theme.fg("warning", "\u{F1643}")
+    ],
     ["builtin:tokens", theme.fg("dim", tokens(session, tokensDisplay))],
     ["builtin:context", context(session, theme, contextDisplay)],
     ["builtin:model", theme.fg("dim", compactDisplayText(modelText))]

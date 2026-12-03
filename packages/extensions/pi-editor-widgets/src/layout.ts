@@ -9,7 +9,7 @@ const widgetIdSchema = z
   .max(4096)
   .regex(/^(?:builtin:.+|(?:widget|status):.*)$/su);
 
-const defaultHidden = ["builtin:git-changes"];
+const defaultHidden = ["builtin:git-changes", "builtin:no-session"];
 const maxHidden = 10000;
 
 const itemSchema = z.union([z.literal("separator"), z.literal("flex"), widgetIdSchema]);

@@ -39,25 +39,25 @@ A project layout replaces the entire global layout; the two are never merged.
 
 Each region is a list of rows, and each row is a list of these entries:
 
-| Entry                 | Meaning                                                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `widget:<native-key>` | A widget registered with `setWidget()`.                                                                            |
-| `status:<native-key>` | A status registered with `setStatus()`.                                                                            |
-| `builtin:<name>`      | Built-in footer information: `cwd`, `git-branch`, `git-changes`, `session-title`, `tokens`, `context`, or `model`. |
-| `separator`           | A divider.                                                                                                         |
-| `flex`                | Right-aligns the group that follows.                                                                               |
+| Entry                 | Meaning                                                                                                                          |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `widget:<native-key>` | A widget registered with `setWidget()`.                                                                                          |
+| `status:<native-key>` | A status registered with `setStatus()`.                                                                                          |
+| `builtin:<name>`      | Built-in footer information: `cwd`, `git-branch`, `git-changes`, `session-title`, `no-session`, `tokens`, `context`, or `model`. |
+| `separator`           | A divider.                                                                                                                       |
+| `flex`                | Right-aligns the group that follows.                                                                                             |
 
 - To hide something, list it in `hidden`. An empty region doesn't hide unlisted or future registrations.
 - Unlisted widgets get their own rows at the end of the region that their extension requested, sorted by ID in code unit order, whatever the locale. Unlisted statuses share one footer row, also sorted by ID in code unit order.
 - Unknown IDs keep their positions, so a widget reappears where you put it once its extension loads.
 - A row can contain each ID once and at most one `flex`. The same ID can appear in several rows, but an ID in `hidden` can't also be placed.
-- The default layout leaves the regions above and below the editor empty. Its first footer row shows `builtin:cwd`, `builtin:git-branch`, and `builtin:session-title`, with dividers between them. Its second footer row shows `builtin:tokens`, a divider, and `builtin:context`, then `builtin:model` right-aligned by `flex`. It hides `builtin:git-changes`.
-- Unlisted built-ins appear together in their default footer groups. Unlisted `builtin:git-changes` stays hidden.
+- The default layout leaves the regions above and below the editor empty. Its first footer row shows `builtin:cwd`, `builtin:git-branch`, and `builtin:session-title`, with dividers between them. Its second footer row shows `builtin:tokens`, a divider, and `builtin:context`, then `builtin:model` right-aligned by `flex`. It hides `builtin:git-changes` and `builtin:no-session`.
+- Unlisted built-ins appear together in their default footer groups. Unlisted `builtin:git-changes` and `builtin:no-session` stay hidden.
 
 ## Limits
 
 - Each region holds at most 1,000 rows, and each row at most 1,000 entries.
-- `hidden` holds at most 10,000 IDs, not counting `builtin:git-changes`, and each ID is at most 4,096 Unicode code points.
+- `hidden` holds at most 10,000 IDs, not counting `builtin:git-changes` and `builtin:no-session`, and each ID is at most 4,096 Unicode code points.
 - The complete settings file, including unrelated settings, is limited to 1 MiB on read and after save formatting. An oversized file warns and falls back to the next scope. A save that exceeds the limit fails and keeps the draft.
 
 ## How rows render

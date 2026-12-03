@@ -82,7 +82,11 @@ it("retains a draft after a failed save and applies it once a retry succeeds", a
     rmdirSync(`${settings.paths.global}.lock`);
     menu.handleInput(save);
     expect(plain(menu.render(200))).not.toMatch(/global(\*| \(not set\))/);
-    expect(settings.load().global?.hidden).toEqual(["builtin:git-changes", "widget:one"]);
+    expect(settings.load().global?.hidden).toEqual([
+      "builtin:git-changes",
+      "builtin:no-session",
+      "widget:one"
+    ]);
     expect(settings.load().global?.aboveEditor.flat()).not.toContain("widget:one");
     expect(plain(fixture.host.widgetContainerAbove.render(80))).not.toContain("NATIVE");
   } finally {
@@ -133,9 +137,7 @@ it("previews drafts live in the actual regions and restores the saved layout on 
     menu.handleInput(enter);
     menu.handleInput("a");
     menu.handleInput("a");
-    menu.handleInput(down);
-    menu.handleInput(down);
-    menu.handleInput(down);
+    select(menu, "moving");
     menu.handleInput(enter);
     expect(footer()).toContain("LIVE WIDGET");
     expect(above()).toBe("");
@@ -188,7 +190,7 @@ it.each(["global", "inherited project"])(
       menu.handleInput(remove);
       menu.handleInput(save);
       const saved = settings.load()[scope === "global" ? "global" : "project"];
-      expect(saved?.hidden).toEqual(["builtin:git-changes", "status:middle"]);
+      expect(saved?.hidden).toEqual(["builtin:git-changes", "builtin:no-session", "status:middle"]);
       expect(saved?.footer[2]).toContain("status:first");
       expect(saved?.footer[2]).toContain("status:last");
     } finally {
@@ -242,7 +244,11 @@ it("keeps a nested row anchored when a preceding native row moves away", async (
     fixture.ui.setWidget("first", ["MOVED"], { placement: "belowEditor" });
     menu.handleInput(remove);
     menu.handleInput(save);
-    expect(settings.load().global?.hidden).toEqual(["builtin:git-changes", "widget:second"]);
+    expect(settings.load().global?.hidden).toEqual([
+      "builtin:git-changes",
+      "builtin:no-session",
+      "widget:second"
+    ]);
     expect(settings.load().global?.aboveEditor).toEqual([[], ["widget:third"]]);
   } finally {
     coordinator.dispose();

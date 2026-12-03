@@ -43,6 +43,10 @@ Regular mode shows full token details and, when known, context percentages. In f
 
 The optional "Git changes" item shows the lines added and removed by unstaged and by staged changes, and the number of untracked files. To show it, and for what it counts and when it updates, read [git changes](docs/settings.md#git-changes).
 
+### No session
+
+The optional "No session" item shows a crossed-out floppy disk icon (`󱙃`, U+F1643) in the warning colour while session saving is off, for example after starting Pi with `--no-session`. It shows nothing while saving is on. The icon needs a [Nerd Font](https://www.nerdfonts.com/); other fonts show a placeholder box. It stays hidden until you add it to a row with `/widgets`.
+
 ## Configuration
 
 Most users edit layouts with `/widgets`. To edit a layout as JSON, put the `ext.pi-editor-widgets` section in Pi's global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json`), in `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust), or in both. A project layout replaces the whole global layout; the two are never merged. A project without a layout inherits the saved global layout. The extension reads layouts again on session start, on `/reload`, and when you open `/widgets`.
@@ -58,12 +62,12 @@ This example shows every field. Remove the comments before you copy it, because 
       "aboveEditor": [],
       // Rows below the editor, with the same entries and limits. Default: no rows.
       "belowEditor": [["widget:git-status"]],
-      // Footer rows, with the same entries and limits. A row has each ID once and at most one "flex". Built-in names: cwd, git-branch, git-changes, session-title, tokens, context, and model. Default: cwd, git-branch, and session-title, then tokens and context with model right-aligned.
+      // Footer rows, with the same entries and limits. A row has each ID once and at most one "flex". Built-in names: cwd, git-branch, git-changes, session-title, no-session, tokens, context, and model. Default: cwd, git-branch, and session-title, then tokens and context with model right-aligned.
       "footer": [
         ["builtin:cwd", "separator", "builtin:git-branch"],
         ["builtin:tokens", "separator", "builtin:context", "flex", "builtin:model"]
       ],
-      // IDs to show nowhere. Up to 10,000 unique IDs, not counting builtin:git-changes, that are not placed in a row. Default: builtin:git-changes.
+      // IDs to show nowhere. Up to 10,000 unique IDs, not counting builtin:git-changes and builtin:no-session, that are not placed in a row. Default: builtin:git-changes and builtin:no-session.
       "hidden": ["builtin:session-title", "builtin:git-changes"]
     }
   }

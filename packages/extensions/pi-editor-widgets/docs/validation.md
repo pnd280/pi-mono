@@ -95,6 +95,16 @@ Setup: use a disposable Git repository with an unstaged edit to one tracked file
 | Start Pi outside a repository with the item placed.                                                                                                         | The item shows nothing, and no warning appears.                                                                     |
 | Return to the repository with the item placed. Remove every copy in `/widgets`, save, and close the menu. Then edit and stage a file from another terminal. | The trace shows no new `git rev-parse`, `git diff`, or `git ls-files` command.                                      |
 
+## No session
+
+Setup: use a terminal with a Nerd Font. Start Pi with `--no-session` and the default layout.
+
+| Do                                                                                      | Expect                                                                                  |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Inspect the footer.                                                                     | The footer has no no-session icon.                                                      |
+| Open `/widgets`, add a separator and "No session" at the end of a footer row, and save. | The row ends with a divider and the crossed-out floppy disk icon in the warning colour. |
+| Start Pi without `--no-session` in the same layout.                                     | The item and its divider take no space.                                                 |
+
 ## Context widget
 
 Setup: start Pi in fullscreen with a session that has known context usage and automatic compaction enabled. Each click toggles between compact and verbose display; fullscreen starts compact.
