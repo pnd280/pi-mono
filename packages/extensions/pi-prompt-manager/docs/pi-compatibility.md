@@ -50,7 +50,7 @@ The [editor host mapping](../src/index.ts) and the [source refusal](../src/manag
 
 ## Limitations
 
-[Native-only clipboard transport](../src/clipboard.ts), private storage, and capture exclusions are deliberate policies. Keep them when considering new host APIs or clipboard helpers.
+[Native-only clipboard transport](../src/clipboard.ts), private storage, and capture exclusions are deliberate policies.
 
 Like the clipboard commands of Pi 1.5.2 to 1.7.0 (`utils/clipboard-command.js`), the native clipboard transport starts its helpers from `/`, because WSL cannot start `powershell.exe` when the path of the current directory is longer than the Windows `MAX_PATH` limit. If Pi changes that rule, compare the transport with it.
 

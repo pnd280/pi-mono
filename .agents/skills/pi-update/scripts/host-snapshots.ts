@@ -6,7 +6,7 @@ const snapshots = new Map<string, string[]>(hosts.map((name) => [name, []]));
 let inSnapshots = false;
 let entries = 0;
 
-for (const line of readFileSync(lockfile, "utf8").split(/\r?\n/)) {
+for (const line of readFileSync(lockfile, "utf8").split("\n")) {
   if (/^\S/.test(line)) {
     inSnapshots = line === "snapshots:";
     continue;

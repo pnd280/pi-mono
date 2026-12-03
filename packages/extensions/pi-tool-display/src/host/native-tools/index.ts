@@ -126,7 +126,7 @@ class NativeTools {
     let subscribed = true;
 
     return {
-      isNative: (session: AgentSession, name: string, tool?: ToolInfo) =>
+      isNative: (session: AgentSession, name: string, tool: ToolInfo | undefined) =>
         this.isNative(session, name, tool),
       bind: (session: AgentSession) => this.bind(session),
       bindSessionManager: (manager: ExtensionContext["sessionManager"]) => {
@@ -157,7 +157,7 @@ class NativeTools {
     }
   }
 
-  private isNative(session: AgentSession, name: string, tool?: ToolInfo): boolean {
+  private isNative(session: AgentSession, name: string, tool: ToolInfo | undefined): boolean {
     if (nativeSession(session)._baseToolsOverride !== undefined) return false;
     const current = session.getToolDefinition(name);
     const construction = this.sessions.get(session);
@@ -172,9 +172,8 @@ class NativeTools {
       )
     )
       return false;
-    const info = tool ?? session.getAllTools().find((candidate) => candidate.name === name);
 
-    return info?.sourceInfo.source === "builtin";
+    return tool?.sourceInfo.source === "builtin";
   }
 
   private bind(session: AgentSession): void {

@@ -86,12 +86,11 @@ function readTextFile(path: string, setting: "compactionInstructionsFile" | "doc
 
 export function loadCompactConfig(
   cwd: string,
-  { projectTrusted = false, agentDir }: { projectTrusted?: boolean; agentDir?: string } = {}
+  { projectTrusted }: { projectTrusted: boolean }
 ): CompactConfig & { docs?: string; statusStep?: number } {
-  const [global, project] = readScopedSections(
-    { cwd, projectTrusted, agentDir },
-    "ext.pi-smart-compact"
-  ).map(readSection);
+  const [global, project] = readScopedSections({ cwd, projectTrusted }, "ext.pi-smart-compact").map(
+    readSection
+  );
   const { compactionInstructionsFile, docs, statusStep, ...config } = { ...global, ...project };
 
   return {

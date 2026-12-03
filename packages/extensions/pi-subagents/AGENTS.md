@@ -23,7 +23,6 @@ Before you change a module's behaviour, read its ADR in the [decision record ind
 ## Boundaries
 
 - Talk to [children](GLOSSARY.md#tasks-and-processes) through `ChildConnection`. Pi's `RpcClient` stays out: it cannot answer child dialogs or stop process trees, and its environment merging breaks fixture isolation.
-- `ChildRun` spawns Pi, owns the RPC connection and timers, and stops the process tree directly, without a transport port. See [ADR 0004](docs/adr/0004-no-child-transport-seam.md).
 - [index.ts](src/index.ts) only maps Pi events, tools, and commands to the [session binding](GLOSSARY.md#tasks-and-processes). Tools and commands get the current binding at each use and keep no reference. Views belong to one binding and are disposed with it.
 - Register the tools and the open-event listener in the extension factory. A later registration sets only the session's docs, template list, delivery text, and `hidden` or `model-only` exposure, and runs only when one of them changed since the last registration. The [registration contracts](docs/pi-compatibility.md#extension-ui-and-registration) give the `--tools` reasons.
 - Add a child's [result instructions](docs/children.md#result-instructions) only through the [prompt part](../../libs/src/prompt-parts/README.md) at rank `300`, which keeps the text that Pi and earlier handlers append. Never force `systemPrompt`.

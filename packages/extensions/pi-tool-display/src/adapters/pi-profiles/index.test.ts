@@ -15,7 +15,7 @@ it("keeps profile notice messages unchanged while rendering", () => {
     role: "custom",
     customType: NOTICE_MESSAGE,
     content:
-      "The active profile switched from build to plan (Plan). Follow the updated system prompt and tools. The user did not send this message.",
+      "The active profile switched from build to plan (Plan). The user did not send this message.",
     display: true,
     timestamp: 0,
     details: {

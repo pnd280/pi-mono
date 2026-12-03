@@ -45,10 +45,6 @@ export type TodoWidgetUI = {
   setActivity(text?: string): void;
 };
 
-type TodoWidgetRenderOptions = {
-  collapsed?: boolean;
-};
-
 export class TodoWidget {
   private tui: TodoWidgetTui | undefined;
   private uiCtx: TodoWidgetUI | undefined;
@@ -294,7 +290,7 @@ function prepareTodoPresentation(tasks: readonly Task[]) {
 
   return {
     activity,
-    render(theme: TaskTheme, width: number, options: TodoWidgetRenderOptions = {}): string[] {
+    render(theme: TaskTheme, width: number, options: { collapsed: boolean }): string[] {
       const truncate = (line: string) => truncateToWidth(line, width);
       const lines = [
         truncate(
@@ -304,7 +300,7 @@ function prepareTodoPresentation(tasks: readonly Task[]) {
           )
         )
       ];
-      if (options.collapsed === true) return lines;
+      if (options.collapsed) return lines;
 
       for (const entry of entries) {
         lines.push(renderWidgetEntry({ entry, theme, showIds, truncate }));

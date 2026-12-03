@@ -29,7 +29,6 @@ if (pending.confirm("interrupt")) {
 
 ## Caller responsibilities
 
-- Supply `durationMs` and an `expired` callback. Durations outside 0 through 2,147,483,647 milliseconds throw `RangeError`.
 - Own the confirmed action and its messages.
 - Cancel on selection, collection, or mount changes.
 - Call `dispose()` on closure.

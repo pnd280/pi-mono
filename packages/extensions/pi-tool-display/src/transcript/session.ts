@@ -3,7 +3,6 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type {
   CallReference,
   DisplayCall,
-  DisplayMode,
   NestedFact,
   Outcome,
   SummaryNotice,
@@ -51,7 +50,6 @@ type DisplaySessionOptions = {
   history: HistorySource;
   tools(): ToolSnapshot;
   expanded(): boolean;
-  mode?: DisplayMode;
   append?: ExtensionAPI["appendEntry"] | undefined;
   warn: SavedCallsOptions["warn"];
   savedPaths?: SavedCallsOptions["savedPaths"];
@@ -86,7 +84,6 @@ export class DisplaySession {
   constructor(private options: DisplaySessionOptions) {
     this.coordinator = new TranscriptCoordinator(options.runtime, {
       cwd: options.cwd,
-      ...(options.mode ? { mode: options.mode } : {}),
       onSavedOutputChange: (call) => this.output.refresh(call),
       ...(options.onFailure ? { onFailure: options.onFailure } : {})
     });

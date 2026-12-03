@@ -8,7 +8,7 @@ Extensions that rewrite skill tokens into references let users choose the refere
 
 - The format is the `expansionFormat` field of the top-level `key` section, such as `ext.pi-skills`.
 - A valid format from the current directory's project settings wins, then a valid global format, then `defaultSkillReferenceFormat` from [`@pi-mono/utils/skill-reference`](../../../utils/src/skill-reference.ts).
-- Project settings apply only when `projectTrusted` is true; it defaults to false. Settings in parent directories never apply.
+- Project settings apply only when `projectTrusted` is true. Settings in parent directories never apply.
 - An unreadable file, a section that is not an object, a section with unknown keys, and a format that fails `skillReferenceFormatSchema` are ignored without a warning.
 - Loads never write.
 

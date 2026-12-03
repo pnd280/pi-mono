@@ -50,6 +50,5 @@ export default function styleExtension(pi: ExtensionAPI) {
 - Join once during the extension factory, with a stable ID such as the package name.
 - Return only your own text from a part. The coordinator adds the separator and keeps existing text.
 - Hold work that must finish before the prompt is built, such as a model or profile switch. Handle the held promise's errors yourself.
-- Keep parts synchronous and fast; they run once per run.
 
 Related: the [coordinator protocol](../coordination/README.md) owns liveness, order rules, error reports, and disposal for every coordinator.

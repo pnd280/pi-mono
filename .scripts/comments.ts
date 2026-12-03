@@ -18,17 +18,6 @@ type DirectiveKind =
   | "formatter-ignore"
   | "licence-banner";
 
-type CommentKind = "line" | "block" | "jsdoc";
-
-export type CommentBlock = {
-  comments: SourceComment[];
-  start: number;
-  end: number;
-  kind: CommentKind;
-  directive: DirectiveKind | undefined;
-  ownLine: boolean;
-};
-
 type DirectivePattern = readonly [DirectiveKind, RegExp];
 
 const bodyStartPatterns: readonly DirectivePattern[] = [
@@ -81,55 +70,4 @@ export function deletableComments<Comment extends ParsedComment>(
   return comments
     .filter((comment): comment is Comment & SourceComment => isSourceComment(comment))
     .filter((comment) => directiveKind(comment) === undefined);
-}
-
-function commentKind(comment: SourceComment): CommentKind {
-  if (comment.type === "Line") return "line";
-
-  return comment.value.startsWith("*") ? "jsdoc" : "block";
-}
-
-function occupiesWholeLines(text: string, start: number, end: number): boolean {
-  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
-  const nextNewline = text.indexOf("\n", end);
-  const lineEnd = nextNewline === -1 ? text.length : nextNewline;
-
-  return /^\s*$/.test(text.slice(lineStart, start)) && /^\s*$/.test(text.slice(end, lineEnd));
-}
-
-function continuesLineRun(text: string, block: CommentBlock, next: CommentBlock): boolean {
-  return (
-    block.kind === "line" &&
-    next.kind === "line" &&
-    block.directive === undefined &&
-    next.directive === undefined &&
-    block.ownLine &&
-    next.ownLine &&
-    /^[ \t]*\r?\n[ \t]*$/.test(text.slice(block.end, next.start))
-  );
-}
-
-export function commentBlocks(text: string, comments: readonly ParsedComment[]): CommentBlock[] {
-  const blocks: CommentBlock[] = [];
-
-  for (const comment of comments.filter(isSourceComment)) {
-    const single: CommentBlock = {
-      comments: [comment],
-      start: comment.start,
-      end: comment.end,
-      kind: commentKind(comment),
-      directive: directiveKind(comment),
-      ownLine: occupiesWholeLines(text, comment.start, comment.end)
-    };
-    const previous = blocks.at(-1);
-
-    if (previous && continuesLineRun(text, previous, single)) {
-      previous.comments.push(comment);
-      previous.end = comment.end;
-    } else {
-      blocks.push(single);
-    }
-  }
-
-  return blocks;
 }

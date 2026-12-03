@@ -58,7 +58,6 @@ type RowBudgetOptions = {
 
 function compactRows(rows: readonly string[], options: RowBudgetOptions): string[] {
   const { maxRows, width, notice } = options;
-  if (maxRows < 1 || width < 1) return [];
   if (rows.length <= maxRows) return [...rows];
   const retained = maxRows - 1;
   const head = Math.ceil(retained / 2);
@@ -68,7 +67,7 @@ function compactRows(rows: readonly string[], options: RowBudgetOptions): string
   return [
     ...rows.slice(0, head),
     truncateToWidth(notice(omitted), width, "…"),
-    ...(tail > 0 ? rows.slice(-tail) : [])
+    ...rows.slice(-tail)
   ];
 }
 
@@ -81,23 +80,19 @@ type TextBudgetOptions = {
 
 function compactText(text: string, options: TextBudgetOptions): string[] {
   const { maxRows, width, maxCharacters, notice } = options;
-  if (maxRows < 1 || width < 1) return [];
   if (text.length <= maxCharacters) return compactRows(wrapRows(text, width), options);
   const omission = truncateToWidth(notice(undefined), width, "…");
-  if (maxRows === 1) return [omission];
   const head = Math.ceil((maxRows - 1) / 2),
     tail = Math.floor((maxRows - 1) / 2);
   const prefix = sliceTerminalText(text, 0, Math.ceil(maxCharacters / 2)).text;
-  const suffix = tail
-    ? sliceTerminalText(text, text.length - Math.floor(maxCharacters / 2), text.length, {
-        preserveSgr: true
-      })
-    : undefined;
+  const suffix = sliceTerminalText(text, text.length - Math.floor(maxCharacters / 2), text.length, {
+    preserveSgr: true
+  });
 
   return [
     ...wrapRows(prefix, width).slice(0, head),
     omission,
-    ...(suffix ? wrapRows(suffix.leadingSgr + suffix.text, width).slice(-tail) : [])
+    ...wrapRows(suffix.leadingSgr + suffix.text, width).slice(-tail)
   ];
 }
 

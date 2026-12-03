@@ -11,7 +11,6 @@ An extension that temporarily replaces properties on host objects must restore t
 ### Restoration
 
 - `restore()` reverses a replacement only where the installed value remains. It restores the descriptor, or removes a property that the replacement added.
-- `restore()` skips unrestorable properties without throwing.
 - Held callback references cannot be revoked.
 
 ### Provenance

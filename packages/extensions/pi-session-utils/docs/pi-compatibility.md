@@ -98,7 +98,7 @@ These limits come from Pi behaviour.
 
 ### Startup parent
 
-In Pi 1.4.0 to 1.7.0, the built-in CLI has no option to set a parent for a new or ephemeral session without copying history. The `--parent-session` extension flag uses a scoped prototype hook to set the parent in the live header. If Pi adds the public API that the table below names, use it and keep the checks that reject resumed or non-empty sessions before any model request.
+In Pi 1.4.0 to 1.7.0, the built-in CLI has no option to set a parent for a new or ephemeral session without copying history. The `--parent-session` extension flag uses a scoped prototype hook to set the parent in the live header.
 
 | Private hook                                                                                                 | Features that depend on it                               | Parity | Public API Pi would need                                                                               |
 | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------ |
@@ -126,14 +126,6 @@ Pi 1.5.2 to 1.7.0 accept `--model` provider IDs that contain `/`, such as URL-de
 
 In Pi 1.5.2 to 1.7.0, interactive `ctx.switchSession()` asks how to open a session whose stored working directory no longer exists: continue, fork, or cancel. `/sesh persist` saves the snapshot with the current working directory, so Pi asks only if that directory was removed during the session. Cancel removes the saved file, as before. Fork switches to a copy with a new session ID and keeps the saved file, and the confirmation still names the saved file.
 
-### Copying JSONL
-
-If Pi adds a public API to save in-memory sessions, use it instead of copying JSONL. Keep the branch state, the current session-wide name and labels, lineage, and cleanup after a cancelled switch.
-
 ### Cancellation
 
 Authentication and providers can ignore cancellation of a [title request](../src/auto-title/generate.ts).
-
-### Naming APIs
-
-Compare any new naming APIs with the [source selection and naming policy](naming.md#what-is-sent). Adopting one must keep the text limits, the explicit model choice, and the request side effects.

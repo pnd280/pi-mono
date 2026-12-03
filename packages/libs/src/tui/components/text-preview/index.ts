@@ -122,8 +122,7 @@ export function renderOverflowBorder(
     color(this: void, text: string): string;
   }
 ): string {
-  width = Math.max(0, Math.floor(width));
-  if (!width) return "";
+  if (width < 1) return "";
   const border = new DynamicBorder((text: string) => color(text));
   const label = hidden > 0 ? ` ${direction} ${hidden} more ` : "";
   const labelWidth = visibleWidth(label);

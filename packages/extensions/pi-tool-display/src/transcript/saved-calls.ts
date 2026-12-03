@@ -171,7 +171,6 @@ export class SavedCalls {
   private ended = new Map<DisplayCall, Outcome>();
   private nested = new WeakMap<DisplayCall, Map<string, NestedFact>>();
   private finished = new WeakSet<DisplayCall>();
-  private warned = new Set<string>();
 
   constructor(private options: SavedCallsOptions) {}
 
@@ -233,7 +232,7 @@ export class SavedCalls {
     const value = { entry, toolCallId, ...facts };
     if (parseCallRecord(value)) this.appendRecord(CALL_TYPE, value);
     else
-      this.warn(
+      this.options.warn(
         `call record not saved: it exceeds ${MAX_RECORD_BYTES / 1024} KiB or fails validation.`
       );
   }
@@ -266,13 +265,7 @@ export class SavedCalls {
     try {
       this.options.append?.(type, data);
     } catch {
-      this.warn("call record not saved: the session write failed.");
+      this.options.warn("call record not saved: the session write failed.");
     }
-  }
-
-  private warn(message: string): void {
-    if (this.warned.has(message)) return;
-    this.warned.add(message);
-    this.options.warn(message);
   }
 }

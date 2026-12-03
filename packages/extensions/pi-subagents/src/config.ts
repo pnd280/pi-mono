@@ -215,10 +215,10 @@ function readDocs(paths: readonly string[], warnings: string[]): string {
 
 export function loadConfig(
   cwd: string,
-  { projectTrusted = false, agentDir }: { projectTrusted?: boolean; agentDir?: string } = {}
+  { projectTrusted }: { projectTrusted: boolean }
 ): SubagentsConfig & { docs: string; warnings: string[] } {
   const [globalSection, projectSection] = readScopedSections(
-    { cwd, projectTrusted, agentDir },
+    { cwd, projectTrusted },
     "ext.pi-subagents"
   );
   const global = readSection(globalSection);

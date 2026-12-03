@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 
 import { z } from "zod";
 
@@ -33,18 +33,11 @@ function lineAt(text: string, index: number): number {
   return text.slice(0, index).split("\n").length;
 }
 
-function readMarkdown(file: string): string {
-  return readFileSync(file, "utf8").replace(/\r\n?/g, "\n");
-}
-
 function exists(path: string): boolean {
   if (!existsSync(path)) return false;
-  const local = relative(root, path);
-  if (local === "" || isAbsolute(local) || local === ".." || local.startsWith(`..${sep}`))
-    return true;
   let directory = root;
 
-  for (const segment of local.split(sep)) {
+  for (const segment of relative(root, path).split(sep)) {
     if (!readdirSync(directory).includes(segment)) return false;
     directory = join(directory, segment);
   }
@@ -72,7 +65,7 @@ function anchors(file: string): Set<string> {
   const found = new Set<string>();
   const seen = new Map<string, number>();
 
-  for (const [, heading = ""] of withoutFences(readMarkdown(file)).matchAll(
+  for (const [, heading = ""] of withoutFences(readFileSync(file, "utf8")).matchAll(
     /^#{1,6}\s+(.+?)\s*#*$/gm
   )) {
     const slug = heading
@@ -104,11 +97,9 @@ function typeScriptFiles(directory: string, pattern: RegExp): string[] {
 
   if (cached) return cached;
 
-  const files = existsSync(directory)
-    ? readdirSync(directory, { recursive: true, encoding: "utf8" })
-        .filter((file) => pattern.test(file) && !file.split(sep).includes("node_modules"))
-        .map((file) => join(directory, file))
-    : [];
+  const files = readdirSync(directory, { recursive: true, encoding: "utf8" })
+    .filter((file) => pattern.test(file))
+    .map((file) => join(directory, file));
   typeScriptCache.set(key, files);
 
   return files;
@@ -383,7 +374,7 @@ function checkConventions(text: string, name: string): string[] {
 }
 
 function checkFile(file: string): string[] {
-  const text = readMarkdown(file);
+  const text = readFileSync(file, "utf8");
   const name = relative(root, file);
   const problems = [...checkPrototypeNames(file, text, name), ...checkConventions(text, name)];
 
@@ -440,7 +431,7 @@ function checkExtensionCount(): string[] {
 
 function checkWebsiteExtensions(): string[] {
   const site = "apps/website/src/extensions.ts";
-  const text = readMarkdown(join(root, "README.md"));
+  const text = readFileSync(join(root, "README.md"), "utf8");
   const rows = new Map(
     Array.from(
       text.matchAll(/^\| \[([^\]]+)\]\(packages\/extensions\/\1\/README\.md\) *\| (.+?) *\|$/gm),
@@ -465,7 +456,7 @@ function checkWebsiteExtensions(): string[] {
 
     const readme = `packages/extensions/${name}/README.md`;
 
-    if (sample && !readMarkdown(join(root, readme)).includes(sample.text)) {
+    if (sample && !readFileSync(join(root, readme), "utf8").includes(sample.text)) {
       problems.push(`${site}: ${name} sample is not a literal excerpt of ${readme}`);
     }
   }

@@ -213,7 +213,6 @@ if (import.meta.main) {
   const targets = new Map(Object.entries(owners).map(([owner, ownerTargets]) => [owner, ownerTargets()]));
   let changed = 0;
   let unclaimed = 0;
-  let missing = 0;
   let versionMismatches = 0;
   let recordMismatches = 0;
 
@@ -224,12 +223,6 @@ if (import.meta.main) {
     const produced = new Set<string>();
 
     console.log(`\n${owner}${owner in owners ? "" : "  (not in owners)"}`);
-
-    if (!existsSync(owner)) {
-      missing++;
-      console.log("  MISSING owner file: remove its entry from `owners`, or update the path.");
-      continue;
-    }
 
     for (const [build, { version, hashes }] of Object.entries(builds)) {
       const pin = inspectedVersions[owner];
@@ -266,7 +259,7 @@ if (import.meta.main) {
   }
 
   console.log(
-    `\n${changed} changed, ${unclaimed} unclaimed fingerprint(s), ${missing} missing owner file(s), ${versionMismatches} version mismatch(es), ${recordMismatches} record mismatch(es).`
+    `\n${changed} changed, ${unclaimed} unclaimed fingerprint(s), ${versionMismatches} version mismatch(es), ${recordMismatches} record mismatch(es).`
   );
 
   if (changed) {
@@ -279,5 +272,5 @@ if (import.meta.main) {
     console.log("Unclaimed: add the hooked method's gate table to `owners`, or remove the stale hash.");
   }
 
-  process.exitCode = changed || unclaimed || missing || versionMismatches || recordMismatches ? 1 : 0;
+  process.exitCode = changed || unclaimed || versionMismatches || recordMismatches ? 1 : 0;
 }

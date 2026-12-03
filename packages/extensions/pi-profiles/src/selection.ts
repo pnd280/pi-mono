@@ -190,7 +190,7 @@ function formatNoticeContent(
 ): string {
   const summary = description?.trim();
   const suffix = summary ? ` (${summary})` : "";
-  const tail = "Follow the updated system prompt and tools. The user did not send this message.";
+  const tail = "The user did not send this message.";
 
   switch (details.kind) {
     case "switched": {

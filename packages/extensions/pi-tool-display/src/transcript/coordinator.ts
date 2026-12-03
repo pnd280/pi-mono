@@ -125,21 +125,17 @@ export class TranscriptCoordinator implements TranscriptView {
   private evaluators = new WeakMap<DisplayCall, AdapterEvaluator>();
   private stopAnimation: (() => void) | undefined;
   phase = 0;
-  mode: DisplayMode;
-  summaries: boolean;
+  mode: DisplayMode = "compact";
+  summaries = true;
   constructor(
     readonly runtime: string,
     private options: {
       cwd?: string;
-      mode?: DisplayMode;
-      summaries?: boolean;
       onSavedOutputChange?(call: DisplayCall): void;
       onFailure?: DisplayFailureHandler;
     } = {}
   ) {
     this.cwd = options.cwd ?? process.cwd();
-    this.mode = options.mode ?? "compact";
-    this.summaries = options.summaries ?? true;
   }
   add({
     reference,

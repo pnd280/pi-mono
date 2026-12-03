@@ -6,7 +6,7 @@ Every test is a maintenance cost. Write the minimum: each automated test protect
 
 ## Coverage
 
-Each package's `docs/testing.md` lists its invariants under "Must not regress". That list is the complete scope of the package's unit, integration, and e2e tests. Root fingerprint tooling uses the [Pi-update invariant list](../../.agents/skills/pi-update/references/testing.md#must-not-regress), the comment rule and its baseline use the [comment rule list](../development.md#code-and-tooling), and the release build uses the [release branch list](../development.md#release-branch).
+Each package's `docs/testing.md` lists its invariants under "Must not regress". That list is the complete scope of the package's unit, integration, and e2e tests. Root fingerprint tooling uses the [Pi-update invariant list](../../.agents/skills/pi-update/references/testing.md#must-not-regress), the comment rule uses the [comment rule list](../development.md#code-and-tooling), and the release build uses the [release branch list](../development.md#release-branch).
 
 When you change code:
 
@@ -77,7 +77,7 @@ A consumer lists an invariant for a shared helper only where it could omit a saf
 
 ## Package testing guide
 
-Each package's `docs/testing.md` uses this shape and adds no other sections:
+Each package's `docs/testing.md` uses this shape:
 
 ```md
 # <Package> test coverage for maintainers
@@ -103,7 +103,7 @@ Each package's `docs/testing.md` uses this shape and adds no other sections:
 <Optional: setup line with a launch command, followed by a Do / Expect table. Put a long table in `docs/validation.md`, and link it here.>
 ```
 
-State each invariant as an observable outcome, not as a test name or an implementation detail. List Critical invariants before High ones, within each group when the list has groups. Group invariants under H3 headings or not at all, never under plain-text labels.
+State each invariant as an observable outcome, not as a test name or an implementation detail. Group invariants under H3 headings or not at all, never under plain-text labels.
 
 Write each "Not tested" bullet as a full sentence that names the owner or the reason. Packages with no invariants say so under "Must not regress", and use `vp test run --passWithNoTests`. Omit a "Not tested" bullet that only repeats that there are no invariants, and omit the section when no bullet remains.
 

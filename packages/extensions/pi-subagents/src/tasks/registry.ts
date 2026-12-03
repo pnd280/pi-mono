@@ -71,7 +71,7 @@ export class Tasks {
       invocation: PiInvocation;
       launch(): LaunchContext;
       extension?: string;
-      warn?(message: string): void;
+      warn(message: string): void;
       append(type: string, data: unknown): void;
       send?(message: ChildMessage): void;
     }
@@ -222,7 +222,7 @@ export class Tasks {
   }
 
   private warn = (message: string): void => {
-    if (this.activeBinding) this.options.warn?.(message);
+    if (this.activeBinding) this.options.warn(message);
   };
 
   private report(run: Run, report: RunReport): void {

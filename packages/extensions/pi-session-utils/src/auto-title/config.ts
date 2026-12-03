@@ -22,15 +22,12 @@ export type TitleSettings = { autoTitle: boolean } & (
 
 export function loadTitleConfig(
   cwd: string,
-  { projectTrusted = false, agentDir }: { projectTrusted?: boolean; agentDir?: string } = {}
+  { projectTrusted }: { projectTrusted: boolean }
 ): TitleSettings {
   const titleModels: (z.output<typeof partialSchema> | undefined)[] = [];
   let autoTitle = false;
 
-  for (const section of readScopedSections(
-    { cwd, projectTrusted, agentDir },
-    "ext.pi-session-utils"
-  )) {
+  for (const section of readScopedSections({ cwd, projectTrusted }, "ext.pi-session-utils")) {
     const parsed = section.status === "read" ? sectionSchema.safeParse(section.value) : undefined;
     if (!parsed?.success)
       return {

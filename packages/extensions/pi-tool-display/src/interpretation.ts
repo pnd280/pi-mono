@@ -151,10 +151,7 @@ export class AdapterEvaluator {
     if (this.selected() !== adapter || this.failed === adapter) return;
     this.failed = adapter;
 
-    try {
-      this.onFailure?.(failure);
-    } catch {}
-
+    this.onFailure?.(failure);
     if (change) this.onChange?.();
   }
 }

@@ -56,14 +56,14 @@ type Ended = Pick<JobEndEntry, "outcome" | "exit_code" | "error"> & {
   stated?: true;
 };
 
-export function shellOptions(
-  settings: { shellPath?: unknown; shellCommandPrefix?: unknown },
-  home = homedir()
-): ShellOptions {
+export function shellOptions(settings: {
+  shellPath?: unknown;
+  shellCommandPrefix?: unknown;
+}): ShellOptions {
   const { shellPath, shellCommandPrefix } = settings;
   let path = typeof shellPath === "string" && shellPath ? shellPath : undefined;
   if (path && process.platform === "win32") path = windowsDrivePath(path);
-  if (path) path = expandHomePath(path, home);
+  if (path) path = expandHomePath(path, homedir());
   if (path?.startsWith("file://")) path = fileURLToPath(path);
 
   return {

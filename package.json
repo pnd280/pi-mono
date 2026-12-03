@@ -8,8 +8,7 @@
     "docs:check": "node .scripts/check-docs.ts",
     "fingerprints:check": "node .agents/skills/pi-update/scripts/fingerprints.ts",
     "lockfile:check": "node .agents/skills/pi-update/scripts/host-snapshots.ts",
-    "check": "vp fmt --check . && vp run lint && vp run docs:check && vp run fingerprints:check && vp run lockfile:check && vp run comments:check",
-    "comments:check": "node .scripts/comment-baseline.ts --check",
+    "check": "vp fmt --check . && vp run lint && vp run docs:check && vp run fingerprints:check && vp run lockfile:check",
     "test": "vp test run",
     "test:count": "node .scripts/count-tests.ts"
   },

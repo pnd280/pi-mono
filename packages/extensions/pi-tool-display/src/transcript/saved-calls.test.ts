@@ -346,7 +346,7 @@ it.each([
   }
 );
 
-it("warns once when call entries exceed the size limit, keeping the live facts", () => {
+it("warns when call entries exceed the size limit, keeping the live facts", () => {
   const history = SessionManager.inMemory("/tmp");
   const warn = vi.fn();
   const append = vi.fn();
@@ -373,7 +373,7 @@ it("warns once when call entries exceed the size limit, keeping the live facts",
   }
 
   expect(append).not.toHaveBeenCalled();
-  expect(warn).toHaveBeenCalledExactlyOnceWith(
+  expect(warn).toHaveBeenCalledWith(
     "call record not saved: it exceeds 160 KiB or fails validation."
   );
 });

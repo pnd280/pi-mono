@@ -16,4 +16,4 @@ Supply help text, fixture creation, directory descriptions, and a `launch` callb
 
 Select offline providers and resource flags in the consumer. [Pi launch preparation](../pi-process/README.md) supplies isolated directories and environment settings but does not restrict filesystem access or tool execution.
 
-Own the scenarios, and wait for processes to exit before you remove directories. The [prompt-manager](../../../../extensions/pi-prompt-manager/validation/workspace.ts) and [tool-display](../../../../extensions/pi-tool-display/validation/workspace.ts) launch configurations are examples.
+Own the scenarios. The [prompt-manager](../../../../extensions/pi-prompt-manager/validation/workspace.ts) and [tool-display](../../../../extensions/pi-tool-display/validation/workspace.ts) launch configurations are examples.

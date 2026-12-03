@@ -35,7 +35,7 @@ export function bindRowChrome(
   options: {
     active: () => boolean;
     theme: () => DisplayTheme | undefined;
-    tail?: () => boolean;
+    tail: () => boolean;
     action?: ((action: DisplayAction) => void) | undefined;
   }
 ): () => void {
@@ -80,7 +80,7 @@ export function bindRowChrome(
       theme,
       summaryLine: (open) => summaryLine(width, theme, open),
       notice,
-      tail: options.tail?.() ?? true
+      tail: options.tail()
     });
     const imageHooks = new OwnedHooks();
 

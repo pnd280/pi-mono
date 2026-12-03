@@ -13,8 +13,6 @@
 
 ## Limitations
 
-Compare new public Pi helpers with the [supported exports](../README.md#usage). Replace local code only when bounds, Unicode units, parsing and failure behaviour, and consumers all agree.
-
 The current host offers these related helpers, and none replaces a module here:
 
 | Pi helper                                                                                          | Why this package keeps its own code                                                                                                                                                                                                                   |

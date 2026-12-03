@@ -181,7 +181,7 @@ export function observeNativeDefinition(
               ...options,
               onData(data) {
                 options.onData(data);
-                ignoreFailure(() => previews.append(data));
+                previews.append(data);
               }
             });
             let outcome: Outcome = "failure";
@@ -197,7 +197,7 @@ export function observeNativeDefinition(
             terminal(aborted ? "cancelled" : "failure", timedOut ? { timedOut: true } : {});
             throw error;
           } finally {
-            ignoreFailure(() => previews.finish());
+            previews.finish();
           }
         }
       };

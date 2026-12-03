@@ -18,7 +18,7 @@ Keep the extension's `tool_search` Pi's own tool from `createToolSearchExtension
 
 Restore only what Pi doesn't. [Pi compatibility](pi-compatibility.md#restoration) lists what Pi restores on resume, `/fork`, `/tree`, and `/reload`; [sessions](sessions.md#restoration) gives what the extension restores, and [testing](testing.md#restoration) the invariants that the tests protect.
 
-Set restored tools only when they change. A call that turns off a restored tool drops Pi's pending tools. On resume, `/fork`, and `/tree`, when no request followed the selection, restoration starts from `selection.tools` and keeps active `direct` and `model-only` tools that the selection did not know unless the profile denies them, so an unchanged MCP preset server's direct tools stay declared across `/tree`; see [MCP presets](#mcp-presets).
+Set restored tools only when they change. On resume, `/fork`, and `/tree`, when no request followed the selection, restoration starts from `selection.tools` and keeps active `direct` and `model-only` tools that the selection did not know unless the profile denies them, so an unchanged MCP preset server's direct tools stay declared across `/tree`; see [MCP presets](#mcp-presets).
 
 ## MCP presets
 

@@ -37,14 +37,11 @@ While the widget is collapsed, the working message shows the first in-progress t
 
 For scopes, controls, and keybinding precedence, see [working-message ordering](../../../libs/src/working-message/ordering.md#settings-menu).
 
-Working-message order is a separate setting, `workingMessage.order`, which `/working-message` saves. A trusted project's `order` replaces the global one. For the file format and recovery from invalid settings, see [working-message persistence](../../../libs/src/working-message/ordering.md#persistence).
+A trusted project's `order` replaces the global one. For the file format and recovery from invalid settings, see [working-message persistence](../../../libs/src/working-message/ordering.md#persistence).
 
 ## Settings
 
-The `ext.pi-todo` key goes in Pi's global settings file, `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json` when that's set), or in `.pi/settings.json` in the current directory of a [trusted](https://pi.dev/docs/latest/security#understand-project-trust) project.
+The [README configuration](../README.md#configuration) lists the `ext.pi-todo` settings and the files they go in.
 
-- `collapseWidgetByDefault` defaults to `false` and affects fullscreen mode only.
-- A trusted project's value overrides the global one.
-- Settings load on session start. Widget commands never write settings.
-- Invalid settings are ignored.
+- Widget commands never write settings.
 - A settings file is ignored if it can't be read, isn't a regular file, isn't valid UTF-8 JSON, is larger than 1 MiB, or changes size while Pi reads it.

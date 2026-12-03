@@ -59,7 +59,7 @@ type DialogHandler = (
 
 export type CallHandlers = {
   signal?: AbortSignal;
-  onChange?(details: ToolDetails): void;
+  onChange(details: ToolDetails): void;
   onUIRequest: DialogHandler;
 };
 
@@ -198,7 +198,7 @@ export class Run {
       if (!open || host.lifetime.aborted) return;
 
       try {
-        call.onChange?.(details);
+        call.onChange(details);
       } catch {}
     };
 

@@ -27,10 +27,7 @@ export function statusGlyph(status: TaskStatus, theme: Pick<Theme, "fg">): strin
 
 export function formatTaskSubject(task: Task, theme: TaskTheme): string {
   const finished = task.status === "completed" || task.status === "deleted";
-  const subject = theme.fg(
-    finished ? "dim" : "text",
-    presentCompactTaskText(task.subject) || "Untitled todo"
-  );
+  const subject = theme.fg(finished ? "dim" : "text", presentCompactTaskText(task.subject));
 
   return finished ? theme.strikethrough(subject) : subject;
 }

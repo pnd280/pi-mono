@@ -11,21 +11,18 @@ it("unwinds repeated replacements in reverse order", () => {
   expect(Object.hasOwn(target, "value")).toBe(false);
 });
 
-it("preserves later values and accessor replacements without invoking getters, and continues past a locked property", () => {
+it("preserves later values and accessor replacements without invoking getters", () => {
   const hooks = new OwnedHooks();
-  const target = { restored: 1, later: 2, accessor: 3, locked: 4 };
+  const target = { restored: 1, later: 2, accessor: 3 };
   hooks.replace(target, "restored", 5);
   hooks.replace(target, "later", 6);
   hooks.replace(target, "accessor", 7);
-  hooks.replace(target, "locked", 8);
   target.later = 9;
   const get = vi.fn(() => 10);
   Object.defineProperty(target, "accessor", { get });
-  Object.defineProperty(target, "locked", { configurable: false, writable: false });
   hooks.restore();
   expect(target.restored).toBe(1);
   expect(target.later).toBe(9);
   expect(Object.getOwnPropertyDescriptor(target, "accessor")).toMatchObject({ get });
   expect(get).not.toHaveBeenCalled();
-  expect(Object.getOwnPropertyDescriptor(target, "locked")).toMatchObject({ value: 8 });
 });

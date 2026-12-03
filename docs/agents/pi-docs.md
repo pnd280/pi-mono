@@ -32,5 +32,3 @@ A runtime claim from compiled code names the file and line that you read.
 ## Linking Pi documentation
 
 Only agent docs (`AGENTS.md` and `docs/agents/`) link the installed copies under `node_modules`, which match the workspace's Pi version. Docs for people, such as READMEs and user guides, link the published pages at `https://pi.dev/docs/latest/<page>`, because `node_modules` doesn't exist on GitHub or before setup.
-
-Published `latest` pages can describe a newer Pi version than the workspace pins. Check the installed references before applying a published API contract to this checkout.

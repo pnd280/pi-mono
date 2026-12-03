@@ -65,7 +65,6 @@ export class OutputBuffer {
   private finished = false;
   private totalBytes = 0;
   constructor(private readonly options: OutputBufferOptions) {
-    this.options = { ...options };
     this.line = new RetainedLine(this.options);
   }
   append(buffer: Buffer): void {

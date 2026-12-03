@@ -20,17 +20,8 @@ function readExpansionFormat(section: ScopedSection): string | undefined {
     : undefined;
 }
 
-type SkillReferenceFormatOptions = Omit<SettingsScopeOptions, "projectTrusted"> & {
-  projectTrusted?: boolean | undefined;
-};
-
-export function loadSkillReferenceFormat(
-  key: string,
-  { projectTrusted = false, ...scope }: SkillReferenceFormatOptions
-): string {
-  const [global, project] = readScopedSections({ ...scope, projectTrusted }, key).map(
-    readExpansionFormat
-  );
+export function loadSkillReferenceFormat(key: string, options: SettingsScopeOptions): string {
+  const [global, project] = readScopedSections(options, key).map(readExpansionFormat);
 
   return project ?? global ?? defaultSkillReferenceFormat;
 }

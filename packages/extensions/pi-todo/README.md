@@ -60,7 +60,7 @@ pi-todo ignores invalid settings. The working-message order is a separate settin
 
 - [The `todo` tool](docs/todo-tool.md) and its [limits](docs/todo-tool.md#limits): actions, parameters, rules, and limits.
 - [Browser controls](docs/controls.md#the-todos-browser): remapped browser keys and fullscreen key priority.
-- [Settings](docs/controls.md#settings): settings file locations and invalid-file rules.
+- [Settings](docs/controls.md#settings): which settings files are ignored.
 - [Working-message order](docs/controls.md#working-message-order): reordering and saving the working message.
 - [Offline terminal checks](docs/validation.md): manual checks for paging, the widget, and the working message in both modes.
 - [Testing](docs/testing.md): invariants and test coverage.

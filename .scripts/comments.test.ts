@@ -1,8 +1,9 @@
+import { parseSync } from "vite-plus";
 import { expect, it } from "vite-plus/test";
 
-import { sourceCommentBlocks } from "./comment-sources.ts";
+import { deletableComments } from "./comments.ts";
 
-it("reports only parser comments, grouping adjacent own-line line comments into one block", () => {
+it("reports only parser comments", () => {
   const source = [
     "#!/usr/bin/env node",
     'const url = "https://example.com/* not a comment */";',
@@ -18,23 +19,14 @@ it("reports only parser comments, grouping adjacent own-line line comments into 
   ].join("\n");
 
   expect(
-    sourceCommentBlocks("fixture.tsx", source).map(({ comments, kind, ownLine, start, end }) => ({
-      text: source.slice(start, end),
-      commentCount: comments.length,
-      kind,
-      ownLine
-    }))
+    parseSync("fixture.tsx", source).comments.map(({ start, end }) => source.slice(start, end))
   ).toEqual([
-    {
-      text: "// first line of a run\n//   second line of the run",
-      commentCount: 2,
-      kind: "line",
-      ownLine: true
-    },
-    { text: "// after a blank line", commentCount: 1, kind: "line", ownLine: true },
-    { text: "/** documentation */", commentCount: 1, kind: "jsdoc", ownLine: true },
-    { text: "// trailing", commentCount: 1, kind: "line", ownLine: false },
-    { text: "/* expression */", commentCount: 1, kind: "block", ownLine: false }
+    "// first line of a run",
+    "//   second line of the run",
+    "// after a blank line",
+    "/** documentation */",
+    "// trailing",
+    "/* expression */"
   ]);
 });
 
@@ -62,21 +54,9 @@ it.each([
   ["/* the #__PURE__ annotation marks calls */", undefined],
   ["// biome-ignore lint: this repo does not run Biome", undefined]
 ])("classifies %s as directive %s", (comment, directive) => {
-  const [block] = sourceCommentBlocks("fixture.ts", `${comment}\nrun();\n`);
+  const text = `${comment}\nrun();\n`;
 
-  expect(block?.directive).toBe(directive);
-});
-
-it("keeps a directive line out of an adjacent run of explanation lines", () => {
-  const source = "// explanation\n// oxlint-disable-next-line no-console\nconsole.log(1);\n";
-
-  expect(
-    sourceCommentBlocks("fixture.ts", source).map(({ comments, directive }) => ({
-      count: comments.length,
-      directive
-    }))
-  ).toEqual([
-    { count: 1, directive: undefined },
-    { count: 1, directive: "lint-suppression" }
-  ]);
+  expect(deletableComments(parseSync("fixture.ts", text).comments)).toHaveLength(
+    directive === undefined ? 1 : 0
+  );
 });

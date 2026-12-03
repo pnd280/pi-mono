@@ -12,7 +12,7 @@
      vpr '<package-name>#test'
      ```
 
-     `#check` runs the format check and type-aware lint, which type-checks the package. It does not run `check-docs.ts`. For a package without a `test` task, do any documented manual validation and report that no tests ran.
+     `#check` runs the format check and type-aware lint, which type-checks the package. It does not run `check-docs.ts`. For a package without a `test` task, do any documented manual validation.
 
      For workspace-wide and partial commands, see [focused validation](../development.md#focused-validation).
 

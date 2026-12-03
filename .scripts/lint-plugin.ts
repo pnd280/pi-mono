@@ -1,5 +1,3 @@
-import { resolve } from "node:path";
-
 import { definePlugin, defineRule, type ESTree } from "vite-plus/lint/plugins";
 
 import { noCommentsRule } from "./no-comments-rule.ts";
@@ -51,7 +49,7 @@ const noRequiredUnknownKey = defineRule({
 export default definePlugin({
   meta: { name: "workspace" },
   rules: {
-    "no-comments": noCommentsRule(resolve(import.meta.dirname, "..")),
+    "no-comments": noCommentsRule,
     "no-required-unknown-key": noRequiredUnknownKey
   }
 });

@@ -64,8 +64,8 @@ export type DiffViewOptions = {
   expansionHint: string;
   theme: DiffViewTheme;
   highlight: (text: string) => string;
-  header?: readonly string[];
-  footer?: readonly string[];
+  header: readonly string[];
+  footer: readonly string[];
 };
 
 function pairPatchLines(lines: readonly PatchLine[]): PatchRow[] {
@@ -471,7 +471,7 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
   };
 
   const panel = (body: PanelRow[], notice?: string): string[] => {
-    const header = (options.header ?? []).flatMap((row) => wrapRows(row, available));
+    const header = options.header.flatMap((row) => wrapRows(row, available));
     const position =
       hunks.length > 1 ? theme.fg("dim", `Hunk 1/${hunks.length} · ${startLine(0)}`) : "";
     const rows: PanelRow[] = [];
@@ -479,7 +479,7 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
       rows.push(strip(header[0] ?? "", position), ...header.slice(1).map((row) => strip(row)));
     rows.push(...body);
     if (notice) rows.push(strip(theme.fg("dim", notice)));
-    for (const row of options.footer ?? [])
+    for (const row of options.footer)
       rows.push(...wrapRows(row, available).map((text) => strip(text)));
 
     return rows.map(paint);

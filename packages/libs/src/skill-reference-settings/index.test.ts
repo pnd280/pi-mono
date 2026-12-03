@@ -34,7 +34,9 @@ it("uses trusted cwd settings over global settings, not untrusted or ancestor se
     `\uFEFF${section(" {command} ({path})")}`,
     `\uFEFF${section("Read {path} for {command}")}`
   );
-  expect(loadSkillReferenceFormat(key, { cwd, agentDir })).toBe(" {command} ({path})");
+  expect(loadSkillReferenceFormat(key, { cwd, agentDir, projectTrusted: false })).toBe(
+    " {command} ({path})"
+  );
   expect(loadSkillReferenceFormat(key, { cwd, agentDir, projectTrusted: true })).toBe(
     "Read {path} for {command}"
   );

@@ -59,7 +59,7 @@ pi.on("session_shutdown", () => native.dispose());
 
 ### Checks and scope
 
-- Use `isNative(session, name, tool?)` to check whether the current definition is verified, including shared replacements. Pass `tool` when you already hold the name's `ToolInfo`. Otherwise the check reads `session.getAllTools()`, which builds info for every tool.
+- Use `isNative(session, name, tool)` with the name's `ToolInfo` to check whether the current definition is verified, including shared replacements.
 - Keep policy, warnings, and persistence in the consumer.
 
 ## Validation

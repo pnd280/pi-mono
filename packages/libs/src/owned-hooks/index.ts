@@ -82,10 +82,6 @@ export class OwnedHooks {
   }
 
   restore(): void {
-    for (const restore of this.restorations.splice(0).reverse()) {
-      try {
-        restore();
-      } catch {}
-    }
+    for (const restore of this.restorations.splice(0).reverse()) restore();
   }
 }

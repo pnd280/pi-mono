@@ -288,8 +288,8 @@ function fitLines(options: SettingsMenuOptions, lines: readonly string[], count:
 }
 
 export function renderSettingsMenu(input: SettingsMenuOptions): string[] {
-  const width = Math.max(0, Math.floor(input.width));
-  const height = Math.max(0, Math.floor(input.height));
+  const width = Math.max(0, input.width);
+  const height = Math.max(0, input.height);
   if (!width || !height) return [];
   const options = { ...input, width, height };
   const { theme, items, selected } = options;

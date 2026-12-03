@@ -21,17 +21,17 @@ const OMITTED_HEADER = new RegExp(`^\\[${OMITTED}: \\d+ bytes\\]\\n`);
 export function formatLogTail(
   window: Buffer,
   clipped: boolean,
-  { maxBytes = DEFAULT_MAX_BYTES, maxLines = DEFAULT_MAX_LINES } = {}
+  { maxBytes = DEFAULT_MAX_BYTES } = {}
 ): string {
   const text = clipped ? decodeUtf8Window(window, "tail").text : window.toString("utf8");
-  const result = truncateTail(text, { maxBytes, maxLines });
+  const result = truncateTail(text, { maxBytes, maxLines: DEFAULT_MAX_LINES });
 
   return clipped || result.truncated ? `${EARLIER_OUTPUT}\n${result.content}` : result.content;
 }
 
 export async function readLogTail(
   path: string,
-  { maxBytes = DEFAULT_MAX_BYTES, maxLines = DEFAULT_MAX_LINES } = {}
+  { maxBytes = DEFAULT_MAX_BYTES } = {}
 ): Promise<string> {
   const entry = await lstat(path, { bigint: true });
   if (!entry.isFile()) throw new Error("Job log is not a regular file");
@@ -47,7 +47,7 @@ export async function readLogTail(
     const { bytesRead } = await handle.read(buffer, 0, length, size - length);
     const window = buffer.subarray(0, bytesRead);
     const clipped = size > length;
-    const text = formatLogTail(window, clipped, { maxBytes, maxLines });
+    const text = formatLogTail(window, clipped, { maxBytes });
     const header = Buffer.alloc(Math.min(size, 128));
     const head = await handle.read(header, 0, header.length, 0);
     const marker = OMITTED_HEADER.exec(header.subarray(0, head.bytesRead).toString("utf8"))?.[0];
