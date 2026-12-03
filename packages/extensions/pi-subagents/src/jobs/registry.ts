@@ -164,9 +164,13 @@ export class Jobs {
     return [...this.records.values()];
   }
 
+  find(jobId: string): JobRecord | undefined {
+    return this.closed ? undefined : this.records.get(jobId);
+  }
+
   owned(jobId: string): JobRecord {
     if (this.closed) throw new Error("Job session ended");
-    const record = this.records.get(jobId);
+    const record = this.find(jobId);
     if (!record) throw new Error("Unknown job");
 
     return record;

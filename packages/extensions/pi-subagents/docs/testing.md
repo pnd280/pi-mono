@@ -131,7 +131,6 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 
 - Late updates of a disposed task view other than a child snapshot, such as a delayed file read, a failed read, or another event kind, are not tested separately: they reach the view only through the listener and source that `TaskView.dispose` removes, which the [late-update test](../validation/activity.test.ts) exercises with a snapshot. A replaced terminal task view only changes what the terminal shows, which is below the severity bar.
 - A delayed file read of an earlier run is below the severity bar; see [ADR 0003](adr/0003-keep-task-history-in-child-sessions.md#delayed-reads).
-- A panel open whose task leaves the tree while the panel module loads is not tested, because the open must fail inside that load, which needs a timing hook. The panel then stops its timer and subscriptions.
 - The failed step, exit code, and stderr in the result of a failed launch are below the severity bar, because the call still reports the launch as failed.
 - Pi owns RPC framing, prompt-disposition semantics, lineage, and its internal trust enforcement.
 - macOS and Windows are not tested because the tests run only on Linux. The tests of failed process cleanup also need `perl` to put a process into another process group.

@@ -1,4 +1,5 @@
 import type { ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 
 import type { SubagentsConfig } from "./config.ts";
@@ -113,6 +114,14 @@ export class SessionBinding {
     return this.run(() => this.reopen());
   }
 
+  openFromClick(open: (bound: Bound) => Promise<void> | undefined): void {
+    void this.current()
+      .then((bound) => bound && open(bound))
+      .catch((error: unknown) =>
+        this.opened?.session.ui.ui.notify(displayText(errorMessage(error)), "error")
+      );
+  }
+
   runStarted(): Promise<void> {
     return this.run(async () => {
       await this.reopen();
@@ -200,10 +209,8 @@ export class SessionBinding {
 
   private showWidget(opened: Opened, tasks: Tasks | undefined): void {
     opened.widget.dispose();
-    opened.widget = taskWidget(tasks, opened.jobs, opened.session.ui, () => {
-      void this.current()
-        .then((bound) => bound?.panels.open())
-        .catch(() => {});
-    });
+    opened.widget = taskWidget(tasks, opened.jobs, opened.session.ui, () =>
+      this.openFromClick((bound) => bound.panels.open())
+    );
   }
 }

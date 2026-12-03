@@ -92,9 +92,14 @@ class TranscriptView implements Component {
 
     if (!this.viewer && source && transcript) {
       const open = (task_id: string) => {
+        if (!this.tasks.find(task_id)) return;
+
         try {
           this.open(task_id);
-        } catch {}
+        } catch (error) {
+          this.error = errorMessage(error);
+          this.tui.requestRender();
+        }
       };
 
       this.viewer = new TranscriptViewer(transcript, {
@@ -393,8 +398,7 @@ export class TaskPanel implements Component {
   };
 
   open(id: string): void {
-    if (!this.active) return;
-    this.tasks.owned(id);
+    if (!this.active || !this.tasks.find(id)) return;
     this.error = "";
 
     if (!(this.detail instanceof TranscriptView)) {

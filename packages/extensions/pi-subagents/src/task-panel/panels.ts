@@ -31,13 +31,13 @@ export class Panels {
   ) {}
 
   open(taskId?: string): Promise<void> {
-    if (taskId) this.tasks.owned(taskId);
+    if (taskId && !this.tasks.find(taskId)) return Promise.resolve();
 
     return this.show(taskId ? (panel) => panel.open(taskId) : undefined);
   }
 
   openJob(jobId: string): Promise<void> {
-    this.jobs.owned(jobId);
+    if (!this.jobs.find(jobId)) return Promise.resolve();
 
     return this.show((panel) => panel.openJob(jobId));
   }

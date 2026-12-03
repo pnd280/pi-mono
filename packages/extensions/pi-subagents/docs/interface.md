@@ -159,4 +159,4 @@ Pi shows a delivered background result in its default message box, including the
 
 The widget counts active tasks throughout the tree and the session's active jobs, such as `2 subagents · 1 job`; a zero count is left out. It alternates between `muted` and `dim` every 600 ms. It disappears when no tasks or jobs remain active.
 
-Fullscreen clicks on the widget open the panel. Tool cards with a task ID open the corresponding viewer, and cards with a job ID open the job's log viewer.
+Fullscreen clicks on the widget open the panel. Tool cards with a task ID open the corresponding viewer, and cards with a job ID open the job's log viewer. A card click has no effect when the current session does not list its task or job. Any other failure to open shows as an error notification, or in the viewer's diagnostics for a card inside the task viewer.

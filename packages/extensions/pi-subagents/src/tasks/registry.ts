@@ -334,6 +334,10 @@ export class Tasks {
     throw new Error(`Task cleanup failed: ${failed.join("; ")}`);
   }
 
+  find(taskId: string): TaskRecord | undefined {
+    return this.closed ? undefined : this.tree.find(taskId);
+  }
+
   owned(taskId: string): TaskRecord {
     if (this.closed) throw new Error("Subagent session ended");
 

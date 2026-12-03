@@ -72,17 +72,12 @@ export default function subagents(
   const unsubscribe = pi.events.on(OPEN_EVENT, (value) => {
     const parsed = action.safeParse(value).data;
     if (!parsed) return;
-    void binding
-      .current()
-      .then((bound) => {
-        if (!bound) return;
-        if ("job_id" in parsed) {
-          if (parsed.binding_id === bound.jobs.bindingId)
-            return bound.panels.openJob(parsed.job_id);
-        } else if (parsed.binding_id === bound.tasks.bindingId)
-          return bound.panels.open(parsed.task_id);
-      })
-      .catch(() => {});
+    binding.openFromClick((bound) => {
+      if ("job_id" in parsed) {
+        if (parsed.binding_id === bound.jobs.bindingId) return bound.panels.openJob(parsed.job_id);
+      } else if (parsed.binding_id === bound.tasks.bindingId)
+        return bound.panels.open(parsed.task_id);
+    });
   });
   const emitOpen = (task_id: string, binding_id?: string) =>
     pi.events.emit(OPEN_EVENT, { task_id, binding_id });
