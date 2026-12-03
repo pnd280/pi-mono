@@ -1,4 +1,4 @@
-import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import type {
   CallReference,
@@ -7,7 +7,8 @@ import type {
   NestedFact,
   Outcome,
   SummaryNotice,
-  ToolDisplayAdapter
+  ToolDisplayAdapter,
+  ToolResult
 } from "../contracts.ts";
 import type { DisplayFailureHandler } from "../interpretation.ts";
 import type { ObservationSink } from "../observation/native.ts";
@@ -24,7 +25,7 @@ export type TranscriptMessage =
       kind: "result";
       id: string;
       name: string;
-      result: AgentToolResult<unknown>;
+      result: ToolResult;
       outcome: Outcome;
       durationMs?: number;
     }
@@ -167,15 +168,11 @@ export class DisplaySession {
     if (!call) return;
     if (call.lifecycle !== "executing") this.coordinator.update(call, "queued");
   }
-  result(id: string, result: AgentToolResult<unknown>, status: ResultStatus): void {
+  result(id: string, result: ToolResult, status: ResultStatus): void {
     const call = this.publish(id, result, status);
     if (call && !status.partial) this.saved.end(call, status.outcome);
   }
-  private publish(
-    id: string,
-    result: AgentToolResult<unknown>,
-    status: ResultStatus
-  ): DisplayCall | undefined {
+  private publish(id: string, result: ToolResult, status: ResultStatus): DisplayCall | undefined {
     const { outcome, partial = false } = status;
     const call = this.coordinator.byId(id);
     if (!call) return;

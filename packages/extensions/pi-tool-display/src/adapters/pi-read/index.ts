@@ -7,11 +7,12 @@ import {
 } from "pi-read/result";
 import { z } from "zod";
 
-import type {
-  BorrowedToolResult,
-  InvocationPart,
-  ResultTextPart,
-  ToolDisplayAdapter
+import {
+  toolResultSchema,
+  type BorrowedToolResult,
+  type InvocationPart,
+  type ResultTextPart,
+  type ToolDisplayAdapter
 } from "../../contracts.ts";
 import { nativeInvocationParts, normalizeNativePathSpaces } from "../native/invocation.ts";
 import {
@@ -67,19 +68,9 @@ const parametersSchema = z.object({
   })
 });
 
-const resultSchema = z.object({
-  content: z.array(
-    z.discriminatedUnion("type", [
-      z.object({ type: z.literal("text"), text: z.string() }),
-      z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string() })
-    ])
-  ),
-  details: z.unknown().optional()
-});
-
 function supports(args: unknown, result: BorrowedToolResult): boolean {
   const input = parseArgs(args);
-  if (!input || !resultSchema.safeParse(result).success) return false;
+  if (!input || !toolResultSchema.safeParse(result).success) return false;
   const interpreted = interpretReadResult(result, input);
 
   return interpreted.valid && (interpreted.preview.kind === "valid" || input.selectionValid);
@@ -122,7 +113,7 @@ export const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
   imageCaptionMimeType: readImageCaptionMimeType,
   textParts(text, args, context): ResultTextPart[] {
     const input = parseArgs(args);
-    if (!input || !resultSchema.safeParse(context.result).success)
+    if (!input || !toolResultSchema.safeParse(context.result).success)
       return [{ kind: context.isError ? "error" : "output", text }];
     const interpreted = interpretReadResult(context.result, input);
     if (!interpreted.valid || (interpreted.preview.kind !== "valid" && !input.selectionValid))

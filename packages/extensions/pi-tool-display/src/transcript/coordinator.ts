@@ -1,9 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 
-import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import type { OutputText } from "@pi-mono/utils/output-text";
 
-import type { ToolDisplayAdapter } from "../contracts.ts";
+import type { ToolDisplayAdapter, ToolResult } from "../contracts.ts";
 import {
   callKey,
   isLive,
@@ -456,7 +455,7 @@ export class TranscriptCoordinator implements TranscriptView {
   }
   result(
     view: DisplayCall,
-    result: AgentToolResult<unknown>,
+    result: ToolResult,
     { outcome, partial = false, durationMs }: ResultStatus
   ): void {
     const call = this.mutable(view);

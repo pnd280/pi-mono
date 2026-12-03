@@ -1,4 +1,4 @@
-import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import type {
   ChangeFact,
@@ -6,7 +6,8 @@ import type {
   DisplayFact,
   NestedFact,
   OperationFact,
-  Outcome
+  Outcome,
+  ToolResult
 } from "../contracts.ts";
 import { creationPatch, parseRetainedPatch, sameRetainedHunks } from "../diff.ts";
 import { record } from "../values.ts";
@@ -35,7 +36,7 @@ function contentArgument(args: unknown): string | undefined {
 function recordedChange(
   call: DisplayCall,
   change: ChangeFact | undefined,
-  result: AgentToolResult<unknown>,
+  result: ToolResult,
   outcome: Outcome
 ): RecordedChange {
   if (!change) return undefined;
@@ -117,7 +118,7 @@ function addOperationFacts(
 function recordedFacts(
   call: DisplayCall,
   observed: ObservedCall | undefined,
-  result: AgentToolResult<unknown>,
+  result: ToolResult,
   published: Outcome,
   cancelled: boolean
 ): Omit<CallRecord, "entry" | "toolCallId"> | undefined {
@@ -207,7 +208,7 @@ export class SavedCalls {
     if (call.origin === "live") this.ended.set(call, outcome);
   }
 
-  finish(call: DisplayCall, result: AgentToolResult<unknown>, published: Outcome): void {
+  finish(call: DisplayCall, result: ToolResult, published: Outcome): void {
     if (call.origin !== "live") return;
     this.finished.add(call);
     const observed = this.observed.get(call);

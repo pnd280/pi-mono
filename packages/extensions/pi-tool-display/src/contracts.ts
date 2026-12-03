@@ -1,6 +1,7 @@
-import type { AgentToolResult, ToolInfo } from "@earendil-works/pi-coding-agent";
+import type { ToolInfo } from "@earendil-works/pi-coding-agent";
 import type { CodeSelectionRange } from "@pi-mono/libs/tui/components/code-highlight";
 import type { OutputText } from "@pi-mono/utils/output-text";
+import { z } from "zod";
 
 import type { MutationPatch } from "./file-mutations/index.ts";
 import type { AdapterEvaluator, CallInterpretation } from "./interpretation.ts";
@@ -80,7 +81,19 @@ type DeepReadonly<Value> = Value extends readonly (infer Item)[]
     ? { readonly [Key in keyof Value]: DeepReadonly<Value[Key]> }
     : Value;
 
-export type BorrowedToolResult = DeepReadonly<AgentToolResult<unknown>>;
+export const toolResultSchema = z.object({
+  content: z.array(
+    z.discriminatedUnion("type", [
+      z.object({ type: z.literal("text"), text: z.string() }),
+      z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string() })
+    ])
+  ),
+  details: z.unknown().optional()
+});
+
+export type ToolResult = z.infer<typeof toolResultSchema>;
+
+export type BorrowedToolResult = DeepReadonly<ToolResult>;
 
 export type SavedOutput = Readonly<Partial<OutputText>> & {
   readonly path: string;

@@ -1,13 +1,14 @@
-import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
-
 import { nestedMessage } from "../adapters/pi-nested-instructions/notices.ts";
-import type { Outcome } from "../contracts.ts";
+import { toolResultSchema, type Outcome, type ToolResult } from "../contracts.ts";
 import { record, stringField } from "../values.ts";
 import type { AssistantCall, TranscriptMessage } from "./session.ts";
 
-export function hostToolResult(value: unknown): AgentToolResult<unknown> {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return value as AgentToolResult<unknown>;
+function isToolResult(value: unknown): value is ToolResult {
+  return toolResultSchema.safeParse(value).success;
+}
+
+export function hostToolResult(value: unknown): ToolResult {
+  return isToolResult(value) ? value : { ...record(value), content: [] };
 }
 
 export function executionOutcome(isError: boolean, signal?: AbortSignal): Outcome {
