@@ -23,6 +23,7 @@ This package tests reusable protocols with I/O, scheduling, or terminal output; 
 - **Critical, unit:** For complete input snapshots, `styledOutput` retains only SGR styling from source terminal controls.
 - **Critical, unit:** `highlightCodeSelection` output contains no source terminal commands, and each range is marked independently.
 - **Critical, e2e:** The browser calls `remove.run` only after two distinct Delete presses on the same target before the deadline.
+- **Critical, e2e:** The browser search box renders no escape or control bytes from pasted text.
 - **Critical, e2e:** In every load order, startup commits run once per `session_start` emission, in ascending rank, after every extension's `session_start` handler.
 - **Critical, e2e:** In every load order, every participant's shutdown revoke runs before any participant's shutdown handler awaits.
 - **High, e2e:** A model-only tool's declared description has the codemode notice exactly while `codemode` is declared.

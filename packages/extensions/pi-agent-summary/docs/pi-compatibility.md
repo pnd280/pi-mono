@@ -2,7 +2,7 @@
 
 [pi-agent-summary](../README.md)
 
-> Last verified against Pi 1.7.0 with package checks, offline tests, a source review of the Pi 1.6.1 to 1.7.0 changes, and a tmux run in regular mode with an offline fixture, which showed the live timer and the summary line after a run settled. Not covered: the other [manual checks](testing.md#manual-checks), and these checks in fullscreen mode; counting of `bash` calls skipped by an abort in a real host; live-provider usage reporting; nested `bash` counting and virtual-model attribution in a real host; and a quit during a run through Pi's own runtime, whose order the offline host fixture copies.
+> Last verified against Pi 1.8.0 with package checks, offline tests, and a source review of the Pi 1.7.0 to 1.8.0 changes. A tmux run on Pi 1.7.0 in regular mode with an offline fixture showed the live timer and the summary line after a run settled. Not covered: that tmux run on Pi 1.8.0; the other [manual checks](testing.md#manual-checks), and these checks in fullscreen mode; counting of `bash` calls skipped by an abort in a real host; live-provider usage reporting; nested `bash` counting and virtual-model attribution in a real host; and a quit during a run through Pi's own runtime, whose order the offline host fixture copies.
 
 ## Upgrade procedure
 
@@ -61,8 +61,10 @@ Confirm persistence and rendering in [src/index.ts](../src/index.ts):
 
 ## Limitations
 
-In Pi 1.5.2 to 1.7.0, Pi records the time for a streamed assistant response in `AssistantMessage.durationMs`. Legacy messages and deferred results fetched later can lack this field. Saved [output throughput](summary-fields.md#output-throughput) uses responses with a positive duration and depends on the output usage the provider reports.
+In Pi 1.5.2 to 1.8.0, Pi records the time for a streamed assistant response in `AssistantMessage.durationMs`. Legacy messages and deferred results fetched later can lack this field. Saved [output throughput](summary-fields.md#output-throughput) uses responses with a positive duration and depends on the output usage the provider reports.
 
-In Pi 1.6.0 to 1.7.0, Pi emits `tool_execution_start` for each call in a tool batch, including calls that an abort prevents from running. A skipped call gets an "Operation aborted" result, so [`ran N commands`](summary-fields.md#commands) counts these `bash` calls.
+In Pi 1.6.0 to 1.8.0, Pi emits `tool_execution_start` for each call in a tool batch, including calls that an abort prevents from running. A skipped call gets an "Operation aborted" result, so [`ran N commands`](summary-fields.md#commands) counts these `bash` calls.
 
-In Pi 1.6.1 and 1.7.0, closing the terminal on Windows follows the signal shutdown path, which waits for the run to settle before it emits `session_shutdown`. In Pi 1.7.0, Ctrl+Break in a Windows console also takes this path. The offline tests do not cover closing a terminal or Ctrl+Break on Windows.
+In Pi 1.7.0 and 1.8.0, Ctrl+Break in a Windows console follows the signal shutdown path, which waits for the run to settle before it emits `session_shutdown`. The offline tests do not cover closing a terminal or Ctrl+Break on Windows.
+
+After [terminal loss without `SIGHUP`](../../../libs/docs/pi-compatibility.md#limitations), Pi starts shutdown, but the exit timeout can expire before the run settles and the summary is saved.

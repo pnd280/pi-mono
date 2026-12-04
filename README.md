@@ -5,7 +5,7 @@
 
 # pi-mono
 
-[![Pi 1.7.0](https://img.shields.io/badge/Pi-1.7.0-111111)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
+[![Pi 1.8.0](https://img.shields.io/badge/Pi-1.8.0-111111)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 
 pi-mono is a monorepo of opinionated [extensions](#extensions) for the [Pi coding agent](https://github.com/earendil-works/pi/tree/main/packages/coding-agent). You can use them in two ways:
 

@@ -43,7 +43,7 @@ export type Host = {
   switchTuiMode?: (this: Host, ...args: unknown[]) => boolean;
 };
 
-export const inspectedPiVersion = "1.7.0";
+export const inspectedPiVersion = "1.8.0";
 
 export const hostHookHashes = {
   getRegisteredToolDefinition: new Set([
@@ -55,8 +55,8 @@ export const hostHookHashes = {
     "e0fba5f3d763b3cdcd08f6bf30795fbc1cc3b1347614a1255f5b962711caedea"
   ]),
   handleEvent: new Set([
-    "0f8dffb43ad89749d3eb212b3b766951259fed36a483bffd82d65b96337c43f3",
-    "dfacb8c3966bffd8417788a629cf0ab2b0b72d4c1b473f22ea8990fb1929de14"
+    "23aaac20a94ffb424be0a2e8343b9fd252da5a116901ef01698f6caa4750a64c",
+    "b9cf3d5bb273ebf620233cf65c8023057e49e0e73c5b1f82cb0a18fa32014b3e"
   ]),
   addMessageToChat: new Set([
     "f9530ffc835e9b7180cbc986607360a3856c274c1d7bd2a35182ab5a34d554a2",

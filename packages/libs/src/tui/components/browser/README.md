@@ -7,7 +7,7 @@ Extensions that let a user pick from a collection need searchable sections, sele
 ## Behaviour
 
 - Sections retain their own queries and selections.
-- A query edit selects the first result.
+- A query change selects the first result.
 - Stable item keys preserve selection through section switches and refresh.
 - Pending searches and actions limit input to safe controls, such as cancellation.
 - `details` show below the results for the selected item, and `preview` opens a separate scrollable view.

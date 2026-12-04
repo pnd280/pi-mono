@@ -6,7 +6,7 @@ This guide is for callers who tune search and action timing, remap browser keys,
 
 ## Searches and pending actions
 
-- After a query edit, the previous results stay visible without their action hints while the search is pending.
+- The box keeps the spacing you type, and the `search` callback receives one space for each run of whitespace. If the resulting query changes, the previous results stay visible without action hints until the search completes or the loading message appears.
 - If that search takes longer than 200 ms, a loading message replaces the results.
 - Other searches show the loading message at once.
 - While a search is pending, only query editing, section switching, and cancellation are available.

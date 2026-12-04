@@ -6,7 +6,7 @@ Task state belongs to the supervisor's [selected ancestry](../GLOSSARY.md#histor
 
 ## Branch changes
 
-Tree navigation, parent-session fork, and session switch immediately force-stop all owned running subtrees, including background work. Selecting the current leaf and sending ordinary messages leave tasks running. Restored tasks are stopped; they never restart automatically.
+Tree navigation that changes the branch tip, a parent-session fork, and a session switch immediately force-stop all owned running subtrees, including background work. Selecting the current leaf leaves tasks running, unless it is a user or custom message: Pi then moves the leaf to the message's parent, so the tasks stop. Sending ordinary messages leaves tasks running. Restored tasks are stopped; they never restart automatically.
 
 The tasks stop before the change, so they also stop when another extension cancels the change, or when a branch summary is cancelled or fails. Their runs show as `cancelled`. The supervisor can launch and resume tasks again at once on the same ancestry, and [jobs](jobs.md#stop-a-job) continue.
 

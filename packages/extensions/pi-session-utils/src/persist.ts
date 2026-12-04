@@ -1,4 +1,5 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { uuidv7 } from "@earendil-works/pi-ai";
 import { SessionManager, type ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
@@ -49,6 +50,7 @@ export function saveActiveBranch(
   }
 
   const lines = [header, ...entries].map((entry) => JSON.stringify(entry));
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${lines.join("\n")}\n`, { flag: "wx", mode: 0o600 });
 
   return path;

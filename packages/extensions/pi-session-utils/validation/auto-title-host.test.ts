@@ -1,7 +1,13 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { fauxAssistantMessage, fauxProvider, type TranscriptContext } from "@earendil-works/pi-ai";
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  type AssistantMessage,
+  type TranscriptContext,
+  type Usage
+} from "@earendil-works/pi-ai";
 import {
   CONFIG_DIR_NAME,
   createAgentSession,
@@ -181,6 +187,79 @@ it("cancels superseded and cleared naming while the agent is busy", async () => 
   first.resolve(fauxAssistantMessage("Old title"));
   second.resolve(fauxAssistantMessage("Late title"));
   expect(fixture.session.sessionManager.getSessionName()).toBeUndefined();
+  expect(fixture.errors).toEqual([]);
+});
+
+it("counts every title response in session stats, including superseded and cancelled ones", async () => {
+  const fixture = await host();
+  const sm = fixture.session.sessionManager;
+  const provider = fixture.faux.provider;
+  const send = provider.streamSimple.bind(provider);
+  const responses: Promise<AssistantMessage>[] = [];
+  const stream = vi.spyOn(provider, "streamSimple").mockImplementation((model, ...request) => {
+    const events = send(model, ...request);
+    if (model.id === "title") responses.push(events.result());
+
+    return events;
+  });
+
+  await fixture.session.prompt("Opening request");
+  await vi.waitFor(() => expect(sm.getSessionName()).toBe("Offline session title"), {
+    timeout: STEP_TIMEOUT_MS
+  });
+  const first = Promise.withResolvers<ReturnType<typeof fauxAssistantMessage>>();
+  const second = Promise.withResolvers<ReturnType<typeof fauxAssistantMessage>>();
+  fixture.faux.setResponses([() => first.promise, () => second.promise]);
+  const calls = stream.mock.calls.length;
+  const old = fixture.session.prompt("/sesh auto-name");
+  await vi.waitFor(() => expect(stream).toHaveBeenCalledTimes(calls + 1), {
+    timeout: STEP_TIMEOUT_MS
+  });
+  const latest = fixture.session.prompt("/sesh auto-name");
+  await vi.waitFor(() => expect(stream).toHaveBeenCalledTimes(calls + 2), {
+    timeout: STEP_TIMEOUT_MS
+  });
+  await fixture.session.prompt("/sesh auto-name clear");
+  await Promise.all([old, latest]);
+  first.resolve(fauxAssistantMessage("Superseded title"));
+  second.resolve(fauxAssistantMessage("A much longer cancelled generation title"));
+
+  const titleResponses = await Promise.all(responses);
+  expect(titleResponses.map(({ stopReason }) => stopReason)).toEqual([
+    "stop",
+    "aborted",
+    "aborted"
+  ]);
+  const titleOutputs = titleResponses.map(({ usage }) => usage.output);
+  expect(new Set(titleOutputs).size).toBe(3);
+  const usages = [
+    ...sm
+      .getEntries()
+      .flatMap((entry) =>
+        entry.type === "message" && entry.message.role === "assistant" ? [entry.message.usage] : []
+      ),
+    ...titleResponses.map(({ usage }) => usage)
+  ];
+  const sum = (field: (usage: Usage) => number) =>
+    usages.reduce((total, usage) => total + field(usage), 0);
+  const input = sum((usage) => usage.input);
+  const output = sum((usage) => usage.output);
+  const cacheRead = sum((usage) => usage.cacheRead);
+  const cacheWrite = sum((usage) => usage.cacheWrite);
+  await vi.waitFor(
+    () =>
+      expect(fixture.session.getSessionStats()).toMatchObject({
+        tokens: {
+          input,
+          output,
+          cacheRead,
+          cacheWrite,
+          total: input + output + cacheRead + cacheWrite
+        },
+        cost: sum((usage) => usage.cost.total)
+      }),
+    { timeout: STEP_TIMEOUT_MS }
+  );
   expect(fixture.errors).toEqual([]);
 });
 

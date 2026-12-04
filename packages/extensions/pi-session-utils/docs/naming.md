@@ -37,6 +37,15 @@ These events cancel a generation that is in progress:
 
 A generation that finishes while a tree navigation is still in progress, for example during its branch summary, saves its title as if it had finished just before the navigation. A navigation that another extension cancels doesn't affect naming.
 
+## Cost
+
+Pi includes recorded naming usage in the footer cost and `/session` totals, and attributes it to the provider and model reported in the response when `/session` shows a per-model breakdown.
+
+- Naming records each response that reports usage as it arrives, even if it rejects the title or the generation was cancelled or superseded.
+- A request that fails without reporting usage, for example before the provider answers, adds nothing.
+- A response that arrives after the session ends, is replaced, or is reloaded isn't recorded, although the provider may still bill it.
+- `/sesh persist` keeps the usage recorded on the active branch, including naming usage from before the save. Usage recorded on another branch of an unsaved session is lost, as are that branch's messages. Child sessions start without the parent's usage.
+
 ## Output modes
 
 - In interactive and RPC modes, `/sesh auto-name` reports progress and results through Pi notifications.

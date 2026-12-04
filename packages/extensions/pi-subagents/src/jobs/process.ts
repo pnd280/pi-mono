@@ -1,7 +1,11 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { constants } from "node:os";
 
-import { getShellConfig, type BashOperations } from "@earendil-works/pi-coding-agent";
+import {
+  getShellConfig,
+  SHELL_COMMAND_ENV_VAR,
+  type BashOperations
+} from "@earendil-works/pi-coding-agent";
 
 import { drainOutput, forceStop, processOptions, stopRemainingGroup } from "../child/platform.ts";
 
@@ -12,14 +16,18 @@ function startShell(
   env: NodeJS.ProcessEnv | undefined
 ) {
   const config = getShellConfig(shellPath);
-  const stdin = config.commandTransport === "stdin";
-  const options = { cwd, env, ...processOptions(), windowsHide: true };
+  const transport = config.commandTransport ?? "argv";
+  const stdin = transport === "stdin";
+  const args = transport === "argv" ? [...config.args, command] : config.args;
+  const options = {
+    cwd,
+    env: transport === "env" ? { ...(env ?? process.env), [SHELL_COMMAND_ENV_VAR]: command } : env,
+    ...processOptions(),
+    windowsHide: true
+  };
   const child = stdin
-    ? spawn(config.shell, config.args, { ...options, stdio: ["pipe", "pipe", "pipe"] })
-    : spawn(config.shell, [...config.args, command], {
-        ...options,
-        stdio: ["ignore", "pipe", "pipe"]
-      });
+    ? spawn(config.shell, args, { ...options, stdio: ["pipe", "pipe", "pipe"] })
+    : spawn(config.shell, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
   child.stdin?.on("error", () => {});
   if (stdin) child.stdin?.end(command);
 

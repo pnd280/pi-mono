@@ -29,6 +29,8 @@ type BrowserEnvironment = {
 
 type FooterMessage = { text: string; color: "dim" | "warning" };
 
+const searchQuery = (text: string) => text.replace(/\s+/gu, " ");
+
 export class Browser<Item> implements Component, Focusable {
   private readonly controller: BrowserController<Item>;
   private readonly input = new Input();
@@ -47,7 +49,7 @@ export class Browser<Item> implements Component, Focusable {
     requireCancelKey(this.controls.label("cancel"), "Browser", "tui.input.copy");
     this.controller = new BrowserController(options, {
       changed: () => {
-        if (this.input.getValue() !== this.controller.query)
+        if (searchQuery(displayText(this.input.getValue())) !== this.controller.query)
           this.input.setValue(this.controller.query);
         environment.tui.requestRender();
       },
@@ -107,8 +109,10 @@ export class Browser<Item> implements Component, Focusable {
       !this.options.inspection
     ) {
       this.input.handleInput(data);
-      const query = displayText(this.input.getValue()).replace(/\s+/gu, " ");
-      if (query !== this.input.getValue()) this.input.setValue(query);
+      const value = this.input.getValue();
+      const text = displayText(value);
+      if (text !== value) this.input.setValue(text);
+      const query = searchQuery(text);
       if (query !== this.controller.query) this.controller.setQuery(query);
     }
 

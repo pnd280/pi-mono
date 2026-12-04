@@ -107,6 +107,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** (J2) A turn abort leaves jobs running.
 - **High, e2e:** (J2) Tree navigation, fork, session switch, reload, graceful exit, and the end of a print, JSON, or child run leave no process of the job's process group.
 - **High, e2e:** (J3) After a restart, [recovered jobs](jobs.md#job-history) match the [selected ancestry](../GLOSSARY.md#history), and a job without a saved end shows as cancelled.
+- **High, integration:** (J4) With a shell whose `commandTransport` is `"env"`, such as Git Bash on Windows, a job runs its whole command from the environment variable that `SHELL_COMMAND_ENV_VAR` names.
 - **High, integration:** After a job stops and after `Jobs.shutdown()`, no process in its process group remains alive, including background processes started by its shell.
 - **High, integration:** Pending job-log output stays bounded when writes stall, and overflow stops the job with an explicit failed result instead of exhausting supervisor memory.
 

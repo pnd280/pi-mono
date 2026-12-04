@@ -39,6 +39,14 @@ it("saves the active branch with a new header, preserving entries and context", 
   source.appendMessage(user("abandoned"));
   source.branch(rootId);
   source.appendCustomEntry("fixture", { active: true });
+  source.appendUsage("fixture.usage", "fixture-provider", "fixture-model", {
+    input: 3,
+    output: 2,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 5,
+    cost: { input: 0.3, output: 0.2, cacheRead: 0, cacheWrite: 0, total: 0.5 }
+  });
   source.appendMessage(user("selected"));
   source.appendSessionInfo("Saved conversation");
   const branch = structuredClone(source.getBranch());

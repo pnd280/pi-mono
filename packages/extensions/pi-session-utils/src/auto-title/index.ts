@@ -19,6 +19,7 @@ export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticip
     title = new SessionTitle({
       getSessionName: () => pi.getSessionName(),
       setSessionName: (name) => pi.setSessionName(name),
+      appendUsage: (record) => pi.appendUsage(record),
       getContext: () => ctx.sessionManager.buildSessionProjection().messages,
       settings,
       registry: ctx.modelRegistry,

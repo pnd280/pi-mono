@@ -1,4 +1,4 @@
-import { getKeybindings } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, getKeybindings, renderFakeCursor } from "@earendil-works/pi-tui";
 import { expect, it, vi } from "vite-plus/test";
 
 import { inputHostFixture } from "../../validation/interactive-host/index.ts";
@@ -273,6 +273,33 @@ it("removes only after two distinct Delete presses on the same item before the d
     expect(removed).toEqual(["1"]);
   } finally {
     vi.restoreAllMocks();
+    abort.abort();
+    await opening;
+  }
+});
+
+it("never renders pasted escape or control bytes in the search box", async () => {
+  const host = await inputHostFixture();
+  const abort = new AbortController();
+  const opening = openBrowser({
+    ui: host.ui,
+    signal: abort.signal,
+    browser: browserOptions(),
+    onInputRoutingUnavailable: vi.fn(),
+    onError: vi.fn()
+  });
+
+  try {
+    await vi.waitFor(() => expect(host.presentation?.render(80).join()).toContain("beta"), {
+      interval: 1,
+      timeout: STEP_TIMEOUT_MS
+    });
+    host.send(
+      `\x1b[200~\x1b[31mred\x1b[0m \x1b]8;;https://example.com\x07link\x1b]8;;\x07 ${CURSOR_MARKER}\x9b2Jc1\x1b[201~`
+    );
+    const row = host.presentation!.render(80).find((line) => line.includes("red")) ?? "";
+    expect(row.trimEnd()).toBe(`> red link 2Jc1${CURSOR_MARKER}${renderFakeCursor(" ")}`);
+  } finally {
     abort.abort();
     await opening;
   }

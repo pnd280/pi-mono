@@ -80,7 +80,8 @@ To turn off automatic naming in a trusted project, set `"autoTitle": false` in i
 - Child sessions record the parent's path without modifying the parent file.
 - `--parent-session` temporarily patches Pi in memory; see [Pi compatibility](docs/pi-compatibility.md).
 - Saving and child sessions make no model or network requests.
-- When configured, naming sends [selected conversation text](docs/naming.md#what-is-sent) to the chosen model, which may cost money. It writes only Pi's session-name metadata, never conversation messages or settings.
+- When configured, naming sends [selected conversation text](docs/naming.md#what-is-sent) to the chosen model, which may cost money. Pi's footer cost and `/session` stats include [naming costs](docs/naming.md#cost).
+- Naming leaves conversation messages and settings unchanged, and its usage records don't reach the model.
 
 ## Docs
 

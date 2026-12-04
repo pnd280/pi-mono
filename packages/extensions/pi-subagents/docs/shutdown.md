@@ -40,7 +40,7 @@ In both paths, capacity remains reserved until process exit is observed and any 
 
 ## Supervisor hard exit
 
-When Pi exits without a session shutdown, for example on some terminal-loss or fatal-error paths, pi-subagents attempts a best-effort stop of its owned jobs, which cannot wait for termination or log writes. See [job process cleanup](jobs.md#process-cleanup) and [job limits](jobs.md#limits).
+When Pi exits before session shutdown finishes, for example when its terminal-loss deadline expires or on some fatal-error paths, pi-subagents attempts a best-effort stop of its owned jobs, which cannot wait for termination or log writes. Task stops still in progress end with the exit, and cooperative children then stop through stdin EOF. See [job process cleanup](jobs.md#process-cleanup) and [job limits](jobs.md#limits).
 
 The decision is in [ADR 0007](adr/0007-own-job-processes-and-bound-logs.md).
 

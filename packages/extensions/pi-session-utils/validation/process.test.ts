@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -17,7 +17,9 @@ import { z } from "zod";
 async function createWorkspace({ onTestFinished }: TestContext) {
   const directory = await createValidationWorkspace("pi-session-utils-process-");
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
-  const source = SessionManager.create(join(directory, "work"), join(directory, "parents"));
+  const parents = join(directory, "parents");
+  const source = SessionManager.create(join(directory, "work"), parents);
+  await mkdir(parents);
   const file = source.getSessionFile()!;
   await writeFile(file, `${JSON.stringify(source.getHeader())}\n`);
 

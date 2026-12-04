@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { dirname } from "node:path";
 
 import type { Usage } from "@earendil-works/pi-ai";
 import type {
@@ -390,7 +392,12 @@ export class Run {
     const { host, details } = this;
     const pid = this.child.connection.process.pid;
     if (pid === undefined) throw new Error("Subagent process has no PID");
-    this.lease ??= await WriterLease.acquire(start.sessionFile, [process.pid, pid]);
+
+    if (!this.lease) {
+      await mkdir(dirname(start.sessionFile), { recursive: true });
+      this.lease = await WriterLease.acquire(start.sessionFile, [process.pid, pid]);
+    }
+
     host.lifetime.throwIfAborted();
     this.usageStart = start.usageStart;
     this.model = start.model;

@@ -55,3 +55,4 @@ For file locations, limits, and the rules for leading references, read [expansio
 - [Use with pi-skills](docs/rules.md#use-with-pi-skills): running alongside pi-skills.
 - [Expansion format](docs/rules.md#expansion-format): format rules, limits, and settings locations.
 - [Test coverage](docs/testing.md): invariants and test placement.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

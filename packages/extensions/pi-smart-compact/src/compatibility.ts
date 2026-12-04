@@ -51,7 +51,7 @@ export type AutoCompaction = NativeSession["_runAutoCompaction"];
 
 export type ManualCompaction = AgentSession["compact"];
 
-export const inspectedPiVersion = "1.7.0";
+export const inspectedPiVersion = "1.8.0";
 
 export const inspectedFingerprints: readonly Readonly<Record<string, string>>[] = [
   {

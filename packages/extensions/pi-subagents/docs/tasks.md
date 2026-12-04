@@ -102,7 +102,7 @@ A call fails before it starts a task in these cases:
   - `--exclude-tools` or `-xt`
   - `--export`
 
-The check also counts the `--flag=value` form of these flags on purpose, although Pi 1.7.0 reads it as an unknown flag, which an extension may register under that name. Like Pi, the check reads the other flags after the first pass. It does not cover flags that Pi collects, such as `-e`. Their values add to the template's values.
+Apart from `--agent-dir`, the check also counts forms with `=`, such as `--tools=read` and `-t=read`, although Pi 1.8.0 reads the long form as an unknown flag, which an extension may register under that name, and rejects the short form. Like Pi, the check reads the other flags after the first pass. It does not cover flags that Pi collects, such as `-e`. Their values add to the template's values.
 
 The task has no `template` field; only its label holds the template name. It keeps the resolved model, thinking level, and launch arguments; for where they appear, see [task card details](interface.md#task-card-details) and the fields of [task pages](commands.md#task-pages).
 

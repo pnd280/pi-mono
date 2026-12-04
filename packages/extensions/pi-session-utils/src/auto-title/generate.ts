@@ -2,9 +2,10 @@ import {
   contentText,
   getSupportedThinkingLevels,
   uuidv7,
-  type Context
+  type Context,
+  type Usage
 } from "@earendil-works/pi-ai";
-import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
+import type { ModelRegistry, UsageRecord } from "@earendil-works/pi-coding-agent";
 import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
 import { findModelReference } from "@pi-mono/utils/model-reference";
 
@@ -19,6 +20,8 @@ const systemPrompt = [
   "Use 3-6 words in sentence case. Preserve proper nouns and code symbols.",
   "Return one plain-text line without quotes, markup, or trailing punctuation."
 ].join(" ");
+
+const titleUsageKind = "pi-session-utils.title";
 
 export class TitleError extends Error {}
 
@@ -41,9 +44,19 @@ export type GenerationRequest = {
   registry: TitleRegistry;
   source: string;
   signal: AbortSignal;
+  recordUsage: (record: UsageRecord) => void;
 };
 
-async function completeTitle({ settings, registry, source, signal }: GenerationRequest) {
+const reportsUsage = (usage: Usage) =>
+  usage.input + usage.output + usage.cacheRead + usage.cacheWrite > 0 || usage.cost.total > 0;
+
+async function completeTitle({
+  settings,
+  registry,
+  source,
+  signal,
+  recordUsage
+}: GenerationRequest) {
   if ("problem" in settings) throw new TitleError(settings.problem);
   const { config } = settings;
   if (!source.trim()) throw new TitleError("No conversation text to name.");
@@ -70,6 +83,13 @@ async function completeTitle({ settings, registry, source, signal }: GenerationR
       sessionId: uuidv7()
     })
     .result();
+  if (reportsUsage(response.usage))
+    recordUsage({
+      kind: titleUsageKind,
+      provider: response.provider,
+      model: response.responseModel ?? response.model,
+      usage: response.usage
+    });
   if (response.stopReason !== "stop")
     throw new TitleError(
       "The title model did not return a complete title. Check Pi's provider setup."

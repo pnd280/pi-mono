@@ -119,7 +119,7 @@ function fakeMcp() {
   const events: string[] = [];
 
   const createTransport: McpTransportFactory = ({ name, config }) => {
-    const tool = ("args" in config ? config.args[0] : undefined) ?? "ping";
+    const tool = ("args" in config ? config.args?.[0] : undefined) ?? "ping";
     let deliver: ((message: McpMessage) => void) | undefined;
     const closeListeners: (() => void)[] = [];
     let closed = false;

@@ -4,7 +4,7 @@ import { raceWithAbortSignal } from "./abort-race.ts";
 import { generateTitle, TitleError, type GenerationRequest } from "./generate.ts";
 import { conversationSource, firstRequestSource, type ModelContext } from "./source.ts";
 
-export type TitleHost = Pick<ExtensionAPI, "getSessionName" | "setSessionName"> &
+export type TitleHost = Pick<ExtensionAPI, "getSessionName" | "setSessionName" | "appendUsage"> &
   Pick<GenerationRequest, "settings" | "registry"> & {
     getContext(): ModelContext;
     notify: ExtensionUIContext["notify"];
@@ -72,7 +72,10 @@ export class SessionTitle {
         settings: this.host.settings,
         registry: this.host.registry,
         source,
-        signal
+        signal,
+        recordUsage: (record) => {
+          if (!this.disposed) this.host.appendUsage(record);
+        }
       });
       if (title && owner) await raceWithAbortSignal(owner.settled, signal);
       if (!title || signal.aborted || this.host.getSessionName() !== originalName) return;
