@@ -37,7 +37,7 @@ export function selectAdapter({
   native: boolean;
   info?: ToolInfo | undefined;
 }): ToolDisplayAdapter | undefined {
-  const mode = settings.valid ? (settings.rendererOverrides[name] ?? "auto") : "original";
+  const mode = settings.valid ? (settings.rendererOverrides.get(name) ?? "auto") : "original";
   if (mode === "original") return undefined;
   if (mode === "generic") return genericAdapter;
   if (native) return nativeAdapter(name) ?? genericAdapter;

@@ -8,6 +8,7 @@ import {
   truncateTail
 } from "@earendil-works/pi-coding-agent";
 import { decodeUtf8Window } from "@pi-mono/utils/utf8";
+import { z } from "zod";
 
 import { asError } from "../child/platform.ts";
 
@@ -15,8 +16,32 @@ const OMITTED = "Earlier output omitted";
 
 const EARLIER_OUTPUT = `[${OMITTED}]`;
 
-const omittedHeader = (bytes: bigint) => `[${OMITTED}: ${bytes} bytes]\n`;
-const OMITTED_HEADER = new RegExp(`^\\[${OMITTED}: \\d+ bytes\\]\\n`);
+const LOG_TYPE = "pi-subagents.job-log";
+const MAX_HEADER_BYTES = 256;
+
+const headerSchema = z.strictObject({
+  type: z.literal(LOG_TYPE),
+  omitted_bytes: z.int().nonnegative()
+});
+
+const encodeHeader = (omitted: number) =>
+  Buffer.from(`${JSON.stringify({ type: LOG_TYPE, omitted_bytes: omitted })}\n`);
+
+function decodeHeader(head: Buffer): { bytes: number; omitted: number } {
+  const end = head.indexOf(0x0a);
+  let value: unknown;
+
+  try {
+    value = end < 0 ? undefined : JSON.parse(head.subarray(0, end).toString("utf8"));
+  } catch {
+    value = undefined;
+  }
+
+  const header = headerSchema.safeParse(value).data;
+  if (!header) throw new Error("Job log header is invalid");
+
+  return { bytes: end + 1, omitted: header.omitted_bytes };
+}
 
 export function formatLogTail(
   window: Buffer,
@@ -27,6 +52,13 @@ export function formatLogTail(
   const result = truncateTail(text, { maxBytes, maxLines: DEFAULT_MAX_LINES });
 
   return clipped || result.truncated ? `${EARLIER_OUTPUT}\n${result.content}` : result.content;
+}
+
+async function readHead(handle: FileHandle): Promise<Buffer> {
+  const head = Buffer.alloc(MAX_HEADER_BYTES);
+  const { bytesRead } = await handle.read(head, 0, head.length, 0);
+
+  return head.subarray(0, bytesRead);
 }
 
 export async function readLogTail(
@@ -41,18 +73,19 @@ export async function readLogTail(
     const stat = await handle.stat({ bigint: true });
     if (!stat.isFile() || stat.dev !== entry.dev || stat.ino !== entry.ino)
       throw new Error("Job log changed while it was opened");
-    const size = Number(stat.size);
-    const length = Math.min(size, maxBytes);
+    const head = await readHead(handle);
+    const header = decodeHeader(head);
+    const size = (await handle.stat()).size;
+    const output = size - header.bytes;
+    const length = Math.min(output, maxBytes);
     const buffer = Buffer.alloc(length);
     const { bytesRead } = await handle.read(buffer, 0, length, size - length);
     const window = buffer.subarray(0, bytesRead);
-    const clipped = size > length;
-    const text = formatLogTail(window, clipped, { maxBytes });
-    const header = Buffer.alloc(Math.min(size, 128));
-    const head = await handle.read(header, 0, header.length, 0);
-    const marker = OMITTED_HEADER.exec(header.subarray(0, head.bytesRead).toString("utf8"))?.[0];
+    if (!(await readHead(handle)).subarray(0, header.bytes).equals(head.subarray(0, header.bytes)))
+      throw new Error("Job log was compacted while it was read");
+    const text = formatLogTail(window, output > length, { maxBytes });
 
-    return marker && !text.startsWith(marker) ? `${marker}${text}` : text;
+    return header.omitted ? `[${OMITTED}: ${header.omitted} bytes]\n${text}` : text;
   } finally {
     await handle.close();
   }
@@ -65,21 +98,29 @@ export class JobLog extends Writable {
   private handle: FileHandle | undefined;
   private size = 0;
   private headerBytes = 0;
-  private omitted = 0n;
+  private omitted = 0;
 
   constructor(private path: string) {
     super();
   }
 
   override _construct(callback: (error?: Error | null) => void): void {
-    void open(this.path, "wx+", 0o600).then(
-      (handle) => {
-        this.handle = handle;
+    void this.create().then(
+      () => {
         this.emit("open");
         callback();
       },
       (error: unknown) => callback(asError(error))
     );
+  }
+
+  private async create(): Promise<void> {
+    const handle = await open(this.path, "wx+", 0o600);
+    this.handle = handle;
+    const header = encodeHeader(0);
+    await this.writeAll(handle, header, 0);
+    this.headerBytes = header.length;
+    this.size = header.length;
   }
 
   override _write(
@@ -127,16 +168,23 @@ export class JobLog extends Writable {
     const previousBytes = Math.max(0, RETAIN_LOG_BYTES - data.length);
     const previous = Buffer.alloc(previousBytes);
 
-    if (previousBytes) await handle.read(previous, 0, previousBytes, this.size - previousBytes);
+    if (
+      previousBytes &&
+      (await handle.read(previous, 0, previousBytes, this.size - previousBytes)).bytesRead <
+        previousBytes
+    )
+      throw new Error("Job log compaction read fewer bytes than it retains");
 
     const tail = Buffer.concat([previous, data.subarray(-RETAIN_LOG_BYTES)]);
-    this.omitted += BigInt(this.size - this.headerBytes + data.length - tail.length);
-    const header = Buffer.from(omittedHeader(this.omitted));
-    const retained = Buffer.concat([header, tail]);
-    await handle.truncate(retained.length);
-    await this.writeAll(handle, retained, 0);
+    this.omitted += this.size - this.headerBytes + data.length - tail.length;
+    const header = encodeHeader(this.omitted);
+    await this.writeAll(handle, Buffer.from([0]), 0);
+    await handle.truncate(header.length + tail.length);
+    await this.writeAll(handle, tail, header.length);
+    await this.writeAll(handle, header.subarray(1), 1);
+    await this.writeAll(handle, header.subarray(0, 1), 0);
     this.headerBytes = header.length;
-    this.size = retained.length;
+    this.size = header.length + tail.length;
   }
 
   private async writeAll(handle: FileHandle, data: Buffer, position: number): Promise<void> {

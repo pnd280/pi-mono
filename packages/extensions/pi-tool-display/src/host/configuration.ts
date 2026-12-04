@@ -1,30 +1,19 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
-import { settingsPaths } from "@pi-mono/libs/settings-file";
+import type { SettingsScope } from "@pi-mono/libs/settings-file";
 
 import { loadDisplaySettings, type DisplaySettings } from "../settings.ts";
 import { record } from "../values.ts";
 
 export function displaySettings(session: AgentSession): DisplaySettings {
   const manager = session.settingsManager;
-  const storage = record(record(manager).storage);
-  const paths = settingsPaths({ cwd: session.sessionManager.getCwd() });
+  const paths = record(record(manager).settingsPaths);
+  const path = (scope: SettingsScope) =>
+    typeof paths[scope] === "string" ? paths[scope] : `${scope} Pi settings`;
 
   return loadDisplaySettings([
-    {
-      path:
-        typeof storage.globalSettingsPath === "string" ? storage.globalSettingsPath : paths.global,
-      settings: manager.getGlobalSettings()
-    },
+    { path: path("global"), settings: manager.getGlobalSettings() },
     ...(manager.isProjectTrusted()
-      ? [
-          {
-            path:
-              typeof storage.projectSettingsPath === "string"
-                ? storage.projectSettingsPath
-                : paths.project,
-            settings: manager.getProjectSettings()
-          }
-        ]
+      ? [{ path: path("project"), settings: manager.getProjectSettings() }]
       : [])
   ]);
 }

@@ -208,7 +208,8 @@ function atWidth(p: Projection, width: number): Projection {
     group,
     mcp: p.mcp,
     outcome: p.outcome,
-    summary: p.summary
+    summary: p.summary,
+    markerColor: p.markerColor
   };
 }
 

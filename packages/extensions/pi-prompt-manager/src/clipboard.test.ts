@@ -1,6 +1,8 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, it, vi } from "vite-plus/test";
@@ -64,33 +66,74 @@ it.runIf(process.platform !== "win32")(
 it("has a five-second deadline and cancellation prevents later helper fallback", async () => {
   const directory = await mkdtemp(join(tmpdir(), "prompt-clipboard-cancel-"));
   const path = join(directory, "must-not-exist");
+  const release = join(directory, "release");
+  const started = join(directory, "started");
   const helpers = [
-    { command: process.execPath, args: ["-e", "process.stdin.resume();setInterval(()=>{},1000)"] },
+    {
+      command: process.execPath,
+      args: [
+        "-e",
+        "process.stdin.resume();setInterval(()=>{if(require('node:fs').existsSync(process.argv[1]))process.exit(1)},10)",
+        release
+      ]
+    },
+    {
+      command: process.execPath,
+      args: [
+        "-e",
+        "process.stdin.resume();require('node:fs').writeFileSync(process.argv[1],'');setInterval(()=>{},1000)",
+        started
+      ]
+    },
     {
       command: process.execPath,
       args: ["-e", "require('node:fs').writeFileSync(process.argv[1],'ran')", path]
     }
   ];
+  const ready = AbortSignal.timeout(STEP_TIMEOUT_MS);
+  const timedCaller = new AbortController();
+  let timedOutcome: Promise<unknown> | undefined;
 
   try {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((milliseconds) => {
+      const deadline = new AbortController();
+      setTimeout(
+        () => deadline.abort(new DOMException("Timed out.", "TimeoutError")),
+        milliseconds
+      );
+
+      return deadline.signal;
+    });
     let settled = false;
-    const timed = copyNative("payload", signal(), { helpers }).finally(() => {
+    const timed = copyNative("payload", timedCaller.signal, { helpers }).finally(() => {
       settled = true;
     });
-    const timedResult = expect(timed).rejects.toThrow("Native clipboard helper timed out.");
-    await vi.advanceTimersByTimeAsync(4999);
+    timedOutcome = timed.then(
+      () => undefined,
+      (error: unknown) => error
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    await writeFile(release, "");
+    while (!existsSync(started)) await delay(10, undefined, { signal: ready });
+    await vi.advanceTimersByTimeAsync(3999);
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    await timedResult;
+    expect(settled).toBe(true);
+    await expect(timed).rejects.toThrow("Native clipboard helper timed out.");
     vi.useRealTimers();
+    vi.restoreAllMocks();
     const controller = new AbortController();
     const pending = copyNative("payload", controller.signal, { helpers });
-    controller.abort();
-    await expect(pending).rejects.toThrow();
+    const cancelled = new Error("cancelled");
+    controller.abort(cancelled);
+    await expect(pending).rejects.toBe(cancelled);
     await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
   } finally {
+    timedCaller.abort();
+    await timedOutcome;
     vi.useRealTimers();
+    vi.restoreAllMocks();
     await rm(directory, { recursive: true, force: true });
   }
 });

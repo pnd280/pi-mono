@@ -1,5 +1,4 @@
 import { getCapabilities, truncateToWidth, type Component } from "@earendil-works/pi-tui";
-import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
 
 import { genericAdapter } from "../adapters/generic.ts";
@@ -13,6 +12,7 @@ import type {
   ToolDisplayRenderers,
   DisplayContext,
   DisplayTheme,
+  MarkerColor,
   PreparedCard,
   Projection
 } from "./types.ts";
@@ -27,9 +27,9 @@ function lazy<T>(prepare: () => T): () => T {
 
 function prepareCard(
   interpretation: CardInterpretation,
-  base: Omit<Projection, "adapter" | "mcp" | "outcome" | "summary">,
+  base: Omit<Projection, "adapter" | "mcp" | "outcome" | "summary" | "markerColor">,
   evaluator: AdapterEvaluator
-): PreparedCard {
+): (markerColor: MarkerColor | undefined) => PreparedCard {
   const context = lazy(() => ({
     ...base.context,
     isPartial: interpretation.pending,
@@ -53,9 +53,10 @@ function prepareCard(
 
     return value && displayText(value.text).trim() ? value : undefined;
   });
-  const preparedResult = lazy(() => new PreparedResult(prepared));
-  const prepared: PreparedCard = {
+  const preparedResult = lazy(() => new PreparedResult(prepared(undefined)));
+  const prepared = (markerColor: MarkerColor | undefined): PreparedCard => ({
     ...base,
+    markerColor,
     adapter,
     get context() {
       return context();
@@ -84,7 +85,7 @@ function prepareCard(
     get preparedResult() {
       return preparedResult();
     }
-  };
+  });
 
   return prepared;
 }
@@ -99,9 +100,9 @@ function hasAnimatedHeading(card: PreparedCard): boolean {
 type PreparedRow = {
   width: number;
   revision: number | undefined;
-  animatedRows?: [string[], string[]];
+  phases: [PreparedCard, PreparedCard] | undefined;
+  phaseRows?: [string[]?, string[]?];
   progressStale?: () => boolean;
-  animated: boolean;
   expanded: boolean;
   adapter: ToolDisplayAdapter;
   interpreted: ToolDisplayAdapter;
@@ -174,11 +175,12 @@ class CardRow {
       return current;
 
     const interpretation = this.interpretation();
-    const card = this.prepare(interpretation, { width, expanded });
+    const prepare = this.prepare(interpretation, { width, expanded });
+    const card = prepare(undefined);
     this.prepared = {
       width,
       revision,
-      animated: hasAnimatedHeading(card),
+      phases: hasAnimatedHeading(card) ? [prepare("muted"), prepare("dim")] : undefined,
       expanded,
       adapter,
       interpreted: interpretation.adapter,
@@ -204,27 +206,21 @@ class CardRow {
   private renderSlot(slot: Slot, width: number): string[] {
     const { binding } = this.options;
     const current = this.preparedFor(width);
+    const rows = (card: PreparedCard) =>
+      this.slotRows(slot, card, current, Date.now()).map((row) => truncateToWidth(row, width, ""));
+    const { phases } = current;
 
-    const phase = current.animated ? (binding?.coordinator.phase ?? 0) : 0;
+    if (slot !== "call" || !phases) return (current.rows[slot] ??= rows(current.card));
 
-    if (current.animated && current.progressStale?.()) {
-      delete current.rows.call;
-      delete current.animatedRows;
+    if (current.progressStale?.()) {
+      delete current.phaseRows;
+      delete current.progressStale;
     }
 
-    const rows = (current.rows[slot] ??= this.slotRows(slot, current).map((row) =>
-      truncateToWidth(row, width, "")
-    ));
-    if (slot !== "call" || !current.animated) return rows;
+    const phase = (binding?.coordinator.phase ?? 0) ? 1 : 0;
+    current.phaseRows ??= [];
 
-    const marker = current.expanded ? TUI_GLYPHS.expanded : TUI_GLYPHS.bullet;
-    const tint = (color: "muted" | "dim") =>
-      rows.map((row, index) =>
-        index === 0 ? row.replace(marker, this.theme.fg(color, marker)) : row
-      );
-    current.animatedRows ??= [tint("muted"), tint("dim")];
-
-    return current.animatedRows[phase ? 1 : 0];
+    return (current.phaseRows[phase] ??= rows(phases[phase]));
   }
 
   private interpretation(): CardInterpretation {
@@ -242,14 +238,13 @@ class CardRow {
     );
   }
 
-  private slotRows(slot: Slot, current: PreparedRow): string[] {
-    const { card } = current;
+  private slotRows(slot: Slot, card: PreparedCard, current: PreparedRow, now: number): string[] {
     const progress = card.progress;
 
     if (progress) {
       if (slot === "call") {
-        const heading = progressHeading(progress, card);
-        current.progressStale = heading.stale;
+        const heading = progressHeading(progress, card, now);
+        current.progressStale ??= heading.stale;
 
         return heading.rows;
       }
@@ -266,7 +261,7 @@ class CardRow {
   private prepare(
     interpretation: CardInterpretation,
     view: Pick<Projection, "width" | "expanded">
-  ): PreparedCard {
+  ): (markerColor: MarkerColor | undefined) => PreparedCard {
     const { binding } = this.options;
     const call = binding?.call;
     const selected = interpretation.adapter;

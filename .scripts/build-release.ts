@@ -45,13 +45,14 @@ function writeJson(path: string, value: object): void {
 }
 
 const developmentFile = /\.test\.ts$|^test-fixture\.ts$|^AGENTS\.md$|^tsconfig\.json$/;
+const developmentDirectory = "validation";
 
 function prune(directory: string): void {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
 
     if (entry.isDirectory()) {
-      if (entry.name === "validation") rmSync(path, { recursive: true });
+      if (entry.name === developmentDirectory) rmSync(path, { recursive: true });
       else prune(path);
     } else if (developmentFile.test(entry.name)) {
       rmSync(path);
@@ -59,8 +60,16 @@ function prune(directory: string): void {
   }
 }
 
+function pruned(target: string): boolean {
+  const directories = posix.normalize(target).split("/");
+  const file = directories.pop() ?? "";
+
+  return directories.includes(developmentDirectory) || developmentFile.test(file);
+}
+
 const packResultSchema = z.object({ filename: z.string() });
 const extensionManifestSchema = z.object({ pi: z.object({ extensions: z.array(z.string()) }) });
+const exportsSchema = z.object({ exports: z.record(z.string(), z.string()) });
 const extensionEntries: string[] = [];
 const tarballs = mkdtempSync(join(tmpdir(), "pi-mono-release-"));
 
@@ -80,6 +89,15 @@ try {
     const manifest = readObject(join(destination, "package.json"));
     Reflect.deleteProperty(manifest, "scripts");
     Reflect.deleteProperty(manifest, "devDependencies");
+
+    const { exports } = exportsSchema.parse(manifest);
+
+    Reflect.set(
+      manifest,
+      "exports",
+      Object.fromEntries(Object.entries(exports).filter(([, path]) => !pruned(path)))
+    );
+
     writeJson(join(destination, "package.json"), manifest);
 
     if (extension) {
@@ -92,14 +110,23 @@ try {
   rmSync(tarballs, { recursive: true, force: true });
 }
 
-const { version } = z.object({ version: z.string() }).parse(readObject(join(root, "package.json")));
+const { version, engines } = z
+  .object({
+    version: z.string(),
+    engines: z.object({ node: z.string().regex(/^>=\d+(\.\d+){0,2}$/) })
+  })
+  .parse(readObject(join(root, "package.json")));
+const nodeEngineNotice = "node-engine-notice.ts";
+
+cpSync(join(import.meta.dirname, nodeEngineNotice), join(output, nodeEngineNotice));
 
 writeJson(join(output, "package.json"), {
   name: "pi-mono",
   version,
   private: true,
+  engines,
   workspaces: ["extensions/*", "lib/*"],
-  pi: { extensions: extensionEntries }
+  pi: { extensions: [`./${nodeEngineNotice}`, ...extensionEntries] }
 });
 writeFileSync(
   join(output, "pnpm-workspace.yaml"),

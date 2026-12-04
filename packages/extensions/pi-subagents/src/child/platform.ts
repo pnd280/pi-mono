@@ -172,17 +172,17 @@ function signalGroup(pgid: number, signal: NodeJS.Signals | 0): "sent" | "gone" 
 
 async function stopGroup(pgid: number): Promise<void> {
   let state = signalGroup(pgid, "SIGTERM");
-  const kill = Date.now() + KILL_GRACE_MS;
+  const kill = performance.now() + KILL_GRACE_MS;
 
-  while (state !== "gone" && Date.now() < kill) {
+  while (state !== "gone" && performance.now() < kill) {
     await setTimeout(GROUP_CHECK_MS);
     state = signalGroup(pgid, 0);
   }
 
   if (state !== "gone") state = signalGroup(pgid, "SIGKILL");
-  const end = Date.now() + KILL_CHECK_MS;
+  const end = performance.now() + KILL_CHECK_MS;
 
-  while (state !== "gone" && Date.now() < end) {
+  while (state !== "gone" && performance.now() < end) {
     await setTimeout(GROUP_CHECK_MS);
     state = signalGroup(pgid, 0);
   }
@@ -203,10 +203,10 @@ export async function drainOutput(
   };
 
   for (const stream of streams) stream.on("data", receive);
-  const end = Date.now() + OUTPUT_DRAIN_MS;
+  const end = performance.now() + OUTPUT_DRAIN_MS;
   let idle = 0;
 
-  while (!closed() && idle < OUTPUT_IDLE_CHECKS && Date.now() < end) {
+  while (!closed() && idle < OUTPUT_IDLE_CHECKS && performance.now() < end) {
     const before = chunks;
     await setTimeout(OUTPUT_CHECK_MS);
     idle = chunks === before ? idle + 1 : 0;

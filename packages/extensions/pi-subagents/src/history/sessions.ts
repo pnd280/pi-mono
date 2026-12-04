@@ -6,8 +6,9 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { hasErrorCode } from "@pi-mono/utils/errors";
 import { z } from "zod";
 
-import { MARKER_ENTRY } from "../constants.ts";
+import { MARKER_ENTRY, SESSION_MAX_BYTES } from "../constants.ts";
 import type { TaskRecord } from "../tasks/records.ts";
+import { isSessionEntry } from "./entry-schema.ts";
 
 const headerSchema = z.object({
   type: z.literal("session"),
@@ -15,17 +16,9 @@ const headerSchema = z.object({
   cwd: z.string().min(1)
 });
 
-const entrySchema = z.object({
-  type: z.string().min(1),
-  id: z.string().min(1),
-  parentId: z.string().min(1).nullable()
-});
-
 const markerSchema = z.object({ run_id: z.string().min(1) });
 
 const UNAVAILABLE = "Subagent session history is unavailable";
-
-const SESSION_MAX_BYTES = 64 * 1024 * 1024;
 
 type Parsed = {
   size: number;
@@ -148,17 +141,25 @@ function parseSession(buffer: Buffer) {
   const [first, ...entries] = records;
   const header = headerSchema.safeParse(first).data;
   if (!header) throw new Error(UNAVAILABLE);
-  const ids = new Set<string>();
 
-  for (const value of entries) {
-    const entry = entrySchema.safeParse(value).data;
-    if (!entry || ids.has(entry.id) || (entry.parentId !== null && !ids.has(entry.parentId)))
+  return { ...header, entries: linkEntries(entries, new Set()) };
+}
+
+export function linkEntries(entries: readonly unknown[], ids: Set<string>): SessionEntry[] {
+  const valid: SessionEntry[] = [];
+
+  for (const entry of entries) {
+    if (
+      !isSessionEntry(entry) ||
+      ids.has(entry.id) ||
+      (entry.parentId !== null && !ids.has(entry.parentId))
+    )
       throw new Error(UNAVAILABLE);
     ids.add(entry.id);
+    valid.push(entry);
   }
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return { ...header, entries: entries as SessionEntry[] };
+  return valid;
 }
 
 async function readSession(file: string): Promise<Parsed | undefined> {

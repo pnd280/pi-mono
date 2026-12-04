@@ -4,6 +4,7 @@ import path from "node:path";
 import { contentText } from "@earendil-works/pi-ai";
 import type { CustomMessageEntryDraft } from "@earendil-works/pi-coding-agent";
 import { relativeDisplayPath } from "@pi-mono/utils/paths";
+import { escapeAttribute } from "@pi-mono/utils/task-envelope";
 import { z } from "zod";
 
 export const noticeType = "pi-nested-instructions.notice";
@@ -14,7 +15,7 @@ export const absolutePathSchema = z
   .max(65536);
 
 export const noticeSchema = z.strictObject({
-  version: z.literal(3),
+  version: z.literal(4),
   directory: absolutePathSchema,
   path: absolutePathSchema.nullable(),
   displayPath: z.string().max(65536),
@@ -48,7 +49,7 @@ function noticeFrame(
       : `Pi loaded this file automatically because the instruction files in ${directory} changed. This file replaces the earlier instructions for this directory.`;
 
   return {
-    prefix: `${reason} ${sender}\n\n<project_instructions path="${displayPath}">\n`,
+    prefix: `${reason} ${sender}\n\n<project_instructions path="${escapeAttribute(displayPath)}">\n`,
     suffix: "\n</project_instructions>"
   };
 }
@@ -67,7 +68,7 @@ export function noticeEntry(
   const { prefix, suffix } = noticeFrame(displayPath, change.action);
   const content = prefix + (file?.content ?? "") + suffix;
   const details: Notice = {
-    version: 3,
+    version: 4,
     directory,
     path: file?.path ?? null,
     displayPath,

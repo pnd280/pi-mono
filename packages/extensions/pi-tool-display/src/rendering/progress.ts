@@ -91,8 +91,12 @@ function cardColors(p: Projection): { marker: CardColor; label: CardColor; secon
   return { marker: "muted", label: "accent", secondary: "muted" };
 }
 
-export function progressHeading(progress: DisplayProgress, p: Projection): ProgressHeading {
-  const time = elapsed(progress, Date.now(), !p.context.isPartial);
+export function progressHeading(
+  progress: DisplayProgress,
+  p: Projection,
+  now: number
+): ProgressHeading {
+  const time = elapsed(progress, now, !p.context.isPartial);
   const stale = () => Date.now() >= time.staleAt;
   const theme = p.theme;
 
@@ -105,7 +109,8 @@ export function progressHeading(progress: DisplayProgress, p: Projection): Progr
   const indent = hasBody ? `  ${theme.fg("dim", TUI_GLYPHS.tree.guide)} ` : "    ";
   const detailWidth = Math.max(1, p.width - 4);
   const rows = wrapHangingRows(title, Math.max(1, p.width - 2), detailWidth).map(
-    (row, index) => `${index ? indent : `${theme.fg(colors.marker, marker)} `}${row}`
+    (row, index) =>
+      `${index ? indent : `${theme.fg(colors.marker, p.markerColor ? theme.fg(p.markerColor, marker) : marker)} `}${row}`
   );
   const identity = displayLine(progress.identity);
   const secondaryText = displayLine(progress.secondary);

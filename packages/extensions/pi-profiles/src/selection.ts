@@ -420,7 +420,7 @@ function toolMatcher(entries: readonly string[]): (name: string) => boolean {
         new RegExp(
           `^${entry
             .split("*")
-            .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+            .map((part) => RegExp.escape(part))
             .join(".*")}$`
         )
     );

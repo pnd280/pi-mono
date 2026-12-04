@@ -58,31 +58,20 @@ function runHelper(helper: NativeHelper, text: string, signal: AbortSignal): Pro
       stdio: ["pipe", "ignore", "ignore"],
       cwd: "/",
       detached: true,
+      signal,
+      killSignal: "SIGKILL",
       ...(helper.env ? { env: helper.env } : {})
     });
-    let settled = false;
 
-    const finish = (error?: Error) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener("abort", abort);
-      if (error) {
-        child.kill("SIGKILL");
-        reject(error);
-      } else resolve();
-    };
-
-    const abort = () =>
-      finish(new NativeClipboardError("Clipboard operation cancelled or timed out."));
-    signal.addEventListener("abort", abort, { once: true });
-    child.once("error", () =>
-      finish(new NativeClipboardError("Native clipboard helper could not start."))
+    child.on("error", () =>
+      reject(new NativeClipboardError("Native clipboard helper could not start."))
     );
-    child.stdin.once("error", () =>
-      finish(new NativeClipboardError("Native clipboard helper did not accept the complete text."))
-    );
+    child.stdin.on("error", () => {
+      child.kill("SIGKILL");
+      reject(new NativeClipboardError("Native clipboard helper did not accept the complete text."));
+    });
     child.once("close", (code) =>
-      finish(code === 0 ? undefined : new NativeClipboardError("Native clipboard helper failed."))
+      code === 0 ? resolve() : reject(new NativeClipboardError("Native clipboard helper failed."))
     );
     child.stdin.end(Buffer.from(text, "utf8"));
   });
@@ -93,13 +82,8 @@ export async function copyNative(
   signal: AbortSignal,
   options: { helpers?: NativeHelper[]; timeoutMs?: number } = {}
 ): Promise<void> {
-  const timeoutMs = options.timeoutMs ?? 5000;
-  const deadline = new AbortController();
-  const timer = setTimeout(
-    () => deadline.abort(new NativeClipboardError("Native clipboard helper timed out.")),
-    timeoutMs
-  );
-  const operationSignal = AbortSignal.any([signal, deadline.signal]);
+  const deadline = AbortSignal.timeout(options.timeoutMs ?? 5000);
+  const operationSignal = AbortSignal.any([signal, deadline]);
 
   try {
     const helpers = options.helpers ?? nativeHelpers(process.platform, process.env, release());
@@ -109,17 +93,20 @@ export async function copyNative(
 
       try {
         await runHelper(helper, text, operationSignal);
+        operationSignal.throwIfAborted();
 
         return;
       } catch {
         operationSignal.throwIfAborted();
       }
     }
-
-    throw new NativeClipboardError(
-      "Native clipboard failed. Check pbcopy, wl-copy, xclip/xsel, or WSL PowerShell availability. No terminal clipboard fallback was used."
-    );
-  } finally {
-    clearTimeout(timer);
+  } catch (error) {
+    if (error === deadline.reason)
+      throw new NativeClipboardError("Native clipboard helper timed out.");
+    throw error;
   }
+
+  throw new NativeClipboardError(
+    "Native clipboard failed. Check pbcopy, wl-copy, xclip/xsel, or WSL PowerShell availability. No terminal clipboard fallback was used."
+  );
 }

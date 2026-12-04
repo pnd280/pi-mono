@@ -7,6 +7,7 @@ This skill tests the fingerprint probe's argument and environment builder; packa
 ## Must not regress
 
 - **High, unit:** The fingerprint probe builder passes only its explicit extension and an allow-listed environment.
+- **High, integration:** An unreadable fingerprint scan cannot report success: when a listed source file cannot be read, `fingerprints.ts` exits non-zero.
 
 ## Not tested
 

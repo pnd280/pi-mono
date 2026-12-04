@@ -108,7 +108,7 @@ This example shows every field. Remove the comments before you copy it, because 
 
 `rendererOverrides` must use the registered tool names. Pi's built-in MCP extension changes MCP tool names when it registers them; see [MCP tools](docs/tools.md#mcp-tools).
 
-Any invalid section in a file that applies, even one that a later file overrides, restores original tool rendering and stops native observation. Message cards for nested instructions, subagent background results, and job results remain registered, and so do status rows. The terminal warning names the file and key.
+Any invalid section in a file that applies, even one that a later file overrides, restores original tool rendering and stops native observation. Message cards for nested instructions, subagent background results, and job results remain registered, and so do status rows. The terminal warning names the key, with the settings file path when Pi supplies one and the settings scope (global or project) otherwise.
 
 Mode changes from **Ctrl+O** survive `/reload` and session switches within the process, without writing settings. New processes start from `collapsedMode` (or `--verbose`). Settings leave tool execution and saved arguments unchanged. The extension has no environment variables.
 

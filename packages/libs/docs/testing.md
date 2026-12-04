@@ -37,6 +37,7 @@ This package tests reusable protocols with I/O, scheduling, or terminal output; 
 - **High, e2e:** A `handled` input-chain result stops the chain.
 - **High, e2e:** In every load order, prompt parts are appended after the existing `appendSystemPrompt` text in ascending rank, once per run, and only after every pending hold has settled.
 - **High, e2e:** Shortcut claims that overlap, including different spellings of one key, register for no claimant and give one warning per conflict. Other claims register. After a later bind, a key that its claimant dropped or that now overlaps runs no handler.
+- **High, integration:** When shared compile caches are enabled and the caller supplies a non-empty `NODE_COMPILE_CACHE`, Pi's launch environment contains the supplied value in place of the shared default. The user approved this invariant as an exception to the severity bar.
 - **High, integration:** A configured FIFO cannot block `readSettingsFile` or session startup.
 - **High, unit:** `highlightCodeBounded` returns its input unchanged when language detection or input limits prevent highlighting, so callers must supply display-safe text.
 - **High, unit:** Native hook disposal leaves later replacements by other owners intact.

@@ -3,7 +3,7 @@ import { errorMessage } from "@pi-mono/utils/errors";
 
 import type { TaskRecord } from "../tasks/records.ts";
 import type { Tasks } from "../tasks/registry.ts";
-import { branchTo, readRunFile, type RunHistory } from "./sessions.ts";
+import { branchTo, linkEntries, readRunFile, type RunHistory } from "./sessions.ts";
 import { Transcript } from "./transcript.ts";
 
 const REFRESH_EVENTS: ReadonlySet<JsonAgentSessionEvent["type"]> = new Set([
@@ -41,7 +41,8 @@ class LiveRun {
       return undefined;
     }
 
-    for (const entry of data.entries) this.entries.set(entry.id, entry);
+    for (const entry of linkEntries(data.entries, new Set(this.entries.keys())))
+      this.entries.set(entry.id, entry);
     this.cursor = data.entries.at(-1)?.id ?? this.cursor;
 
     return {

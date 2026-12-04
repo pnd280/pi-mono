@@ -58,6 +58,8 @@ export type PreparedGroup = DisplayGroup & {
   readonly interpret: (call: DisplayCall) => CallInterpretation;
 };
 
+export type MarkerColor = "muted" | "dim";
+
 export type Projection = Readonly<{
   name: string;
   adapter: Readonly<ToolDisplayAdapter>;
@@ -72,6 +74,7 @@ export type Projection = Readonly<{
   mcp: McpFacts | undefined;
   outcome: Outcome;
   summary: ResultSummary | undefined;
+  markerColor: MarkerColor | undefined;
 }>;
 
 export type PreparedCard = Projection &

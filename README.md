@@ -38,6 +38,8 @@ Only Linux support is guaranteed. Windows and macOS are not thoroughly tested.
 
 ## Install
 
+The extensions require Pi to run on Node.js 24 or later, a higher minimum than Pi's own. On an older Node.js, some features fail with errors. At startup, Pi shows a `pi-mono:` warning in the interactive terminal and sends it to RPC clients as a notification. Print and JSON modes omit this warning.
+
 Install all extensions directly as one Pi package from the `release` branch, without cloning the repository or installing development files:
 
 ```sh
@@ -55,13 +57,17 @@ To load only some extensions, install the package and turn the others off with `
   "packages": [
     {
       "source": "git:github.com/pnd280/pi-mono@release",
-      "extensions": ["extensions/pi-todo/index.ts", "extensions/pi-read/index.ts"]
+      "extensions": [
+        "node-engine-notice.ts",
+        "extensions/pi-todo/index.ts",
+        "extensions/pi-read/index.ts"
+      ]
     }
   ]
 }
 ```
 
-Write each path in full, because `index.ts` alone matches every extension. Pi's [package filters](https://pi.dev/docs/latest/packages#select-package-resources) describe the other pattern forms.
+Write each path in full, because `index.ts` alone matches every extension. `node-engine-notice.ts` shows the Node.js notice; leave it out to load no notice. Pi's [package filters](https://pi.dev/docs/latest/packages#select-package-resources) describe the other pattern forms.
 
 ### Updates and versions
 
@@ -73,7 +79,7 @@ The extensions require the Pi version on the badge at the top of this page. To u
 
 ### Startup warnings
 
-With all extensions loaded, Pi shows two warnings at each start. pi-profiles replaces Pi's built-in `tool-search` extension; its [side effects](packages/extensions/pi-profiles/README.md#side-effects) section tells how to stop the warning. pi-prompt-manager takes **Ctrl+R** from session renaming; its [configuration](packages/extensions/pi-prompt-manager/README.md#configuration) sets other keys.
+In the interactive terminal, with the default settings, Pi shows two warnings at startup when all extensions are loaded. [Install](#install) describes the Node.js warning. pi-profiles replaces Pi's built-in `tool-search` extension; its [side effects](packages/extensions/pi-profiles/README.md#side-effects) section tells how to stop the warning. With the default settings, pi-prompt-manager takes **Ctrl+R** from session renaming; its [configuration](packages/extensions/pi-prompt-manager/README.md#configuration) sets other keys.
 
 ## Clone the workspace
 

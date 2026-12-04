@@ -322,7 +322,7 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
       const badge = summary ? `${p.theme.fg("dim", " · ")}${summary}` : "";
 
       const [titleRow = "", ...wrapped] = wrapHangingRows(
-        `${p.theme.fg(titleColor, marker)} ${p.theme.fg(titleColor, p.theme.bold(compactDisplayText(group.title)))}${badge}`,
+        `${p.theme.fg(titleColor, phaseMarker(marker, p))} ${p.theme.fg(titleColor, p.theme.bold(compactDisplayText(group.title)))}${badge}`,
         p.width,
         bodyWidth(p.width)
       );
@@ -332,7 +332,7 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
         group.scope.kind === "filter"
           ? { pending: "Filtering", complete: "Filtered" }
           : { pending: "Exploring", complete: "Explored" };
-      const title = `${p.theme.fg(titleColor, marker)} ${p.theme.fg(titleColor, p.theme.bold(active ? scopeVerbs.pending : scopeVerbs.complete))}`;
+      const title = `${p.theme.fg(titleColor, phaseMarker(marker, p))} ${p.theme.fg(titleColor, p.theme.bold(active ? scopeVerbs.pending : scopeVerbs.complete))}`;
 
       rows.push(...scopeHeading(group, p, title, summary));
     }
@@ -371,6 +371,10 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
   rows.push(...tree([item], p, group.members.at(-1) !== p.call));
 
   return rows;
+}
+
+function phaseMarker(marker: string, p: PreparedCard): string {
+  return p.markerColor ? p.theme.fg(p.markerColor, marker) : marker;
 }
 
 function status(p: PreparedCard): {
@@ -440,7 +444,7 @@ export function heading(p: PreparedCard): string[] {
   if (p.group && !p.expanded) return groupHeading(p.group, p);
   const state = status(p);
   const marker = p.expanded ? TUI_GLYPHS.expanded : TUI_GLYPHS.bullet;
-  const title = `${p.theme.fg(state.actionColor, marker)} ${p.theme.fg(state.actionColor, p.theme.bold(state.verb))}`;
+  const title = `${p.theme.fg(state.actionColor, phaseMarker(marker, p))} ${p.theme.fg(state.actionColor, p.theme.bold(state.verb))}`;
   const parts = invocation(p);
   const rows = targetTitleRows(title, parts, p) ?? titleRows(title, invocationDetail(parts, p), p);
   if (p.code) rows.push(...headingContinuation(codeRows(p.code, p), p));

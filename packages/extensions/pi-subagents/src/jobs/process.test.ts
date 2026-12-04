@@ -27,7 +27,8 @@ test.skipIf(process.platform === "win32")(
       onStopError: (error) => {
         throw error;
       },
-      onSpawn: () => () => {}
+      onSpawn: () => () => {},
+      onEnd: () => {}
     });
 
     const result = await operations.exec('echo first\necho "$JOB_FIXTURE"; exit 3', process.cwd(), {

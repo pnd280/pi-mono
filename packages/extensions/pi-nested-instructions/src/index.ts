@@ -56,20 +56,7 @@ export default function nestedInstructions(pi: ExtensionAPI) {
       });
     }
 
-    const branch = ctx.sessionManager.getBranch();
-    const projected = event.context.contextEntries;
-    const entries = new Map(
-      [...branch, ...projected.map((entry) => entry.sourceEntry)].map((entry) => [entry.id, entry])
-    );
-    const discovered = await discover(
-      calls,
-      ctx.cwd,
-      {
-        buildSessionProjection: () => ({ entries: projected }),
-        getBranch: () => [...entries.values()]
-      },
-      skillFolders
-    );
+    const discovered = await discover(calls, ctx.cwd, event.context.contextEntries, skillFolders);
 
     return { entries: [...event.entries, ...discovered] };
   });
@@ -79,7 +66,11 @@ export default function nestedInstructions(pi: ExtensionAPI) {
   lifecycle.onSessionStart(async (_event, ctx, arrival) => {
     nestedCalls = [];
     skillFolders = ctx.isProjectTrusted() ? await findSkillFolders(ctx.cwd) : new Map();
-    const messages = await refresh(ctx.cwd, ctx.sessionManager, skillFolders);
+    const messages = await refresh(
+      ctx.cwd,
+      ctx.sessionManager.buildSessionProjection().entries,
+      skillFolders
+    );
     if (!messages.length) return;
     arrival.commit(100, () => {
       for (const message of messages) pi.sendMessage(message, { triggerTurn: false });

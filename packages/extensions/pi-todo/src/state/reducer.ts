@@ -809,19 +809,14 @@ function validateUpdatedMetadata(
   params: TaskMutationParams
 ): MutationValidation<TaskMetadata | undefined> {
   if (params.metadata === undefined) return { ok: true, value: current.metadata };
-  const mergedMetadata: TaskMetadata = { ...current.metadata };
+  const merged = new Map(Object.entries(current.metadata ?? {}));
 
   for (const [key, value] of Object.entries(params.metadata)) {
-    if (value === null) delete mergedMetadata[key];
-    else
-      Object.defineProperty(mergedMetadata, key, {
-        configurable: true,
-        enumerable: true,
-        value,
-        writable: true
-      });
+    if (value === null) merged.delete(key);
+    else merged.set(key, value);
   }
 
+  const mergedMetadata: TaskMetadata = Object.fromEntries(merged);
   const metadataError = metadataLimitError(mergedMetadata);
 
   if (metadataError !== undefined) {

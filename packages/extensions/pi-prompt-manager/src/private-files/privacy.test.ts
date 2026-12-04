@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import {
   chmod,
   link,
@@ -19,6 +20,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { PrivateFileError, ReadLimitError } from "./errors.ts";
 import { boundedRead, checkHandle } from "./privacy.ts";
+
+vi.mock("node:fs/promises", { spy: true });
 
 const posixIt = it.runIf(process.platform !== "win32");
 
@@ -41,6 +44,17 @@ it("honors caller byte limits, including empty and missing files, and preserves 
   expect(await boundedRead(path, bytes.length)).toEqual(bytes);
   await expect(boundedRead(path, bytes.length - 1)).rejects.toBeInstanceOf(ReadLimitError);
   expect(await readFile(path)).toEqual(bytes);
+  appendFileSync(path, "!");
+  vi.mocked(open).mockImplementationOnce(async (...args) => {
+    const handle = await open(...args);
+    const realStat = handle.stat.bind(handle);
+    vi.spyOn(handle, "stat").mockImplementation(async () =>
+      Object.assign(await realStat(), { size: bytes.length })
+    );
+
+    return handle;
+  });
+  await expect(boundedRead(path, bytes.length)).rejects.toBeInstanceOf(ReadLimitError);
 });
 
 posixIt("refuses a final-file symlink without changing the target", async () => {

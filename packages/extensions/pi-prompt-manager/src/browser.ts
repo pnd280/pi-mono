@@ -18,8 +18,7 @@ import {
   PromptError,
   type Collection,
   type Repository,
-  type Snapshot,
-  unusableRecordsWarning
+  type Snapshot
 } from "./model.ts";
 import { initialHistoryQuery, prepareItems, searchText, type SearchItem } from "./search.ts";
 
@@ -54,11 +53,12 @@ async function browserSnapshot(
   const items = await prepareItems(snapshot, signal);
   signal.throwIfAborted();
   report(snapshot.warnings);
-  const drops = snapshot.warnings.includes(unusableRecordsWarning);
-  let message = drops ? "Delete can drop unusable records." : snapshot.warnings[0];
+  let message = snapshot.unusableRecords
+    ? "Delete can drop unusable records."
+    : snapshot.warnings[0];
   if (snapshot.access === "read-only") message = "Read-only: copy/restore; repair collection.";
   else if (snapshot.access === "delete-only")
-    message = drops
+    message = snapshot.unusableRecords
       ? "Recovery: delete can drop unusable records."
       : "Recovery: additions disabled.";
 

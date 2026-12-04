@@ -53,7 +53,6 @@ export function presentTaskDescription(text: string): string {
 }
 
 export function presentTaskMetadata(metadata: TaskMetadata): string {
-  // oxlint-disable-next-line no-control-regex
   const json = JSON.stringify(metadata).replace(
     /[\x7f-\x9f]/g,
     (control) => `\\u${control.charCodeAt(0).toString(16).padStart(4, "0")}`

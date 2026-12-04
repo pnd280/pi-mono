@@ -202,7 +202,9 @@ export class DisplayCollectors {
     const settings = this.collectors.get(session)?.settings;
 
     return (
-      this.active && !!settings?.valid && (settings.rendererOverrides[name] ?? "auto") === "auto"
+      this.active &&
+      !!settings?.valid &&
+      (settings.rendererOverrides.get(name) ?? "auto") === "auto"
     );
   }
 

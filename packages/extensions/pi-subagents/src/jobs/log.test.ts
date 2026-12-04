@@ -23,8 +23,9 @@ async function logs(): Promise<{ directory: string; log: string; other: string }
   directories.push(directory);
   const log = join(directory, "job.log");
   const other = join(directory, "other.log");
-  await fs.writeFile(log, "Job output\n");
-  await fs.writeFile(other, "Other output\n");
+  const header = `${JSON.stringify({ type: "pi-subagents.job-log", omitted_bytes: 0 })}\n`;
+  await fs.writeFile(log, `${header}Job output\n`);
+  await fs.writeFile(other, `${header}Other output\n`);
 
   return { directory, log, other };
 }

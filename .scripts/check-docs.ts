@@ -1,20 +1,21 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { findPackageJSON } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
+import { type ESTree, parseSync, Visitor } from "vite-plus";
 import { z } from "zod";
 
 import { extensionGroups } from "../apps/website/src/extensions.ts";
 import { workspacePackages } from "./workspace-packages.ts";
 
 const root = resolve(import.meta.dirname, "..");
+const piManifest = z
+  .string()
+  .parse(findPackageJSON("@earendil-works/pi-coding-agent", import.meta.url));
 const { version: piVersion } = z
   .object({ version: z.string() })
-  .parse(
-    JSON.parse(
-      readFileSync(join(root, "node_modules/@earendil-works/pi-coding-agent/package.json"), "utf8")
-    )
-  );
+  .parse(JSON.parse(readFileSync(piManifest, "utf8")));
 
 function markdownFiles(): string[] {
   const listed = execFileSync(
@@ -87,8 +88,6 @@ function anchors(file: string): Set<string> {
 }
 
 const prototypeName = /`([A-Za-z_$][\w$]*)\.prototype(?:\.([A-Za-z_$][\w$]*))?(?:\(\))?`/g;
-const memberName =
-  /(?:^|[;\n])\s*(?:(?:public|private|protected|static|readonly|declare|abstract|override|async|accessor|get|set)\s+)*\*?([A-Za-z_$][\w$]*)\s*[?!]?\s*[(<:=;]/g;
 const typeScriptCache = new Map<string, string[]>();
 
 function typeScriptFiles(directory: string, pattern: RegExp): string[] {
@@ -117,7 +116,7 @@ function declarationFiles(file: string): string[] {
     directory = dirname(directory);
   }
 
-  const hosts = join(root, "node_modules/@earendil-works");
+  const hosts = resolve(piManifest, "../..");
 
   for (const host of readdirSync(hosts)) {
     files.push(...typeScriptFiles(join(hosts, host, "dist"), /\.d\.ts$/));
@@ -126,45 +125,24 @@ function declarationFiles(file: string): string[] {
   return files;
 }
 
-function stringEnd(text: string, start: number): number {
-  const quote = text[start];
-  let index = start + 1;
+function instanceMemberName(element: ESTree.ClassElement): string[] {
+  if (!("key" in element) || element.static || element.computed) return [];
 
-  while (index < text.length && text[index] !== quote) index += text[index] === "\\" ? 2 : 1;
-
-  return index + 1;
+  return element.key.type === "Identifier" ? [element.key.name] : [];
 }
 
-function classMembers(text: string, name: string): Set<string> | undefined {
-  const declaration = new RegExp(String.raw`\bclass ${name}\b[^{]*\{`).exec(text);
+function classMembers(path: string, text: string, name: string): Set<string> | undefined {
+  let members: Set<string> | undefined;
 
-  if (!declaration) return undefined;
+  new Visitor({
+    ClassDeclaration(node) {
+      if (members || node.id?.name !== name) return;
 
-  let outline = "";
-  let depth = 1;
-  let index = declaration.index + declaration[0].length;
-
-  while (index < text.length && depth > 0) {
-    const character = text[index];
-    const pair = text.slice(index, index + 2);
-
-    if (pair === "//") {
-      const end = text.indexOf("\n", index);
-      index = end < 0 ? text.length : end;
-    } else if (pair === "/*") {
-      const end = text.indexOf("*/", index + 2);
-      index = end < 0 ? text.length : end + 2;
-    } else if (character === '"' || character === "'" || character === "`") {
-      index = stringEnd(text, index);
-    } else {
-      if (character === "{") depth++;
-      else if (character === "}") depth--;
-      else if (depth === 1) outline += character;
-      index++;
+      members = new Set(node.body.body.flatMap(instanceMemberName));
     }
-  }
+  }).visit(parseSync(path, text).program);
 
-  return new Set(Array.from(outline.matchAll(memberName), ([, member = ""]) => member));
+  return members;
 }
 
 const textCache = new Map<string, string>();
@@ -178,7 +156,7 @@ function findClass(files: string[], name: string): Set<string> | undefined {
 
     if (!declaration.test(text)) continue;
 
-    const members = classMembers(text, name);
+    const members = classMembers(path, text, name);
 
     if (members) return members;
   }

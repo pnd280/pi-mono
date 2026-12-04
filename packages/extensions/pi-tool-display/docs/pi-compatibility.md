@@ -24,6 +24,12 @@ Check the recorded predecessors of the hooked private methods with `unwrapHook`.
 
 Adapter selection treats the `resolveToolRenderers` chain as the owner's renderers. Pi uses the same chain for HTML export. Pi's MCP resolver supplies fallback renderers for names that match `^mcp__(.+?)__(.+)$`, but servers register their tools after `/reload` reconstructs rows, and only generic rows can upgrade.
 
+### Settings warnings
+
+[Settings warnings](../src/host/configuration.ts) take their file labels from a private field.
+
+- [ ] `SettingsManager.create` stores the global and project settings file paths as strings in `settingsPaths.global` and `settingsPaths.project`.
+
 ### Assistant presentation
 
 [Host binding, thinking, and prose markers](../src/host/assistant.ts) rely on these contracts.

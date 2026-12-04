@@ -7,6 +7,8 @@ import type { ChildMessage, SlotReply } from "./protocol.ts";
 
 const UPDATE_DEBOUNCE_MS = 100;
 
+type SlotRequest = { child: string; owner: string; release?: Slot };
+
 type RelayHost = {
   self: string | undefined;
   send(message: ChildMessage): void;
@@ -16,8 +18,7 @@ type RelayHost = {
 export class Relay {
   private active = true;
   private capacity: Capacity;
-  private routes = new Map<string, { child: string; owner: string }>();
-  private grants = new Map<string, { child: string; owner: string; release(): void }>();
+  private requests = new Map<string, SlotRequest>();
   private pending = new Map<
     string,
     { resolve(value: Slot): void; reject(error: Error): void; dispose(): void }
@@ -114,33 +115,30 @@ export class Relay {
       if (!this.tree.accept(child, message.record)) return;
       if (message.record.state === "inactive") this.exited(message.record.task_id);
     } else if (message.kind === "slot-request") {
-      if (!this.tree.belongsTo(child, message.owner)) return;
-      this.routes.set(message.request_id, { child, owner: message.owner });
-      if (this.host.self === undefined) this.grant(child, message.request_id, message.owner);
+      if (!this.tree.belongsTo(child, message.owner) || this.requests.has(message.request_id))
+        return;
+      const request: SlotRequest = { child, owner: message.owner };
+      this.requests.set(message.request_id, request);
+      if (this.host.self === undefined) this.grant(message.request_id, request);
       else this.host.send(message);
     } else if (message.kind === "slot-release") {
-      const route = this.routes.get(message.request_id);
-      if (route?.child !== child || route.owner !== message.owner) return;
-      this.routes.delete(message.request_id);
-      this.free(message.request_id, message.owner);
+      const request = this.requests.get(message.request_id);
+      if (request?.child !== child || request.owner !== message.owner) return;
+      this.requests.delete(message.request_id);
+      this.free(message.request_id, request);
     }
   }
 
-  private free(requestId: string, owner: string): void {
-    if (this.host.self !== undefined) {
-      this.release(requestId, owner);
-
-      return;
-    }
-
-    this.grants.get(requestId)?.release();
-    this.grants.delete(requestId);
+  private free(requestId: string, request: SlotRequest): void {
+    if (this.host.self !== undefined) this.release(requestId, request.owner);
+    else request.release?.();
   }
 
-  private grant(child: string, requestId: string, owner: string): void {
+  private grant(requestId: string, request: SlotRequest): void {
+    const { child, owner } = request;
     const release = this.capacity.tryAcquire();
-    if (release) this.grants.set(requestId, { child, owner, release });
-    else this.routes.delete(requestId);
+    if (release) request.release = release;
+    else this.requests.delete(requestId);
     const reply: SlotReply = {
       request_id: requestId,
       owner,
@@ -152,8 +150,9 @@ export class Relay {
         : {})
     };
     void this.host.reply(child, reply).catch(() => {
-      this.routes.delete(requestId);
-      this.free(requestId, owner);
+      if (this.requests.get(requestId) !== request) return;
+      this.requests.delete(requestId);
+      this.free(requestId, request);
     });
   }
 
@@ -161,14 +160,16 @@ export class Relay {
     if (!this.active) throw new Error("Subagent session ended");
 
     if (message.owner !== this.host.self) {
-      const route = this.routes.get(message.request_id);
-      if (!route || route.owner !== message.owner) throw new Error("Unknown subagent slot request");
-      if (!message.granted) this.routes.delete(message.request_id);
+      const request = this.requests.get(message.request_id);
+      if (!request || request.owner !== message.owner)
+        throw new Error("Unknown subagent slot request");
+      if (!message.granted) this.requests.delete(message.request_id);
 
       try {
-        await this.host.reply(route.child, message);
+        await this.host.reply(request.child, message);
       } catch (error) {
-        this.routes.delete(message.request_id);
+        if (this.requests.get(message.request_id) !== request) throw error;
+        this.requests.delete(message.request_id);
         if (message.granted) this.release(message.request_id, message.owner);
         throw error;
       }
@@ -199,15 +200,11 @@ export class Relay {
   }
 
   exited(taskId: string): void {
-    for (const [id, route] of this.routes) {
-      if (route.child !== taskId && !this.tree.belongsTo(taskId, route.owner)) continue;
-      this.routes.delete(id);
-      this.free(id, route.owner);
+    for (const [id, request] of this.requests) {
+      if (request.child !== taskId && !this.tree.belongsTo(taskId, request.owner)) continue;
+      this.requests.delete(id);
+      this.free(id, request);
     }
-
-    for (const [id, grant] of this.grants)
-      if (grant.child === taskId || this.tree.belongsTo(taskId, grant.owner))
-        this.free(id, grant.owner);
   }
 
   invalidate(): void {
@@ -226,8 +223,7 @@ export class Relay {
 
   shutdown(): void {
     this.invalidate();
-    for (const grant of this.grants.values()) grant.release();
-    this.grants.clear();
-    this.routes.clear();
+    for (const request of this.requests.values()) request.release?.();
+    this.requests.clear();
   }
 }

@@ -382,6 +382,28 @@ it("reports naming authentication failure without exposing credential-bearing er
   expect(fixture.errors).toEqual([]);
 });
 
+it("ends naming on its deadline when the provider stalls, keeping the session name", async () => {
+  const fixture = await host();
+  const sm = fixture.session.sessionManager;
+  sm.appendMessage({ role: "user", content: "Request", timestamp: 0 });
+  fixture.session.setSessionName("Existing title");
+  fixture.faux.setResponses([() => new Promise<never>(() => {})]);
+  const stream = vi.spyOn(fixture.faux.provider, "streamSimple");
+  const deadline = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementationOnce(() => deadline.signal);
+  onTestFinished(() => timeout.mockRestore());
+
+  const pending = fixture.session.prompt("/sesh auto-name");
+  await vi.waitFor(() => expect(stream).toHaveBeenCalledOnce(), { timeout: STEP_TIMEOUT_MS });
+  expect(timeout).toHaveBeenNthCalledWith(1, 15_000);
+  deadline.abort(new DOMException("The operation timed out.", "TimeoutError"));
+  await pending;
+  expect(stream.mock.calls[0]?.[2]?.signal?.aborted).toBe(true);
+  expect(fixture.notify).toHaveBeenLastCalledWith(expect.stringMatching(/timed out/u), "warning");
+  expect(sm.getSessionName()).toBe("Existing title");
+  expect(fixture.errors).toEqual([]);
+});
+
 it("cancels when native /name changes or clears the title, even back to its original value", async () => {
   const fixture = await host();
   fixture.session.sessionManager.appendMessage({ role: "user", content: "Request", timestamp: 0 });

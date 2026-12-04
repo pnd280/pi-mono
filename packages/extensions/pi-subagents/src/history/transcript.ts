@@ -1,5 +1,5 @@
 import {
-  parseStreamingJson,
+  ToolCallArgumentsStream,
   type AssistantMessage,
   type ToolCall,
   type ToolResultMessage
@@ -54,14 +54,19 @@ function observedKey(owner: number): string {
   return `assistant\0${owner}`;
 }
 
+type Streaming = {
+  owner: number;
+  message: AssistantMessage;
+  json: Map<number, ToolCallArgumentsStream>;
+};
+
 export class Transcript {
   private run: string | undefined;
   private projection: SessionProjection | undefined;
   private latest: AssistantMessage | undefined;
   private messages: AssistantMessage[] = [];
   private matches = new Map<string, number>();
-  private streaming: { owner: number; message: AssistantMessage } | undefined;
-  private json = new Map<number, string>();
+  private streaming: Streaming | undefined;
   private calls = new Map<string, number>();
   private executions = new Map<string, Execution>();
   private listeners = new Set<() => void>();
@@ -130,7 +135,6 @@ export class Transcript {
     this.projection = undefined;
     this.latest = undefined;
     this.matches.clear();
-    this.json.clear();
     this.messages = [];
     this.streaming = undefined;
     this.calls.clear();
@@ -201,8 +205,7 @@ export class Transcript {
     for (const block of message.content)
       if (block.type === "toolCall") this.calls.set(block.id, owner);
     this.messages[owner] = message;
-    this.streaming = start ? { owner, message } : undefined;
-    this.json.clear();
+    this.streaming = start ? { owner, message, json: new Map() } : undefined;
   }
 
   stop(): void {
@@ -214,7 +217,7 @@ export class Transcript {
   }
 
   private update(
-    { owner, message }: { owner: number; message: AssistantMessage },
+    { owner, message, json }: Streaming,
     update: MessageUpdate["assistantMessageEvent"]
   ): void {
     if (!("contentIndex" in update)) return;
@@ -242,6 +245,7 @@ export class Transcript {
         break;
       case "toolcall_start":
         this.calls.set(update.id, owner);
+        json.delete(index);
         message.content[index] = {
           type: "toolCall",
           id: update.id,
@@ -252,14 +256,14 @@ export class Transcript {
 
       case "toolcall_delta": {
         if (block?.type !== "toolCall") break;
-        const json = (this.json.get(index) ?? "") + update.delta;
-        this.json.set(index, json);
-        block.arguments = parseStreamingJson(json);
+        let stream = json.get(index);
+        if (!stream) json.set(index, (stream = new ToolCallArgumentsStream()));
+        block.arguments = stream.append(update.delta);
         break;
       }
 
       case "toolcall_end":
-        this.json.delete(index);
+        json.delete(index);
         message.content[index] = structuredClone(update.toolCall);
         break;
     }

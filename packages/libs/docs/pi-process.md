@@ -2,13 +2,13 @@
 
 [validation/pi-process](../src/validation/pi-process/README.md) · [@pi-mono/libs](../README.md)
 
-Read this when you change the cache setup or debug a slow or inconsistent validation launch. Pi keeps two content-keyed caches of compiled code under its `TMPDIR`: jiti's extension transpiles in `jiti` and Node's module compile cache in `node-compile-cache`. Without sharing, every launch in a new workspace compiles Pi and its extensions again.
+Read this when you change the cache setup or debug a slow or inconsistent validation launch. Pi keeps two content-keyed caches of compiled code under its `TMPDIR`: jiti's extension transpiles in `jiti`, and Node's module compile cache in `node-compile-cache`, which `NODE_COMPILE_CACHE` can relocate. Without sharing, every launch in a new workspace compiles Pi and its extensions again.
 
 ## How launches share the caches
 
-When `PI_MONO_VALIDATION_COMPILE_CACHES` names a directory from `createCompileCaches`, `createValidationWorkspace` links both caches into the new workspace's `tmp` directory. On Windows the links are directory junctions, which need no symlink privilege. Launches still get their own `HOME`, `TMPDIR`, and agent directory, so they share only compiled code, never settings, sessions, or other temporary files.
+When `PI_MONO_VALIDATION_COMPILE_CACHES` names a directory from `createCompileCaches`, `createValidationWorkspace` links its `jiti` cache into the new workspace's `tmp` directory, and `createPiLaunch` sets `NODE_COMPILE_CACHE` to its `node-compile-cache` by default. A non-empty `NODE_COMPILE_CACHE` in the supplied environment replaces that default. Pi reads `JITI_FS_CACHE` only as an on/off switch, so the jiti cache needs the link. On Windows the link is a directory junction, which needs no symlink privilege. Launches still get their own `HOME`, `TMPDIR`, and agent directory, so they share only compiled code, never settings, sessions, or other temporary files.
 
-The [Vitest global setup](../src/validation/pi-process/global-setup.ts) in the root [vite.config.ts](../../../vite.config.ts) creates one cache directory under the system temporary directory for each test run, sets the variable for the workers, and removes the directory at teardown. Launches from other processes, such as manual launchers, start with empty caches.
+The [Vitest global setup](../src/validation/pi-process/global-setup.ts) in the root [vite.config.ts](../../../vite.config.ts) creates one cache directory under the system temporary directory for each test run, sets the variable for the workers, and removes the directory at teardown. With `PI_MONO_VALIDATION_COMPILE_CACHES` unset, a fresh workspace starts with empty caches unless the caller supplies a populated `NODE_COMPILE_CACHE` directory. A manual launch with `--reuse` can reuse its workspace caches.
 
 ## Concurrent launches
 

@@ -21,5 +21,5 @@ These rules govern [contracts.ts](../../src/contracts.ts), [metadata.ts](../../s
 
 These rules govern [diff.ts](../../src/diff.ts) and [file-mutations/index.ts](../../src/file-mutations/index.ts).
 
-- `performWrite` records `after` by round-tripping `content` through `Buffer.from(content, "utf8").toString("utf8")` when within `maxBytes`, because Node replaces unpaired UTF-16 surrogates when writing UTF-8 and observation must describe the bytes on disk rather than a JavaScript string that cannot be read back (even when a native patch describes the pre-encoding text).
-- `observeMutationDefinition` reuses Pi's native `result.details.patch` only when it contains no unpaired surrogates (`!/\p{Surrogate}/u.test(candidate)`), because a patch containing unpaired surrogates describes pre-encoding text rather than the bytes written to disk.
+- `performWrite` records `after` as `content.toWellFormed()` when within `maxBytes`, because Node replaces unpaired UTF-16 surrogates when writing UTF-8 and observation must describe the bytes on disk rather than a JavaScript string that cannot be read back (even when a native patch describes the pre-encoding text).
+- `observeMutationDefinition` reuses Pi's native `result.details.patch` only when it contains no unpaired surrogates (`candidate?.isWellFormed()`), because a patch containing unpaired surrogates describes pre-encoding text rather than the bytes written to disk.

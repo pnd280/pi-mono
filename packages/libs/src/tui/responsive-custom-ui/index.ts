@@ -1,5 +1,10 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Component, Focusable, OverlayOptions } from "@earendil-works/pi-tui";
+import {
+  isFocusable,
+  type Component,
+  type Focusable,
+  type OverlayOptions
+} from "@earendil-works/pi-tui";
 
 import { fullscreenInputRouting } from "./fullscreen-input.ts";
 
@@ -125,7 +130,7 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
             },
             set focused(value: boolean) {
               focused = value;
-              if (!settled && !closed && "focused" in currentView) currentView.focused = value;
+              if (!settled && !closed && isFocusable(currentView)) currentView.focused = value;
               routing?.reconcile();
             },
             dispose: () => {

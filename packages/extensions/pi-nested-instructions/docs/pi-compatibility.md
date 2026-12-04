@@ -31,7 +31,7 @@ Discovery collects nested inputs until the same `turn_end`, without reading resu
 - [ ] `turn_end.context.contextEntries` includes earlier boundary drafts and applies their compaction and context edits.
 - [ ] Returning boundary entries replaces the accumulated draft list.
 - [ ] `buildSessionProjection()` keeps source entry IDs and applies compaction and context edits.
-- [ ] `getBranch()` supplies metadata for the branch.
+- [ ] Projected entries keep state-only entries such as read markers, with empty messages, in branch order.
 - [ ] `session_start` fires for startup, resume, reload, new sessions, and forks.
 - [ ] Pi awaits each `session_start` handler and then emits `resources_discover`, for every `session_start` reason, including `reload`.
 - [ ] The first lifecycle participant handler of `resources_discover` runs the startup commit, which sends refreshed notices and skill listings.
@@ -61,11 +61,11 @@ The `resources_discover` order is the [session checkbox](#session) above. Pi has
 
 ## Persisted contracts
 
-The [notice interface](../src/notices.ts) writes version 3. Display extensions decode notices with the `pi-nested-instructions/notices` export. A note identifies Pi as the sender, and loaded and updated notices wrap the instruction body in a `<project_instructions path="…">` tag. The `messageDigest` validates the full canonical model-facing message before the [ledger](../GLOSSARY.md#delivery) decodes and compares its instruction body.
+The [notice interface](../src/notices.ts) writes version 4. Display extensions decode notices with the `pi-nested-instructions/notices` export. A note identifies Pi as the sender. Loaded and updated notices wrap the instruction body in a `<project_instructions path="…">` tag, whose `path` attribute holds the display path. The tag escapes `&`, `"`, `<`, and `>` in the path, and the `displayPath` metadata keeps the unescaped display path. The decoder returns the full message text when the frame does not match. The `messageDigest` validates the full canonical model-facing message before the [ledger](../GLOSSARY.md#delivery) decodes and compares its instruction body.
 
 The reader validates the current schema strictly:
 
-- Notices with a version other than 3 or unknown metadata keys do not validate.
+- Notices with a different version or unknown metadata keys do not validate.
 - The [invalid-notice behaviour](loading.md#invalid-notice-metadata) applies when validation fails.
 - Direct-read markers use version 1 and hold filesystem revision stamps, originating-call identity, and call fingerprints.
 

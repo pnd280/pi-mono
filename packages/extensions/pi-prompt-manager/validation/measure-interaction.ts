@@ -1,10 +1,20 @@
 import { randomUUID } from "node:crypto";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { layoutPreview } from "@pi-mono/libs/tui/components/text-preview";
 
 import { prepareItems, searchText } from "../src/search.ts";
 import { readCollectionAsync, updateCollectionAsync } from "../src/storage/processing.ts";
+
+const eventLoopDelay = monitorEventLoopDelay();
+
+async function enableEventLoopDelay(): Promise<void> {
+  eventLoopDelay.reset();
+  eventLoopDelay.enable();
+
+  while (eventLoopDelay.count === 0) await delay(1);
+}
 
 const samples = [
   { name: "large-record", count: 1, text: "word ".repeat(1_600_000) },
@@ -32,13 +42,7 @@ for (const sample of samples) {
     recordedAt: "2026-01-01T00:00:00Z"
   }));
   const raw = Buffer.from(JSON.stringify({ version: 1, cwd: "/fixture", entries }));
-  let last = performance.now();
-  let maximumStallMs = 0;
-  const timer = setInterval(() => {
-    const now = performance.now();
-    maximumStallMs = Math.max(maximumStallMs, now - last - 10);
-    last = now;
-  }, 10);
+  await enableEventLoopDelay();
 
   try {
     const start = performance.now();
@@ -60,12 +64,12 @@ for (const sample of samples) {
         prepareMs: prepared - loaded,
         searchMs: searched - prepared,
         previewMs: previewed - searched,
-        maximumStallMs,
+        maximumStallMs: eventLoopDelay.max / 1e6,
         previewLines: lines.length
       })
     );
   } finally {
-    clearInterval(timer);
+    eventLoopDelay.disable();
   }
 }
 
@@ -79,13 +83,7 @@ for (const [count, size] of [
     recordedAt: "2026-01-01T00:00:00Z"
   }));
   const raw = Buffer.from(JSON.stringify({ version: 1, cwd: "/fixture", entries }));
-  let last = performance.now();
-  let maximumStallMs = 0;
-  const timer = setInterval(() => {
-    const now = performance.now();
-    maximumStallMs = Math.max(maximumStallMs, now - last - 10);
-    last = now;
-  }, 10);
+  await enableEventLoopDelay();
 
   try {
     const start = performance.now();
@@ -98,8 +96,14 @@ for (const [count, size] of [
     });
     const updateMs = performance.now() - start;
     await delay(20);
-    console.log(JSON.stringify({ sample: `history-${count}`, updateMs, maximumStallMs }));
+    console.log(
+      JSON.stringify({
+        sample: `history-${count}`,
+        updateMs,
+        maximumStallMs: eventLoopDelay.max / 1e6
+      })
+    );
   } finally {
-    clearInterval(timer);
+    eventLoopDelay.disable();
   }
 }

@@ -4,16 +4,14 @@ import { z } from "zod";
 export const SETTINGS_KEY = "ext.pi-tool-display";
 
 const rendererModeSchema = z.enum(["auto", "generic", "original"]);
-const rendererOverridesSchema = z
-  .preprocess(
-    (value) => {
-      if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+const rendererOverridesSchema = z.preprocess(
+  (value) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
 
-      return new Map(Object.entries(value));
-    },
-    z.map(z.string().min(1), rendererModeSchema)
-  )
-  .transform((entries) => Object.fromEntries(entries));
+    return new Map(Object.entries(value));
+  },
+  z.map(z.string().min(1), rendererModeSchema)
+);
 const collapsedModeSchema = z.enum(["summary", "compact"]);
 const settingsSchema = z.strictObject({
   showParameters: z.boolean().optional(),
@@ -30,7 +28,7 @@ export type DisplaySettings = {
   valid: boolean;
   showParameters: boolean;
   collapsedMode: CollapsedMode;
-  rendererOverrides: Readonly<Record<string, RendererMode>>;
+  rendererOverrides: ReadonlyMap<string, RendererMode>;
   warnings: string[];
 };
 
@@ -40,8 +38,7 @@ export type SettingsSource = {
 };
 
 export function loadDisplaySettings(sources: readonly SettingsSource[]): DisplaySettings {
-  const rendererOverrides: Record<string, RendererMode> = {};
-  Object.setPrototypeOf(rendererOverrides, null);
+  const rendererOverrides = new Map<string, RendererMode>();
   const warnings: string[] = [];
   let showParameters = false;
   let collapsedMode: CollapsedMode = "summary";
@@ -70,14 +67,15 @@ export function loadDisplaySettings(sources: readonly SettingsSource[]): Display
 
     if (parsed.data.showParameters !== undefined) showParameters = parsed.data.showParameters;
     if (parsed.data.collapsedMode !== undefined) collapsedMode = parsed.data.collapsedMode;
-    Object.assign(rendererOverrides, parsed.data.rendererOverrides);
+    for (const [name, mode] of parsed.data.rendererOverrides ?? [])
+      rendererOverrides.set(name, mode);
   }
 
   return {
     valid: warnings.length === 0,
     showParameters: warnings.length ? false : showParameters,
     collapsedMode: warnings.length ? "summary" : collapsedMode,
-    rendererOverrides: warnings.length ? {} : rendererOverrides,
+    rendererOverrides: warnings.length ? new Map() : rendererOverrides,
     warnings
   };
 }

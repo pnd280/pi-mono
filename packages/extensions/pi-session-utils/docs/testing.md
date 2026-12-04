@@ -16,6 +16,7 @@ This package tests session persistence, parent lookup, the startup flag, and nam
 - **Critical, integration:** An explicitly cancelled persistence switch removes only the newly saved snapshot.
 - **High, e2e:** Completed naming leaves print text and JSON protocol output valid, with title changes only in native session metadata.
 - **High, e2e:** Superseded or cancelled naming results do not change the session name, even when the provider ignores cancellation.
+- **High, e2e:** A stalled provider cannot keep manual naming pending past its deadline, and a timeout leaves the session name unchanged.
 - **High, e2e:** Pi's session stats include reported usage when a naming response arrives before naming shuts down, even if the generation was superseded or cancelled.
 - **High, e2e:** Invalid `--parent-session` startup exits nonzero in a real process before executing the prompt.
 

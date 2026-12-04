@@ -53,7 +53,9 @@ async function withRules(parent: Ignore, directory: string, base: string): Promi
     try {
       const content = await readFile(path.join(directory, name), "utf8");
       if (matcher === parent) matcher = ignore().add(parent);
-      matcher.add(content.split(/\r?\n/).flatMap((line) => baseRule(line, prefix)));
+      matcher.add(
+        prefix ? content.split(/\r?\n/).flatMap((line) => baseRule(line, prefix)) : content
+      );
     } catch {}
   }
 

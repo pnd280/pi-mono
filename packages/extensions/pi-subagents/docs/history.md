@@ -46,9 +46,9 @@ While a run is live, a `<session_file>.lease/` directory names its supervisor an
 
 Editing or deleting a child file changes or removes the task's history. Continuing a child file manually extends the run that wrote its last entry. User-requested branch summaries can carry information from the branch being left, but summaries never supply task ownership.
 
-History reads and resume check that the file's session ID matches the task. Invalid UTF-8 or malformed JSON in a complete line, duplicate entry IDs, and missing or forward parent links make the history unavailable. An unfinished final line is ignored because a live child can still be writing it. Readers never repair or write the child file.
+History reads and resume check that the file's session ID matches the task. Invalid UTF-8 or malformed JSON in a complete line, an entry with a wrong field type, duplicate entry IDs, and missing or forward parent links make the history unavailable. An unfinished final line is ignored because a live child can still be writing it. Readers never repair or write the child file.
 
 ## Limits
 
 - Task entries over 1 MiB are ignored during recovery.
-- History reads accept only regular files and are limited to 64 MiB for each child file.
+- History reads accept only regular files and are limited to 64 MiB for each child file. The same limit applies to each RPC record from a running child.

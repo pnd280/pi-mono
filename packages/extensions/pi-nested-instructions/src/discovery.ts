@@ -1,9 +1,10 @@
 import type {
   CustomMessageEntryDraft,
+  ProjectedSessionEntry,
   SessionBoundaryDraft
 } from "@earendil-works/pi-coding-agent";
 
-import { ledger, type SessionView } from "./ledger.ts";
+import { ledger } from "./ledger.ts";
 import { noticeEntry } from "./notices.ts";
 import { inferScope, nestedPath, sortDirectories, type Invocation } from "./scopes.ts";
 import type { SkillFolders } from "./skill-folders.ts";
@@ -13,11 +14,11 @@ import { instructionFiles, selectInstruction, type InstructionFiles } from "./st
 export async function discover(
   calls: Invocation[],
   cwd: string,
-  session: SessionView,
+  projection: ProjectedSessionEntry[],
   skillFolders: SkillFolders,
   files: InstructionFiles = instructionFiles
 ): Promise<SessionBoundaryDraft[]> {
-  const visible = ledger(session);
+  const visible = ledger(projection);
   const entries: SessionBoundaryDraft[] = [];
   const directories = new Set<string>();
 
@@ -60,11 +61,11 @@ export async function discover(
 
 export async function refresh(
   cwd: string,
-  session: SessionView,
+  projection: ProjectedSessionEntry[],
   skillFolders: SkillFolders,
   files: InstructionFiles = instructionFiles
 ): Promise<CustomMessageEntryDraft[]> {
-  const visible = ledger(session);
+  const visible = ledger(projection);
   const entries: CustomMessageEntryDraft[] = [];
 
   for (const directory of sortDirectories(visible.directories())) {

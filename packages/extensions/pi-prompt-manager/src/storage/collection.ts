@@ -15,8 +15,7 @@ import {
   type Mutation,
   type Occurrence,
   type Snapshot,
-  type StoredEntry,
-  unusableRecordsWarning
+  type StoredEntry
 } from "../model.ts";
 import type { PrivateFileUpdate } from "../private-files/index.ts";
 
@@ -68,13 +67,15 @@ function snapshot({
   document,
   bytes,
   warnings = [],
-  serializationSafe = true
+  serializationSafe = true,
+  unusableRecords = false
 }: {
   collection: Collection;
   document: Document;
   bytes: number;
   warnings?: string[];
   serializationSafe?: boolean;
+  unusableRecords?: boolean;
 }): Snapshot {
   const ids = new Map<string, number>();
 
@@ -124,7 +125,8 @@ function snapshot({
     entries,
     bytes,
     warnings,
-    access
+    access,
+    unusableRecords
   };
 }
 
@@ -153,6 +155,7 @@ export function readCollection({
   const warnings: string[] = [];
   const serializationSafe = finiteNumbers(value);
   const entries: StoredEntry[] = [];
+  let unusableRecords = false;
 
   for (const entry of value.entries) {
     if (collection === "drafts" && Buffer.byteLength(JSON.stringify(entry)) > limits.recoveryRecord)
@@ -162,7 +165,9 @@ export function readCollection({
       !usable(entry) ||
       (collection === "history" && !historyTextSchema.safeParse(entry.text).success)
     ) {
-      if (!warnings.length) warnings.push(unusableRecordsWarning);
+      if (!unusableRecords)
+        warnings.push("Unusable records were ignored; a successful mutation may omit them.");
+      unusableRecords = true;
       continue;
     }
 
@@ -174,7 +179,8 @@ export function readCollection({
     document: { ...value, version: 1, cwd, entries },
     bytes: raw.length,
     warnings,
-    serializationSafe
+    serializationSafe,
+    unusableRecords
   });
 
   if (

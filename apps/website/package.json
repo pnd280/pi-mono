@@ -10,8 +10,7 @@
     "build": "vp build",
     "preview": "vp preview",
     "format": "vp fmt .",
-    "lint": "vp lint --format stylish .",
-    "check": "vp fmt --check . && vp run lint"
+    "check": "vp check ."
   },
   "dependencies": {
     "@tailwindcss/vite": "catalog:",

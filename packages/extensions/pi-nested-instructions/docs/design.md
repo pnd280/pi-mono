@@ -60,7 +60,7 @@ The search matches ignore rules with the `ignore` package, case-insensitively, a
 
 ## Session lifetime
 
-Discovery and refresh query the [ledger](../GLOSSARY.md#delivery); notices and listings encode and decode their own details. The ledger reads branch entries for metadata, and accepts a notice or listing only when the session projection still holds its message.
+Discovery and refresh query the [ledger](../GLOSSARY.md#delivery); notices and listings encode and decode their own details. The ledger reads only the canonical session projection: `turn_end.context.contextEntries` in discovery, and `buildSessionProjection().entries` in refresh. It reads metadata from each projected source entry, and accepts a notice or listing only when the session projection still holds its message.
 
 The ledger accepts a notice only when its complete projected message matches `messageDigest`. It privately retains the selected path and the body decoded from that visible message, using the persisted display spelling rather than the current cwd. Refresh compares the newly selected path and instruction body directly with that snapshot, including empty content and exact whitespace. Notice metadata contains neither a filesystem revision nor a separate body fingerprint.
 

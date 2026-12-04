@@ -101,20 +101,14 @@ async function completeTitle({
 export async function generateTitle(request: GenerationRequest): Promise<string | undefined> {
   const parentSignal = request.signal;
   if (parentSignal.aborted) return undefined;
-  const deadline = new AbortController();
-  const timer = setTimeout(
-    () => deadline.abort(new TitleError("Session title generation timed out.")),
-    timeoutMs
-  );
-  timer.unref();
-  const signal = AbortSignal.any([request.signal, deadline.signal]);
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const signal = AbortSignal.any([request.signal, deadline]);
 
   try {
     return await raceWithAbortSignal(completeTitle({ ...request, signal }), signal);
   } catch (error) {
     if (request.signal.aborted) return undefined;
+    if (deadline.aborted) throw new TitleError("Session title generation timed out.");
     throw error;
-  } finally {
-    clearTimeout(timer);
   }
 }

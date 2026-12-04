@@ -14,7 +14,7 @@ Validation tests must launch installed Pi without the user's credentials or sett
 
 ## Shared compile caches
 
-During a Vitest run of the root config, every new workspace links the same compiled-code caches, so launches do not compile Pi and its extensions again. The [compile-cache guide](../../../docs/pi-process.md) states what launches share, when caches start empty, and why concurrent launches can share them.
+The root Vitest configuration lets Pi CLI launches reuse compiled code across new workspaces. The [compile-cache guide](../../../docs/pi-process.md) states what launches share, when caches start empty, and why concurrent launches can share them.
 
 ## Usage
 

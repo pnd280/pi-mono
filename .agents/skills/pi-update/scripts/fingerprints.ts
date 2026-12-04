@@ -1,12 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { findPackageJSON } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import * as pi from "@earendil-works/pi-coding-agent";
 import { Editor, TuiAltScreen, TuiMainScreen } from "@earendil-works/pi-tui";
+import { parseSync, Visitor } from "vite-plus";
 import { z } from "zod";
 
 import {
@@ -118,8 +120,20 @@ function listedHashes(): Map<string, Set<string>> {
   const listed = new Map<string, Set<string>>();
 
   for (const file of files) {
-    if (!existsSync(file)) continue;
-    const hashes = new Set(Array.from(readFileSync(file, "utf8").matchAll(/["']([0-9a-f]{64})["']/g), ([, hash = ""]) => hash));
+    if (!lstatSync(file, { throwIfNoEntry: false })) continue;
+    const { program, errors } = parseSync(file, readFileSync(file, "utf8"));
+
+    if (errors.length > 0) {
+      throw new Error(`Cannot parse ${file}:\n${errors.map((error) => error.codeframe ?? error.message).join("\n")}`);
+    }
+
+    const hashes = new Set<string>();
+
+    new Visitor({
+      Literal({ value }) {
+        if (typeof value === "string" && /^[0-9a-f]{64}$/.test(value)) hashes.add(value);
+      }
+    }).visit(program);
 
     if (hashes.size > 0) listed.set(file, hashes);
   }
@@ -181,7 +195,11 @@ export function fingerprintProbe({
 }
 
 function cliFingerprints(): Fingerprints {
-  const cli = fileURLToPath(new URL("../../../../node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js", import.meta.url));
+  const manifest = z.string().parse(findPackageJSON("@earendil-works/pi-coding-agent", import.meta.url));
+  const cli = join(
+    dirname(manifest),
+    z.object({ bin: z.object({ pi: z.string() }) }).parse(JSON.parse(readFileSync(manifest, "utf8"))).bin.pi
+  );
   const home = mkdtempSync(join(tmpdir(), "pi-fingerprints-"));
 
   try {

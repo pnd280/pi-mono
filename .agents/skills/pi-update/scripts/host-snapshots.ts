@@ -1,28 +1,44 @@
 import { readFileSync } from "node:fs";
 
+import { parseAllDocuments } from "yaml";
+import { z } from "zod";
+
 const hosts = ["pi-agent-core", "pi-ai", "pi-coding-agent", "pi-tui"].map((name) => `@earendil-works/${name}`);
 const lockfile = "pnpm-lock.yaml";
+const bootstrapSchema = z.object({
+  importers: z.object({ ".": z.object({ packageManagerDependencies: z.record(z.string(), z.unknown()) }) }),
+});
+const workspaceSchema = z.object({ snapshots: z.record(z.string(), z.unknown()) });
+
+function fail(message: string): never {
+  console.log(`${lockfile}: ${message}`);
+  process.exit(1);
+}
+
+const documents = parseAllDocuments(readFileSync(lockfile, "utf8"));
+
+if (documents.some((document) => document.errors.length)) fail("cannot parse the YAML.");
+
+const workspace = workspaceSchema.safeParse(
+  documents.find((document) => !bootstrapSchema.safeParse(document.toJS()).success)?.toJS(),
+);
+
+if (!workspace.success) fail("the workspace document has no `snapshots:` map.");
+
 const snapshots = new Map<string, string[]>(hosts.map((name) => [name, []]));
-let inSnapshots = false;
-let entries = 0;
+const keys = Object.keys(workspace.data.snapshots);
 
-for (const line of readFileSync(lockfile, "utf8").split("\n")) {
-  if (/^\S/.test(line)) {
-    inSnapshots = line === "snapshots:";
-    continue;
-  }
+for (const key of keys) {
+  const match = /^((?:@[^/@]+\/)?[^@]+)@(.+)$/.exec(key);
 
-  const key = inSnapshots ? /^ {2}'?((?:@[^/@]+\/)?[^@'\s]+)@([^']*)'?:/.exec(line) : null;
-
-  if (!key) continue;
-
-  entries++;
-  snapshots.get(key[1] ?? "")?.push(key[2] ?? "");
+  snapshots.get(match?.[1] ?? "")?.push(match?.[2] ?? "");
 }
 
 let duplicated = 0;
+let hostSnapshots = 0;
 
 for (const [name, variants] of snapshots) {
+  hostSnapshots += variants.length;
   if (variants.length <= 1) continue;
 
   duplicated++;
@@ -30,7 +46,9 @@ for (const [name, variants] of snapshots) {
   for (const variant of variants) console.log(`  ${variant}`);
 }
 
-console.log(`${lockfile}: ${entries} snapshot(s), ${duplicated} Pi host package(s) with more than one snapshot.`);
+console.log(
+  `${lockfile}: ${keys.length} workspace snapshot(s), ${hostSnapshots} Pi host package snapshot(s), ${duplicated} Pi host package(s) with more than one snapshot.`
+);
 
 if (duplicated) {
   console.log(
@@ -44,6 +62,6 @@ if (duplicated) {
   );
 }
 
-if (!entries) console.log("No snapshots found: check that pnpm-lock.yaml has a `snapshots:` section.");
+if (!hostSnapshots) console.log("No Pi host package snapshot found in the workspace `snapshots:` section.");
 
-process.exitCode = duplicated || !entries ? 1 : 0;
+process.exitCode = duplicated || !hostSnapshots ? 1 : 0;

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import {
   contentText,
   type AssistantMessage,
@@ -201,7 +203,7 @@ export class TranscriptViewer extends Container {
       const same =
         reused.message === item.message
           ? !item.streaming
-          : JSON.stringify(reused.message) === JSON.stringify(item.message);
+          : isDeepStrictEqual(reused.message, item.message);
       if (same && reused.streaming === item.streaming)
         return { ...row, component: reused.component };
 

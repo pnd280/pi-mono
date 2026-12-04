@@ -194,7 +194,7 @@ export function jobRows(
   if (record.state === "inactive") {
     const code = record.exit_code;
     exit = `${theme.fg("dim", "exit code")} ${code === null ? theme.fg("dim", "none") : code}`;
-    if (record.error !== `exit code ${code}`) error = compactDisplayText(record.error ?? "");
+    error = compactDisplayText(record.error ?? "");
   }
 
   return [

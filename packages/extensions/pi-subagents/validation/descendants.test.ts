@@ -73,6 +73,33 @@ test("rejects nested capacity immediately and observes registration depth", asyn
   );
 });
 
+test("keeps whole-tree capacity after a child repeats a slot request", async ({ expect }) => {
+  await fixture(
+    async (host, directory) => {
+      await host.prompt("delegate-duplicate-slot");
+      expect(detailsSchema.parse((await host.results()).at(-1)!.details).state).toBe("completed");
+      const work = host.prompt("capacity-held").catch((error: unknown) => error);
+      await expect
+        .poll(
+          async () =>
+            (await taskList(host)).filter(
+              (task) => task.state === "active" && task.description.endsWith("capacity task")
+            ).length,
+          { timeout: STEP_TIMEOUT_MS, interval: 25 }
+        )
+        .toBe(3);
+      for (const index of [1, 2, 3])
+        await writeFile(join(directory, "work", `capacity-release-${index}`), "");
+      expect(await work).toBeUndefined();
+      const states = (await host.results()).map(
+        (result) => detailsSchema.parse(result.details).state
+      );
+      expect(states.slice(-4)).toEqual(["completed", "completed", "completed", "completed"]);
+    },
+    { settings: { "ext.pi-subagents": { maxConcurrent: 3, maxQueued: 1 } } }
+  );
+});
+
 test("retains the child depth limit when a child session resumes and reloads", async () => {
   await withFixture(async (_directory, start) => {
     const subagentTools = async (host: Supervisor) => {

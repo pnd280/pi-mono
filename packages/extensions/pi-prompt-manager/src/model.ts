@@ -24,9 +24,6 @@ export type Occurrence = {
   key: string;
 };
 
-export const unusableRecordsWarning =
-  "Unusable records were ignored; a successful mutation may omit them.";
-
 export type Snapshot = {
   status: "ready";
   collection: Collection;
@@ -34,6 +31,7 @@ export type Snapshot = {
   entries: Occurrence[];
   bytes: number;
   access: "writable" | "delete-only" | "read-only";
+  unusableRecords: boolean;
   warnings: string[];
 };
 

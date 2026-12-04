@@ -1,19 +1,18 @@
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { constants, homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import {
   createBashToolDefinition,
   DEFAULT_MAX_BYTES,
   type BashOperations,
   type ExtensionToolContext,
-  type SessionEntry
+  type SessionEntry,
+  SettingsManager
 } from "@earendil-works/pi-coding-agent";
 import { errorMessage } from "@pi-mono/utils/errors";
-import { expandHomePath, windowsDrivePath } from "@pi-mono/utils/paths";
 import { z } from "zod";
 
 import { jobResultMessage, ResultSource } from "../background-result.ts";
@@ -24,7 +23,7 @@ import { JOB_END_ENTRY, JOB_ENTRY } from "../constants.ts";
 import type { JobDetails, JobRecord } from "../details.ts";
 import { boundedText, firstLine } from "../result.ts";
 import { formatLogTail, JobLog } from "./log.ts";
-import { jobOperations } from "./process.ts";
+import { jobOperations, type JobEnd } from "./process.ts";
 import {
   hasJobStart,
   jobHistory,
@@ -49,6 +48,7 @@ type LiveJob = {
   drop: boolean;
   hold: boolean;
   writeError?: Error;
+  end?: JobEnd;
   done: Promise<JobRecord>;
 };
 
@@ -61,10 +61,10 @@ export function shellOptions(settings: {
   shellCommandPrefix?: unknown;
 }): ShellOptions {
   const { shellPath, shellCommandPrefix } = settings;
-  let path = typeof shellPath === "string" && shellPath ? shellPath : undefined;
-  if (path && process.platform === "win32") path = windowsDrivePath(path);
-  if (path) path = expandHomePath(path, homedir());
-  if (path?.startsWith("file://")) path = fileURLToPath(path);
+  const path =
+    typeof shellPath === "string" && shellPath
+      ? SettingsManager.inMemory({ shellPath }).getShellPath()
+      : undefined;
 
   return {
     ...(path ? { shellPath: path } : {}),
@@ -74,17 +74,7 @@ export function shellOptions(settings: {
   };
 }
 
-function exitSignal(code: number): string | undefined {
-  return code > 128
-    ? Object.entries(constants.signals).find(([, number]) => number === code - 128)?.[0]
-    : undefined;
-}
-
 const exitSchema = z.object({ exit_code: z.number() });
-
-const TIMEOUT = /Command timed out after (\S+) seconds$/;
-
-const ABORTED = /Command aborted$/;
 
 function writeFailure(live: Omit<LiveJob, "done">, exit_code: number | null): Ended | undefined {
   return live.writeError
@@ -93,29 +83,28 @@ function writeFailure(live: Omit<LiveJob, "done">, exit_code: number | null): En
 }
 
 function exited(live: Omit<LiveJob, "done">, code: number): Ended {
-  if (code === 0) return writeFailure(live, 0) ?? { outcome: "completed", exit_code: 0 };
-  const signal = exitSignal(code);
+  const failure = writeFailure(live, code);
+  if (failure) return failure;
+  if (code === 0) return { outcome: "completed", exit_code: 0 };
+  const signal = live.end?.signal;
 
-  return (
-    writeFailure(live, code) ??
-    (signal
-      ? { outcome: "failed", exit_code: code, error: `exit code ${code} (${signal})` }
-      : { outcome: "failed", exit_code: code, error: `exit code ${code}`, stated: true })
-  );
+  return signal
+    ? { outcome: "failed", exit_code: code, error: `terminated by ${signal}` }
+    : { outcome: "failed", exit_code: code };
 }
 
-function thrown(live: Omit<LiveJob, "done">, text: string): Ended {
+function thrown(live: Omit<LiveJob, "done">, input: JobInput, text: string): Ended {
   const failure = writeFailure(live, null);
   if (failure) return failure;
-  const timeout = TIMEOUT.exec(text)?.[1];
-  if (timeout)
+  const cause = live.end?.cause;
+  if (cause === "timeout")
     return {
       outcome: "failed",
       exit_code: null,
-      error: `timed out after ${timeout} s`,
+      error: `timed out after ${input.timeout} s`,
       stated: true
     };
-  if (ABORTED.test(text))
+  if (cause === "aborted")
     return { outcome: "cancelled", exit_code: null, error: "Cancelled", stated: true };
 
   return { outcome: "failed", exit_code: null, error: firstLine(text), stated: true };
@@ -288,7 +277,8 @@ export class Jobs {
         live.output = output.subarray(-DEFAULT_MAX_BYTES);
       },
       onStopError: (error) => (live.stopError ??= error),
-      onSpawn: (child) => this.trackProcess(child)
+      onSpawn: (child) => this.trackProcess(child),
+      onEnd: (end) => (live.end = end)
     });
   }
 
@@ -322,7 +312,7 @@ export class Jobs {
       text = code === 0 ? "" : `Command exited with code ${code}`;
     } catch (error) {
       text = errorMessage(error);
-      ended = thrown(live, text);
+      ended = thrown(live, input, text);
     }
 
     if (!live.log.destroyed) live.log.end();

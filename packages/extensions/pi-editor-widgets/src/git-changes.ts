@@ -1,4 +1,5 @@
 import { statSync, watch, type FSWatcher } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -120,7 +121,7 @@ export class GitChanges {
 
     this.refreshing = undefined;
 
-    if (!refreshing.signal.aborted && JSON.stringify(next) !== JSON.stringify(this.stats)) {
+    if (!refreshing.signal.aborted && !isDeepStrictEqual(next, this.stats)) {
       this.stats = next;
       this.changed();
     }

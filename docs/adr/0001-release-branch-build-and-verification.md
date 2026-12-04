@@ -15,6 +15,7 @@ Users install the workspace through Pi's `pi install git:…` flow with npm, pnp
 The release script in [build-release.ts](../../.scripts/build-release.ts) builds `.tmp/release` from the workspace packages.
 
 - `prune` removes `.test.ts` files, `test-fixture.ts`, `AGENTS.md`, `tsconfig.json`, and `validation/` directories from each unpacked package. This removal relies on the `boundaries/dependencies` rule in [vite.config.ts](../../vite.config.ts), which forbids runtime modules from importing tests, test fixtures, or validation fixtures; weakening that rule would allow pruning to break runtime imports.
+- The build then removes from each package manifest the `exports` entries whose targets the same rule prunes, such as the `./validation/*` entry points of `@pi-mono/libs`, so that no released manifest names a missing file.
 
 ### Package manager manifests
 

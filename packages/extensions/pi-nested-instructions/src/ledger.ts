@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { contentText } from "@earendil-works/pi-ai";
-import type { ExtensionContext, SessionBoundaryDraft } from "@earendil-works/pi-coding-agent";
+import type { ProjectedSessionEntry, SessionBoundaryDraft } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
 import { absolutePathSchema, digest, noticeBody, noticeSchema, noticeType } from "./notices.ts";
@@ -23,14 +23,6 @@ const readSchema = z.strictObject({
 
 type ReadMarker = z.infer<typeof readSchema>;
 
-export type SessionView = {
-  buildSessionProjection(): Pick<
-    ReturnType<ExtensionContext["sessionManager"]["buildSessionProjection"]>,
-    "entries"
-  >;
-  getBranch: ExtensionContext["sessionManager"]["getBranch"];
-};
-
 type Ledger = {
   markRead(
     call: Invocation,
@@ -47,37 +39,29 @@ type Ledger = {
   listedDirectories(): string[];
 };
 
-type Projection = ReturnType<SessionView["buildSessionProjection"]>;
-
-function projectedTexts(projection: Projection) {
-  const visible = new Map(
-    projection.entries.map((entry) => [entry.sourceEntry.id, entry.messages])
-  );
-
-  return (entryId: string, messageDigest: string) =>
-    visible
-      .get(entryId)
-      ?.flatMap((candidate) =>
-        candidate.role === "custom" &&
-        (typeof candidate.content === "string" ||
-          (candidate.content.length === 1 && candidate.content[0]?.type === "text"))
-          ? [contentText(candidate.content)]
-          : []
-      )
-      .find((text) => digest(text) === messageDigest);
+function projectedText(
+  messages: ProjectedSessionEntry["messages"],
+  messageDigest: string
+): string | undefined {
+  return messages
+    .flatMap((candidate) =>
+      candidate.role === "custom" &&
+      (typeof candidate.content === "string" ||
+        (candidate.content.length === 1 && candidate.content[0]?.type === "text"))
+        ? [contentText(candidate.content)]
+        : []
+    )
+    .find((text) => digest(text) === messageDigest);
 }
 
-function visibleListings(
-  branch: ReturnType<SessionView["getBranch"]>,
-  projectedText: ReturnType<typeof projectedTexts>
-): Map<string, string> {
+function visibleListings(entries: ProjectedSessionEntry[]): Map<string, string> {
   const listings = new Map<string, string>();
 
-  for (const entry of branch) {
+  for (const { sourceEntry: entry, messages } of entries) {
     if (entry.type !== "custom_message" || entry.customType !== listingType) continue;
     const parsed = listingSchema.safeParse(entry.details);
     if (!parsed.success) continue;
-    const content = projectedText(entry.id, parsed.data.messageDigest);
+    const content = projectedText(messages, parsed.data.messageDigest);
     if (content !== undefined)
       listings.set(parsed.data.directory, listingList(content, parsed.data));
   }
@@ -85,11 +69,8 @@ function visibleListings(
   return listings;
 }
 
-export function ledger(session: SessionView): Ledger {
-  const projection = session.buildSessionProjection();
-  const projectedText = projectedTexts(projection);
-  const branch = session.getBranch();
-  const listings = visibleListings(branch, projectedText);
+export function ledger(entries: ProjectedSessionEntry[]): Ledger {
+  const listings = visibleListings(entries);
   const reads = new Map<string, ReadMarker>();
   const scopes = new Map<string, { path: string | null; body: string }>();
   const visibleCalls = new Map<string, { name: string; arguments: unknown }>();
@@ -106,7 +87,7 @@ export function ledger(session: SessionView): Ledger {
     return value;
   };
 
-  for (const entry of projection.entries) {
+  for (const entry of entries) {
     for (const message of entry.messages) {
       if (message.role !== "assistant") continue;
 
@@ -117,7 +98,7 @@ export function ledger(session: SessionView): Ledger {
     }
   }
 
-  for (const entry of branch) {
+  for (const { sourceEntry: entry, messages } of entries) {
     if (entry.type === "custom" && entry.customType === readType) {
       const parsed = readSchema.safeParse(entry.data);
       if (!parsed.success) continue;
@@ -128,7 +109,7 @@ export function ledger(session: SessionView): Ledger {
       const parsed = noticeSchema.safeParse(entry.details);
       if (!parsed.success) continue;
       const notice = parsed.data;
-      const content = projectedText(entry.id, notice.messageDigest);
+      const content = projectedText(messages, notice.messageDigest);
       if (content === undefined) continue;
       scopes.set(notice.directory, { path: notice.path, body: noticeBody(content, notice) });
 

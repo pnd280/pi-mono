@@ -99,7 +99,7 @@ The viewer shows the child's messages with Pi's chat components. Pi's built-in t
 
 ### Job log viewer
 
-The log viewer shows the end of the job's log file: at most 2,000 lines or 50 KiB, plus an `[Earlier output omitted]` line when output is excluded from that window. It also retains the `[Earlier output omitted: N bytes]` marker when the [log file's size limit](jobs.md#log-files) removed output. While the job is active, the viewer reads the file again every second and follows new output. It reads the file once more when the job ends. Its metadata rows are:
+The log viewer shows the end of the job's log file: at most 2,000 lines or 50 KiB, plus an `[Earlier output omitted]` line when output is excluded from that window. When the [log file's size limit](jobs.md#log-files) removed output, the text starts with an `[Earlier output omitted: N bytes]` line, made from the count in the file's header. While the job is active, the viewer reads the file again every second and follows new output. It reads the file once more when the job ends. Its metadata rows are:
 
 - `status`: a spinner and the elapsed time while the job is active. After the job ends, the outcome and the duration as for a task, then `exit code` and the exit code, or `none`.
 - `error`: the job's error, only when it adds to the exit code, such as `timed out after 60 s`.

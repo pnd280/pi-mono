@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import path from "node:path";
 
 import {
   readScopedSections,
@@ -8,7 +8,7 @@ import {
 } from "@pi-mono/libs/settings-file";
 import { canonicalKeySchema } from "@pi-mono/libs/tui/keybindings";
 import { errorMessage } from "@pi-mono/utils/errors";
-import { expandHomePath } from "@pi-mono/utils/paths";
+import { expandHomePath, windowsDrivePath } from "@pi-mono/utils/paths";
 import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
 
@@ -82,8 +82,14 @@ function readFile(path: string): string | undefined {
   }
 }
 
-function settingsPath(entry: string, settings: string): string {
-  return resolve(dirname(settings), expandHomePath(entry, homedir()));
+export function settingsPath(
+  entry: string,
+  settings: string,
+  paths: typeof path.win32 = path
+): string {
+  const value = paths.sep === "\\" ? windowsDrivePath(entry) : entry;
+
+  return paths.resolve(paths.dirname(settings), expandHomePath(value, homedir()));
 }
 
 const PROMPT_FLAGS: ReadonlySet<string> = new Set(["--system-prompt", "--append-system-prompt"]);

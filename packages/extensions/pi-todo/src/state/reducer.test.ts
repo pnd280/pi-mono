@@ -124,6 +124,40 @@ describe("todo reducer", () => {
     }
   });
 
+  it("stores a __proto__ metadata key as an own property and removes it with null", () => {
+    const sharedPrototype = Object.getOwnPropertyDescriptors(Object.prototype);
+    let state = applyTaskInput(emptyTodoState(), "create", {
+      subject: "Task",
+      metadata: { kept: 1 }
+    }).state;
+    const updated = applyTaskInput(state, "update", {
+      id: 1,
+      metadata: JSON.parse('{"__proto__": {"polluted": true}}')
+    });
+    assert.equal(updated.details.error, undefined);
+    state = updated.state;
+    const metadata = state.tasks[0]?.metadata;
+    assert.ok(metadata);
+    assert.ok(Object.hasOwn(metadata, "__proto__"));
+    assert.deepEqual(Object.getOwnPropertyDescriptor(metadata, "__proto__")?.value, {
+      polluted: true
+    });
+    assert.equal(Object.getPrototypeOf(metadata), Object.prototype);
+    assert.deepEqual(Object.getOwnPropertyDescriptors(Object.prototype), sharedPrototype);
+
+    const removed = applyTaskInput(state, "update", {
+      id: 1,
+      metadata: JSON.parse('{"__proto__": null}')
+    });
+    assert.equal(removed.details.error, undefined);
+    const remaining = removed.state.tasks[0]?.metadata;
+    assert.ok(remaining);
+    assert.equal(Object.hasOwn(remaining, "__proto__"), false);
+    assert.deepEqual(Object.keys(remaining), ["kept"]);
+    assert.equal(Object.getPrototypeOf(remaining), Object.prototype);
+    assert.deepEqual(Object.getOwnPropertyDescriptors(Object.prototype), sharedPrototype);
+  });
+
   it("rejects invalid parents atomically on creation", () => {
     let state = emptyTodoState();
     state = applyTaskInput(state, "create", { subject: "Pending parent" }).state;

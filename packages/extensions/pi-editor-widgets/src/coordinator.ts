@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import {
   Container,
@@ -134,7 +136,7 @@ export class WidgetCoordinator {
   }
 
   showDraft(layout: Layout | undefined): void {
-    if (JSON.stringify(layout) === JSON.stringify(this.draft)) return;
+    if (isDeepStrictEqual(layout, this.draft)) return;
     this.draft = layout === undefined ? undefined : structuredClone(layout);
     this.host.ui.requestRender();
   }

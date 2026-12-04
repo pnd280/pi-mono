@@ -147,19 +147,11 @@ export async function boundedRead(path: string, maxBytes: number): Promise<Buffe
 
   try {
     if ((await handle.stat()).size > maxBytes) throw new ReadLimitError();
-    const chunks: Buffer[] = [];
-    let total = 0;
+    const stream = handle.createReadStream({ start: 0, end: maxBytes, autoClose: false });
+    const chunks = await stream.toArray();
+    if (stream.bytesRead > maxBytes) throw new ReadLimitError();
 
-    while (total <= maxBytes) {
-      const chunk = Buffer.allocUnsafe(Math.min(64 * 1024, maxBytes + 1 - total));
-      const { bytesRead } = await handle.read(chunk, 0, chunk.length, total);
-
-      if (bytesRead === 0) return Buffer.concat(chunks, total);
-      total += bytesRead;
-      chunks.push(chunk.subarray(0, bytesRead));
-    }
-
-    throw new ReadLimitError();
+    return Buffer.concat(chunks);
   } finally {
     await handle.close();
   }

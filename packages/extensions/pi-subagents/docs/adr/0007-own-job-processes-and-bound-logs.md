@@ -24,9 +24,9 @@ A job remains active until cleanup and log closure finish. Cleanup failure produ
 
 ### Bounded output
 
-The [job log writer](../../src/jobs/log.ts) keeps one file of at most 16 MiB, including the omission marker. On overflow it rewrites the file with the newest 8 MiB of output and a cumulative omitted-byte count, then resumes appending within the cap. Keeping half the limit avoids rewriting the retained tail for every new chunk. There is no disk line limit.
+The [job log writer](../../src/jobs/log.ts) keeps one file of at most 16 MiB, including a JSON header line that holds the cumulative omitted-byte count. Readers take the count only from that header and never parse output text for it. On overflow it rewrites the file with the newest 8 MiB of output and an updated header, then resumes appending within the cap. Keeping half the limit avoids rewriting the retained tail for every new chunk. There is no disk line limit.
 
-The writer creates the private file exclusively and uses the same handle for every write and rewrite. It never reopens the path during compaction. A write or compaction failure fails the job. A rewrite is not an atomic snapshot. An active reader can see part of it until the next refresh. The log reader retains its regular-file, symbolic-link, and file-identity checks.
+The writer creates the private file exclusively and uses the same handle for every write and rewrite. It never reopens the path during compaction. A write or compaction failure fails the job. A rewrite is not an atomic snapshot: it first invalidates the header and writes the new header last, with its first byte in a separate final write. The reader reads the header again after the output and fails if it changed, so a read that overlaps a rewrite fails until the next refresh instead of seeing part of the rewrite or mixing two snapshots. The log reader retains its regular-file, symbolic-link, and file-identity checks.
 
 The pending-write queue is separately bounded at 16 MiB. Overflow aborts the process, discards the stalled queue, and reports a log write failure without waiting for that queue to drain. The result retains only a bounded output tail. No job output enters Pi's accumulator, so there is no second full log.
 

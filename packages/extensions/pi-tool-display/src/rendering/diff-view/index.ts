@@ -109,9 +109,12 @@ function lineChanges(
   let removedAt = 0,
     addedAt = 0;
 
-  const wellFormed = (text: string) => text.replace(/\p{Surrogate}/gu, "\uFFFD");
-
-  for (const [kind, text] of fastDiff(wellFormed(removedText), wellFormed(addedText), 0, true)) {
+  for (const [kind, text] of fastDiff(
+    removedText.toWellFormed(),
+    addedText.toWellFormed(),
+    0,
+    true
+  )) {
     if (kind === fastDiff.DELETE)
       removed.push({ startIndex: removedAt, endIndex: removedAt + text.length - 1 });
     if (kind === fastDiff.INSERT)

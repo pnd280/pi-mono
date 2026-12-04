@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { Component } from "@earendil-works/pi-tui";
 import type { SettingsScope } from "@pi-mono/libs/settings-file";
@@ -132,12 +134,12 @@ export class WidgetMenu implements Component {
   handleInput(data: string): void {
     if (this.closed) return;
     const scope = this.drafts.scope;
-    const value = JSON.stringify(this.drafts.current.value);
+    const value = this.drafts.current.value;
     this.handleMenuInput(data);
     const edited =
       this.actionFor(data) !== "save" &&
       scope === this.drafts.scope &&
-      value !== JSON.stringify(this.drafts.current.value);
+      !isDeepStrictEqual(value, this.drafts.current.value);
 
     if (scope !== this.drafts.scope || (edited && this.feedback?.severity !== "error"))
       this.setFeedback(undefined);
@@ -253,7 +255,7 @@ export class WidgetMenu implements Component {
           label: scope,
           destination: this.options.settings.paths[scope],
           isSet: draft.saved !== undefined,
-          dirty: JSON.stringify(draft.value) !== JSON.stringify(draft.saved)
+          dirty: !isDeepStrictEqual(draft.value, draft.saved)
         };
       }),
       items,

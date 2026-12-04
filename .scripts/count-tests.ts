@@ -1,14 +1,13 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 
+import { createVitest } from "vite-plus/test/node";
 import { z } from "zod";
 
 import { workspacePackages } from "./workspace-packages.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const manifestSchema = z.object({ name: z.string() });
-const collectionSchema = z.array(z.object({ file: z.string() }));
 
 type Owner = { name: string; directory: string; tests: number };
 
@@ -26,30 +25,44 @@ const packages = workspacePackages()
   .sort((a, b) => a.name.localeCompare(b.name));
 const workspace = manifestOwner(root);
 const owners = [...packages, workspace];
-const output = join(root, ".tmp/count-tests.json");
 
-mkdirSync(dirname(output), { recursive: true });
+process.env.TEST = "true";
+process.env.VITEST = "true";
+process.env.NODE_ENV ??= "test";
 
-execFileSync("vp", ["test", "list", "--staticParse=false", `--json=${output}`], {
-  cwd: root,
-  stdio: ["ignore", "inherit", "inherit"]
-});
+const vitest = await createVitest({ root, watch: false });
 
 try {
-  for (const { file } of collectionSchema.parse(JSON.parse(readFileSync(output, "utf8")))) {
-    const path = resolve(root, file);
-    (owners.find((owner) => path.startsWith(owner.directory)) ?? workspace).tests += 1;
+  const { testModules, unhandledErrors } = await vitest.collect([], { staticParse: false });
+  const suiteErrors = testModules
+    .flatMap((module) => [module, ...module.children.allSuites()])
+    .flatMap((suite) => suite.errors().map((error) => ({ error, project: suite.project })));
+
+  if (unhandledErrors.length) vitest.logger.printUnhandledErrors(unhandledErrors);
+  for (const { error, project } of suiteErrors) vitest.logger.printError(error, { project });
+
+  if (unhandledErrors.length || suiteErrors.length) {
+    process.exitCode = 1;
+  } else {
+    for (const module of testModules) {
+      const path = resolve(module.moduleId);
+      const owner = owners.find(({ directory }) => path.startsWith(directory)) ?? workspace;
+
+      for (const test of module.children.allTests()) {
+        if (test.result().state !== "skipped") owner.tests += 1;
+      }
+    }
+
+    const rows = [
+      ...owners.map((owner) => [owner.name, String(owner.tests)]),
+      ["Total", String(owners.reduce((sum, owner) => sum + owner.tests, 0))]
+    ];
+    const width = Math.max(...rows.map(([name = ""]) => name.length));
+
+    for (const [name = "", tests = ""] of rows) console.log(`${name.padEnd(width)}  ${tests}`);
+
+    console.log("\nRuntime collection only; skipped/todo cases excluded. No tests ran.");
   }
 } finally {
-  rmSync(output, { force: true });
+  await vitest.close();
 }
-
-const rows = [
-  ...owners.map((owner) => [owner.name, String(owner.tests)]),
-  ["Total", String(owners.reduce((sum, owner) => sum + owner.tests, 0))]
-];
-const width = Math.max(...rows.map(([name = ""]) => name.length));
-
-for (const [name = "", tests = ""] of rows) console.log(`${name.padEnd(width)}  ${tests}`);
-
-console.log("\nRuntime collection only; skipped/todo cases excluded. No tests ran.");

@@ -31,7 +31,8 @@ import {
   stripTerminalSequences,
   Text,
   TuiAltScreen,
-  type TUI
+  type TUI,
+  visibleWidth
 } from "@earendil-works/pi-tui";
 import { formatDuration } from "@pi-mono/libs/tui/duration";
 import { headlessTerminal } from "@pi-mono/libs/validation/interactive-host";
@@ -2010,6 +2011,54 @@ it("replays the changed files and line counts of a script's nested edits and wri
     [{ name: "codemode", factory: createCodemodeExtension({ models: false }), builtin: true }],
     true
   );
+});
+
+it("keeps highlighted diff rows within the terminal width", async () => {
+  useStepPatchDeadline();
+  await withSession(async ({ session, runtime }) => {
+    const tui = interactiveHost(runtime, "regular");
+
+    try {
+      tui.renderSessionItems([]);
+      await session.bindExtensions({
+        mode: "tui",
+        onError: (error) => {
+          throw new Error(error.error);
+        }
+      });
+      const cwd = session.sessionManager.getCwd();
+      await writeFile(join(cwd, "example.ts"), "const rank = 1\ufe0f\u20e3;\n");
+      const faux = await fauxModel(session, "display-diff-width");
+      faux.setResponses([
+        fauxAssistantMessage([
+          fauxToolCall(
+            "edit",
+            {
+              path: "example.ts",
+              edits: [{ oldText: "rank = ", newText: "total = " }]
+            },
+            { id: "edit" }
+          )
+        ]),
+        fauxAssistantMessage("done")
+      ]);
+      await promptThroughHost(session, tui, "Edit the file");
+      expect(toolResults(session).at(-1)).toMatchObject({ toolCallId: "edit", isError: false });
+      const row = tui.chatContainer.children.find(
+        (child) => child instanceof ToolExecutionComponent
+      );
+      if (!row) throw new Error("Expected the edit row");
+      row.setExpanded(true);
+
+      const rows = tui.chatContainer.render(80);
+      const plain = rows.map((rendered) => stripTerminalSequences(rendered).trim());
+      const changedLine = "1 +const total = 1\ufe0f\u20e3;";
+      expect(plain).toContain(changedLine);
+      expect(rows.filter((rendered) => visibleWidth(rendered) > 80)).toEqual([]);
+    } finally {
+      tui.footerDataProvider.dispose();
+    }
+  });
 });
 
 function ownedTool(

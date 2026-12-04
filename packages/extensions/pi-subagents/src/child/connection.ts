@@ -2,19 +2,18 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 
 import type {
-  JsonAgentSessionEvent,
   RpcCommand,
-  RpcExtensionUIRequest,
   RpcExtensionUIResponse,
   RpcResponse
 } from "@earendil-works/pi-coding-agent";
 import { OutputBuffer } from "@pi-mono/libs/output-buffer";
 import { outputOmission } from "@pi-mono/utils/output-text";
-import { z } from "zod";
 
+import { SESSION_MAX_BYTES } from "../constants.ts";
 import { asError } from "./platform.ts";
+import { isRpcRecord, type RpcRecord } from "./rpc-records.ts";
 
-export type RpcRecord = RpcResponse | RpcExtensionUIRequest | JsonAgentSessionEvent;
+export type { RpcRecord } from "./rpc-records.ts";
 
 export type ProcessExit = {
   code: number | null;
@@ -35,14 +34,21 @@ const STDERR_LINE_BYTES = 512;
 
 const EXIT_RESPONSE_MS = 1_000;
 
-const envelopeSchema = z.looseObject({ type: z.string() });
+const INVALID_RECORD = "Invalid Pi RPC record";
 
 function decodeRecord(line: string): RpcRecord {
-  const value: unknown = JSON.parse(line);
-  if (!envelopeSchema.safeParse(value).success) throw new Error("Invalid Pi RPC record");
+  if (Buffer.byteLength(line) > SESSION_MAX_BYTES) throw new Error(INVALID_RECORD);
+  let value: unknown;
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return value as RpcRecord;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    throw new Error(INVALID_RECORD);
+  }
+
+  if (!isRpcRecord(value)) throw new Error(INVALID_RECORD);
+
+  return value;
 }
 
 export class ChildConnection {
@@ -167,6 +173,11 @@ export class ChildConnection {
 
     if (newline === -1) {
       this.buffered += text;
+
+      if (this.buffered.length > SESSION_MAX_BYTES) {
+        this.buffered = "";
+        this.fail(new Error(INVALID_RECORD));
+      }
 
       return;
     }

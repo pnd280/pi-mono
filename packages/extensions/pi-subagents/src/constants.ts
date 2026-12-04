@@ -32,6 +32,8 @@ export const OPEN_EVENT = "pi-subagents:open";
 
 export const RECORD_MAX_BYTES = 1024 * 1024;
 
+export const SESSION_MAX_BYTES = 64 * 1024 * 1024;
+
 export const LIST_DEFAULT_LIMIT = 20;
 
 export const LIST_MAX_LIMIT = 100;

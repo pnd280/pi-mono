@@ -63,7 +63,7 @@ export class SerialWorkerQueue {
 
   private async launch(): Promise<Worker> {
     const created = new Worker(this.url, {
-      execArgv: ["--experimental-strip-types", "--disable-warning=ExperimentalWarning"],
+      execArgv: ["--experimental-strip-types"],
       resourceLimits: this.options.resourceLimits
     });
     this.worker = created;

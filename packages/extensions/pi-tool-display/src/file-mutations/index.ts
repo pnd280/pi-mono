@@ -98,7 +98,7 @@ export function observeMutationDefinition(
         if (signal?.aborted) throw new Error("Operation aborted");
         const after: FileObservation =
           Buffer.byteLength(content) <= maxBytes
-            ? { status: "ready", text: Buffer.from(content, "utf8").toString("utf8") }
+            ? { status: "ready", text: content.toWellFormed() }
             : { status: "too-large" };
         const order = ++sequence;
         sinks.forEach((sink) => safely(() => sink.started?.()));
@@ -175,7 +175,7 @@ export function observeMutationDefinition(
       try {
         const result = await definition.execute(id, args, signal, onUpdate, context);
         const candidate = patchSchema.safeParse(result.details).data?.patch;
-        if (candidate && !/\p{Surrogate}/u.test(candidate)) nativePatch = candidate;
+        if (candidate?.isWellFormed()) nativePatch = candidate;
 
         return result;
       } finally {

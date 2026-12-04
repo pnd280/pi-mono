@@ -26,7 +26,9 @@ import {
 } from "@pi-mono/libs/validation/provider";
 import { quotePosixShellArgument } from "@pi-mono/utils/shell";
 
+import { processTaskId } from "../src/child/depth.ts";
 import { RECORD_MAX_BYTES } from "../src/constants.ts";
+import { send } from "../src/coordination/begin.ts";
 
 export const FIXTURE_PROVIDER = "subagents-fixture";
 
@@ -441,6 +443,7 @@ function supervisorPlan(scenario: string, completed = 0): Call[] | undefined {
   const child = new Map([
     ["delegate-reply", "reply"],
     ["delegate-command", "/fixture-run"],
+    ["delegate-duplicate-slot", "/fixture-duplicate-slot"],
     ["delegate-error", "error"],
     ["delegate-cancelled", "cancelled"],
     ["delegate-shutdown-blocked", "shutdown-blocked"],
@@ -546,7 +549,6 @@ async function holdToolTurn(
 async function holdChildReply(scenario: string, signal: AbortSignal | undefined): Promise<void> {
   const held = /^capacity-hold-(\d)$/.exec(scenario)?.[1];
   if (held) await runRelease(signal, `capacity-release-${held}`);
-  if (scenario === "finite") await setTimeout(1500, undefined, { signal });
   if (scenario === "finite-idle") await runRelease(signal, IDLE_RELEASE);
   if (["finite-late", "input-hold"].includes(scenario)) await runRelease(signal);
   if (scenario === "finite-settle") await runRelease(signal, RUN_HELD);
@@ -912,7 +914,7 @@ function createStream(
 
         if (scenario === "slow" || scenario === "group-zombie") {
           startGroupZombie(scenario);
-          for (let i = 0; i < 60; i++) await setTimeout(1_000, undefined, { signal });
+          await setTimeout(60_000, undefined, { signal });
           text("Fixture slow reply");
 
           return "stop";
@@ -992,6 +994,23 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
       const started = Promise.withResolvers<void>();
       commandStarted = () => started.resolve();
       pi.sendUserMessage("finite");
+      await started.promise;
+      commandStarted = undefined;
+    }
+  });
+  pi.registerCommand("fixture-duplicate-slot", {
+    description: "Send one slot request twice, then reply",
+    handler: async (_args, ctx) => {
+      const request = {
+        kind: "slot-request",
+        request_id: "fixture-duplicate-slot",
+        owner: processTaskId ?? ""
+      } as const;
+      send(ctx.ui, request);
+      send(ctx.ui, request);
+      const started = Promise.withResolvers<void>();
+      commandStarted = () => started.resolve();
+      pi.sendUserMessage("reply");
       await started.promise;
       commandStarted = undefined;
     }

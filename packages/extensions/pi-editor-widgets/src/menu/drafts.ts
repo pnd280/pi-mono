@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { SettingsScope } from "@pi-mono/libs/settings-file";
 
 import {
@@ -305,7 +307,7 @@ export class WidgetDrafts {
       return undefined;
     }
 
-    const before = JSON.stringify(this.current.value);
+    const before = this.current.value;
     const current = this.currentView;
 
     if (action === "up") current.selected = Math.max(0, current.selected - 1);
@@ -320,7 +322,7 @@ export class WidgetDrafts {
         this.push({ kind: "picker", region: current.region, row: current.row, selected: 0 });
     } else this.open(choices[current.selected]);
 
-    if (before !== JSON.stringify(this.current.value)) {
+    if (!isDeepStrictEqual(before, this.current.value)) {
       for (const parent of this.drafts[this.scope].views.slice(0, -1)) parent.selection = undefined;
     }
 
@@ -337,12 +339,12 @@ export class WidgetDrafts {
     for (const [index, view] of views.entries()) {
       if (view.kind === "root") continue;
       const previous = view.kind === "rows" ? view.selected : view.row;
-      const key = JSON.stringify(before[view.region][previous]);
+      const target = before[view.region][previous];
       const occurrence = before[view.region]
         .slice(0, previous)
-        .filter((row) => JSON.stringify(row) === key).length;
+        .filter((row) => isDeepStrictEqual(row, target)).length;
       const matches = after[view.region].flatMap((row, rowIndex) =>
-        JSON.stringify(row) === key ? [rowIndex] : []
+        isDeepStrictEqual(row, target) ? [rowIndex] : []
       );
       const next = matches[occurrence];
 

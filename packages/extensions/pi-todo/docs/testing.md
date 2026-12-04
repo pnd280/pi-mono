@@ -11,6 +11,7 @@ This package tests mutation atomicity, replayable snapshots, and tool exposure, 
 - **Critical, e2e:** A successful direct model call records its snapshot in the session branch for reconstruction.
 - **Critical, unit:** Replay skips snapshots that are not version 2 or exceed the current limits.
 - **Critical, unit:** Replay restores the latest valid todo result on the current branch, or empty state if none exists.
+- **Critical, unit:** An update stores `__proto__` as an own metadata property. A later update with `null` for that key removes it. Both updates leave the metadata object's prototype and the shared `Object` prototype unchanged.
 - **High, unit:** An update whose metadata fits the limits alone, but not after it merges with the stored metadata, is rejected with the metadata limit error as a replayable failure that leaves the tasks, next ID, and revision unchanged.
 - **High, e2e:** Nested tool calls cannot discover or execute the `todo` tool.
 

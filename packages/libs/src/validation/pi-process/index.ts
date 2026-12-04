@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
+import { findPackageJSON } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { z } from "zod";
 
@@ -46,9 +46,7 @@ export async function createValidationWorkspace(
     for (const name of ["work", "home", "agent", "tmp"])
       await mkdir(join(directory, name), { mode: 0o700 });
     const caches = process.env[COMPILE_CACHES_ENV];
-    if (caches)
-      for (const name of compileCaches)
-        await symlink(join(caches, name), join(directory, "tmp", name), "junction");
+    if (caches) await symlink(join(caches, "jiti"), join(directory, "tmp", "jiti"), "junction");
     await prepare?.(directory);
     ready = true;
 
@@ -59,16 +57,14 @@ export async function createValidationWorkspace(
 }
 
 async function resolvePiExecutable(): Promise<string> {
-  const packageDirectory = dirname(
-    dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")))
-  );
-  const manifest: unknown = JSON.parse(
-    await readFile(join(packageDirectory, "package.json"), "utf8")
-  );
+  const found = findPackageJSON("@earendil-works/pi-coding-agent", import.meta.url);
+  if (found === undefined) throw new Error("Pi package lookup returned no manifest path.");
+  const manifestPath = await realpath(found);
+  const manifest: unknown = JSON.parse(await readFile(manifestPath, "utf8"));
   const parsed = manifestSchema.safeParse(manifest);
   if (!parsed.success) throw new Error("Installed Pi package has no bin.pi executable.");
 
-  return join(packageDirectory, parsed.data.bin.pi);
+  return join(dirname(manifestPath), parsed.data.bin.pi);
 }
 
 export async function createPiLaunch(options: {
@@ -77,6 +73,7 @@ export async function createPiLaunch(options: {
   env?: NodeJS.ProcessEnv;
 }): Promise<PiLaunch> {
   const { directory } = options;
+  const caches = process.env[COMPILE_CACHES_ENV];
 
   return {
     command: process.execPath,
@@ -96,7 +93,10 @@ export async function createPiLaunch(options: {
         TMP: join(directory, "tmp"),
         TEMP: join(directory, "tmp"),
         PI_CODING_AGENT_DIR: join(directory, "agent"),
-        PI_OFFLINE: "1"
+        PI_OFFLINE: "1",
+        ...(caches && !options.env?.NODE_COMPILE_CACHE
+          ? { NODE_COMPILE_CACHE: join(caches, "node-compile-cache") }
+          : {})
       },
       killSignal: "SIGKILL"
     }

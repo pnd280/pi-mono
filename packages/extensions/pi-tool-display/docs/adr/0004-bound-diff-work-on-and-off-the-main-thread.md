@@ -22,4 +22,4 @@ These rules govern [diff-view/index.ts](../../src/rendering/diff-view/index.ts).
 
 - `INLINE_DIFF_WORK_LIMIT` budgets 250,000 estimated work units for inline comparisons in a panel.
 - Before calling `fast-diff` for a pair, the renderer estimates its comparison cost and skips the pair if its estimate exceeds the remaining budget.
-- Before calling `fast-diff`, `lineChanges` replaces every lone surrogate (`/\p{Surrogate}/gu`) with `\uFFFD`, because `fast-diff` recurses without end on lone surrogates and a single UTF-16 replacement code unit preserves all character offsets.
+- Before calling `fast-diff`, `lineChanges` uses `.toWellFormed()` to replace each lone surrogate with `\uFFFD`, because `fast-diff` recurses without end on lone surrogates and a single UTF-16 replacement code unit preserves all character offsets.

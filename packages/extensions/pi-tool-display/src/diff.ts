@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { createPatch, OMIT_HEADERS } from "diff";
 
 import { PATCH_QUEUE_BYTES, type PatchLimits } from "./bounded-diff/index.ts";
@@ -66,13 +68,11 @@ export function sameRetainedHunks(left: string | undefined, right: string | unde
 
     return (
       parsed &&
-      JSON.stringify(
-        parsed.hunks.map((hunk) =>
-          hunk.lines.map((line) =>
-            line.oldLine === 1 || line.newLine === 1
-              ? { ...line, text: line.text.replace(/^\uFEFF/, "") }
-              : line
-          )
+      parsed.hunks.map((hunk) =>
+        hunk.lines.map((line) =>
+          line.oldLine === 1 || line.newLine === 1
+            ? { ...line, text: line.text.replace(/^\uFEFF/, "") }
+            : line
         )
       )
     );
@@ -80,12 +80,12 @@ export function sameRetainedHunks(left: string | undefined, right: string | unde
 
   const parsed = comparable(left);
 
-  return parsed !== undefined && parsed === comparable(right);
+  return parsed !== undefined && isDeepStrictEqual(parsed, comparable(right));
 }
 
 export function creationPatch(content: string): string | undefined {
   if (content.length > PATCH_BYTES * 2) return undefined;
-  const text = Buffer.from(content, "utf8").toString("utf8").replaceAll("\r\n", "\n");
+  const text = content.toWellFormed().replaceAll("\r\n", "\n");
   if (Buffer.byteLength(text) > PATCH_BYTES) return undefined;
   if (!text) return "--- a\n+++ b\n";
   const patch = createPatch("", "", text, undefined, undefined, { headerOptions: OMIT_HEADERS });
