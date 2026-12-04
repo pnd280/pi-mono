@@ -8,7 +8,7 @@ import { expect, type ExpectStatic } from "vite-plus/test";
 import { z } from "zod";
 
 import type { RpcRecord } from "../src/child/connection.ts";
-import { KILL_GRACE_MS, LATE_USAGE_KIND, RESULT_MESSAGE, STOP_GRACE_MS } from "../src/constants.ts";
+import { KILL_GRACE_MS, RESULT_MESSAGE, RUN_USAGE_KIND, STOP_GRACE_MS } from "../src/constants.ts";
 import { detailsSchema, type ToolDetails } from "../src/details.ts";
 import { taskRecordSchema } from "../src/tasks/records.ts";
 import { killFixtureProcesses, remainingProcesses } from "./processes.ts";
@@ -90,27 +90,56 @@ function tokens(usage: ToolDetails["usage"]): number {
   return usage.input + usage.output + usage.cache_read + usage.cache_write;
 }
 
-export function expectChildUsageOnce(entries: readonly FileEntry[], count: number): void {
-  let returned = 0;
-  let late = 0;
-  let full = 0;
-  const usage = entries.filter((entry) => entry.type === "usage");
+export type RunUsage = { kind: string; model: string; note?: string; tokens: number };
 
-  for (const entry of entries) {
-    if (
-      entry.type === "message" &&
-      entry.message.role === "toolResult" &&
-      entry.message.toolName === "subagent"
+export function runUsages(entries: readonly FileEntry[]): RunUsage[] {
+  return entries.flatMap((entry) =>
+    entry.type === "usage"
+      ? [
+          {
+            kind: entry.kind,
+            model: `${entry.provider}/${entry.model}`,
+            ...(entry.note === undefined ? {} : { note: entry.note }),
+            tokens: entry.usage.totalTokens
+          }
+        ]
+      : []
+  );
+}
+
+export function expectNoToolUsage(entries: readonly FileEntry[]): void {
+  expect(
+    entries.filter(
+      (entry) =>
+        entry.type === "message" &&
+        entry.message.role === "toolResult" &&
+        entry.message.toolName === "subagent" &&
+        entry.message.usage !== undefined
     )
-      returned += entry.message.usage?.totalTokens ?? 0;
-    if (entry.type === "usage" && entry.kind === LATE_USAGE_KIND) late += entry.usage.totalTokens;
-    if (entry.type === "custom_message" && entry.customType === RESULT_MESSAGE)
-      full += tokens(detailsSchema.parse(entry.details).usage);
-  }
+  ).toEqual([]);
+}
 
-  expect(usage).toHaveLength(count);
-  expect(late).toBeGreaterThan(0);
-  expect(returned + late).toBe(full);
+export function expectChildUsageOnce(entries: readonly FileEntry[], count: number): void {
+  const sorted = (usages: RunUsage[]) =>
+    usages.map((usage) => JSON.stringify(usage)).sort((a, b) => a.localeCompare(b));
+  const delivered = entries.flatMap((entry): RunUsage[] => {
+    if (entry.type !== "custom_message" || entry.customType !== RESULT_MESSAGE) return [];
+    const details = detailsSchema.parse(entry.details);
+
+    return [
+      {
+        kind: RUN_USAGE_KIND,
+        model: details.model,
+        note: details.description,
+        tokens: tokens(details.usage)
+      }
+    ];
+  });
+
+  expectNoToolUsage(entries);
+  expect(delivered).toHaveLength(count);
+  expect(delivered.every((usage) => usage.tokens > 0)).toBe(true);
+  expect(sorted(runUsages(entries))).toEqual(sorted(delivered));
 }
 
 export function isResult(record: RpcRecord): boolean {

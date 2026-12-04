@@ -8,7 +8,6 @@ import {
 import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
 
-import { lateUsageOf } from "../background-result.ts";
 import { END_ENTRY, RUN_ENTRY } from "../constants.ts";
 import { usageSchema } from "../details.ts";
 import { withinRecordLimit } from "../history/record-limit.ts";
@@ -135,6 +134,10 @@ export function applyEvent(record: TaskRecord, event: JsonAgentSessionEvent): Ta
     return event.level === record.thinking ? record : { ...record, thinking: event.level };
   const context = liveContext(record.context, event);
   let next = context && context !== record.context ? { ...record, context } : record;
+  if (event.type === "entry_appended")
+    return event.entry.type === "usage"
+      ? { ...next, usage: sumUsage(next.usage ?? detailsUsage(), detailsUsage(event.entry.usage)) }
+      : next;
   if (event.type !== "message_end") return next;
   const message = event.message;
 
@@ -144,9 +147,8 @@ export function applyEvent(record: TaskRecord, event: JsonAgentSessionEvent): Ta
     if (model !== record.model || thinking !== record.thinking) next = { ...next, model, thinking };
   }
 
-  let usage: Usage | undefined;
-  if (message.role === "assistant" || message.role === "toolResult") usage = message.usage;
-  else if (message.role === "custom") usage = lateUsageOf(message)?.usage;
+  const usage: Usage | undefined =
+    message.role === "assistant" || message.role === "toolResult" ? message.usage : undefined;
   if (!usage) return next;
   const prompt = usage.input + usage.cacheRead + usage.cacheWrite;
 

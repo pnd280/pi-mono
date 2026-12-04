@@ -7,6 +7,7 @@ import { StringDecoder } from "node:string_decoder";
 import { setTimeout } from "node:timers/promises";
 
 import {
+  type AssistantMessage,
   contentText,
   createProvider,
   fauxToolCall,
@@ -551,14 +552,41 @@ async function holdChildReply(scenario: string, signal: AbortSignal | undefined)
   if (scenario === "finite-settle") await runRelease(signal, RUN_HELD);
 }
 
-async function holdActivityReply(scenario: string, signal: AbortSignal | undefined): Promise<void> {
-  if (scenario === "activity-promote") await runRelease(signal);
-  else if (scenario !== "activity-digest") await setTimeout(1200, undefined, { signal });
+async function holdActivityReply(
+  scenario: string,
+  signal: AbortSignal | undefined,
+  message: AssistantMessage
+): Promise<void> {
+  if (scenario === "activity-promote") {
+    message.responseModel = "routed/promote-model";
+    await runRelease(signal);
+  } else if (scenario !== "activity-digest") await setTimeout(1200, undefined, { signal });
 }
 
 async function releaseLateTask(scenario: string, completions: number): Promise<void> {
   if (scenario === "background-pair" && completions === 1)
     await writeFile(join(process.cwd(), "run-release"), "");
+}
+
+async function holdResultReply(
+  scenario: string,
+  completions: number,
+  signal: AbortSignal | undefined
+): Promise<void> {
+  if (
+    scenario === "background-idle" &&
+    completions &&
+    existsSync(join(process.cwd(), "result-hold"))
+  )
+    await runRelease(signal, "result-release");
+}
+
+function startGroupZombie(scenario: string): void {
+  if (scenario === "group-zombie")
+    spawn("perl", ["-MPOSIX", "-e", GROUP_ZOMBIE_SCRIPT], {
+      cwd: process.cwd(),
+      stdio: ["ignore", "inherit", "inherit"]
+    });
 }
 
 async function runRelease(signal: AbortSignal | undefined, file = "run-release"): Promise<void> {
@@ -768,6 +796,7 @@ function createStream(
             if (!completions.length) await holdFinalReply(scenario, signal);
             failFinalReply(scenario, completions.length);
             await releaseLateTask(scenario, completions.length);
+            await holdResultReply(scenario, completions.length, signal);
             text(
               `Supervisor finished; background results ${completions.length}\n${results.map((item) => contentText(item.content)).join("\n")}\n${completions.map((item) => contentText(item.content)).join("\n")}`
             );
@@ -810,7 +839,7 @@ function createStream(
             .some((item) => item.role === "toolResult");
 
           if (hadTool) {
-            await holdActivityReply(scenario, signal);
+            await holdActivityReply(scenario, signal, message);
             text("Activity fixture finished");
 
             return "stop";
@@ -882,6 +911,7 @@ function createStream(
         }
 
         if (scenario === "slow" || scenario === "group-zombie") {
+          startGroupZombie(scenario);
           for (let i = 0; i < 60; i++) await setTimeout(1_000, undefined, { signal });
           text("Fixture slow reply");
 
@@ -1015,11 +1045,6 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
       await writeStderr(`${STDERR_NOISE}fixture progress 50%`);
     }
 
-    if (prompt === "group-zombie")
-      spawn("perl", ["-MPOSIX", "-e", GROUP_ZOMBIE_SCRIPT], {
-        cwd: ctx.cwd,
-        stdio: ["ignore", "inherit", "inherit"]
-      });
     if (prompt === "dialog")
       answer = await ctx.ui.confirm("Fixture question", "Continue this child task?", {
         timeout: STEP_TIMEOUT_MS

@@ -22,7 +22,7 @@ List results contain `{ tasks, total, offset, next_offset }`. Offset defaults to
 
 The fields of a task item have different scopes:
 
-- `usage` adds the usage of all the task's runs with known usage. It includes the usage of descendants that their results reported to the task. Do not add `usage` across all items, because descendants are then counted more than once. To get a total, add only the direct tasks; in a top-level supervisor, their `parent_task_id` is `null`.
+- `usage` adds the usage of all the task's runs with known usage. It includes the usage of the task's descendants, as described under [usage accounting](background-results.md#usage-accounting). Do not add `usage` across all items, because descendants are then counted more than once. To get a total, add only the direct tasks; in a top-level supervisor, their `parent_task_id` is `null`.
 - `run_id`, `description`, `model`, `thinking`, `requested_model`, `requested_thinking`, `requested_launch_args`, `background`, `started_at`, `ended_at`, `state`, `outcome`, and `error` describe the latest run on the selected ancestry. `state` is `active` or `inactive`, and `outcome` is `completed`, `failed`, `cancelled`, or `null` while active. `model` and `thinking` are the applied selection; `requested_model`, `requested_thinking`, and `requested_launch_args` are the selection and [launch arguments](tasks.md#launch-arguments) that the run requested, which a resume reuses for omitted values.
 - `context` is the latest known context use, and `cache_hit` is the cache hit rate of the latest model request that had a prompt. They can come from an earlier run.
 
@@ -42,7 +42,7 @@ A tool summary, such as `read ×2, bash ×1`, counts the calls of one assistant 
 - With `--since <cursor>`, it contains the first items after that entry and `more`, which indicates whether another page is available. Pass the returned `cursor` to read forward; an unknown cursor is an error.
 - `--limit` is an integer from 1 to 100 and defaults to 20. Text items and tool summaries are cut at 2,000 bytes; a cut item ends with `[Text truncated]`. Complete JSON pages fit 50 KiB and may contain fewer items than requested.
 - `state`, `outcome`, and `error` describe the selected run, as in [task pages](#task-pages); `error` is absent when the run has none.
-- `usage` covers the selected child ancestry, including reported descendant usage. Late background descendant usage is included when its result was delivered to that descendant's supervisor.
+- `usage` totals the selected child ancestry, including descendant usage saved on that ancestry.
 - `--last` returns `{ task_id, state, outcome, error, cursor, text }` from the active conversation, using the same text limits as the tool result. It follows Pi's active model context on the selected branch, and skips assistant messages without nonblank text, including tool-only replies, an empty message that Pi can add after an abort, and an abort that saved only thinking.
 
 Reading a digest never modifies the child session. `session_file` from `list` is the task's child file. It can also contain runs that are not on the selected ancestry, and these are not shown.

@@ -3,12 +3,15 @@ import {
   DEFAULT_MAX_BYTES,
   DEFAULT_MAX_LINES,
   truncateHead,
-  type SessionStats
+  type SessionStats,
+  type UsageRecord
 } from "@earendil-works/pi-coding-agent";
 import { sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
 import { formatJobEnvelope, formatTaskEnvelope } from "@pi-mono/utils/task-envelope";
 import { utf8Prefix } from "@pi-mono/utils/utf8";
 
+import type { ModelIdentity } from "./child/run.ts";
+import { RUN_USAGE_KIND } from "./constants.ts";
 import type { JobRecord, ToolDetails } from "./details.ts";
 
 export function boundedText(
@@ -34,6 +37,19 @@ export function usageDifference(start: SessionStats, end: SessionStats): Usage {
     totalTokens: end.tokens.total - start.tokens.total,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: end.cost - start.cost }
   };
+}
+
+export function runUsage(
+  start: SessionStats | undefined,
+  end: SessionStats | undefined,
+  model: ModelIdentity | undefined,
+  note: string
+): UsageRecord | undefined {
+  if (!start || !end || !model) return undefined;
+  const usage = usageDifference(start, end);
+  if (!usage.totalTokens && !usage.cost.total) return undefined;
+
+  return { kind: RUN_USAGE_KIND, provider: model.provider, model: model.model, usage, note };
 }
 
 export function detailsUsage(usage?: Usage): ToolDetails["usage"] {
@@ -72,13 +88,11 @@ export function firstLine(text: string, max = ERROR_LINE_MAX): string {
 export function taskResult({
   details: input,
   body,
-  usage,
   summary,
   notice
 }: {
   details: ToolDetails;
   body: string;
-  usage?: Usage | undefined;
   summary?: string | undefined;
   notice?: string | undefined;
 }) {
@@ -99,8 +113,7 @@ export function taskResult({
       }
     ],
     details,
-    ...(error ? { isError: true } : {}),
-    ...(usage ? { usage } : {})
+    ...(error ? { isError: true } : {})
   };
 }
 

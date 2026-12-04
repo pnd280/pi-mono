@@ -13,7 +13,7 @@ Before you change a module's behaviour, read its ADR in the [decision record ind
 - [`Capacity`](src/tasks/capacity.ts), [`Relay`](src/coordination/relay.ts), and the [protocol](src/coordination/protocol.ts): capacity slots and messages between supervisors.
 - [`ChildRun`](src/child/run.ts), [`ChildConnection`](src/child/connection.ts), [platform](src/child/platform.ts), and [stop failures](src/child/stop-failures.ts): child spawn, RPC requests, and process-tree stops.
 - [`RunReader`](src/history/reader.ts), [`WriterLease`](src/history/lease.ts), and [sessions](src/history/sessions.ts): child-file reads, the writer lease, and resume points.
-- [`ResultSource`](src/background-result.ts) and the [late-usage patch](src/late-usage.ts): [background result](GLOSSARY.md#results) content and late usage.
+- [`ResultSource`](src/background-result.ts): [background result](GLOSSARY.md#results) content.
 - [`Delivery`](src/delivery.ts), [ADR 0001](docs/adr/0001-hold-run-for-background-results.md), and [ADR 0006](docs/adr/0006-deliver-background-results-at-turn-end.md): when background results arrive.
 - [Jobs](src/jobs/registry.ts), [tools](src/jobs/tool.ts), [ADR 0005](docs/adr/0005-background-jobs.md), [ADR 0007](docs/adr/0007-own-job-processes-and-bound-logs.md), and [ADR 0008](docs/adr/0008-hold-run-for-marked-jobs.md): [jobs](GLOSSARY.md#tasks-and-processes).
 - [details](src/details.ts), [result](src/result.ts), [card renderers](src/tasks/render.ts), and the consumers under [Boundaries](#boundaries): tool details, cards, and result text.

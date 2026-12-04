@@ -2,25 +2,24 @@ import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import type { Usage } from "@earendil-works/pi-ai";
 import type {
   JsonAgentSessionEvent,
   RpcExtensionUIRequest,
   RpcExtensionUIResponse,
-  SessionStats
+  SessionStats,
+  UsageRecord
 } from "@earendil-works/pi-coding-agent";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
 
-import { lateUsage, type LateUsage, type ModelIdentity } from "../background-result.ts";
 import type { PiInvocation } from "../child/invocation.ts";
-import type { ChildResult, ChildRun, ChildStart } from "../child/run.ts";
+import type { ChildResult, ChildRun, ChildStart, ModelIdentity } from "../child/run.ts";
 import type { SubagentsConfig } from "../config.ts";
 import { END_ENTRY, KILL_GRACE_MS, RUN_ENTRY, STOP_GRACE_MS } from "../constants.ts";
 import type { ChildMessage } from "../coordination/protocol.ts";
 import type { ToolDetails } from "../details.ts";
 import { WriterLease } from "../history/lease.ts";
 import { checkSession } from "../history/sessions.ts";
-import { boundedText, detailsUsage, usageDifference } from "../result.ts";
+import { boundedText, detailsUsage, runUsage, usageDifference } from "../result.ts";
 import type { Slot } from "./capacity.ts";
 import {
   applyEvent,
@@ -68,20 +67,13 @@ export type CallHandlers = {
 export type RunCall = CallHandlers & { request: ToolInput; selection: Selection };
 
 export type RunReturn =
-  | { kind: "background"; details: ToolDetails; usage: Usage | undefined; interrupted: boolean }
-  | {
-      kind: "result";
-      details: ToolDetails;
-      text: string;
-      usage: Usage | undefined;
-      interrupted: boolean;
-    };
+  | { kind: "background"; details: ToolDetails; interrupted: boolean }
+  | { kind: "result"; details: ToolDetails; text: string; interrupted: boolean };
 
 export type RunCompletion = {
   details: ToolDetails;
   text: string;
   outcome: ChildResult["outcome"];
-  lateUsage?: LateUsage;
   dropped: boolean;
   callReturned: boolean;
 };
@@ -111,6 +103,7 @@ export type RunHost = {
   capacity: { acquire(signal?: AbortSignal): Promise<Slot> };
   owned(taskId: string): TaskRecord;
   append(type: string, data: unknown): void;
+  appendUsage(record: UsageRecord): void;
   warn(message: string): void;
   report(run: Run, report: RunReport): void;
 };
@@ -142,7 +135,6 @@ function failure(details: ToolDetails, error: unknown, aborted: boolean): RunRet
     kind: "result",
     details: { ...details, state: aborted ? "cancelled" : "failed", ended_at: Date.now() },
     text: error instanceof Error ? error.message : "Subagent call failed",
-    usage: undefined,
     interrupted: false
   };
 }
@@ -183,7 +175,6 @@ export class Run {
   private starting: Promise<void> = Promise.resolve();
   private promotion = Promise.withResolvers<void>();
   private dialogs = new AbortController();
-  private reported: SessionStats | undefined;
   private drop = false;
   private callReturned = false;
   private finished = false;
@@ -355,7 +346,6 @@ export class Run {
     if (!ended && started) {
       this.callReturned = true;
       const stats = await this.child.stats();
-      this.reported = stats ?? started.usageStart;
       const usage = stats ? usageDifference(started.usageStart, stats) : undefined;
 
       return {
@@ -368,7 +358,6 @@ export class Run {
           background: true,
           usage: detailsUsage(usage)
         },
-        usage,
         interrupted
       };
     }
@@ -383,7 +372,6 @@ export class Run {
       kind: "result",
       details: { ...this.details, usage: detailsUsage(usage) },
       text: result.text,
-      usage,
       interrupted
     };
   }
@@ -442,19 +430,20 @@ export class Run {
   }
 
   private event(event: JsonAgentSessionEvent): void {
+    const message = event.type === "message_end" ? event.message : undefined;
+    if (message?.role === "assistant" && message.stopReason !== "error")
+      this.model = { provider: message.provider, model: message.responseModel ?? message.model };
     const { record } = this;
     if (this.host.lifetime.aborted || record?.state !== "active") return;
     if (
       event.type !== "message_end" &&
       event.type !== "agent_settled" &&
       event.type !== "thinking_level_changed" &&
-      event.type !== "compaction_end"
+      event.type !== "compaction_end" &&
+      event.type !== "entry_appended"
     )
       return;
     const next = applyEvent(record, event);
-    const message = event.type === "message_end" ? event.message : undefined;
-    if (message?.role === "assistant" && message.stopReason !== "error")
-      this.model = { provider: message.provider, model: message.model };
 
     if (next !== record) {
       this.record = next;
@@ -498,6 +487,15 @@ export class Run {
         ? detailsUsage(usageDifference(this.usageStart, result.usageEnd))
         : undefined;
     details.usage = usage ?? detailsUsage();
+    const spent = runUsage(
+      this.usageStart,
+      result.usageEnd,
+      this.model,
+      this.call.request.description
+    );
+
+    if (spent) host.appendUsage(spent);
+
     let finished: TaskRecord | undefined;
 
     if (this.record?.state === "active" && this.started) {
@@ -518,12 +516,10 @@ export class Run {
     this.finished = true;
     host.report(this, { kind: "ended", ...(finished ? { record: finished } : {}) });
     this.reservation();
-    const late = lateUsage(this.reported, result.usageEnd, this.model);
     const completion: RunCompletion = {
       details: { ...details },
       text: result.text,
       outcome: result.outcome,
-      ...(late ? { lateUsage: late } : {}),
       dropped: this.drop && result.outcome === "cancelled",
       callReturned: this.callReturned
     };

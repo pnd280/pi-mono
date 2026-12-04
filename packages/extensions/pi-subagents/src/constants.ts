@@ -24,7 +24,7 @@ export const JOB_END_ENTRY = "pi-subagents.job-end";
 
 export const JOB_RESULT_MESSAGE = "pi-subagents.job-result";
 
-export const LATE_USAGE_KIND = "pi-subagents.late";
+export const RUN_USAGE_KIND = "pi-subagents.run";
 
 export const TASKS_MESSAGE = "pi-subagents.tasks";
 

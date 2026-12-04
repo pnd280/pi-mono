@@ -8,7 +8,14 @@ import { expect, test as caseTest } from "vite-plus/test";
 
 import { RESULT_MESSAGE } from "../src/constants.ts";
 import { detailsSchema } from "../src/details.ts";
-import { isResult, release, taskList, withFixture } from "./fixture.ts";
+import {
+  expectNoToolUsage,
+  isResult,
+  release,
+  runUsages,
+  taskList,
+  withFixture
+} from "./fixture.ts";
 import type { Supervisor } from "./supervisor.ts";
 
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
@@ -67,10 +74,10 @@ test.each(["follow_up", "steer", "settling", "exiting"] as const)(
         } else await sendUpdate(host, directory, message);
         const update = (await host.results()).at(-1)!;
         expect(detailsSchema.parse(update.details).task_id).toBe(id);
-        if (mode !== "exiting") {
+        expect(update.usage).toBeUndefined();
+        if (mode !== "exiting")
           expect(contentText(update.content)).toContain("Background task updated");
-          expect(update.usage).toBeUndefined();
-        } else
+        else
           expect(contentText(update.content)).toContain(
             "Input occurrences: 1; earlier context: true"
           );
@@ -88,7 +95,10 @@ test.each(["follow_up", "steer", "settling", "exiting"] as const)(
           input: mode === "exiting" ? 10 : 20,
           output: mode === "exiting" ? 5 : 10
         });
-        if (mode === "exiting") expect(update.usage).toMatchObject({ input: 10, output: 5 });
+        expectNoToolUsage(entries);
+        expect(runUsages(entries).map(({ tokens }) => tokens)).toEqual(
+          mode === "exiting" ? [15, 15] : [30]
+        );
         if (mode !== "exiting")
           expect(
             completions[0]?.type === "custom_message" ? contentText(completions[0].content) : ""

@@ -8,12 +8,11 @@ import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, test as caseTest, type ExpectStatic } from "vite-plus/test";
 import { z } from "zod";
 
-import { lateUsageOf } from "../src/background-result.ts";
 import {
   END_ENTRY,
-  LATE_USAGE_KIND,
   RESULT_MESSAGE,
   RUN_ENTRY,
+  RUN_USAGE_KIND,
   TASKS_MESSAGE
 } from "../src/constants.ts";
 import { detailsSchema, jobDetailsSchema } from "../src/details.ts";
@@ -24,6 +23,7 @@ import {
   isResult,
   release,
   replies,
+  runUsages,
   taskList,
   withFixture
 } from "./fixture.ts";
@@ -187,8 +187,17 @@ test("ends a background wait on follow-up, steering, and abort without cancellin
         record.entry.customType === END_ENTRY,
       start
     );
+    const countedAtEnd = host.records
+      .slice(start)
+      .some(
+        (record) =>
+          record.type === "entry_appended" &&
+          record.entry.type === "usage" &&
+          record.entry.kind === RUN_USAGE_KIND
+      );
     await writeFile(join(directory, "work", "compact-release"), "");
     await compacted;
+    expect(countedAtEnd).toBe(true);
     await host.wait(isResult, start);
     await host.wait(replies("Idle continuation prepared: true"), start);
     expect(
@@ -340,7 +349,7 @@ test("reports a child supervisor's failed job cleanup at its exit in the task re
   );
 });
 
-test("reports a failed process cleanup of a task when the supervisor's session ends", async ({
+test("saves one background run usage entry on graceful exit even when process cleanup fails, and reports the cleanup failure", async ({
   expect
 }) => {
   await fixture(
@@ -348,7 +357,13 @@ test("reports a failed process cleanup of a task when the supervisor's session e
       try {
         await host.reply("background-group-zombie");
         await zombieInGroup(directory, expect);
+        const { sessionFile } = await host.state();
         await host.stop();
+        expect(
+          runUsages(parseSessionEntries(await readFile(sessionFile!, "utf8"))).map(
+            ({ kind }) => kind
+          )
+        ).toEqual([RUN_USAGE_KIND]);
         const errors = host.records.flatMap(
           (record) => extensionErrorSchema.safeParse(record).data ?? []
         );
@@ -364,7 +379,7 @@ test("reports a failed process cleanup of a task when the supervisor's session e
   );
 });
 
-test("promotes foreground work, retains it across turn abort, and counts late usage once", async () => {
+test("promotes foreground work, retains it across turn abort, and counts its usage once when it ends", async () => {
   await fixture(async (host, directory) => {
     const work = host.prompt("promote-pair").catch((error: unknown) => error);
     const record = await host.wait(
@@ -400,7 +415,8 @@ test("promotes foreground work, retains it across turn abort, and counts late us
     const result = (await host.results()).find(
       (item) => detailsSchema.safeParse(item.details).data?.task_id === task.task_id
     )!;
-    expect(result.usage?.totalTokens).toBe(15);
+    expect(result.usage).toBeUndefined();
+    expect((await host.entries()).filter((entry) => entry.type === "usage")).toEqual([]);
     expect((await taskList(host)).find((item) => item.task_id === task.task_id)).toMatchObject({
       state: "active",
       background: true
@@ -420,19 +436,16 @@ test("promotes foreground work, retains it across turn abort, and counts late us
     if (completion?.type !== "custom_message") throw new Error("No completion");
     const details = detailsSchema.parse(completion.details);
     expect(details.usage.input).toBe(20);
-    expect(lateUsageOf(completion)?.usage).toMatchObject({
-      totalTokens: 15,
-      cost: { total: 0.001 }
+    const usage = entries.flatMap((entry) => (entry.type === "usage" ? [entry] : []));
+    expect(usage).toHaveLength(1);
+    expect(usage[0]).toMatchObject({
+      kind: RUN_USAGE_KIND,
+      provider: "subagents-fixture",
+      model: "routed/promote-model",
+      note: "Promote after usage",
+      usage: { input: 20, output: 10, totalTokens: 30 }
     });
-    const late = entries.filter((entry) => entry.type === "usage");
-    expect(late).toHaveLength(1);
-    expect(late[0]).toMatchObject({
-      kind: LATE_USAGE_KIND,
-      usage: { input: 10, output: 5, totalTokens: 15, cost: { total: 0.001 } }
-    });
-    expect(late[0]?.type === "usage" ? `${late[0].provider}/${late[0].model}` : "").toBe(
-      details.model
-    );
+    expect(usage[0]!.usage.cost.total).toBeCloseTo(0.002, 9);
     expect((await host.stats()).tokens.total).toBe(60);
   });
 });

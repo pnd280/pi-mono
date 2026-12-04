@@ -20,12 +20,19 @@ import {
   MARKER_ENTRY,
   RECORD_MAX_BYTES,
   RUN_ENTRY,
+  RUN_USAGE_KIND,
   TASK_ID_ENV
 } from "../src/constants.ts";
 import { detailsSchema } from "../src/details.ts";
 import { readRunFile } from "../src/history/sessions.ts";
 import { endRecordSchema, runRecordSchema } from "../src/tasks/records.ts";
-import { LONG_GRACE_LIMIT, taskList, withFixture } from "./fixture.ts";
+import {
+  expectNoToolUsage,
+  LONG_GRACE_LIMIT,
+  runUsages,
+  taskList,
+  withFixture
+} from "./fixture.ts";
 import { fixtureProcesses, remainingProcesses } from "./processes.ts";
 import {
   FIXTURE_TEMPLATE,
@@ -859,13 +866,27 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       const host = await start();
       await host.prompt("delegate-remember");
       const first = (await host.results()).at(-1)!;
-      const taskId = detailsSchema.parse(first.details).task_id!;
-      expect(first.usage).toMatchObject({
-        input: 10,
-        output: 5,
-        totalTokens: 15,
-        cost: { total: 0.001 }
-      });
+      const { task_id: taskId, model } = detailsSchema.parse(first.details);
+      const firstEntries = await host.entries();
+      expectNoToolUsage(firstEntries);
+      const usage = firstEntries.filter((entry) => entry.type === "usage");
+      expect(usage).toMatchObject([
+        {
+          kind: RUN_USAGE_KIND,
+          usage: { input: 10, output: 5, totalTokens: 15, cost: { total: 0.001 } }
+        }
+      ]);
+      expect(usage[0]?.type === "usage" ? `${usage[0].provider}/${usage[0].model}` : "").toBe(
+        model
+      );
+      expect(firstEntries.indexOf(usage[0]!)).toBeLessThan(
+        firstEntries.findIndex(
+          (entry) =>
+            entry.type === "message" &&
+            entry.message.role === "toolResult" &&
+            entry.message.toolName === "subagent"
+        )
+      );
       expect((await host.stats()).tokens.total).toBe(45);
       const saved = (await taskList(host)).find((task) => task.task_id === taskId)!;
       const { sessionId } = await host.state();
@@ -889,12 +910,9 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       await resumed.prompt(`resume-id ${taskId}`);
       const last = (await resumed.results()).at(-1)!;
       expect(contentText(last.content)).toContain("Remembered fixture seed");
-      expect(last.usage).toMatchObject({
-        input: 10,
-        output: 5,
-        totalTokens: 15,
-        cost: { total: 0.001 }
-      });
+      const resumedEntries = await resumed.entries();
+      expectNoToolUsage(resumedEntries);
+      expect(runUsages(resumedEntries).at(-1)).toMatchObject({ kind: RUN_USAGE_KIND, tokens: 15 });
       expect((await resumed.stats()).tokens.total - before.tokens.total).toBe(45);
       expect((await taskList(resumed)).find((task) => task.task_id === taskId)?.session_file).toBe(
         saved.session_file

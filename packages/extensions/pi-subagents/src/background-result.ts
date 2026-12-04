@@ -1,9 +1,8 @@
-import type { ExtensionAPI, SessionStats } from "@earendil-works/pi-coding-agent";
-import { z } from "zod";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "./constants.ts";
-import { detailsSchema, type JobDetails, type ToolDetails } from "./details.ts";
-import { jobText, taskResult, usageDifference } from "./result.ts";
+import type { JobDetails, ToolDetails } from "./details.ts";
+import { jobText, taskResult } from "./result.ts";
 
 export type ResultMessage = Parameters<ExtensionAPI["sendMessage"]>[0];
 
@@ -33,55 +32,14 @@ export class ResultSource {
   }
 }
 
-const lateUsageSchema = z.object({
-  provider: z.string(),
-  model: z.string(),
-  usage: z.object({
-    input: z.number(),
-    output: z.number(),
-    cacheRead: z.number(),
-    cacheWrite: z.number(),
-    totalTokens: z.number(),
-    cost: z.object({
-      input: z.number(),
-      output: z.number(),
-      cacheRead: z.number(),
-      cacheWrite: z.number(),
-      total: z.number()
-    })
-  })
-});
-
-const resultDetailsSchema = detailsSchema.extend({
-  late_usage: lateUsageSchema.optional()
-});
-
-export type LateUsage = z.infer<typeof lateUsageSchema>;
-
-export type ModelIdentity = Pick<LateUsage, "provider" | "model">;
-
-export function lateUsage(
-  reported: SessionStats | undefined,
-  end: SessionStats | undefined,
-  model: ModelIdentity | undefined
-): LateUsage | undefined {
-  if (!reported || !end || !model) return undefined;
-  const usage = usageDifference(reported, end);
-  if (!usage.totalTokens && !usage.cost.total) return undefined;
-
-  return { provider: model.provider, model: model.model, usage };
-}
-
 export function taskResultMessage({
   details,
   text,
-  outcome,
-  lateUsage: late
+  outcome
 }: {
   details: ToolDetails;
   text: string;
   outcome: string;
-  lateUsage?: LateUsage;
 }): ResultMessage {
   const result = taskResult({
     details,
@@ -93,7 +51,7 @@ export function taskResultMessage({
     customType: RESULT_MESSAGE,
     display: true,
     content: result.content,
-    details: { ...result.details, ...(late ? { late_usage: late } : {}) }
+    details: result.details
   };
 }
 
@@ -121,13 +79,4 @@ export function jobResultMessage(
     ],
     details
   };
-}
-
-export function lateUsageOf(message: {
-  customType: string;
-  details?: unknown;
-}): LateUsage | undefined {
-  if (message.customType !== RESULT_MESSAGE) return undefined;
-
-  return resultDetailsSchema.safeParse(message.details).data?.late_usage;
 }

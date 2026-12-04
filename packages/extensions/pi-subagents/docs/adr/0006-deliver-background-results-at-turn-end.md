@@ -21,7 +21,7 @@ Rejected. In Pi 1.2.0, Pi reads steering messages after the turn's complete tool
 
 ### Return `custom_message` entry drafts from `turn_end`
 
-Rejected. Pi commits boundary drafts with an `entry_appended` event only, and no `message_start` or `message_end` event. A supervisor adds a child's [late usage](../../GLOSSARY.md#results) to the live task total from the result's session `message_end` event, and RPC clients receive the same message events.
+Rejected. Pi commits boundary drafts with an `entry_appended` event only, and no `message_start` or `message_end` event. At the time, a supervisor added a child's late usage to the live task total from the result's session `message_end` event ([ADR 0002](0002-count-late-background-usage.md), since superseded by [ADR 0013](0013-count-run-usage-at-run-end.md)), and RPC clients receive the same message events.
 
 ### Deliver only at `agent_before_settle`
 

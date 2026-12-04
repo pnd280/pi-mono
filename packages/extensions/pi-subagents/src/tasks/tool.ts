@@ -99,14 +99,12 @@ function toolResult(request: ToolInput, result: Submission) {
     ? taskResult({
         details: result.details,
         body: BACKGROUND_STARTED,
-        usage: result.usage,
         summary: "Background task started",
         notice: warning
       })
     : taskResult({
         details: result.details,
         body: result.text,
-        usage: result.usage,
         notice: warning
       });
 }

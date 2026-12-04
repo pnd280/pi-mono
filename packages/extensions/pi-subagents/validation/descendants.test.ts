@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
 import { contentText } from "@earendil-works/pi-ai";
@@ -194,7 +195,22 @@ test("settles a child after its grandchild, keeps earlier descendants, and shows
 }) => {
   await fixture(
     async (host, directory) => {
-      await host.prompt("nested-background");
+      await writeFile(join(directory, "work", "result-hold"), "");
+      const work = host.prompt("nested-background").catch((error: unknown) => error);
+
+      try {
+        await expect
+          .poll(
+            async () =>
+              (await taskList(host)).find((task) => task.parent_task_id === null)?.usage?.input,
+            { timeout: STEP_TIMEOUT_MS, interval: 25 }
+          )
+          .toBe(30);
+      } finally {
+        await writeFile(join(directory, "work", "result-release"), "");
+      }
+
+      expect(await work).toBeUndefined();
       const result = (await host.results()).at(-1)!;
       expect(detailsSchema.parse(result.details).state).toBe("completed");
       expect(contentText(result.content)).toContain("background results 1");
@@ -210,7 +226,12 @@ test("settles a child after its grandchild, keeps earlier descendants, and shows
       )!;
       const entries = parseSessionEntries(await readFile(delegated.session_file, "utf8"));
       expectChildUsageOnce(entries, 1);
-      expect(result.usage).toMatchObject({ totalTokens: 60, cost: { total: 0.004 } });
+      expect(result.usage).toBeUndefined();
+      const usage = supervisorEntries.flatMap((entry) =>
+        entry.type === "usage" ? [entry.usage] : []
+      );
+      expect(usage).toMatchObject([{ totalTokens: 60 }]);
+      expect(usage[0]!.cost.total).toBeCloseTo(0.004, 9);
       expect(delegated.usage).toEqual({
         input: 40,
         output: 20,

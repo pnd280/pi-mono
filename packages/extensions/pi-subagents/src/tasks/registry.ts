@@ -1,4 +1,4 @@
-import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { SessionEntry, UsageRecord } from "@earendil-works/pi-coding-agent";
 
 import { ResultSource, taskResultMessage } from "../background-result.ts";
 import type { PiInvocation } from "../child/invocation.ts";
@@ -73,6 +73,7 @@ export class Tasks {
       extension?: string;
       warn(message: string): void;
       append(type: string, data: unknown): void;
+      appendUsage(record: UsageRecord): void;
       send?(message: ChildMessage): void;
     }
   ) {
@@ -102,6 +103,7 @@ export class Tasks {
       capacity: this.relay,
       owned: (taskId) => this.owned(taskId),
       append: (type, data) => this.options.append(type, data),
+      appendUsage: (record) => this.options.appendUsage(record),
       warn: (message) => this.warn(message),
       report: (run, report) => this.report(run, report)
     };

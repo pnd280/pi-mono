@@ -80,6 +80,6 @@ _Avoid_: completion, notification
 The part of the task or job registry that gives its background results to delivery. It also tells whether its unfinished work holds the supervisor's run. See [ADR 0001](docs/adr/0001-hold-run-for-background-results.md).
 _Avoid_: result emitter, completion events
 
-**Late usage**:
-The usage of a run after its call returned. See [usage accounting](docs/background-results.md#usage-accounting).
-_Avoid_: deferred usage
+**Run usage**:
+The measured usage of one run, which the supervisor adds to its session totals when the run ends. See [usage accounting](docs/background-results.md#usage-accounting).
+_Avoid_: late usage

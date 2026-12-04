@@ -16,7 +16,7 @@ A task keeps one child session file for its whole life, and that file is the onl
 
 - The supervisor saves a `run` entry when a child starts and an `end` entry when it exits; it saves no other task state.
 - The latest valid run of a task on the selected ancestry sets its state. The supervisor skips a `run` entry that does not match the run record's schema, such as one whose thinking level is not one of Pi's levels, or that names another child file than the task's earlier runs.
-- A run without an `end` on that ancestry, such as a run stopped by navigation, supervisor exit, or a crash, shows as `cancelled` with unknown usage. Usage that a tool result already reported stays counted.
+- A run without an `end` on that ancestry, such as a run stopped by navigation, supervisor exit, or a crash, shows as `cancelled` with unknown usage for that run. [Usage accounting](background-results.md#usage-accounting) says when such a run still adds its [run usage](../GLOSSARY.md#results) to the supervising session.
 
 A run's history is the same on every parent branch. A parent branch that forked during a run shows the whole run as `cancelled`, including output and descendants after the fork point.
 

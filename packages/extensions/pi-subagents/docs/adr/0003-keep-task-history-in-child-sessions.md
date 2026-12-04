@@ -20,7 +20,7 @@ Each task keeps one child session file for its whole life. A run is one child pr
 | Supervisor | `pi-subagents.run`    | After the child acknowledges `begin`, before the work prompt | `task_id`, `run_id`, `previous_run_id`, `session_file`, `session_id`, `description`, requested `model`, `thinking`, and `launch_args`, `background`, and `started_at` |
 | Supervisor | `pi-subagents.end`    | After the supervisor observes the child process exit         | `run_id`, `outcome`, a bounded `error`, `ended_at`, `usage`, `context`, `cache_hit`, and the final `model`, `thinking`, and `background`                              |
 
-- The `pi-subagents.result` message, the late `usage` entry from [ADR 0002](0002-count-late-background-usage.md), and the compaction reminder stay unchanged.
+- The result message and compaction reminder stay unchanged. [ADR 0013](0013-count-run-usage-at-run-end.md) replaces [ADR 0002](0002-count-late-background-usage.md)'s usage policy.
 - A supervisor writes no task state while a run is active. Live usage, context, activity, model changes, and background promotion stay in memory until `end`.
 - `end.usage` is the child's `get_session_stats` totals at collection minus a baseline taken after `begin`. Pi's statistics cover every entry in the file, including earlier runs and abandoned branches, so the baseline is required. The field is absent when the supervisor could not read the final statistics, such as after a forced stop.
 - `end.outcome` comes from the existing outcome classifier, not from the exit code. A child that ends with a provider error or an aborted response still exits with code 0 after stdin EOF.
@@ -33,7 +33,7 @@ Each task keeps one child session file for its whole life. A run is one child pr
 4. The supervisor checks through `get_commands` that the child has the `subagents` command, then sends the reserved `/subagents begin` subcommand with the run ID and, for a resume, the ID of the task's latest run on the supervisor's branch. The child moves to the effective leaf, appends the marker, blocks later navigation, and returns an acknowledgement through the [coordination channel](#coordination). The acknowledgement contains the protocol version, run ID, session ID, session file, marker ID, and effective leaf. A missing acknowledgement fails the launch. A `handled` prompt response is not success, because Pi reports `handled` even when a command handler throws.
 5. For a new task, [`Run.begin`](../../src/tasks/run.ts) creates the reported session file's parent directory before acquiring its writer lease. No other process can know that path before the `run` entry exists.
 6. The supervisor reads the usage baseline, appends `run`, and sends the work prompt. Only the work prompt arms completion; administrative subcommands never do.
-7. At completion, the supervisor takes the final text from the child's assistant events, reads the statistics, checks that no accepted input made them stale, closes stdin, and waits for the exit. Then it appends `end` and releases the lease and the capacity slot.
+7. At completion, the supervisor takes the final text from the child's assistant events, reads the statistics, checks that no accepted input made them stale, closes stdin, and waits for the exit. Then it appends the run's usage entry ([ADR 0013](0013-count-run-usage-at-run-end.md)) and `end`, and releases the lease and the capacity slot.
 
 The resume target is the final leaf of that latest run, as defined under [History](#history). The child finds it in the file that Pi has already loaded. When the selected entry is a user or custom message, Pi moves the leaf back one entry, to that message's parent, so tree navigation cannot pass several unanswered messages. The child therefore walks up from the target past unanswered user and custom messages and trailing model, thinking-level, session-info, and label entries ([`resumePoint`](../../src/history/sessions.ts)). The walk stops at the run's marker at the latest, because a marker is a custom entry, not a custom message. The child navigates only when the effective leaf differs from the current leaf. Navigation without a summary appends no entry.
 
@@ -95,7 +95,7 @@ Coordination messages travel only on the RPC streams. They are never persisted.
 | Keep persisted relay records                                          | Each descendant change would still add an entry to every ancestor session.                                                                                                                           |
 | Use a socket as the lease                                             | The operating system releases it at exit, but a stale socket file cannot be replaced without a race, and socket paths have length limits.                                                            |
 | Keep adoption without transfer records                                | Two owners would continue one task ID on divergent branches of one file. A later operation can branch an inactive descendant into a new task of the caller in the same file without a format change. |
-| Derive run usage from the child file                                  | Interrupted runs would get a usage value, but a second calculation could disagree with the statistics delta that the tool result reports.                                                            |
+| Derive run usage from the child file                                  | Interrupted runs would get a usage value, but a second calculation could disagree with the statistics delta that the `end` entry records.                                                            |
 
 ## Consequences
 
@@ -103,7 +103,7 @@ The README must state these contract changes:
 
 - Resume continues in the same child file as a new branch. `session_file` and `session_id` stay the same for every run of a task.
 - History no longer stops at a parent fork point, as described under [History](#history).
-- Runs stopped by navigation, fork, session switch, supervisor exit, or a crash have no `end` on their branch. They show as `cancelled` with unknown usage, and usage that a tool result already reported stays counted. This avoids writes after Pi starts to replace or close the session.
+- Runs stopped by navigation, fork, session switch, supervisor exit, or a crash have no `end` on their branch. They show as `cancelled` with unknown usage. This avoids task-state writes after Pi starts to replace or close the session. Whether such a run still saves its usage entry is described under [usage accounting](../background-results.md#usage-accounting).
 - An ancestor can no longer resume an inactive descendant.
 - Editing or deleting a child file changes or removes task history. Continuing a child file manually extends the run that wrote the file's last entry.
 - A trailing user or custom message of an interrupted run is not part of the resumed context.
@@ -138,7 +138,7 @@ Later checks gave the results below. For the current verification scope and the 
 
 ### Usage across runs
 
-An e2e test compares the task total with the sum of the runs' usage, live and after restart. The nested background test shows that late descendant usage reaches the run's `end` entry. A run's usage is the difference of two `get_session_stats` reads, and Pi counts every entry in the file, including compaction entries. An e2e test compacts a child with a compaction entry that carries usage; both `list` and `show` include that usage.
+An e2e test compares the task total with the sum of the runs' usage, live and after restart. The nested background test shows that descendant run usage reaches the run's `end` entry. A run's usage is the difference of two `get_session_stats` reads, and Pi counts every entry in the file, including compaction entries. An e2e test compacts a child with a compaction entry that carries usage; both `list` and `show` include that usage.
 
 ### Lease
 

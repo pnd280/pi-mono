@@ -105,9 +105,9 @@ For key names, see [Pi key syntax](https://pi.dev/docs/latest/keybindings#key-sy
 
 - Children have normal Pi tools and permissions, with no read-only mode and no workspace isolation. They inherit the environment, working directory, and project-trust decision; see [child processes](docs/children.md).
 - Each task saves one Pi session for the child, and the child adds a `pi-subagents.marker` entry at the start of each run. Child session files are not automatically deleted.
-- The supervisor adds two small entries for each run and for each job, whatever the child or the command writes.
+- The supervisor adds two small task or job history records for each run and for each job, whatever the child or the command writes.
 - While a run is live, a `<session_file>.lease/` directory blocks other resumes of the task. See [writer lease](docs/history.md#writer-lease).
-- Child model calls can incur provider charges. Usage after a background call returns reaches supervisor totals only when its result is delivered; see [usage accounting](docs/background-results.md#usage-accounting).
+- Child model calls can incur provider charges. When a run ends, the supervisor also adds the run's measured usage to its session totals once, whether or not the result arrives; for the exceptions, see [usage accounting](docs/background-results.md#usage-accounting).
 - Successful compaction adds a hidden reminder of direct task IDs, and of jobs when `jobs` is on, without starting a new turn.
 - Each job writes to `pi-job-<job_id>.log` in the OS temporary directory. Files are not automatically deleted. See [log files](docs/jobs.md#log-files).
 - Saving in `/working-message` writes the order to the global or trusted project `settings.json` shown in the menu, and keeps other settings.

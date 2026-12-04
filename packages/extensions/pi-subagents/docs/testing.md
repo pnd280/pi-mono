@@ -71,8 +71,9 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 
 ### Usage
 
-- **High, e2e:** Launches and resumes report the child's usage for that call exactly once.
-- **High, e2e:** A delivered [background result](../GLOSSARY.md#results) adds its [late usage](../GLOSSARY.md#results) once, also through a nested supervisor and after an extension reload.
+- **High, e2e:** Each run adds the child's usage for that run to supervisor totals exactly once, as one `pi-subagents.run` [run usage](../GLOSSARY.md#results) entry credited to the child's model; the tool result carries none.
+- **High, e2e:** A background or promoted run adds its usage once when it ends, also through a nested supervisor and after an extension reload.
+- **High, e2e:** A background run that graceful exit stops saves exactly one `pi-subagents.run` usage entry to the outgoing session.
 - **High, e2e:** A task's total adds each run's usage once, live and after restart, including the usage of a child's compaction.
 - **High, unit:** Missing or unchanged usage snapshots add no usage.
 - **High, unit:** Model IDs that contain a slash retain their full ID.
@@ -85,7 +86,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** (S1) In print and JSON modes, a result that is ready when the final reply fails without recovery still reaches the model.
 - **High, e2e:** (S1) A turn abort cancels a background call whose child has not started. The call returns `cancelled`, and no background result follows.
 - **High, e2e:** (S2) [Promotion](../GLOSSARY.md#tasks-and-processes) of foreground work releases the call and preserves the task across turn abort.
-- **High, e2e:** (S2) A promoted call reports work before it returns, and the delivered background result adds only the late usage.
+- **High, e2e:** (S2) A promoted call reports work before it returns, and the run adds its usage once when it ends.
 - **High, e2e:** (S4) A child's final result reaches its supervisor only after its background descendants finish and their results reach the child, also after a final error without retry.
 - **High, e2e:** (S7) Compaction retains direct task IDs in model context without starting a new turn.
 - **High, e2e:** (S8) New follow-up or steering input and an abort end a background wait without cancelling tasks. After an abort, the later result arrives when idle.

@@ -12,7 +12,6 @@ import {
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 
-import type { ModelIdentity } from "../background-result.ts";
 import {
   DEPTH_ENV,
   PROTOCOL_KEY,
@@ -59,6 +58,8 @@ export type ChildStart = {
   thinking: string;
   usageStart: SessionStats;
 };
+
+export type ModelIdentity = { provider: string; model: string };
 
 export type ChildResult = {
   outcome: "completed" | "failed" | "cancelled";

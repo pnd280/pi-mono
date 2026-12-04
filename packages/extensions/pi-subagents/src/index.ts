@@ -26,7 +26,6 @@ import {
 import { Delivery } from "./delivery.ts";
 import { shellOptions } from "./jobs/registry.ts";
 import { createJobAbortTool, createJobTool } from "./jobs/tool.ts";
-import { installLateUsagePatch } from "./late-usage.ts";
 import { createAbortTool, createSubagentTool, templateGuidance } from "./tasks/tool.ts";
 
 const loadCommands = lazyImport(() => import("./commands.ts"));
@@ -54,7 +53,6 @@ export default function subagents(
 ): void {
   const depth = processDepth;
   const taskId = processTaskId;
-  installLateUsagePatch();
   const lifecycle = joinLifecycle(pi, { id: "pi-subagents" });
   if (depth > 0 && taskId) joinChildPrompt(pi);
   const waiting = registerWorkingMessage(pi, {
@@ -157,6 +155,7 @@ export default function subagents(
       tasks: {
         depth,
         sessionId,
+        appendUsage: (record) => pi.appendUsage(record),
         invocation: options.invocation ?? getPiInvocation(),
         launch: () => ({
           model: ctx.model && `${ctx.model.provider}/${ctx.model.id}`,

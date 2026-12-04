@@ -17,7 +17,8 @@ These architecture decision records (ADRs) hold the reasons behind the package's
 ## Background results
 
 - [Hold the supervisor's run until the first background result](0001-hold-run-for-background-results.md): the `agent_end` wait that delivers results within the prepared run.
-- [Count late background usage with a session-manager patch](0002-count-late-background-usage.md): how usage after a background call returns reaches supervisor totals.
+- [Count late background usage with a session-manager patch](0002-count-late-background-usage.md): superseded by ADR 0013.
+- [Count each run's usage once at run end](0013-count-run-usage-at-run-end.md): one `pi-subagents.run` usage entry per run, written also during shutdown cleanup, and live nested totals from child usage entries; supersedes ADR 0002.
 - [Deliver background results at the end of each turn](0006-deliver-background-results-at-turn-end.md): delivery at turn end instead of only after the final reply.
 - [Order background results at delivery and session boundaries](0011-order-results-at-delivery-and-session-boundaries.md): idle wakes, manual compaction, moved leaves, and background call returns.
 
