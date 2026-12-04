@@ -31,6 +31,7 @@ This package tests reusable protocols with I/O, scheduling, or terminal output; 
 - **High, e2e:** When listener interference invalidates priority routing, a shared custom view disables its priority callbacks, reports the failure once, and leaves host input usable.
 - **High, e2e:** Close, abort, and remount of a shared custom view make old callbacks inert, restore host input, and preserve unrelated overlays.
 - **High, e2e:** After-close effects of a shared custom view run once, after final closure only.
+- **High, e2e:** A browser query edit whose search is still pending renders the same result rows and footer hints as before the edit, until the search completes or the loading notice appears. The user approved this layout invariant as an exception to the severity bar.
 - **High, e2e:** In every load order, input-chain observers receive the input before any participant's transform changes it.
 - **High, e2e:** In every load order, input-chain transforms run in ascending rank, and each gets the previous result.
 - **High, e2e:** A `handled` input-chain result stops the chain.
@@ -47,7 +48,7 @@ This package tests reusable protocols with I/O, scheduling, or terminal output; 
 - Model-facing schema projection is not tested because consumers reject invalid domain input before side effects, and only live provider checks prove that providers accept a schema.
 - Output retention, working-message contributions and ordering, scripted provider streams, and the interactive host and SDK session fixtures are below the severity bar.
 - [Coordinator](../src/coordination/README.md) liveness, coordinator version-mismatch behaviour, working-message command ownership, the timed-confirmation deadline, shared lazy imports, and the worker queue's idle retirement are not tested because no invariant is approved for them yet.
-- TUI layout and settings-frame presentation are below the severity bar. Use the [shared TUI validation](../src/tui/README.md#validation) for them.
+- Other TUI layout and settings-frame presentation are below the severity bar. Use the [shared TUI validation](../src/tui/README.md#validation) for them.
 - Extensions own their collection formats and tool-card policies, and the validation, unreadable-file policy, and scope merge of their `readScopedSections` results.
 
 ## Manual checks

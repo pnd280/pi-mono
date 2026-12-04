@@ -6,8 +6,8 @@ This guide is for callers who tune search and action timing, remap browser keys,
 
 ## Searches and pending actions
 
-- The box keeps the spacing you type, and the `search` callback receives one space for each run of whitespace. If the resulting query changes, the previous results stay visible without action hints until the search completes or the loading message appears.
-- If that search takes longer than 200 ms, a loading message replaces the results.
+- The box keeps the spacing you type, and the `search` callback receives one space for each run of whitespace. If the resulting query changes, the previous results and their action hints stay visible until the search completes or the loading message appears, so typing does not redraw the footer or resize the list.
+- If that search takes longer than 200 ms, a loading message replaces the results and their action hints.
 - Other searches show the loading message at once.
 - While a search is pending, only query editing, section switching, and cancellation are available.
 - While a removal or selection action is pending, only cancellation is allowed.

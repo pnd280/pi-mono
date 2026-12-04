@@ -278,6 +278,49 @@ it("removes only after two distinct Delete presses on the same item before the d
   }
 });
 
+it("keeps the previous result rows and footer hints while a query edit's search is pending", async () => {
+  const host = await inputHostFixture();
+  const abort = new AbortController();
+  const defaults = browserOptions();
+  const pending = Promise.withResolvers<TestItem[]>();
+  const options: OpenBrowserOptions<TestItem>["browser"] = {
+    ...defaults,
+    search: (visible, query, current) =>
+      query === "b" ? pending.promise : defaults.search(visible, query, current)
+  };
+  const opening = openBrowser({
+    ui: host.ui,
+    signal: abort.signal,
+    browser: options,
+    onInputRoutingUnavailable: vi.fn(),
+    onError: vi.fn()
+  });
+  const rows = () => host.presentation!.render(80);
+  const outsideSearchBox = () => rows().filter((line) => !line.includes(CURSOR_MARKER));
+
+  try {
+    await vi.waitFor(() => expect(host.presentation?.render(80).join()).toContain("beta"), {
+      interval: 1,
+      timeout: STEP_TIMEOUT_MS
+    });
+    const before = outsideSearchBox();
+    expect(before.join()).toContain("select");
+    host.send("b");
+    expect(rows().join()).toContain("> b");
+    expect(outsideSearchBox()).toEqual(before);
+    pending.resolve(items().filter((item) => item.label === "beta"));
+    await vi.waitFor(() => expect(rows().join()).not.toContain("alpha"), {
+      interval: 1,
+      timeout: STEP_TIMEOUT_MS
+    });
+    expect(rows().join()).toContain("beta");
+  } finally {
+    pending.resolve([]);
+    abort.abort();
+    await opening;
+  }
+});
+
 it("never renders pasted escape or control bytes in the search box", async () => {
   const host = await inputHostFixture();
   const abort = new AbortController();

@@ -151,7 +151,7 @@ export class Browser<Item> implements Component, Focusable {
         style: (text) => theme.fg("dim", text)
       });
 
-    const hasSelection = state.resultActionsReady && state.selected !== undefined;
+    const hasSelection = state.status === "ready" && state.selected !== undefined;
     const primary: string[] = [];
     if (inspection) primary.push(this.controls.hint("confirm", "close"));
     else if (hasSelection && state.section.confirm)
@@ -193,7 +193,7 @@ export class Browser<Item> implements Component, Focusable {
         this.controls.hint(this.controls.label("switch") ? "switch" : "switchBack", "view")
       );
     const selected = state.selected;
-    if (!state.resultActionsReady || selected === undefined) return hints;
+    if (state.status !== "ready" || selected === undefined) return hints;
     if (!state.preview && this.options.preview)
       hints.push(this.controls.hint("preview", "preview"));
     if (state.section.remove?.enabled(selected))
