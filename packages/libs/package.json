@@ -39,11 +39,6 @@
     "./validation/provider": "./src/validation/provider/index.ts",
     "./validation/tool-context": "./src/validation/tool-context/index.ts"
   },
-  "scripts": {
-    "format": "vp fmt .",
-    "check": "vp check .",
-    "test": "vp test run --config ../../vite.config.ts"
-  },
   "dependencies": {
     "@pi-mono/utils": "workspace:*",
     "proper-lockfile": "catalog:",

@@ -10,11 +10,6 @@
   "exports": {
     ".": "./index.ts"
   },
-  "scripts": {
-    "format": "vp fmt .",
-    "check": "vp check .",
-    "test": "vp test run --config ../../../vite.config.ts"
-  },
   "devDependencies": {
     "@pi-mono/libs": "workspace:*"
   },

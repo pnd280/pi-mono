@@ -12,11 +12,6 @@
     "./notices": "./src/notices.ts",
     "./skill-listings": "./src/skill-listings.ts"
   },
-  "scripts": {
-    "format": "vp fmt .",
-    "check": "vp check .",
-    "test": "vp test run --config ../../../vite.config.ts"
-  },
   "dependencies": {
     "@pi-mono/libs": "workspace:*",
     "@pi-mono/utils": "workspace:*",

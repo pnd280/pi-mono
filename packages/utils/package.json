@@ -14,11 +14,6 @@
     "./task-envelope": "./src/task-envelope.ts",
     "./errors": "./src/errors.ts"
   },
-  "scripts": {
-    "format": "vp fmt .",
-    "check": "vp check .",
-    "test": "vp test run --config ../../vite.config.ts"
-  },
   "dependencies": {
     "zod": "catalog:"
   }

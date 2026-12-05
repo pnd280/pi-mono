@@ -2,19 +2,13 @@
 
 [Workspace development](../development.md)
 
-1. List the changed files with `git status --short` and `git diff HEAD --stat`, then the affected packages and their [shared-code consumers](architecture.md#reuse-decision). The index can hold changes that someone else staged, so `git diff` alone can miss them. Done when you have the `package.json` name of every package to check.
+1. List the changed files with `git status --short` and `git diff HEAD --stat`, then the affected packages and their [shared-code consumers](architecture.md#reuse-decision). The index can hold changes that someone else staged, so `git diff` alone can miss them. Done when you have the directory of every package to check.
 2. Run the checks for the kind of change. Done when every check passes, or each failure is recorded as existing before the change.
    - When you change Markdown, check the changed files with `vp fmt --check <files>` and `node .scripts/check-docs.ts <files>`. Docs-only changes need no application tests.
-   - For code or tooling changes, run these from the repository root for each package on the list, then follow the [testing policy](testing.md#coverage):
+   - For code or tooling changes, run `vp check <package-dir>` from the repository root for each package on the list. It does not run `check-docs.ts`, so check changed Markdown as described above.
+   - For code or tooling changes in a package with tests, also run `vp test run <package-dir>` from the repository root and follow the [testing policy](testing.md#coverage). For a package without tests, do any documented manual validation.
 
-     ```sh
-     vpr '<package-name>#check'
-     vpr '<package-name>#test'
-     ```
-
-     `#check` runs `vp check .`, which checks formatting, then lints and type-checks the package. It does not run `check-docs.ts`. For a package without a `test` task, do any documented manual validation.
-
-     For workspace-wide and partial commands, see [focused validation](../development.md#focused-validation).
+   For workspace-wide and partial commands, see [focused validation](../development.md#focused-validation).
 
 3. Review the final diff. Done when every hunk is correct and in scope, and no temporary file remains outside `.tmp/`.
 4. Report:

@@ -3,14 +3,6 @@
   "version": "0.1.6",
   "private": true,
   "type": "module",
-  "scripts": {
-    "docs:check": "node .scripts/check-docs.ts",
-    "fingerprints:check": "node .agents/skills/pi-update/scripts/fingerprints.ts",
-    "lockfile:check": "node .agents/skills/pi-update/scripts/host-snapshots.ts",
-    "check": "vp check . && vp run docs:check && vp run fingerprints:check && vp run lockfile:check",
-    "test": "vp test run",
-    "test:count": "node .scripts/count-tests.ts"
-  },
   "devDependencies": {
     "@earendil-works/pi-ai": "catalog:",
     "@earendil-works/pi-coding-agent": "catalog:",

@@ -30,9 +30,11 @@ Design decisions for the release build and the Pi-update checks live in these AD
 
 Run checks from the repository root.
 
-Use `vpr` (`vp run`) with the package's `package.json` name. The [verification workflow](agents/verification.md) gives the `#check` and `#test` commands to run for each changed package. A package's `#check` task runs `vp check .`, which checks formatting, then lints and type-checks the package with the root settings.
+The [verification workflow](agents/verification.md) gives the `vp check` and `vp test run` commands to run for each changed package.
 
 To run one-off TypeScript against workspace source, put a `*.test.ts` file in a `.tmp/<probe>/` directory and run `vp test run --root .tmp/<probe> --silent=false`. Plain `node` strips types only, so it rejects workspace code that uses TypeScript-only syntax, such as parameter properties.
+
+The `vpr` commands below run tasks defined in the root [vite.config.ts](../vite.config.ts).
 
 Workspace commands:
 
@@ -98,7 +100,7 @@ The build includes every package under `packages/` and `packages/extensions/`, s
 
 1. Pack each package with `pnpm pack`, which replaces the `workspace:` and `catalog:` specifiers that npm rejects.
 2. Remove tests, `validation/` fixtures, `AGENTS.md`, `tsconfig.json`, scripts, development dependencies, and the `exports` entries that point at removed files.
-3. Copy [node-engine-notice.ts](../.scripts/node-engine-notice.ts) to the release root and list it first among the extensions. On a Node.js version below the root `engines.node` minimum, it shows one startup notice with the required and the running version, because npm only warns about the minimum, unless `engine-strict` is set and the install fails, and Pi does not check it.
+3. Copy [node-engine-notice.ts](../.scripts/node-engine-notice.ts) to the release root and list it first among the extensions. It shows the [Node.js warning](../README.md#install), because npm only warns about the minimum, unless `engine-strict` is set and the install fails, and Pi does not check it.
 4. Install a copy outside the workspace with Pi's npm command.
 5. Start the Pi CLI with every extension and an offline model. An extension that fails to load fails the job, and so does a worker thread that does not start and answer in the installed copy.
 

@@ -11,9 +11,6 @@
     ".": "./index.ts"
   },
   "scripts": {
-    "format": "vp fmt .",
-    "check": "vp check .",
-    "test": "vp test run --config ../../../vite.config.ts",
     "validate:terminal": "node validation/launch-terminal.ts"
   },
   "dependencies": {

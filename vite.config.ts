@@ -394,11 +394,20 @@ export default defineConfig({
     include: [
       ".agents/skills/pi-update/scripts/*.test.ts",
       ".scripts/*.test.ts",
-      "src/**/*.test.ts",
-      "validation/**/*.test.ts",
       "packages/*/src/**/*.test.ts",
       "packages/extensions/*/src/**/*.test.ts",
       "packages/extensions/*/validation/**/*.test.ts"
     ]
+  },
+  run: {
+    tasks: {
+      "docs:check": "node .scripts/check-docs.ts",
+      "fingerprints:check": "node .agents/skills/pi-update/scripts/fingerprints.ts",
+      "lockfile:check": "node .agents/skills/pi-update/scripts/host-snapshots.ts",
+      check:
+        "vp check . && vp run docs:check && vp run fingerprints:check && vp run lockfile:check",
+      test: "vp test run",
+      "test:count": "node .scripts/count-tests.ts"
+    }
   }
 });

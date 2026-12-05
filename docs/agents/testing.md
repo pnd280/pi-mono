@@ -105,7 +105,7 @@ Each package's `docs/testing.md` uses this shape:
 
 State each invariant as an observable outcome, not as a test name or an implementation detail. Group invariants under H3 headings or not at all, never under plain-text labels.
 
-Write each "Not tested" bullet as a full sentence that names the owner or the reason. Packages with no invariants say so under "Must not regress", and use `vp test run --passWithNoTests`. Omit a "Not tested" bullet that only repeats that there are no invariants, and omit the section when no bullet remains.
+Write each "Not tested" bullet as a full sentence that names the owner or the reason. Packages with no invariants say so under "Must not regress". Omit a "Not tested" bullet that only repeats that there are no invariants, and omit the section when no bullet remains.
 
 ## Filesystem fixtures
 
@@ -115,10 +115,10 @@ Create mutable filesystem fixtures with `mkdtemp` or `mkdtempSync` under `tmpdir
 
 Colocate unit and integration `*.test.ts` files with their behaviour. Extensions can keep e2e tests and their host fixtures in `validation/`. Import explicitly from `vite-plus/test` and use `vp test run` with missing-test failures visible.
 
-The root [vite.config.ts](../../vite.config.ts) sets one hang guard for each test; tests rely on it and set no limit of their own. Vitest does not search parent directories for it, so each package `test` script passes it with `--config`. It also limits the number of workers and of concurrent tests per file, because each e2e test starts several Pi processes. Even so, the full suite runs many processes at once, and a test can take several times as long as it does alone. Guard process runs and fixture waits with [`STEP_TIMEOUT_MS`](../../packages/libs/src/validation/pi-process/README.md). Assert a time limit only when the limit is the behaviour under test.
+The root [vite.config.ts](../../vite.config.ts) sets one hang guard for each test; tests rely on it and set no limit of their own. Vitest does not search parent directories for it, so run tests from the repository root. It also limits the number of workers and of concurrent tests per file, because each e2e test starts several Pi processes. Even so, the full suite runs many processes at once, and a test can take several times as long as it does alone. Guard process runs and fixture waits with [`STEP_TIMEOUT_MS`](../../packages/libs/src/validation/pi-process/README.md). Assert a time limit only when the limit is the behaviour under test.
 
-Use the whole package suite when the change spans its behaviour. For a single file, pass its path to the [package script](../development.md#focused-validation):
+Use the whole package suite when the change spans its behaviour. For a single file, pass its path:
 
 ```sh
-vpr '<package-name>#test' src/behavior.test.ts
+vp test run <package-dir>/src/behavior.test.ts
 ```
