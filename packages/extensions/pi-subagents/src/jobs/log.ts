@@ -19,15 +19,18 @@ const EARLIER_OUTPUT = `[${OMITTED}]`;
 const LOG_TYPE = "pi-subagents.job-log";
 const MAX_HEADER_BYTES = 256;
 
-const headerSchema = z.strictObject({
+const headerSchema = z.object({
   type: z.literal(LOG_TYPE),
   omitted_bytes: z.int().nonnegative()
 });
+
+export class LogRewriteError extends Error {}
 
 const encodeHeader = (omitted: number) =>
   Buffer.from(`${JSON.stringify({ type: LOG_TYPE, omitted_bytes: omitted })}\n`);
 
 function decodeHeader(head: Buffer): { bytes: number; omitted: number } {
+  if (head[0] === 0) throw new LogRewriteError("Job log is being compacted");
   const end = head.indexOf(0x0a);
   let value: unknown;
 
@@ -82,7 +85,7 @@ export async function readLogTail(
     const { bytesRead } = await handle.read(buffer, 0, length, size - length);
     const window = buffer.subarray(0, bytesRead);
     if (!(await readHead(handle)).subarray(0, header.bytes).equals(head.subarray(0, header.bytes)))
-      throw new Error("Job log was compacted while it was read");
+      throw new LogRewriteError("Job log was compacted while it was read");
     const text = formatLogTail(window, output > length, { maxBytes });
 
     return header.omitted ? `[${OMITTED}: ${header.omitted} bytes]\n${text}` : text;

@@ -1,5 +1,4 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { StringDecoder } from "node:string_decoder";
 
 import type {
   RpcCommand,
@@ -12,8 +11,6 @@ import { outputOmission } from "@pi-mono/utils/output-text";
 import { SESSION_MAX_BYTES } from "../constants.ts";
 import { asError } from "./platform.ts";
 import { isRpcRecord, type RpcRecord } from "./rpc-records.ts";
-
-export type { RpcRecord } from "./rpc-records.ts";
 
 export type ProcessExit = {
   code: number | null;
@@ -36,12 +33,13 @@ const EXIT_RESPONSE_MS = 1_000;
 
 const INVALID_RECORD = "Invalid Pi RPC record";
 
-function decodeRecord(line: string): RpcRecord {
-  if (Buffer.byteLength(line) > SESSION_MAX_BYTES) throw new Error(INVALID_RECORD);
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+function decodeRecord(bytes: Buffer): RpcRecord {
   let value: unknown;
 
   try {
-    value = JSON.parse(line);
+    value = JSON.parse(utf8.decode(bytes).replace(/\r$/, ""));
   } catch {
     throw new Error(INVALID_RECORD);
   }
@@ -63,8 +61,8 @@ export class ChildConnection {
   private exit: ProcessExit | undefined;
   private exitTimer: NodeJS.Timeout | undefined;
   private writes: Promise<void> = Promise.resolve();
-  private decoder = new StringDecoder("utf8");
-  private buffered = "";
+  private buffered: Buffer[] = [];
+  private bufferedBytes = 0;
   private stderr = new OutputBuffer({
     maxBytes: STDERR_MAX_BYTES,
     edgeLines: STDERR_EDGE_LINES,
@@ -73,8 +71,7 @@ export class ChildConnection {
   });
 
   constructor(readonly process: ChildProcessWithoutNullStreams) {
-    process.stdout.on("data", (chunk: Buffer) => this.ingest(this.decoder.write(chunk)));
-    process.stdout.on("end", () => this.ingest(this.decoder.end()));
+    process.stdout.on("data", (chunk: Buffer) => this.ingest(chunk));
     process.stderr.on("data", (chunk: Buffer) => this.stderr.append(chunk));
     process.stderr.on("end", () => this.stderr.finish());
     process.stdin.on("error", (error: Error) => this.fail(error));
@@ -91,6 +88,7 @@ export class ChildConnection {
     this.closed = new Promise((resolve) => {
       process.once("close", (code, signal) => {
         clearTimeout(this.exitTimer);
+        this.clearFraming();
         this.stderr.finish();
         this.exit = { code, signal, ...(this.failure ? { error: this.failure } : {}) };
         this.rejectPending(new Error(`Pi closed (code ${code}, signal ${signal})`));
@@ -168,38 +166,41 @@ export class ChildConnection {
     return written;
   }
 
-  private ingest(text: string): void {
-    let newline = text.indexOf("\n");
-
-    if (newline === -1) {
-      this.buffered += text;
-
-      if (this.buffered.length > SESSION_MAX_BYTES) {
-        this.buffered = "";
-        this.fail(new Error(INVALID_RECORD));
-      }
-
-      return;
-    }
-
-    const data = this.buffered + text;
-    newline += this.buffered.length;
+  private ingest(chunk: Buffer): void {
     let start = 0;
 
-    while (newline !== -1) {
-      const line = data.slice(start, newline).replace(/\r$/, "");
+    while (!this.failure) {
+      const newline = chunk.indexOf(0x0a, start);
+      const appended = this.append(chunk.subarray(start, newline === -1 ? chunk.length : newline));
+      if (!appended || newline === -1) return;
       start = newline + 1;
+      this.endLine();
+    }
+  }
 
-      try {
-        this.dispatch(decodeRecord(line));
-      } catch (error) {
-        this.fail(asError(error));
-      }
+  private append(bytes: Buffer): boolean {
+    if (this.bufferedBytes + bytes.length <= SESSION_MAX_BYTES) {
+      this.buffered.push(bytes);
+      this.bufferedBytes += bytes.length;
 
-      newline = data.indexOf("\n", start);
+      return true;
     }
 
-    this.buffered = data.slice(start);
+    this.fail(new Error(INVALID_RECORD));
+
+    return false;
+  }
+
+  private endLine(): void {
+    const line = Buffer.concat(this.buffered, this.bufferedBytes);
+    this.buffered = [];
+    this.bufferedBytes = 0;
+
+    try {
+      this.dispatch(decodeRecord(line));
+    } catch (error) {
+      this.fail(asError(error));
+    }
   }
 
   private dispatch(record: RpcRecord): void {
@@ -216,6 +217,11 @@ export class ChildConnection {
     }
   }
 
+  private clearFraming(): void {
+    this.buffered = [];
+    this.bufferedBytes = 0;
+  }
+
   private rejectPending(error: Error): void {
     for (const pending of this.pending.values()) pending.reject(error);
     this.pending.clear();
@@ -224,6 +230,7 @@ export class ChildConnection {
   private fail(error: Error): void {
     if (this.failure) return;
     this.failure = error;
+    this.clearFraming();
     this.rejectPending(error);
     for (const listener of this.errorListeners) listener(error);
   }

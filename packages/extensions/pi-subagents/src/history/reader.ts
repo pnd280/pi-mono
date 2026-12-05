@@ -1,9 +1,9 @@
-import type { JsonAgentSessionEvent, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { errorMessage } from "@pi-mono/utils/errors";
 
 import type { TaskRecord } from "../tasks/records.ts";
 import type { Tasks } from "../tasks/registry.ts";
-import { branchTo, linkEntries, readRunFile, type RunHistory } from "./sessions.ts";
+import { readRunFile, type RunHistory } from "./sessions.ts";
 import { Transcript } from "./transcript.ts";
 
 const REFRESH_EVENTS: ReadonlySet<JsonAgentSessionEvent["type"]> = new Set([
@@ -17,48 +17,14 @@ export type RunConnection = {
   readonly cwd: string;
   readonly done: Promise<unknown>;
   events(listener: (event: JsonAgentSessionEvent) => void): () => void;
-  entries(since?: string): Promise<{ entries: SessionEntry[]; leafId: string | null }>;
 };
-
-class LiveRun {
-  connected = true;
-  private entries = new Map<string, SessionEntry>();
-  private cursor: string | undefined;
-
-  constructor(
-    readonly runId: string,
-    readonly connection: RunConnection
-  ) {}
-
-  async read(): Promise<RunHistory | undefined> {
-    let data;
-
-    try {
-      data = await this.connection.entries(this.cursor);
-    } catch (error) {
-      if (this.connected) throw error;
-
-      return undefined;
-    }
-
-    for (const entry of linkEntries(data.entries, new Set(this.entries.keys())))
-      this.entries.set(entry.id, entry);
-    this.cursor = data.entries.at(-1)?.id ?? this.cursor;
-
-    return {
-      runId: this.runId,
-      cwd: this.connection.cwd,
-      entries: branchTo([...this.entries.values()], data.leafId)
-    };
-  }
-}
 
 class TaskSource {
   readonly transcript = new Transcript();
   cwd = "";
   unavailable: string | undefined;
   ready = false;
-  private live: LiveRun | undefined;
+  private live: TaskRecord | undefined;
   private unsubscribeLive: (() => void) | undefined;
   private holders = 0;
   private active = true;
@@ -101,9 +67,8 @@ class TaskSource {
   begin(record: TaskRecord, connection: RunConnection): void {
     if (!this.active) return;
     this.unsubscribeLive?.();
-    const live = new LiveRun(record.run_id, connection);
     this.record = record;
-    this.live = live;
+    this.live = record;
     this.cwd = connection.cwd;
     this.ready = true;
     this.unavailable = undefined;
@@ -115,7 +80,7 @@ class TaskSource {
         this.unavailable = "Transcript update unavailable";
       }
     });
-    void connection.done.then(() => this.finish(live));
+    void connection.done.then(() => this.finish(record));
     this.changed();
     this.refresh();
   }
@@ -123,14 +88,7 @@ class TaskSource {
   follow(record: TaskRecord): void {
     if (!this.active || record === this.record) return;
     this.record = record;
-    if (this.live?.runId !== record.run_id || !this.live.connected) this.refresh();
-  }
-
-  async read(record: TaskRecord): Promise<RunHistory> {
-    const live = this.live;
-    const history = live?.runId === record.run_id && live.connected ? await live.read() : undefined;
-
-    return history ?? readRunFile(record);
+    if (this.live?.run_id !== record.run_id) this.refresh();
   }
 
   private event(event: JsonAgentSessionEvent): void {
@@ -140,7 +98,7 @@ class TaskSource {
   }
 
   refresh(): void {
-    if (!this.active) return;
+    if (!this.active || this.listeners.size === 0) return;
     this.pending = true;
     if (this.refreshing || this.timer) return;
     this.timer = setTimeout(() => {
@@ -156,7 +114,7 @@ class TaskSource {
     const record = this.record;
 
     try {
-      const history = await this.read(record);
+      const history = await readRunFile(record);
       if (!this.isActive()) return;
 
       if (history.runId !== this.record.run_id) {
@@ -165,16 +123,14 @@ class TaskSource {
         return;
       }
 
-      this.cwd = history.cwd;
+      if (history.cwd) this.cwd = history.cwd;
       this.ready = true;
       this.transcript.replace(history, this.record.state === "active");
       this.unavailable = undefined;
       this.changed();
     } catch (error) {
       if (!this.isActive() || record.run_id !== this.record.run_id) return;
-      const live = this.live?.runId === record.run_id && this.live.connected;
-      if (live) this.unavailable = "Child transcript unavailable";
-      else this.unavailable = errorMessage(error);
+      this.unavailable = errorMessage(error);
       this.changed();
     } finally {
       this.refreshing = false;
@@ -182,9 +138,9 @@ class TaskSource {
     }
   }
 
-  private finish(live: LiveRun): void {
-    live.connected = false;
+  private finish(live: TaskRecord): void {
     if (!this.active || live !== this.live) return;
+    this.live = undefined;
     this.unsubscribeLive?.();
     this.unsubscribeLive = undefined;
     this.transcript.stop();
@@ -296,9 +252,8 @@ export class RunReader {
 
   async read(taskId: string): Promise<{ record: TaskRecord; history: RunHistory }> {
     const record = this.tasks.owned(taskId);
-    const source = this.sources.get(taskId);
 
-    return { record, history: await (source ? source.read(record) : readRunFile(record)) };
+    return { record, history: await readRunFile(record) };
   }
 
   observe(taskId: string): TaskView {

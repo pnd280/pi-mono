@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vite-plus/test";
 
-import type { RpcRecord } from "../src/child/connection.ts";
+import type { RpcRecord } from "../src/child/rpc-records.ts";
 import { withFixture } from "./fixture.ts";
 import type { Supervisor } from "./supervisor.ts";
 

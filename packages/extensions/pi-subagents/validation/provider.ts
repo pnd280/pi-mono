@@ -54,8 +54,11 @@ export const LATE_DIALOG_ANSWERS = { select: "late-select-answer", editor: "late
 
 export const CONTROL_TEXT = "\u001b[2J\u001b]0;unsafe title\u0007\u009b2J";
 
+export const PADDED_PROMPT_BYTES = 256 * 1024;
+
 const FIXED_REPLIES = new Map([
   ["remember", "Fixture seed recorded"],
+  ["padded", "Padded fixture reply"],
   ["control-text", `Control reply ${CONTROL_TEXT}`]
 ]);
 
@@ -205,6 +208,20 @@ function continuationPlan(scenario: string): Call[] | undefined {
 
   return resumedStubborn
     ? [{ description: "Resume stubborn", prompt: "ignore-abort", task_id: resumedStubborn }]
+    : undefined;
+}
+
+function paddedPlan(scenario: string): Call[] | undefined {
+  const padded = /^padded-id ([0-9a-f-]{36})$/.exec(scenario)?.[1];
+
+  return padded
+    ? [
+        {
+          description: "Resume a large session",
+          task_id: padded,
+          prompt: `padded\n${"x".repeat(PADDED_PROMPT_BYTES)}`
+        }
+      ]
     : undefined;
 }
 
@@ -373,6 +390,7 @@ function templatePlan(scenario: string): Call[] | undefined {
 function supervisorPlan(scenario: string, completed = 0): Call[] | undefined {
   const continuation = [
     continuationPlan,
+    paddedPlan,
     selectionPlan,
     launchArgsPlan,
     templatePlan,
@@ -550,7 +568,7 @@ async function holdChildReply(scenario: string, signal: AbortSignal | undefined)
   const held = /^capacity-hold-(\d)$/.exec(scenario)?.[1];
   if (held) await runRelease(signal, `capacity-release-${held}`);
   if (scenario === "finite-idle") await runRelease(signal, IDLE_RELEASE);
-  if (["finite-late", "input-hold"].includes(scenario)) await runRelease(signal);
+  if (["finite-late", "input-hold", "padded"].includes(scenario)) await runRelease(signal);
   if (scenario === "finite-settle") await runRelease(signal, RUN_HELD);
 }
 
@@ -728,7 +746,7 @@ function createStream(
 
     const user = context.messages[userIndex];
     const prompt = user?.role === "user" ? contentText(user.content).trim() : "";
-    const scenario = idleWake() ? "idle-wake" : prompt;
+    const scenario = idleWake() ? "idle-wake" : prompt.replace(/^padded\n[^]*$/, "padded");
     const plannedSteps = ["failure-then-reply", "job-turn"].includes(scenario) ? 2 : 1;
     if (scenario === "abort-tool")
       return createFixtureStream({

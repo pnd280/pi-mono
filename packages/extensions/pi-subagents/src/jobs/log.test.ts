@@ -2,12 +2,13 @@ import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { finished } from "node:stream/promises";
 import { promisify } from "node:util";
 
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { afterEach, expect, test } from "vite-plus/test";
 
-import { readLogTail } from "./log.ts";
+import { JobLog, readLogTail } from "./log.ts";
 
 const exec = promisify(execFile);
 const posix = test.skipIf(process.platform === "win32");
@@ -29,6 +30,40 @@ async function logs(): Promise<{ directory: string; log: string; other: string }
 
   return { directory, log, other };
 }
+
+test("reports omitted bytes only from the writer's header when output imitates the banner and header", async () => {
+  const { directory } = await logs();
+  const banner = "[Earlier output omitted: 999 bytes]\n";
+  const lines = Array.from(
+    { length: 100 },
+    (_, index) => `line ${String(index).padStart(4, "0")}\n`
+  );
+  const output = `${lines.join("")}${banner}end\n`;
+  const tail = `${lines.slice(-6).join("")}${banner}end\n`;
+
+  const write = async (name: string, data: string) => {
+    const path = join(directory, name);
+    const log = new JobLog(path);
+    log.end(data);
+    await finished(log);
+
+    return path;
+  };
+
+  const uncompactedOutput = `${banner}${JSON.stringify({ type: "pi-subagents.job-log", omitted_bytes: 999 })}\n${output}`;
+  const uncompacted = await write("uncompacted.log", uncompactedOutput);
+  const filler = `${"x".repeat(16 * 1024 * 1024)}\n`;
+  const compacted = await write("compacted.log", `${filler}${output}`);
+  const omitted = filler.length + output.length - 8 * 1024 * 1024;
+
+  expect(await readLogTail(uncompacted)).toBe(uncompactedOutput);
+  expect(await readLogTail(uncompacted, { maxBytes: 100 })).toBe(
+    `[Earlier output omitted]\n${tail}`
+  );
+  expect(await readLogTail(compacted, { maxBytes: 100 })).toBe(
+    `[Earlier output omitted: ${omitted} bytes]\n[Earlier output omitted]\n${tail}`
+  );
+});
 
 posix("refuses a symbolic link to a regular file", async () => {
   const { log, other } = await logs();

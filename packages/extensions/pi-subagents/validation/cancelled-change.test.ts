@@ -6,7 +6,7 @@ import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { test as caseTest, type ExpectStatic } from "vite-plus/test";
 import { z } from "zod";
 
-import type { RpcRecord } from "../src/child/connection.ts";
+import type { RpcRecord } from "../src/child/rpc-records.ts";
 import { JOB_END_ENTRY } from "../src/constants.ts";
 import { release, replies, taskList, withFixture } from "./fixture.ts";
 import { RUN_HELD } from "./provider.ts";

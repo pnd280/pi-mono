@@ -222,6 +222,7 @@ export class Transcript {
   ): void {
     if (!("contentIndex" in update)) return;
     const index = update.contentIndex;
+    if (index > message.content.length) return;
     const block = message.content[index];
 
     switch (update.type) {

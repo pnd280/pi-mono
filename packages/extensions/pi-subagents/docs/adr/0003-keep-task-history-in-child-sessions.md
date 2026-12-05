@@ -44,7 +44,7 @@ For a new task, Pi keeps the marker in memory until the work prompt is persisted
 - A task's runs on a branch are its `run` entries on the supervisor's selected ancestry. The latest of them sets the task state: running while its process is live in this binding, `end.outcome` when an `end` exists on the branch, and otherwise `cancelled`.
 - A run's entries are the child-file entries whose nearest marker ancestor is that run's marker. The run's final leaf is the last appended entry among the run's entries. The supervisor does not record the leaf, because Pi's RPC stream reports message entries without their IDs.
 - After `begin`, the child extension cancels tree navigation, fork, and session switch, including the RPC `fork` and `new_session` commands. A run is therefore one chain that cannot leave its marker's subtree, and the rule above has one answer.
-- The viewer and `show` read the ancestry from the child file's root to the run's final leaf. One run reader supplies it: through the child's RPC connection while the run is live in this binding, and from the child file otherwise. A view keeps one transcript for each run of its task. `--last` uses Pi's model context on that ancestry. A cursor is an entry ID on that ancestry; any other cursor is an error.
+- The viewer and `show` read the ancestry from the child file's root to the run's final leaf. One run reader supplies it from the child file, also while the run is live ([file-only history update](#file-only-history-update)). A view keeps one transcript for each run of its task. `--last` uses Pi's model context on that ancestry. A cursor is an entry ID on that ancestry; any other cursor is an error.
 - A child's file is also its supervisor session. Its descendants are the `run` entries on the ancestry of the child's selected run. The panel, `list`, and `show` read descendant files recursively on demand, and they cache each parsed file by path, size, and modification time (extended by the [file-identity update](#file-identity-update)). The open panel reads them again every second, because a child that runs in another process can add descendants. A record from a live update or from this binding's own run replaces a record read from a file. A file names a run before the run's live update arrives, so the read of an active task stops at its run's marker, and that run's descendants come only from live updates.
 - A run's history is the same in every parent branch. A parent branch that forked during a run shows the whole run as `cancelled`, including output and descendants produced after the fork point.
 - Reading never writes to a child file. Files larger than the current 64 MiB read limit show the unavailable-history diagnostic.
@@ -118,6 +118,14 @@ Update, 2026-10-17: the reader and stale-lease cleanup also check file identity.
 
 - The cache now checks device, inode, and change time as well as path, size, and modification time. Replacing a child file with one of the same size and modification time must not reuse the earlier parsed session.
 - Before deleting a stale lease entry, the contender checks that its current device and inode match the opened entry whose process IDs it checked. A holder can replace its entry to add a live child before the supervisor exits. If the identity changed, acquisition fails instead of deleting that replacement.
+
+### File-only history update
+
+Update, 2026-12-05: the run reader no longer requests a live child's entries over RPC.
+
+- The viewer and `show` read a live run from the child file, through the same bounded reader as other runs. The first `get_entries` request of a run has no cursor, so Pi returned the whole session in one RPC record, and a session near the 64 MiB record limit failed the child's connection and its task. A file over the limit now only makes the history unavailable.
+- RPC events still drive the streaming reply, tool progress, and automatic transcript refreshes. A new task has no saved history until Pi creates the file with its first user or assistant message. See the [Pi append order](../pi-compatibility.md#rpc-and-results).
+- Automatic transcript refreshes read the file only while that transcript view is open. Commands, descendant discovery, and resume also read the file without a transcript view. The reader's cache skips an unchanged file. It reads a changed file again in full, up to the limit.
 
 ## Runtime checks
 

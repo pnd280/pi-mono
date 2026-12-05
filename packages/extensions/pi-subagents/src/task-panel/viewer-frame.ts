@@ -212,13 +212,14 @@ export function jobRows(
 type ViewerParts = {
   title: string;
   metadata: readonly string[];
+  notice: string;
   diagnostics: readonly string[];
   hints: readonly string[];
 };
 
 function fitViewer(
   rows: number,
-  { title, metadata, diagnostics, hints }: ViewerParts
+  { title, metadata, notice, diagnostics, hints }: ViewerParts
 ): { header: string[]; footer: string[]; height: number } {
   let free = Math.max(0, rows - 4);
 
@@ -233,7 +234,7 @@ function fitViewer(
   const shown = take(diagnostics);
   const header = [title, ...take(metadata)];
   const rest = take(hints.slice(1));
-  const footer = [...take([""]), ...shown, ...first, ...rest];
+  const footer = [...take([notice]), ...shown, ...first, ...rest];
 
   return { header, footer, height: Math.max(0, rows - 2 - header.length - footer.length) };
 }
@@ -246,6 +247,7 @@ export type ViewerFrame = {
   width: number;
   kind: "task" | "job";
   subject: { description: string; id: string; metadata: readonly MetadataRow[] } | undefined;
+  notice?: string | undefined;
   diagnostics: readonly string[];
   hints: readonly string[];
   body: (height: number) => ViewerBody;
@@ -257,6 +259,7 @@ export function renderViewer({
   width,
   kind,
   subject,
+  notice,
   diagnostics,
   hints,
   body
@@ -267,6 +270,7 @@ export function renderViewer({
       ? titleBorder(theme, kind, subject, width)
       : theme.fg("border", "─".repeat(width)),
     metadata: subject ? metadataTable(theme, subject.metadata, width) : [],
+    notice: notice ? theme.fg("dim", truncateToWidth(notice, width)) : "",
     diagnostics: diagnostics.flatMap((text) =>
       wrapRows(compactDisplayText(text), width).map((row) => theme.fg("error", row))
     ),

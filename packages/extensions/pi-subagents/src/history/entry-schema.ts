@@ -1,4 +1,8 @@
-import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type {
+  CompactionEntry,
+  ContextEditEntry,
+  SessionEntry
+} from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
 export function matches(
@@ -77,14 +81,18 @@ const entryTypes = {
   usage: z.looseObject({ usage: usageSchema }),
   compaction: z.looseObject({
     summary: z.string(),
+    firstKeptEntryId: z.string(),
     tokensBefore: z.number(),
     usage: usageSchema.optional()
-  }),
+  }) satisfies z.ZodType<Pick<CompactionEntry, "summary" | "firstKeptEntryId" | "tokensBefore">>,
   branch_summary: z.looseObject({ summary: z.string(), usage: usageSchema.optional() }),
-  context_edit: z.looseObject({ replacement: z.looseObject({ content }).nullable() })
+  context_edit: z.looseObject({
+    targetId: z.string(),
+    replacement: z.looseObject({ content }).nullable()
+  }) satisfies z.ZodType<Pick<ContextEditEntry, "targetId">>
 };
 
-export const entrySchema = z
+const entrySchema = z
   .looseObject({
     type: z.string().min(1),
     id: z.string().min(1),

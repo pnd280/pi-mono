@@ -3,8 +3,9 @@ import { spawn } from "node:child_process";
 import type { RpcCommand, RpcExtensionUIRequest } from "@earendil-works/pi-coding-agent";
 import { createPiLaunch, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 
-import { ChildConnection, type ProcessExit, type RpcRecord } from "../src/child/connection.ts";
+import { ChildConnection, type ProcessExit } from "../src/child/connection.ts";
 import { processOptions } from "../src/child/platform.ts";
+import type { RpcRecord } from "../src/child/rpc-records.ts";
 import { DEPTH_ENV, JOB_RESULT_MESSAGE } from "../src/constants.ts";
 import { FIXTURE_PROVIDER } from "./provider.ts";
 

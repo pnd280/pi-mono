@@ -63,6 +63,7 @@ Pi's abort before `session_shutdown` sets how a foreground task stops when its s
 
 - [ ] Exported RPC unions match LF-delimited records, optional CR stripping, command IDs, and `extension_ui_response` routing.
 - [ ] Pi exports no wire schema, so recheck the schemas in [rpc-records.ts](../src/child/rpc-records.ts) and [entry-schema.ts](../src/history/entry-schema.ts) against Pi's RPC records and session entries: each field that the extension reads, and whether Pi's declarations let it be absent.
+- [ ] pi-ai's `StopReason` still declares the values in `STOP_REASONS` in [run.ts](../src/child/run.ts).
 - [ ] A handled command completes without `agent_settled` only when no run has been observed on the connection.
 - [ ] Pi defers input that arrives during `agent_settled` until its handlers finish.
 - [ ] `get_session_stats` returns cumulative tokens and total cost for every entry in the session file, including earlier runs and abandoned branches.
@@ -88,7 +89,14 @@ Pi's abort before `session_shutdown` sets how a foreground task stops when its s
 - [ ] Before-tree, before-fork, and before-switch hooks run before teardown.
 - [ ] After a cancelled change, a cancelled or failed branch summary, or a fork or switch that fails before teardown, Pi emits no session event.
 - [ ] `session_tree` and replacement `session_start` supply the final [selected ancestry](../GLOSSARY.md#history), including user-entry parent selection.
-- [ ] `get_entries` supports durable entry cursors and supplies the authoritative leaf.
+- [ ] Pi writes an agent-loop message synchronously after it emits `message_end`.
+- [ ] Pi writes a custom message that it appends outside a model turn through `_appendCustomMessage` (`dist/core/agent-session.js`) before it emits that message's `message_start` and `message_end`.
+- [ ] Pi writes a custom entry, usage entry, or context edit before it emits `entry_appended`, when the file already exists.
+- [ ] Pi creates the file with the first user or assistant message.
+
+Type-checking fails when `PromptDisposition` and `promptDispositions` in [rpc-records.ts](../src/child/rpc-records.ts) differ, and a `prompt` response with another disposition fails the child's connection with `Invalid Pi RPC record`. A stop reason outside `STOP_REASONS` fails the run.
+
+The reader's 30 ms refresh delay ([reader.ts](../src/history/reader.ts) `refresh`) coalesces notifications and gives a message write time to finish. An early read can still see a partial first flush.
 
 Pi 1.6.1 to 1.8.0 include the corrected cache-read and cache-write breakdown of classifier calls in child totals when codemode reports their usage.
 
@@ -136,6 +144,7 @@ The libs [prompt-parts](../../../libs/src/prompt-parts/README.md) coordinator ow
 - [ ] The tool's `execute` reads `command` and `timeout` and ignores its tool-call ID.
 - [ ] The tool's `execute` passes `exec` the prefixed command, working directory, abort signal, timeout in seconds, and the session and model environment from the supplied tool context.
 - [ ] The tool resolves `structuredContent.exit_code` from the exit code that the operations return, including non-zero codes.
+- [ ] When an operation throws `aborted` or `timeout:<seconds>`, Pi's bash tool supplies the corresponding status text in its error.
 - [ ] `getShellConfig(shellPath)` returns `shell`, `args`, and optional `commandTransport`: `"argv"` or omitted appends the command to `args`, `"stdin"` writes it to stdin, and `"env"` sets it in the environment variable that `SHELL_COMMAND_ENV_VAR` names.
 - [ ] `pi.getSettings()` returns the raw `shellPath` and `shellCommandPrefix` settings.
 - [ ] Pi's settings manager expands `~` and `file://` in `shellPath`.
@@ -145,7 +154,7 @@ The libs [prompt-parts](../../../libs/src/prompt-parts/README.md) coordinator ow
 - [ ] The bash tool creates its full-output log only from output that its operations pass to its `onData`, so the owned job operations, which do not pass output to it, create no second log.
 - [ ] `DEFAULT_MAX_LINES`, `DEFAULT_MAX_BYTES`, and `truncateTail` keep the 2,000-line and 50 KiB tail limits of job results and log reads.
 
-The job wrapper must supply the command prefix and resolved shell path explicitly. Jobs classify the `Command aborted` and `Command timed out` status lines before a later abort during group cleanup. The owned runner converts a signal-stopped shell to `128 + signal`.
+The job wrapper must supply the command prefix and resolved shell path explicitly. The extension sets the outcomes in [job results](jobs.md#job-results).
 
 With stdin transport, the runner adds an error handler to the shell's stdin before it writes the command, because a shell can close stdin before it reads the command, and an unhandled stream error would crash the supervisor.
 
@@ -191,7 +200,7 @@ The supervisor's `agent_end` handler waits only after `stop` or `toolUse`. In pr
 
 A child waits in `agent_end` after a normal reply, and in `agent_before_settle` after a final error that Pi does not recover. Read the final statistics and close stdin after `agent_end` without waiting for the abort reply. A shared deadline still bounds abort, the statistics read, and shutdown. The idle wake in delivery depends on the idle `sendMessage` contracts.
 
-The child-file reader parses complete nonblank JSON lines strictly in memory. It rejects invalid UTF-8, malformed JSON, invalid headers or entries, duplicate entry IDs, and a non-null parent ID that does not name an earlier entry. It ignores bytes after the last LF before decoding, including a partial final UTF-8 character, and never modifies the file. An entry is invalid when a field that the extension reads, directly or through Pi's session projection, has the wrong type; the reader keeps unknown fields and entry types, and retains each entry unchanged. RPC records from a child, including the entries in them, are checked for the same field types, and a malformed or oversized record fails the child's connection with `Invalid Pi RPC record`. The live reader also rejects a `get_entries` entry whose ID repeats or whose parent ID names no earlier entry, and then shows the child transcript as unavailable. Do not substitute Pi's permissive `parseSessionEntries` helper or `SessionManager.open`; see [limitations](#limitations).
+The child-file reader parses complete nonblank JSON lines strictly in memory. It rejects invalid UTF-8, malformed JSON, invalid headers or entries, duplicate entry IDs, and a non-null parent ID that does not name an earlier entry. It ignores bytes after the last LF before decoding, including a partial final UTF-8 character, and never modifies the file. An entry is invalid when a field that the extension reads, directly or through Pi's session projection, has the wrong type; the reader keeps unknown fields and entry types, and retains each entry unchanged. The supervisor checks the fields that it consumes from each RPC record, and a record that is not strict UTF-8, malformed, or oversized fails the child's connection with `Invalid Pi RPC record`. The supervisor never requests a child's entries over RPC; see the [file-only history update](adr/0003-keep-task-history-in-child-sessions.md#file-only-history-update). Do not substitute Pi's permissive `parseSessionEntries` helper or `SessionManager.open`; see [limitations](#limitations).
 
 The resume warning ignores the calls of a failed or aborted response, and the viewer shows the response's error for them. Through the session projections, `show --last` returns the active conversation's text and cursor. The child file's ancestry of the selected run supplies digest paging, cursors, and cumulative usage; raw append-order entries from abandoned branches are excluded. The [last-text test](../validation/show.test.ts) confirms that Pi adds the empty aborted message after an abort during a tool call, and that an abort while the model is thinking saves the thinking block, because without these messages the skips have no coverage.
 

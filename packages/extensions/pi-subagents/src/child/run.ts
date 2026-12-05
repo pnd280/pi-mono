@@ -27,7 +27,7 @@ import {
   type ChildMessage
 } from "../coordination/protocol.ts";
 import { firstLine } from "../result.ts";
-import { ChildConnection, type ProcessExit, type RpcRecord } from "./connection.ts";
+import { ChildConnection, type ProcessExit } from "./connection.ts";
 import type { PiInvocation } from "./invocation.ts";
 import {
   drainOutput,
@@ -37,6 +37,7 @@ import {
   stopRemainingGroup,
   terminateTree
 } from "./platform.ts";
+import type { RpcRecord } from "./rpc-records.ts";
 import { observeStopFailures } from "./stop-failures.ts";
 
 type Begun = Extract<ChildMessage, { kind: "begun" }>;
@@ -48,6 +49,16 @@ const CLEANUP_SUMMARY_MAX = 256;
 const REPLY_CUT = "The final reply exceeded the output limit and is incomplete";
 
 const OUTPUT_INCOMPLETE = "Output can be incomplete: the supervisor closed it before EOF";
+
+const STOP_REASONS: ReadonlySet<string> = new Set([
+  "pending",
+  "stop",
+  "length",
+  "toolUse",
+  "error",
+  "aborted",
+  "deferred"
+]);
 
 export type ChildStart = {
   taskId: string;
@@ -108,6 +119,7 @@ export class ChildRun {
   private replies = new Set<(message: ChildMessage) => boolean>();
   private usageEnd: SessionStats | undefined;
   private lastAssistant: AssistantMessage | undefined;
+  private unknownStopReason: string | undefined;
   private reply = "";
   private earlier: string[] = [];
   private text = "";
@@ -186,17 +198,6 @@ export class ChildRun {
     return this.connection.subscribe((record) => {
       if (record.type !== "response" && record.type !== "extension_ui_request") listener(record);
     });
-  }
-
-  async entries(since?: string) {
-    const response = await this.connection.request({
-      type: "get_entries",
-      ...(since ? { since } : {})
-    });
-    if (!response.success) throw new Error(response.error);
-    if (response.command !== "get_entries") throw new Error("Missing child entries");
-
-    return response.data;
   }
 
   cancel(reason: string): Promise<ChildResult> {
@@ -463,6 +464,8 @@ export class ChildRun {
       this.epoch++;
     } else if (event.type === "message_end" && event.message.role === "assistant") {
       this.lastAssistant = event.message;
+      if (!STOP_REASONS.has(event.message.stopReason))
+        this.unknownStopReason ??= event.message.stopReason;
       this.reply = contentText(event.message.content, "").trim();
     } else if (event.type === "message_end" && event.message.role === "user") {
       if (this.reply && this.lastAssistant?.stopReason === "stop") this.earlier.push(this.reply);
@@ -609,13 +612,8 @@ export class ChildRun {
     if (this.failure || !this.closing || exit.code !== 0 || exit.error)
       return { ...common, outcome: "failed", text: this.failedText(exit) };
 
-    if (this.lastAssistant?.stopReason === "error") {
-      return {
-        ...common,
-        outcome: "failed",
-        text: this.lastAssistant.errorMessage ?? "Child model failed"
-      };
-    }
+    const modelError = this.modelError();
+    if (modelError !== undefined) return { ...common, outcome: "failed", text: modelError };
 
     if (this.lastAssistant?.stopReason === "aborted") {
       return {
@@ -629,6 +627,15 @@ export class ChildRun {
       return { ...common, outcome: "failed", text: `${REPLY_CUT}\n\n${this.text}`.trimEnd() };
 
     return { ...common, outcome: "completed", text: this.text };
+  }
+
+  private modelError(): string | undefined {
+    const message = this.lastAssistant;
+    if (message?.stopReason === "error") return message.errorMessage ?? "Child model failed";
+    if (this.unknownStopReason !== undefined)
+      return `Child model stopped with an unknown reason: ${this.unknownStopReason}`;
+
+    return undefined;
   }
 
   private noteOutput(result: ChildResult): ChildResult {

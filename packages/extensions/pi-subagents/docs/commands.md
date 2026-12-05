@@ -10,7 +10,7 @@ The `/subagents` command lists, inspects, and controls tasks and [jobs](jobs.md)
 | `/subagents list [--offset <n>] [--limit <n>]`               | A JSON page in depth-first launch order.                                                                                                     |
 | `/subagents show <task_id> [--since <cursor>] [--limit <n>]` | A compact transcript digest with the run's outcome and cumulative child usage.                                                               |
 | `/subagents show <task_id> --last`                           | The run's outcome, and the text and entry cursor of the latest assistant message with nonblank text; text and cursor are `null` when absent. |
-| `/subagents abort <task_id>`                                 | Cancel an active task; its session remains resumable.                                                                                        |
+| `/subagents abort <task_id>`                                 | Cancel an active task. Resume requires [available child history](history.md#limits).                                                         |
 | `/subagents jobs [--offset <n>] [--limit <n>]`               | A JSON page of the jobs on the selected ancestry, in start order.                                                                            |
 | `/subagents show <job_id>`                                   | The job's state and the end of its log file.                                                                                                 |
 | `/subagents abort <job_id>`                                  | Stop an active job. If the abort cancels the job, its `cancelled` result is delivered; see [stopping a job](jobs.md#stop-a-job).             |

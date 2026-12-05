@@ -5,18 +5,23 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
-import {
-  entrySchema,
-  matches,
-  messageSchema,
-  toolCallSchema,
-  usageSchema
-} from "../history/entry-schema.ts";
+import { matches, messageSchema, toolCallSchema, usageSchema } from "../history/entry-schema.ts";
 
 export type RpcRecord = RpcResponse | RpcExtensionUIRequest | JsonAgentSessionEvent;
 
+type PromptDisposition = Extract<
+  RpcResponse,
+  { success: true; command: "prompt" }
+>["data"]["disposition"];
+
+const promptDispositions = {
+  handled: "handled",
+  queued: "queued",
+  started: "started"
+} as const satisfies { [Disposition in PromptDisposition]: Disposition };
+
 const responseData = {
-  prompt: z.looseObject({ disposition: z.string() }),
+  prompt: z.looseObject({ disposition: z.enum(promptDispositions) }),
   new_session: z.looseObject({ cancelled: z.boolean() }),
   get_state: z.looseObject({
     sessionFile: z.string().optional(),
@@ -39,10 +44,6 @@ const responseData = {
     contextUsage: z
       .looseObject({ tokens: z.number().nullable(), contextWindow: z.number() })
       .optional()
-  }),
-  get_entries: z.looseObject({
-    entries: z.array(entrySchema),
-    leafId: z.string().nullable()
   })
 };
 
@@ -73,7 +74,7 @@ const uiRequestSchema = z.looseObject({ id: z.string(), method: z.string() }).re
   })
 );
 
-const index = z.number();
+const index = z.number().int().nonnegative();
 const delta = z.looseObject({ contentIndex: index, delta: z.string() });
 const ended = z.looseObject({ contentIndex: index, content: z.string() });
 const started = z.looseObject({ contentIndex: index });
@@ -106,7 +107,14 @@ const eventTypes = {
     durationMs: z.number().optional()
   }),
   thinking_level_changed: z.looseObject({ level: z.string() }),
-  entry_appended: z.looseObject({ entry: entrySchema })
+  entry_appended: z.looseObject({
+    entry: z.looseObject({ type: z.string() }).refine((entry) =>
+      matches(entry, entry.type, {
+        usage: z.looseObject({ usage: usageSchema }),
+        custom: z.looseObject({ customType: z.string() })
+      })
+    )
+  })
 };
 
 const recordSchema = z

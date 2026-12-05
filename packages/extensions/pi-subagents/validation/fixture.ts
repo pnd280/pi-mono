@@ -7,7 +7,7 @@ import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, type ExpectStatic } from "vite-plus/test";
 import { z } from "zod";
 
-import type { RpcRecord } from "../src/child/connection.ts";
+import type { RpcRecord } from "../src/child/rpc-records.ts";
 import { KILL_GRACE_MS, RESULT_MESSAGE, RUN_USAGE_KIND, STOP_GRACE_MS } from "../src/constants.ts";
 import { detailsSchema, type ToolDetails } from "../src/details.ts";
 import { taskRecordSchema } from "../src/tasks/records.ts";

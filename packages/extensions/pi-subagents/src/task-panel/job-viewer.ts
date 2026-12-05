@@ -11,7 +11,7 @@ import { compactDisplayText, displayText } from "@pi-mono/libs/tui/terminal-text
 import { wrapRows } from "@pi-mono/libs/tui/text-budget";
 import { errorMessage } from "@pi-mono/utils/errors";
 
-import { readLogTail } from "../jobs/log.ts";
+import { LogRewriteError, readLogTail } from "../jobs/log.ts";
 import type { Jobs } from "../jobs/registry.ts";
 import { Wrapped } from "../wrapped-lines.ts";
 import { PanelControls } from "./controls.ts";
@@ -26,6 +26,7 @@ export class JobLogView implements Component {
   private working: Spinner | undefined;
   private loaded = false;
   private unavailable = "";
+  private rewriting = false;
   private error = "";
   private active = true;
   private reading = false;
@@ -91,13 +92,23 @@ export class JobLogView implements Component {
       const output = displayText(text);
       this.lines = output ? output.replace(/\n$/, "").split("\n") : [];
       this.unavailable = "";
-    } catch (error) {
-      this.lines = [];
-      this.unavailable = `Log file unavailable: ${errorMessage(error)}`;
-    } finally {
-      this.reading = false;
+      this.rewriting = false;
       this.loaded = true;
       this.wrapped = new Wrapped(this.lines);
+    } catch (error) {
+      if (error instanceof LogRewriteError && this.record()?.state === "active") {
+        this.rewriting = true;
+        this.unavailable = "";
+        this.loaded = this.lines.length > 0;
+      } else {
+        this.rewriting = false;
+        this.lines = [];
+        this.unavailable = `Log file unavailable: ${errorMessage(error)}`;
+        this.loaded = true;
+        this.wrapped = new Wrapped(this.lines);
+      }
+    } finally {
+      this.reading = false;
     }
 
     this.tui.requestRender();
@@ -142,6 +153,7 @@ export class JobLogView implements Component {
   render(width: number): string[] {
     const record = this.record();
     const active = record?.state === "active";
+    const retained = this.rewriting && this.lines.length > 0;
     const lines = this.scroll.render(width);
 
     return renderViewer({
@@ -154,6 +166,7 @@ export class JobLogView implements Component {
         id: record.job_id,
         metadata: jobRows(this.theme, record, this.command, this.working?.frame())
       },
+      notice: retained ? "Updating log…" : undefined,
       diagnostics: this.error ? [this.error] : [],
       hints: [
         this.controls.hint("cancel", "back"),

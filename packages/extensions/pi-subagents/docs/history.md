@@ -51,4 +51,5 @@ History reads and resume check that the file's session ID matches the task. Inva
 ## Limits
 
 - Task entries over 1 MiB are ignored during recovery.
-- History reads accept only regular files and are limited to 64 MiB for each child file. The same limit applies to each RPC record from a running child.
+- History reads accept only regular files and are limited to 64 MiB for each child file. The same limit applies to each RPC record from a running child. A running child's history also comes from its file, so a child whose file grows past the limit still finishes its task, but its history shows as unavailable and the task can no longer be resumed.
+- A running child's history shows an entry once Pi writes it to the file. Pi creates a new child's file only with its first message, so the history of a new task is empty until then; the viewer still shows the reply that the child streams.

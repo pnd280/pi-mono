@@ -170,7 +170,7 @@ export class Relay {
       } catch (error) {
         if (this.requests.get(message.request_id) !== request) throw error;
         this.requests.delete(message.request_id);
-        if (message.granted) this.release(message.request_id, message.owner);
+        this.release(message.request_id, message.owner);
         throw error;
       }
 

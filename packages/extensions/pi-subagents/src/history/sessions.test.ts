@@ -27,6 +27,24 @@ const cases = [
     ])
   },
   { name: "invalid JSON in a complete record", bytes: Buffer.from(`${valid}{"type":\n`) },
+  {
+    name: "a non-string message role",
+    bytes: Buffer.from(
+      `${valid}${JSON.stringify({ type: "message", id: "bad", parentId: "marker", message: { role: 1 } })}\n`
+    )
+  },
+  {
+    name: "a non-string compaction firstKeptEntryId",
+    bytes: Buffer.from(
+      `${valid}${JSON.stringify({ type: "compaction", id: "bad", parentId: "marker", timestamp: "2026-01-01T00:00:00.000Z", summary: "", firstKeptEntryId: 1, tokensBefore: 0 })}\n`
+    )
+  },
+  {
+    name: "a non-string context edit targetId",
+    bytes: Buffer.from(
+      `${valid}${JSON.stringify({ type: "message", id: "user", parentId: "marker", timestamp: "2026-01-01T00:00:00.000Z", message: { role: "user", content: "hello", timestamp: 0 } })}\n${JSON.stringify({ type: "context_edit", id: "bad", parentId: "user", timestamp: "2026-01-01T00:00:00.000Z", targetId: 1, replacement: null })}\n`
+    )
+  },
   { name: "duplicate entry IDs", bytes: Buffer.from(`${valid}${JSON.stringify(marker)}\n`) },
   {
     name: "a broken parent link",

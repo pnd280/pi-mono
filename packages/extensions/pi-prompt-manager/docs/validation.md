@@ -169,10 +169,12 @@ The terminal launcher sets the profile to the fixture's `home` directory. Its ag
 
 ## Interaction measurement
 
-After changes to collection processing, cooperative search, or preview preparation, run from the root:
+After changes to collection processing, cooperative search, or preview preparation, run this from the repository root:
 
 ```sh
-node --experimental-transform-types packages/extensions/pi-prompt-manager/validation/measure-interaction.ts
+vp env exec node --experimental-transform-types packages/extensions/pi-prompt-manager/validation/measure-interaction.ts
 ```
 
-It measures decoding and validation, item preparation, single-term and multi-term search, preview layout, updates to a nearly full "History", and the largest sampled event-loop delay, without printing prompt text. Timings include transfer and worker startup, but not fixture construction or filesystem I/O. There are no pass or fail thresholds, so also check that the terminal stays responsive. [Native wrapping of one long logical line](../../../libs/src/tui/components/text-preview/README.md#behaviour) remains synchronous and can block the event loop.
+`vp env exec` runs the Node.js version pinned in `.node-version`, whichever `node` comes first on `PATH`. The script prints one JSON line per sample.
+
+It measures decoding and validation, item preparation, single-term and multi-term search, preview layout, and updates to a nearly full "History" without printing prompt text. `maximumStallMs` is the largest sampled event-loop delay in milliseconds. It includes the monitor's 10 ms sampling interval. A sample includes transfer when it uses a worker and startup when it starts one. The timings exclude fixture construction and filesystem I/O. There are no pass or fail thresholds, so also check that the terminal stays responsive. [Native wrapping of one long logical line](../../../libs/src/tui/components/text-preview/README.md#behaviour) remains synchronous and can block the event loop.

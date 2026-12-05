@@ -11,7 +11,7 @@ import { hasErrorCode } from "@pi-mono/utils/errors";
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 
-import type { RpcRecord } from "../src/child/connection.ts";
+import type { RpcRecord } from "../src/child/rpc-records.ts";
 import { JOB_END_ENTRY, JOB_RESULT_MESSAGE, TASKS_MESSAGE } from "../src/constants.ts";
 import { detailsSchema, jobDetailsSchema } from "../src/details.ts";
 import { release, replies, withFixture } from "./fixture.ts";

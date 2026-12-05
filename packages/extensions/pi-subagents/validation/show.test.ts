@@ -1,15 +1,17 @@
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, stat, writeFile } from "node:fs/promises";
 
+import { contentText } from "@earendil-works/pi-ai";
 import { parseSessionEntries } from "@earendil-works/pi-coding-agent";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { test as caseTest } from "vite-plus/test";
 import { z } from "zod";
 
-import { END_ENTRY } from "../src/constants.ts";
+import { END_ENTRY, SESSION_MAX_BYTES } from "../src/constants.ts";
 import { detailsSchema } from "../src/details.ts";
-import { isResult, taskList, withFixture } from "./fixture.ts";
+import { isResult, release, taskList, withFixture } from "./fixture.ts";
 import { fixtureProcesses } from "./processes.ts";
+import { PADDED_PROMPT_BYTES } from "./provider.ts";
 
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
 
@@ -190,5 +192,44 @@ test("pages tool summaries on the selected ancestry once without modifying the c
       cursor: assistants[0]!.id,
       text: "Fixture text before the tool"
     });
+  });
+});
+
+test("finishes a task whose child session grows past the history read limit, and reports its history unavailable", async ({
+  expect
+}) => {
+  await withFixture(async (directory, start) => {
+    const host = await start();
+    await host.prompt("delegate-remember");
+    const id = detailsSchema.parse((await host.results())[0]!.details).task_id!;
+    const file = (await taskList(host))[0]!.session_file;
+    const last = (await readFile(file, "utf8")).trimEnd().split("\n").at(-1)!;
+    const parentId = z.object({ id: z.string() }).parse(JSON.parse(last)).id;
+    const padding = (data: string) =>
+      `${JSON.stringify({ type: "custom", customType: "fixture-padding", data, id: "fixture-padding", parentId, timestamp: new Date().toISOString() })}\n`;
+    const room =
+      SESSION_MAX_BYTES -
+      PADDED_PROMPT_BYTES / 4 -
+      (await stat(file)).size -
+      Buffer.byteLength(padding(""));
+    await appendFile(file, padding("x".repeat(room)));
+    expect((await stat(file)).size).toBeLessThanOrEqual(SESSION_MAX_BYTES);
+    const unavailable = {
+      notifyType: "error",
+      message: JSON.stringify({ error: "Subagent session history is unavailable" })
+    };
+
+    const work = host.prompt(`padded-id ${id}`).catch((error: unknown) => error);
+    await expect
+      .poll(async () => (await stat(file)).size, { timeout: STEP_TIMEOUT_MS })
+      .toBeGreaterThan(SESSION_MAX_BYTES);
+    expect((await taskList(host))[0]!.state).toBe("active");
+    expect(await host.command(`show ${id}`)).toMatchObject(unavailable);
+    await release(directory, "run-release");
+    expect(await work).toBeUndefined();
+    const result = (await host.results()).at(-1)!;
+    expect(contentText(result.content)).toContain("Padded fixture reply");
+    expect(detailsSchema.parse(result.details).state).toBe("completed");
+    expect(await host.command(`show ${id}`)).toMatchObject(unavailable);
   });
 });

@@ -218,6 +218,10 @@ class TranscriptView implements Component {
       body = lines.slice(above, above + height);
       below = Math.max(0, lines.length - above - body.length);
       if (contentWidth < width) body = this.paintScrollbar(body, contentWidth, lines.length);
+      if (!lines.length && !this.source?.unavailable)
+        body = [
+          this.theme.fg("dim", this.working ? "(no transcript yet)" : "(no transcript)")
+        ].slice(0, height);
     } else
       body = (
         this.source?.unavailable

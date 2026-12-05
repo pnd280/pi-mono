@@ -51,7 +51,7 @@ import {
 import type { ChildMessage } from "../src/coordination/protocol.ts";
 import { detailsSchema, jobDetailsSchema } from "../src/details.ts";
 import { WriterLease } from "../src/history/lease.ts";
-import { branchTo } from "../src/history/sessions.ts";
+import { readRunFile } from "../src/history/sessions.ts";
 import subagents from "../src/index.ts";
 import { Jobs } from "../src/jobs/registry.ts";
 import { taskHistory, taskRecordSchema, type TaskRecord } from "../src/tasks/records.ts";
@@ -558,11 +558,11 @@ test("confirms descendant cancellation and propagates the owner's inactive error
       });
 
       const history = async (label: string) => {
-        const snapshot = await bounded(owner.entries(), label);
+        const ownerRecord = await record(ownerId);
+        if (!ownerRecord) throw new Error("Missing owner record");
+        const { entries } = await bounded(readRunFile(ownerRecord), label);
 
-        return taskHistory(branchTo(snapshot.entries, snapshot.leafId), ownerId).get(
-          descendant.task_id
-        );
+        return taskHistory(entries, ownerId).get(descendant.task_id);
       };
 
       const before = await history("owner's inactive descendant record");

@@ -25,6 +25,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** A launch into a full queue fails with `launch queue is full`.
 - **High, e2e:** (S3) Descendants respect configured depth and whole-tree capacity. When capacity is full, a nested launch fails immediately, and the slots of a failed or exited subtree let the top-level FIFO queue continue.
 - **High, e2e:** (S3) A resumed child has `subagent` and `subagent_abort` below `maxDepth` and does not have them at `maxDepth`, also when its session recorded them.
+- **High, unit:** A delayed failure to forward a slot reply cannot discard or release a newer slot request.
 - **High, e2e:** When an extension that loads earlier turns `subagent`, `subagent_abort`, `job`, or `job_abort` off at session start, they stay off. The session-start registration with the session's docs and exposure does not turn them on again.
 
 ### Stops and session changes
@@ -48,11 +49,10 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** (S9) `subagent_abort` stops an owned active task, releases its capacity, and keeps it resumable.
 - **High, e2e:** (S9) `subagent_abort` rejects foreign and inactive tasks.
 - **High, e2e:** (S9) `subagent_abort` returns a successful confirmation and delivers no separate `cancelled` result, and the supervisor stops waiting when no task remains.
-- **High, integration:** (T5) A child snapshot that arrives after a task transcript view is disposed cannot update that view or a view of another task.
 
 ### History and leases
 
-- **Critical, integration:** Invalid UTF-8 or JSON in complete child records, ambiguous ancestry, and a replaced child file with another session identity are never accepted as the recorded task's valid session.
+- **Critical, integration:** Invalid UTF-8 or JSON in complete child records, a record whose field has the wrong type, ambiguous ancestry, and a replaced child file with another session identity are never accepted as the recorded task's valid session.
 - **Critical, integration:** Child-file reads leave the file bytes unchanged.
 - **Critical, e2e:** Only one process, the holder of the [writer lease](../GLOSSARY.md#history), writes a task's child file. A forked supervisor cannot resume a task while the original child runs, also after the original supervisor is killed, and the rejected resume leaves the file unchanged.
 - **Critical, integration:** After a release cannot remove its lease entry, the same process can take the lease again, and a lease that it holds still excludes another writer.
@@ -66,6 +66,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** Saved supervisor history grows by bounded [per-run records](adr/0003-keep-task-history-in-child-sessions.md#records), independent of the child's message count.
 - **High, e2e:** After the lease writers exit, the next resume succeeds and removes the stale lease entries.
 - **High, integration:** History and lease reads reject non-regular files without blocking and enforce byte limits.
+- **High, e2e:** A child whose session file grows past the history read limit during a run still finishes its task with its final reply, and its history shows as unavailable.
 - **High, e2e:** (S6) Descendant records read from child session files preserve ownership across restart.
 - **High, e2e:** (S10) While a task runs, also after a restart, `list` still shows the descendants of the task's earlier runs, and it never shows a descendant that is starting or running as stopped.
 
@@ -111,6 +112,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, integration:** (J4) With a shell whose `commandTransport` is `"env"`, such as Git Bash on Windows, a job runs its whole command from the environment variable that `SHELL_COMMAND_ENV_VAR` names.
 - **High, integration:** After a job stops and after `Jobs.shutdown()`, no process in its process group remains alive, including background processes started by its shell.
 - **High, integration:** Pending job-log output stays bounded when writes stall, and overflow stops the job with an explicit failed result instead of exhausting supervisor memory.
+- **High, integration:** The job log reader reports omitted bytes only from the writer's header, never from output text.
 
 ### Input, routing, and commands
 
@@ -118,6 +120,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **Critical, e2e:** (R2) Descendant routing preserves the result destination.
 - **Critical, e2e:** (R2) Only the supervisor that launched a task resumes it after it stops; ancestors and foreign supervisors cannot.
 - **Critical, e2e:** Child-controlled text in cards, dialogs, the task panel, and the viewers cannot emit terminal-control sequences.
+- **High, integration:** Malformed UTF-8 and oversized child RPC lines fail the connection, reject pending commands, and prevent later records in the same stream chunk from reaching subscribers.
 - **High, e2e:** A supervisor cannot resume or abort another supervisor's tasks, and no input reaches them.
 - **High, e2e:** Child dialogs reach the supervisor's client, and answers reach the requesting child with the selected value preserved even when sanitised labels collide.
 - **High, e2e:** An editor dialog submitted with its forwarded prefill unchanged returns the child's prefill exactly, also when the supervisor shows the prefill sanitised and cut.
@@ -131,10 +134,10 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 
 ## Not tested
 
-- Late updates of a disposed task view other than a child snapshot, such as a delayed file read, a failed read, or another event kind, are not tested separately: they reach the view only through the listener and source that `TaskView.dispose` removes, which the [late-update test](../validation/activity.test.ts) exercises with a snapshot. A replaced terminal task view only changes what the terminal shows, which is below the severity bar.
+- Late updates of a disposed or replaced task view, such as a child event or a delayed or failed file read, are below the severity bar, because they only change what the terminal shows.
 - A delayed file read of an earlier run is below the severity bar; see [ADR 0003](adr/0003-keep-task-history-in-child-sessions.md#delayed-reads).
 - The failed step, exit code, and stderr in the result of a failed launch are below the severity bar, because the call still reports the launch as failed.
-- Pi owns RPC framing, prompt-disposition semantics, lineage, and its internal trust enforcement.
+- Pi owns the wire format, prompt-disposition semantics, lineage, and its internal trust enforcement. The extension owns validation and bounds for records received from its child processes.
 - macOS and Windows are not tested because the tests run only on Linux. The tests of failed process cleanup also need `perl` to put a process into another process group.
 - Coordination-protocol races during settlement and stdin EOF, and reads of large branched child files, are not tested automatically. [ADR 0003](adr/0003-keep-task-history-in-child-sessions.md#runtime-checks) records the one-time probes and the open checks for these cases.
 - A child that blocks shutdown can survive supervisor SIGKILL, because no independent watchdog exists to stop it.
