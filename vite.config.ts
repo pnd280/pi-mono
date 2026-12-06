@@ -8,8 +8,7 @@ export default defineConfig({
       "**/.pi/**/*.jsonl",
       "**/.pi/worktrees/**/*",
       "**/dist/**/*",
-      "**/node_modules/**/*",
-      "**/routeTree.gen.ts"
+      "**/node_modules/**/*"
     ],
     sortImports: {
       groups: [
@@ -227,8 +226,7 @@ export default defineConfig({
           "boundaries/no-unknown-dependencies": "error",
           "boundaries/no-unknown-files": "error"
         }
-      },
-      { files: ["apps/website/src/routeTree.gen.ts"], rules: { "workspace/no-comments": "off" } }
+      }
     ],
     plugins: ["typescript", "import", "unicorn"],
     rules: {

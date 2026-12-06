@@ -2,7 +2,7 @@
 
 [README hero image](../README.md)
 
-The README hero, the pi-subagents banner, and the website load these font files. Each file is unmodified and licensed under the SIL Open Font License 1.1.
+The README hero and the pi-subagents banner load these font files. Each file is unmodified and licensed under the SIL Open Font License 1.1.
 
 | File                          | Font                   | Source                                                                  |
 | ----------------------------- | ---------------------- | ----------------------------------------------------------------------- |

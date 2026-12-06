@@ -23,7 +23,3 @@ done
 - The diff in the sample session reproduces the diff panel of pi-tool-display: tinted strips, tinted changed rows, and one column of padding.
 - The Pi logo is `https://pi.dev/logo-auto.svg`, cropped to its artwork.
 - The [hero font files and their licence](fonts/README.md) are in `fonts/`.
-
-## Website copies
-
-The [website](../../apps/website/README.md) copies the sample session in [session-panel.tsx](../../apps/website/src/components/session-panel.tsx), and its [styles.css](../../apps/website/src/styles.css) loads the fonts from `fonts/` and uses the same colour tokens. When you change the sample session, the fonts, or the colours, change the website too.

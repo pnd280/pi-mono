@@ -6,7 +6,6 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { type ESTree, parseSync, Visitor } from "vite-plus";
 import { z } from "zod";
 
-import { extensionGroups } from "../apps/website/src/extensions.ts";
 import { workspacePackages } from "./workspace-packages.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -407,54 +406,9 @@ function checkExtensionCount(): string[] {
   });
 }
 
-function checkWebsiteExtensions(): string[] {
-  const site = "apps/website/src/extensions.ts";
-  const text = readFileSync(join(root, "README.md"), "utf8");
-  const rows = new Map(
-    Array.from(
-      text.matchAll(/^\| \[([^\]]+)\]\(packages\/extensions\/\1\/README\.md\) *\| (.+?) *\|$/gm),
-      ({ 1: name = "", 2: summary = "", index }) => [
-        name,
-        { summary: summary.replace(/\*\*|`/g, ""), line: lineAt(text, index) }
-      ]
-    )
-  );
-  const problems: string[] = [];
-  const entries = extensionGroups.flatMap(({ extensions }) => extensions);
-
-  for (const { name, summary, sample } of entries) {
-    const row = rows.get(name);
-
-    if (!row) problems.push(`${site}: ${name} has no row in the README.md extension table`);
-    else if (row.summary !== summary) {
-      problems.push(
-        `${site}: ${name} summary differs from README.md:${row.line} with ** and backticks removed`
-      );
-    }
-
-    const readme = `packages/extensions/${name}/README.md`;
-
-    if (sample && !readFileSync(join(root, readme), "utf8").includes(sample.text)) {
-      problems.push(`${site}: ${name} sample is not a literal excerpt of ${readme}`);
-    }
-  }
-
-  for (const [name, { line }] of rows) {
-    if (!entries.some((entry) => entry.name === name)) {
-      problems.push(`README.md:${line}: ${name} has no entry in ${site}`);
-    }
-  }
-
-  return problems;
-}
-
 const files =
   process.argv.length > 2 ? process.argv.slice(2).map((file) => resolve(file)) : markdownFiles();
-const problems = [
-  ...files.flatMap(checkFile),
-  ...checkExtensionCount(),
-  ...checkWebsiteExtensions()
-];
+const problems = [...files.flatMap(checkFile), ...checkExtensionCount()];
 
 for (const problem of problems) console.error(problem);
 

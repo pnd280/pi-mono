@@ -68,8 +68,6 @@ When revising docs, compare inline-code tokens and numbers with the previous tex
 
 Source files hold no comments except directives that a tool reads, such as lint suppressions and TypeScript pragmas; the [`workspace/no-comments` lint rule](development.md#code-and-tooling) enforces this. Let names, types, and structure show what the code does.
 
-The generated `apps/website/src/routeTree.gen.ts` is exempt through the lint override in [vite.config.ts](../vite.config.ts) that turns `workspace/no-comments` off.
-
 - Record a decision, constraint, or external fact that meets the [bar for an ADR](#when-a-decision-gets-an-adr) in an ADR under the owning package's `docs/adr/`, or the root `docs/adr/` for workspace tooling. Follow the shape of [ADR 0008 of pi-subagents](../packages/extensions/pi-subagents/docs/adr/0008-hold-run-for-marked-jobs.md): a sentence-case title that states the decision, a breadcrumb line with the package README and the doc that owns the topic, an intro paragraph, `## Problem`, and `## Decision` with `###` subsections whose bullets each give one decision and its reason. Leave out a reason below the bar; do not write it anywhere.
 - Fix a shortcut, or file an issue for it, instead of explaining it in the code.
 - Give a directive its reason after `--` where the tool supports it.

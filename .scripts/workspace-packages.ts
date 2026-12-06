@@ -4,7 +4,6 @@ import { join, resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 
 const areas = {
-  apps: "app",
   packages: "shared",
   "packages/extensions": "extension"
 } as const;

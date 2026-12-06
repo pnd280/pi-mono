@@ -20,17 +20,11 @@ const output = join(root, ".tmp/release");
 
 rmSync(output, { recursive: true, force: true });
 
-const sources = workspacePackages().flatMap(({ area, name, directory }) =>
-  area === "app"
-    ? []
-    : [
-        {
-          directory,
-          target: posix.join(area === "extension" ? "extensions" : "lib", name),
-          extension: area === "extension"
-        }
-      ]
-);
+const sources = workspacePackages().map(({ area, name, directory }) => ({
+  directory,
+  target: posix.join(area === "extension" ? "extensions" : "lib", name),
+  extension: area === "extension"
+}));
 
 function readObject(path: string): object {
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));
