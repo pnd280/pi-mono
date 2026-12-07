@@ -117,8 +117,6 @@ A successful call returns a confirmation, and the model receives no separate `ca
 
 If the task finished before cancellation, the call reports an inactive task and preserves its actual result. If the task stops but the [forced stop](shutdown.md) of its processes or of a process in its subtree fails, the call reports that error instead of a confirmation, and the task's `cancelled` result also names the error. The owning supervisor confirms descendant cancellation, and its errors reach the caller.
 
-For how the child process then stops, see [process shutdown](shutdown.md).
-
 ## Turn aborts
 
 Aborting the supervisor's turn immediately force-stops its running foreground subtrees. It also cancels the calls that have not returned: queued calls, and background calls whose child has not started.

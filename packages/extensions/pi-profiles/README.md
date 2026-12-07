@@ -31,10 +31,6 @@ The right end of the editor's top border shows the selected profile:
 | `tool_search` model tool            | Pi's `tool_search`, which also finds the tools that a profile deferred; see [tool search](docs/tools.md#tool-search).                          |
 | Resume, `/fork`, `/tree`, `/reload` | Restore the branch's profile and MCP presets; see [profiles across sessions](docs/sessions.md).                                                |
 
-## Usage
-
-A switch changes the profile's settings for the current session only. pi-profiles refuses a switch while the agent runs, and does not apply a profile whose model is unknown or has no credentials. pi-profiles saves each switch in the session, so resume, `/fork`, `/tree`, and `/reload` keep the branch's profile. The active MCP presets are saved on the branch in the same way.
-
 ## Configuration
 
 Put the `ext.pi-profiles` section in Pi's global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json`), in `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust), or in both. Project settings apply only in a trusted project, because profiles select tools and system prompt text. When both files set the section, the project settings take precedence. Run `/reload` after you edit settings or a prompt file.

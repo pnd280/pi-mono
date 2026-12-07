@@ -47,15 +47,10 @@ This order needs the same input-chain version in both extensions. After a [versi
 
 ## Expansion format
 
-Put the `ext.pi-t3-skills` key in global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json` when set), or in `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust). Parent directories aren't searched.
+The [configuration](../README.md#configuration) lists the settings files. The extension reads the project's `.pi/settings.json` only in the current directory, not in its parent directories.
 
-`expansionFormat` sets what each chip becomes. The default is `"[{command}](<{path}>)"`. The angle brackets keep paths with spaces or parentheses inside the Markdown link. Paths that contain `<`, `>`, or a line break don't make a valid link.
+In the default `expansionFormat`, the angle brackets keep paths with spaces or parentheses inside the Markdown link. Paths that contain `<`, `>`, or a line break don't make a valid link.
 
-| Placeholder | Replaced with                          | Required |
-| ----------- | -------------------------------------- | -------- |
-| `{path}`    | The registered path of the skill file. | Yes      |
-| `{command}` | The full `/skill:<name>` token.        | No       |
-
-- Placeholders may repeat. Everything else, including spaces, is literal.
+- The placeholders `{path}` (required) and `{command}` may repeat. Everything else, including spaces, is literal.
 - If a leading reference could invoke a registered skill or prompt-template command, a space is added before it to keep it literal. This includes formats such as `"{command} ({path})"` with a leading chip.
-- Formats are limited to 512 Unicode code points. Invalid sections, including a section with an unknown field, and settings files larger than 1 MiB, are ignored without a warning.
+- Invalid sections, including a section with an unknown field, and settings files larger than 1 MiB, are ignored without a warning.

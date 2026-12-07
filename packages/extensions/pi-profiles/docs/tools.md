@@ -126,7 +126,6 @@ An MCP preset is a named set of MCP servers in the section's `mcpPresets` field.
 
 - The registered servers are the selected profile's servers and the servers of the active presets.
 - A preset that you turn on at run time with `/mcp-presets` or `--mcp-presets` replaces a server in the selected profile's `mcpServers` with the same name, or a name that differs from it only in `-` and `_`. Turning the preset off registers the profile server again.
-- A profile whose own `mcpPresets` clash with its `mcpServers` is skipped when settings load; see [errors](configuration.md#errors).
 - A profile's `mcpPresets` resolve after the global and project presets merge, so a project preset that replaces a global one can make a global profile that names it invalid.
 - When the replaced server's tools registered earlier in the session, Pi can treat their names as taken and name the preset server's tools with a hash at the end, such as `mcp__my_db__ping_8e6b330c`; see [MCP tools](#mcp-tools). A `*` pattern such as `mcp__my_db__*` still matches them.
 - Two active presets never have servers whose names are the same or differ only in `-` and `_`. `/mcp-presets` refuses to turn on a preset that clashes with an active one, and names the active preset and the servers.

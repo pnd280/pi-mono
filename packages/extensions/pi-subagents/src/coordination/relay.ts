@@ -43,22 +43,19 @@ export class Relay {
     return new Promise((resolve, reject) => {
       const abort = () => {
         this.pending.delete(requestId);
-        signal?.removeEventListener("abort", abort);
+        dispose();
         this.release(requestId, owner);
         reject(new Error("Cancelled by turn abort"));
       };
 
-      this.pending.set(requestId, {
-        resolve,
-        reject,
-        dispose: () => signal?.removeEventListener("abort", abort)
-      });
+      const dispose = () => signal?.removeEventListener("abort", abort);
+      this.pending.set(requestId, { resolve, reject, dispose });
       signal?.addEventListener("abort", abort, { once: true });
 
       try {
         this.host.send({ kind: "slot-request", request_id: requestId, owner });
       } catch (error) {
-        this.pending.get(requestId)?.dispose();
+        dispose();
         this.pending.delete(requestId);
         reject(error);
       }
@@ -76,13 +73,12 @@ export class Relay {
     const taskId = record.task_id;
     const pending = this.updates.get(taskId);
 
-    if (urgency === "debounced") {
-      if (pending) {
-        pending.record = record;
-
-        return;
-      }
-
+    if (urgency !== "debounced") {
+      clearTimeout(pending?.timer);
+      this.updates.delete(taskId);
+      this.sendRecord(record);
+    } else if (pending) pending.record = record;
+    else {
       const update = {
         record,
         timer: setTimeout(() => {
@@ -91,13 +87,7 @@ export class Relay {
         }, UPDATE_DEBOUNCE_MS)
       };
       this.updates.set(taskId, update);
-
-      return;
     }
-
-    clearTimeout(pending?.timer);
-    this.updates.delete(taskId);
-    this.sendRecord(record);
   }
 
   private sendRecord(record: TaskRecord): void {
@@ -124,12 +114,13 @@ export class Relay {
     } else if (message.kind === "slot-release") {
       const request = this.requests.get(message.request_id);
       if (request?.child !== child || request.owner !== message.owner) return;
-      this.requests.delete(message.request_id);
       this.free(message.request_id, request);
     }
   }
 
   private free(requestId: string, request: SlotRequest): void {
+    if (this.requests.get(requestId) !== request) return;
+    this.requests.delete(requestId);
     if (this.host.self !== undefined) this.release(requestId, request.owner);
     else request.release?.();
   }
@@ -139,21 +130,15 @@ export class Relay {
     const release = this.capacity.tryAcquire();
     if (release) request.release = release;
     else this.requests.delete(requestId);
-    const reply: SlotReply = {
-      request_id: requestId,
-      owner,
-      granted: !!release,
-      ...(!release
-        ? {
-            error: `capacity reached (${this.limits.maxConcurrent} subagents running); do the work yourself`
-          }
-        : {})
-    };
-    void this.host.reply(child, reply).catch(() => {
-      if (this.requests.get(requestId) !== request) return;
-      this.requests.delete(requestId);
-      this.free(requestId, request);
-    });
+    const reply: SlotReply = release
+      ? { request_id: requestId, owner, granted: true }
+      : {
+          request_id: requestId,
+          owner,
+          granted: false,
+          error: `capacity reached (${this.limits.maxConcurrent} subagents running); do the work yourself`
+        };
+    void this.host.reply(child, reply).catch(() => this.free(requestId, request));
   }
 
   async reply(message: SlotReply): Promise<void> {
@@ -202,7 +187,6 @@ export class Relay {
   exited(taskId: string): void {
     for (const [id, request] of this.requests) {
       if (request.child !== taskId && !this.tree.belongsTo(taskId, request.owner)) continue;
-      this.requests.delete(id);
       this.free(id, request);
     }
   }

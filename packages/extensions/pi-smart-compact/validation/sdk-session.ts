@@ -1,19 +1,20 @@
-import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
+import { fauxAssistantMessage, type Api, type Model } from "@earendil-works/pi-ai";
 import {
   createAgentSessionFromServices,
+  createAgentSessionRuntime,
   createAgentSessionServices,
   ModelRuntime,
   SessionManager,
   SettingsManager,
-  type AgentSession,
   type ExtensionAPI
 } from "@earendil-works/pi-coding-agent";
-import { createValidationWorkspace, isolateEnvironment } from "@pi-mono/libs/validation/pi-process";
-import { expect, vi } from "vite-plus/test";
+import { createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
+import { Type } from "typebox";
+import { expect, onTestFinished } from "vite-plus/test";
 
-export async function sdkSessionServices({
+async function sdkSessionServices({
   cwd,
   agentDir,
   factories,
@@ -54,60 +55,101 @@ export async function sdkSessionServices({
   return services;
 }
 
-export async function sdkSessionFixture(factories: ((pi: ExtensionAPI) => void)[]) {
-  const directory = await createValidationWorkspace("pi-smart-compact-sdk-");
-  const cwd = join(directory, "work");
-  const agentDir = join(directory, "agent");
-  isolateEnvironment(directory);
-  let session: AgentSession | undefined;
-  const errors: unknown[] = [];
+export function sdkRuntime({
+  cwd,
+  agentDir,
+  factories,
+  settings,
+  model,
+  thinkingLevel
+}: {
+  cwd: string;
+  agentDir: string;
+  factories: ((pi: ExtensionAPI) => void)[];
+  settings: Parameters<typeof SettingsManager.inMemory>[0];
+  model: Model<Api>;
+  thinkingLevel: "off" | "high";
+}) {
+  return createAgentSessionRuntime(
+    async ({ cwd: sessionCwd, sessionManager, sessionStartEvent }) => {
+      const services = await sdkSessionServices({
+        cwd: sessionCwd,
+        agentDir,
+        factories,
+        settingsManager: SettingsManager.inMemory(settings)
+      });
 
-  const dispose = async () => {
+      return {
+        ...(await createAgentSessionFromServices({
+          services,
+          sessionManager,
+          model,
+          thinkingLevel,
+          ...(sessionStartEvent ? { sessionStartEvent } : {})
+        })),
+        services,
+        diagnostics: services.diagnostics
+      };
+    },
+    { cwd, agentDir, sessionManager: SessionManager.inMemory(cwd) }
+  );
+}
+
+export function registerWorkTool(pi: ExtensionAPI, text: () => string) {
+  pi.registerTool({
+    name: "fixture_work",
+    label: "Fixture work",
+    description: "Offline fixture",
+    parameters: Type.Object({}),
+    async execute() {
+      return { content: [{ type: "text", text: text() }], details: undefined };
+    }
+  });
+}
+
+export function seedHistory(manager: SessionManager, payload: string) {
+  manager.appendMessage({ role: "user", content: payload.repeat(1000), timestamp: Date.now() });
+  manager.appendMessage(fauxAssistantMessage("Finished work."));
+  manager.appendMessage({
+    role: "user",
+    content: "CURRENT_REQUEST ".repeat(100),
+    timestamp: Date.now()
+  });
+}
+
+export async function sdkSessionFixture(factories: ((pi: ExtensionAPI) => void)[]) {
+  const { cwd, agentDir } = await createSdkWorkspace("pi-smart-compact-sdk-");
+  const errors: unknown[] = [];
+  const services = await sdkSessionServices({
+    cwd,
+    agentDir,
+    factories,
+    settingsManager: SettingsManager.inMemory({
+      compaction: { enabled: false },
+      retry: { enabled: false }
+    })
+  });
+  const { session } = await createAgentSessionFromServices({
+    services,
+    sessionManager: SessionManager.inMemory(cwd)
+  });
+  onTestFinished(async () => {
     try {
-      await session?.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+      await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
     } finally {
-      try {
-        session?.dispose();
-      } finally {
-        vi.unstubAllEnvs();
-        await rm(directory, { recursive: true, force: true });
-      }
+      session.dispose();
     }
 
     expect(errors).toEqual([]);
+  });
+
+  return {
+    session,
+    agentDir,
+    cwd,
+    async bind() {
+      await session.bindExtensions({ mode: "print", onError: (error) => errors.push(error) });
+      expect(errors).toEqual([]);
+    }
   };
-
-  try {
-    const services = await sdkSessionServices({
-      cwd,
-      agentDir,
-      factories,
-      settingsManager: SettingsManager.inMemory({
-        compaction: { enabled: false },
-        retry: { enabled: false }
-      })
-    });
-    ({ session } = await createAgentSessionFromServices({
-      services,
-      sessionManager: SessionManager.inMemory(cwd)
-    }));
-    const activeSession = session;
-
-    return {
-      session: activeSession,
-      agentDir,
-      cwd,
-      async bind() {
-        await activeSession.bindExtensions({
-          mode: "print",
-          onError: (error) => errors.push(error)
-        });
-        expect(errors).toEqual([]);
-      },
-      dispose
-    };
-  } catch (error) {
-    await dispose();
-    throw error;
-  }
 }

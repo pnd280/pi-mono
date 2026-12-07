@@ -4,10 +4,10 @@ import { mkdir, mkdtemp, open, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { vi } from "vite-plus/test";
+import { onTestFinished, vi } from "vite-plus/test";
 
 import { PromptManager, type ManagerPorts } from "./manager.ts";
-import type { Collection, Document, Snapshot, StoredEntry } from "./model.ts";
+import type { Document, Snapshot, StoredEntry } from "./model.ts";
 import type { WriteScope } from "./private-files/index.ts";
 import { readCollection } from "./storage/collection.ts";
 import { FileRepository } from "./storage/repository.ts";
@@ -17,8 +17,7 @@ export const recordedAt = "2026-01-01T12:00:00.000Z";
 export const documentedLimits = {
   draftText: 256 * 1024,
   draftCount: 1000,
-  draftFile: 16 * 1024 * 1024,
-  read: 64 * 1024 * 1024
+  draftFile: 16 * 1024 * 1024
 } as const;
 
 export async function failTemporaryClose(): Promise<void> {
@@ -46,12 +45,19 @@ export function encode(document: Document): string {
   return JSON.stringify(document, null, 2) + "\n";
 }
 
-export function collection(entries: StoredEntry[] = [], kind: Collection = "drafts"): Snapshot {
+export function collection(entries: StoredEntry[]): Snapshot {
   return readCollection({
-    collection: kind,
+    collection: "drafts",
     cwd: "/fixture",
     raw: Buffer.from(encode({ version: 1, cwd: "/fixture", entries }))
   });
+}
+
+export async function temporaryDirectory(prefix: string): Promise<string> {
+  const directory = await mkdtemp(join(tmpdir(), prefix));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+
+  return directory;
 }
 
 export function session(): WriteScope {
@@ -82,27 +88,17 @@ export async function workspace() {
   }
 }
 
-export function managerFixture(overrides: Partial<ManagerPorts> = {}) {
-  let text = "draft";
+export function managerFixture(ports: Pick<ManagerPorts, "repository"> & Partial<ManagerPorts>) {
   const notices: string[] = [];
   const manager = new PromptManager({
-    repository: {
-      read: async () => collection(),
-      mutate: async () => ({ status: "committed", snapshot: collection(), warnings: [] })
-    },
-    editor: {
-      read: () => text,
-      write: (next) => {
-        text = next;
-      }
-    },
+    editor: { read: () => "draft", write: () => {} },
     copy: async () => {},
     notify: (message) => {
       notices.push(message);
     },
     open: async () => {},
     now: () => new Date(recordedAt),
-    ...overrides
+    ...ports
   });
 
   return { manager, notices };

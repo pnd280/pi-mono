@@ -103,21 +103,20 @@ function gap(left: Item | undefined, right: Item): number {
 
 function wrap(items: Item[], width: number): Item[][] {
   const rows: Item[][] = [];
-  let current: Item[] = [];
   let used = 0;
 
   for (const item of items) {
-    if (current.length && used + gap(current.at(-1), item) + item.width > width) {
-      rows.push(current);
-      current = [];
-      used = 0;
+    const current = rows.at(-1);
+    const next = current ? used + gap(current.at(-1), item) + item.width : Infinity;
+
+    if (current && next <= width) {
+      current.push(item);
+      used = next;
+    } else {
+      rows.push([item]);
+      used = item.width;
     }
-
-    used += gap(current.at(-1), item) + item.width;
-    current.push(item);
   }
-
-  if (current.length) rows.push(current);
 
   return rows;
 }
@@ -140,14 +139,11 @@ function compose(
   );
   const spare = hasFlex ? Math.max(0, width - needed) : 0;
   let x = items[0]?.group === 1 ? spare : 0;
-  const cells: Cell[] = [];
-  const positions = items.map((item, index) => {
+  const placed = items.map((item, index) => {
     const previous = items[index - 1];
-    const spacing = gap(previous, item);
     if (previous && previous.group !== item.group) x += spare;
-    x += spacing;
-    const position = x;
-    cells.push({
+    x += gap(previous, item);
+    const cell: Cell = {
       component: item.component,
       x,
       y: top(item),
@@ -155,16 +151,17 @@ function compose(
       height: item.lines.length,
       renderWidth: width,
       images: item.images
-    });
+    };
     x += item.width;
 
-    return { item, position, spacing };
+    return { item, cell };
   });
+  const cells = placed.map(({ cell }) => cell);
   if (items[0]?.images) return { lines: items[0].lines, cells };
   const lines = Array.from({ length: height }, (_, y) => {
     let line = "";
 
-    positions.forEach(({ item, position, spacing }, index) => {
+    placed.forEach(({ item, cell }, index) => {
       const previous = items[index - 1];
       const current = truncateToWidth(lineAt(item, y), item.width, "");
       const bullet =
@@ -173,11 +170,8 @@ function compose(
         item.bullet &&
         content(lineAt(previous, y)) &&
         content(current);
-      const padding = Math.max(0, position - visibleWidth(line));
-      line +=
-        bullet && spacing === 3
-          ? " ".repeat(Math.max(0, padding - 3)) + separator
-          : " ".repeat(padding);
+      const padding = Math.max(0, cell.x - visibleWidth(line));
+      line += bullet ? " ".repeat(Math.max(0, padding - 3)) + separator : " ".repeat(padding);
       line += current + "\x1b[0m\x1b]8;;\x07";
     });
 

@@ -1,4 +1,4 @@
-export type { AtomicWriteWarning, WriteHooks } from "./atomic.ts";
+export type { WriteHooks } from "./atomic.ts";
 
 export { LockTimeoutError, PrivateFileError, ReadLimitError } from "./errors.ts";
 

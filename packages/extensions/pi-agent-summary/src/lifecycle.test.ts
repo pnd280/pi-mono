@@ -8,12 +8,11 @@ import type { AgentSession, ExtensionAPI } from "@earendil-works/pi-coding-agent
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
 import { hostFixture } from "@pi-mono/libs/validation/interactive-host";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import { counterChannel } from "./counters.ts";
 import agentSummary from "./index.ts";
-import { milestoneChannel } from "./milestones.ts";
-import { summaryEntryType } from "./summary.ts";
+import { milestoneChannel, summaryEntryType } from "./summary.ts";
 
 const summaries = (session: AgentSession) =>
   session.sessionManager
@@ -22,8 +21,19 @@ const summaries = (session: AgentSession) =>
       entry.type === "custom" && entry.customType === summaryEntryType ? [entry.data] : []
     );
 
+async function offlineModel(session: AgentSession) {
+  const faux = fauxProvider({ provider: "summary-offline", models: [{ id: "offline" }] });
+  session.modelRuntime.registerNativeProvider(faux.provider);
+  await session.setModel(faux.getModel());
+
+  return faux;
+}
+
 it("saves one summary per settled run, also when quit cancels it, and none for a run that starts during shutdown", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   let helper: ExtensionAPI | undefined;
   let duringShutdown: (() => Promise<void>) | undefined;
   let settledRuns = 0;
@@ -82,9 +92,7 @@ it("saves one summary per settled run, also when quit cancels it, and none for a
 
   try {
     await fixture.bind();
-    const faux = fauxProvider({ provider: "summary-lifecycle", models: [{ id: "offline" }] });
-    session.modelRuntime.registerNativeProvider(faux.provider);
-    await session.setModel(faux.getModel());
+    const faux = await offlineModel(session);
     session.setThinkingLevel("off");
     session.settingsManager.applyOverrides({ retry: { baseDelayMs: 1 } });
 
@@ -149,10 +157,7 @@ it("saves one summary per settled run, also when quit cancels it, and none for a
     expect(summaries(session)).toHaveLength(3);
 
     const last = held();
-    faux.setResponses([
-      fauxAssistantMessage(fauxToolCall("write", { path: "last.txt", content: "last\n" })),
-      last.response
-    ]);
+    faux.setResponses([last.response]);
     void start("Cancelled run");
     await last.entered();
     expect(vi.getTimerCount()).toBe(1);
@@ -167,24 +172,48 @@ it("saves one summary per settled run, also when quit cancels it, and none for a
     } finally {
       for (const release of releases) release();
       await Promise.all(settlements);
-      vi.useRealTimers();
     }
   }
 });
 
 it("saves the summary of a settled run in RPC mode", async () => {
   const fixture = await hostFixture([agentSummary]);
+  onTestFinished(() => fixture.dispose());
   const { session } = fixture;
-
-  try {
-    await session.bindExtensions({ mode: "rpc" });
-    const faux = fauxProvider({ provider: "summary-rpc", models: [{ id: "offline" }] });
-    session.modelRuntime.registerNativeProvider(faux.provider);
-    await session.setModel(faux.getModel());
-    faux.setResponses([fauxAssistantMessage("RPC response")]);
-    await session.prompt("RPC run");
-    expect(summaries(session)).toHaveLength(1);
-  } finally {
-    await fixture.dispose();
-  }
+  await session.bindExtensions({ mode: "rpc" });
+  const faux = await offlineModel(session);
+  faux.setResponses([fauxAssistantMessage("RPC response")]);
+  await session.prompt("RPC run");
+  expect(summaries(session)).toHaveLength(1);
 });
+
+it.each(["session_start", "session_shutdown"] as const)(
+  "discards the active run and stops its timer on %s",
+  async (type) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const fixture = await hostFixture([agentSummary]);
+    onTestFinished(() => fixture.dispose());
+    const { session } = fixture;
+    const runner = session.extensionRunner;
+    await fixture.bind();
+    await runner.emit({ type: "agent_start" });
+    await runner.emit({
+      type: "tool_execution_start",
+      toolName: "bash",
+      toolCallId: "before-reset",
+      args: {}
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    await runner.emit({ type, reason: "new" });
+    expect(vi.getTimerCount()).toBe(0);
+    await runner.emit({ type: "agent_start" });
+    await runner.emit({ type: "agent_settled", aborted: false });
+    expect(summaries(session)).toEqual(
+      type === "session_shutdown" ? [] : [expect.objectContaining({ bashCalls: 0 })]
+    );
+    expect(vi.getTimerCount()).toBe(0);
+  }
+);

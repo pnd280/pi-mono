@@ -9,8 +9,6 @@ With the rules of the [example configuration](#configuration) and the docs colla
 + Pi documentation (read only for questions about the agent, its SDK, extensions, themes, skills, or TUI):
 ```
 
-With the docs collapse on, the rewritten lines reach the docs file instead, and the section holds one line that points to the file.
-
 ## Usage
 
 Pi builds its system prompt from named sections, and each rule rewrites the sections that it lists.
@@ -99,7 +97,7 @@ This example shows every field. It turns on the docs collapse, and rewrites two 
 - An invalid global section or a global `settings.json` that the extension can't read disables both the rules and the docs collapse, with one warning.
 - An invalid `piDocsCollapse` in either scope, or an invalid or unreadable project section, turns the docs collapse off with one warning, and leaves valid global rules on. A project's invalid value never falls back to the global one.
 - When the docs file can't be written, for example because another user owns a file with that name, the extension shows one warning and turns the docs collapse off for the session. The request keeps Pi's documentation section.
-- On Linux and macOS, the extension creates the docs file readable by your user only. Sessions with different rules that share a file name rewrite it in turn, so a model can read the other session's wording.
+- Sessions with different rules that share a docs file name rewrite the file in turn, so a model can read the other session's wording.
 - No live request has verified that Anthropic accepts the rewritten example prompt.
 
 ## Docs

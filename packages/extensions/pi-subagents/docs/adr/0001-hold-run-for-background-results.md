@@ -8,18 +8,14 @@ Results still pending when the `agent_end` wait ends remain in the delivery comp
 
 ## Considered options
 
-| Option                                | Assessment                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Wait only in `agent_before_settle`    | This was the earlier design for children and print or JSON modes. `ctx.signal` is `undefined` at that point, and no public event reports an abort, so a top-level wait could not end on **Esc**. It remains the wait for children and print or JSON supervisors after a final error or `length` stop that Pi does not recover. |
-| Wait in `turn_end`                    | It also has a live signal, but it fires after every turn, so choosing the right turn needs more checks.                                                                                                                                                                                                                        |
-| Keep `wakeIdle()` only                | It still delivers results that arrive after an abort or while idle.                                                                                                                                                                                                                                                            |
-| Detect **Esc** through terminal input | It observes only one source of abort and duplicates Pi's input handling.                                                                                                                                                                                                                                                       |
+- Waiting only in `agent_before_settle` was the earlier design for children and print or JSON modes. `ctx.signal` is `undefined` at that point, and no public event reports an abort, so a top-level wait could not end on **Esc**. It remains the wait for children and print or JSON supervisors after a final error or `length` stop that Pi does not recover.
+- Waiting in `turn_end` also has a live signal, but it fires after every turn, so choosing the right turn needs more checks.
+- `wakeIdle()` is no longer the only path; it still delivers results that arrive after an abort or while idle.
+- Detecting **Esc** through terminal input observes only one source of abort and duplicates Pi's input handling.
 
 ## Consequences
 
-- Pi has no event for queued input, so the wait checks `ctx.hasPendingMessages()` every 250 ms.
-- The wait is skipped for failed, aborted, and length-truncated replies, so Pi's retry and recovery run first.
-- Busy time includes the wait, and commands that need an idle session are blocked until it ends.
+- Pi has no event for queued input, so the wait checks `ctx.hasPendingMessages()` every 250 ms. The [waiting rules](../background-results.md#waiting-for-background-results) give the skipped replies and the busy time.
 - After an abort, the supervisor settles while tasks run, and N tasks can cause up to N later model requests.
 - `subagent_abort` drops the task's cancelled result for the calling supervisor, because its model already has the confirmation. If the task finished before cancellation, the call reports that it is inactive and preserves the actual result.
 - Descendant aborts use an acknowledged control request. The owning supervisor confirms the outcome or returns its error, and the cancellation reason reaches the child unchanged.

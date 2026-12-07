@@ -2,7 +2,7 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
 
-This package tests collection formats, retention and recovery, activation, clipboard helper transport, privacy of its notifications, and its [private-file protocols](../src/private-files/README.md), while libs owns the shared browser.
+This package tests collection formats, retention and recovery, activation, clipboard helper transport, privacy of its notifications, and its [private-file protocols](../src/private-files/README.md), while libs owns the shared browser. The tests use temporary directories and captured clipboard input, never your settings, collections, or clipboard.
 
 ## Must not regress
 

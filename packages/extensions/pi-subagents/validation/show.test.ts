@@ -9,8 +9,7 @@ import { z } from "zod";
 
 import { END_ENTRY, SESSION_MAX_BYTES } from "../src/constants.ts";
 import { detailsSchema } from "../src/details.ts";
-import { isResult, release, taskList, withFixture } from "./fixture.ts";
-import { fixtureProcesses } from "./processes.ts";
+import { findTask, isResult, release, taskList, waitForCommand, withFixture } from "./fixture.ts";
 import { PADDED_PROMPT_BYTES } from "./provider.ts";
 
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
@@ -37,6 +36,27 @@ test("pages tool summaries on the selected ancestry once without modifying the c
       expect(notification.notifyType).toBe("info");
 
       return pageSchema.parse(JSON.parse(notification.message));
+    };
+
+    const walk = async (start: string, exact: boolean) => {
+      const items = [];
+      let cursor = start;
+      let more: boolean | undefined = true;
+
+      for (let index = 0; more && index < 10; index++) {
+        const page = await show(`--since ${cursor} --limit 1`);
+
+        if (exact) {
+          expect(page.items).toHaveLength(1);
+          expect(page.cursor).not.toBeNull();
+          expect(page.cursor).not.toBe(cursor);
+        } else expect(page.items.length).toBeLessThanOrEqual(1);
+        items.push(...page.items);
+        cursor = page.cursor!;
+        more = page.more;
+      }
+
+      return { items, cursor, more };
     };
 
     await expect
@@ -77,24 +97,13 @@ test("pages tool summaries on the selected ancestry once without modifying the c
     const later = await show(`--since ${early.cursor}`);
     expect([...early.items, ...later.items]).toEqual(completed.items);
     expect(later.more).toBe(false);
-    let pageCursor = parseSessionEntries(await readFile(file, "utf8")).find(
-      (entry) => entry.type !== "session"
-    )!.id;
-    const pages = [];
-    let more: boolean | undefined = true;
-
-    for (let index = 0; more && index < 10; index++) {
-      const page = await show(`--since ${pageCursor} --limit 1`);
-      expect(page.items).toHaveLength(1);
-      expect(page.cursor).not.toBeNull();
-      expect(page.cursor).not.toBe(pageCursor);
-      pages.push(...page.items);
-      pageCursor = page.cursor!;
-      more = page.more;
-    }
-
-    expect(more).toBe(false);
-    expect(pages).toEqual(completed.items);
+    const pages = await walk(
+      parseSessionEntries(await readFile(file, "utf8")).find((entry) => entry.type !== "session")!
+        .id,
+      true
+    );
+    expect(pages.more).toBe(false);
+    expect(pages.items).toEqual(completed.items);
 
     await host.prompt(`digest-compact ${id}`);
     const compacted = await show();
@@ -123,17 +132,7 @@ test("pages tool summaries on the selected ancestry once without modifying the c
     const task = (await taskList(host))[0]!;
     const before = await readFile(task.session_file, "utf8");
     const entries = parseSessionEntries(before).filter((entry) => entry.type !== "session");
-    const first = entries[0]!;
-    let cursor = first.id;
-    const seen = [];
-
-    for (let index = 0; index < 10; index++) {
-      const page = await show(`--since ${cursor} --limit 1`);
-      expect(page.items.length).toBeLessThanOrEqual(1);
-      seen.push(...page.items);
-      cursor = page.cursor!;
-      if (!page.more) break;
-    }
+    const { items: seen, cursor } = await walk(entries[0]!.id, false);
 
     expect(seen).toEqual([
       ...completed.items,
@@ -162,19 +161,13 @@ test("pages tool summaries on the selected ancestry once without modifying the c
 
     await host.reply("background-abort-tool");
     const aborting = detailsSchema.parse((await host.results()).at(-1)!.details).task_id!;
-    await expect
-      .poll(async () => (await fixtureProcesses(directory)).map(({ command }) => command), {
-        timeout: STEP_TIMEOUT_MS
-      })
-      .toContainEqual(expect.stringContaining("sleep 600"));
+    await waitForCommand(directory, (command) => command.includes("sleep 600"));
     await host.command(`abort ${aborting}`);
-    const abortedTask = async () =>
-      (await taskList(host)).find((item) => item.task_id === aborting)!;
     await expect
-      .poll(async () => (await abortedTask()).state, { timeout: STEP_TIMEOUT_MS })
+      .poll(async () => (await findTask(host, aborting))?.state, { timeout: STEP_TIMEOUT_MS })
       .toBe("inactive");
     const assistants = parseSessionEntries(
-      await readFile((await abortedTask()).session_file, "utf8")
+      await readFile((await findTask(host, aborting))!.session_file, "utf8")
     ).flatMap((entry) =>
       entry.type === "message" && entry.message.role === "assistant"
         ? [{ id: entry.id, message: entry.message }]

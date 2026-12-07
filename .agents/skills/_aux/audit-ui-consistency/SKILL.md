@@ -12,15 +12,13 @@ Compare equivalent concepts while preserving justified contextual differences. A
 
 ### 1. Map comparable surfaces
 
-Inspect staged, unstaged, and untracked work to preserve unrelated changes. Inventory journeys across commands and completions, browsers, details and previews, widgets, working messages, tool cards, notifications, settings, and recovery. Record owners, entry points, modes, states, and comparable surfaces.
+Inspect staged, unstaged, and untracked work to preserve unrelated changes. Inventory journeys across commands and completions, browsers, details and previews, widgets, working messages, tool cards, notifications, settings, and recovery. For every in-scope journey, record its owner, entry points, modes, states, and comparable surfaces; record material exclusions.
 
-Establish documented contracts and conventions. For host-dependent comparisons, first follow the [installed Pi references](../../../../docs/agents/pi-docs.md). Trace rendering, text, theme, input, and state through shared components and host integration.
-
-Complete when: every in-scope journey has its owner, contract, and comparison surfaces identified, with material exclusions recorded.
+Establish each journey's documented contracts and conventions. For host-dependent comparisons, first follow the [installed Pi references](../../../../docs/agents/pi-docs.md). Trace rendering, text, theme, input, and state through shared components and host integration.
 
 ### 2. Verify comparisons
 
-Read each reference whose conditions apply, including overlapping categories.
+Read each reference whose conditions apply, including overlapping categories, and account for all of its checks.
 
 | Category                                                                     | Read when comparing                                                       |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -37,13 +35,11 @@ Read each reference whose conditions apply, including overlapping categories.
 | [Colour semantics](references/color-semantics.md)                            | Theme roles, selection styling, or severity colours.                      |
 | [Semantic and visual hierarchy](references/semantic-and-visual-hierarchy.md) | Reading order, emphasis, grouping, relationships, or constrained layouts. |
 
-1. Read paired implementations, consumers, tests, and docs, and compare exact strings, tokens, layout, or behaviour side by side under equivalent conditions.
+1. Read paired implementations, consumers, tests, and docs, and compare exact strings, tokens, layout, or behaviour side by side under equivalent conditions. Give each candidate paired evidence and reproduction conditions, or an explicit evidence gap.
 2. Resolve material static uncertainty with focused offline probes, preferably existing fixtures. Select relevant transitions, failures, modes, sizes, themes, content, and bindings for the candidate rather than testing every combination.
 3. Verify host paging, focus, clipping, themes, other visual uncertainty, and host or terminal input routing in real terminals. If unavailable, record the limit; source inspection is not visual confirmation, and headless input cannot establish host or terminal interception.
 
 Keep probes non-destructive with disposable state. Never use private prompts, live clipboards, real credentials, or paid requests merely for examples.
-
-Complete when: all applicable category checks are accounted for, and each candidate has paired evidence and reproduction conditions or an explicit evidence gap.
 
 ### 3. Classify findings
 
@@ -54,20 +50,14 @@ Complete when: all applicable category checks are accounted for, and each candid
 | Intentional variation   | Distinct roles, constraints, or documented behaviour justify differences. Retain significant examples.          |
 | Unresolved              | Missing evidence prevents confirming the candidate.                                                             |
 
-Prioritise misrepresented state or effects, hidden recovery, and unusable controls over cosmetics.
+Classify every candidate with supporting evidence or the missing evidence named. Prioritise misrepresented state or effects, hidden recovery, and unusable controls over cosmetics.
 
-Record each actionable finding with one cause per finding: category, classification, priority, `path:line` references, surfaces, reproduction conditions, paired examples, user consequence, proposed rule (label undocumented rules as recommendations), and evidence (distinguishing source, headless, and terminal checks, plus any missing checks or uncertainty).
-
-Complete when: every candidate is classified with supporting evidence or missing evidence named. For audit-only work, proceed to reporting.
+Record each actionable finding with one cause per finding: category, classification, priority, `path:line` references, surfaces, reproduction conditions, paired examples, user consequence, proposed rule (label undocumented rules as recommendations), and evidence (distinguishing source, headless, and terminal checks, plus any missing checks or uncertainty). For audit-only work, proceed to reporting.
 
 ### 4. Apply requested changes
 
-Apply the authorised changes.
-
-Complete when: all authorised changes and their consumers are updated. Report blocked changes as incomplete.
+Apply the authorised changes and update their consumers. Report blocked changes as incomplete.
 
 ### 5. Report
 
-Report findings or changes, scope, important keep-as-is cases, remaining uncertainty, and unfinished work.
-
-Complete when: the report accounts for the full scope and all evidence limits; implementation is complete only when required checks pass.
+Report findings or changes, scope, important keep-as-is cases, remaining uncertainty, and unfinished work. Account for the full scope and all evidence limits; implementation is complete only when required checks pass.

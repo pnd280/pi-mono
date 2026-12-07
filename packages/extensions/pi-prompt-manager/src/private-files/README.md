@@ -23,42 +23,13 @@ More detail:
 ## Usage
 
 ```ts
-import { join } from "node:path";
-
-import {
-  PrivateFileTransactions,
-  WriteLifetime,
-  boundedRead,
-  privateScopedDirectory
-} from "./private-files/index.ts";
-
-const maxBytes = 1024 * 1024;
-const transactions = new PrivateFileTransactions();
-const lifetime = new WriteLifetime();
-const path = async () => {
-  const scope = await privateScopedDirectory({
-    root: agentDir,
-    namespace: "pi-prompt-manager",
-    key
-  });
-  return join(scope, "records.json");
-};
+import { boundedRead } from "./private-files/index.ts";
 
 // Buffer, or undefined when the file is missing. Validate it before use.
-const raw = await boundedRead(await path(), maxBytes);
-
-// "committed", "unchanged", or "failed", with cleanup errors reported separately.
-const result = await transactions.run("records", {
-  path,
-  scope: lifetime,
-  maxReadBytes: maxBytes,
-  timeoutMs: 2000,
-  update: (current) => ({ status: "replace", content: addRecord(current), value: undefined })
-});
-
-// On shutdown: abort, then wait for started atomic writes and their lock cleanup. Await outstanding run() promises to finish other lock cleanup.
-await lifetime.dispose();
+const raw = await boundedRead(path, 1024 * 1024);
 ```
+
+The [repository](../storage/repository.ts) is the complete example of a `PrivateFileTransactions` setup; [serialised transactions](transactions.md#serialised-transactions) gives the parameters, the `committed`, `unchanged`, and `failed` results, and shutdown with `WriteLifetime`.
 
 ## Caller responsibilities
 

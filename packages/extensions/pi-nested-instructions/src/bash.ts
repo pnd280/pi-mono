@@ -37,7 +37,12 @@ type CommandSpec = {
 };
 
 const names = (list: string): readonly string[] => list.split(" ");
-const programOptions = { scripts: names("e regexp expression"), scriptFiles: names("f file") };
+const programOptions = {
+  scripts: names("e regexp expression"),
+  scriptFiles: names("f file"),
+  patternFirst: true,
+  reads: true
+};
 
 const commands: Record<string, CommandSpec> = {
   cat: {
@@ -73,9 +78,7 @@ const commands: Record<string, CommandSpec> = {
     flags: names(
       "n i v r R E F P w x o h H l L c q s a I z Z line-number ignore-case invert-match recursive extended-regexp fixed-strings perl-regexp word-regexp only-matching with-filename no-filename files-with-matches files-without-match count quiet color colour"
     ),
-    listing: names("l L c q files-with-matches files-without-match count quiet"),
-    patternFirst: true,
-    reads: true
+    listing: names("l L c q files-with-matches files-without-match count quiet")
   },
   rg: {
     ...programOptions,
@@ -87,9 +90,7 @@ const commands: Record<string, CommandSpec> = {
     ),
     globs: names("g glob iglob"),
     listing: names("files l c q files-with-matches files-without-match count count-matches quiet"),
-    filesOnly: names("files"),
-    patternFirst: true,
-    reads: true
+    filesOnly: names("files")
   },
   fd: {
     values: names("t e E d j type extension exclude max-depth min-depth threads color"),
@@ -101,11 +102,9 @@ const commands: Record<string, CommandSpec> = {
   },
   sed: {
     ...programOptions,
-    flags: names("n E r s u z quiet silent regexp-extended separate unbuffered null-data"),
-    patternFirst: true,
-    reads: true
+    flags: names("n E r s u z quiet silent regexp-extended separate unbuffered null-data")
   },
-  awk: { ...programOptions, values: names("v F"), patternFirst: true, reads: true }
+  awk: { ...programOptions, values: names("v F") }
 };
 
 const fileRedirects: ReadonlySet<Redirection["operator"]> = new Set(["<", ">", ">>", "<&", ">&"]);
@@ -213,10 +212,7 @@ function wordHint(word: Word, cwd: string): PathHint {
   };
 }
 
-function optionKind(
-  spec: CommandSpec,
-  key: string
-): "script" | "script-file" | "value" | "flag" | undefined {
+function optionKind(spec: CommandSpec, key: string) {
   if (spec.scriptFiles?.includes(key)) return "script-file";
   if (spec.scripts?.includes(key)) return "script";
   if (spec.values?.includes(key)) return "value";

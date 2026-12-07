@@ -2,11 +2,7 @@
 
 [pi-tool-display](../README.md) · [Renderer integration](renderers.md)
 
-Extension authors define a [display adapter](../GLOSSARY.md#interpretation) to interpret one tool's arguments and results. A resolver in this package selects it automatically for verified tools.
-
-- [Add an adapter](#add-an-adapter): automatic selection for a tool.
-- [Standalone integration](renderers.md#custom-adapters): attaching an adapter directly to a tool's renderer fields.
-- [Action wording](renderers.md#action-wording): choosing action wording.
+Extension authors define a [display adapter](../GLOSSARY.md#interpretation) to interpret one tool's arguments and results. A resolver in this package selects it automatically for verified tools. To attach an adapter directly to a tool's renderer fields instead, see [custom adapters](renderers.md#custom-adapters), which also covers action wording.
 
 ## Prohibited actions
 
@@ -42,7 +38,7 @@ Callbacks receive Pi's raw arguments when this validation fails, which includes 
 
 ### Failure handling
 
-Callbacks should return `undefined`, or reject through `supports`, rather than throw. A call whose validation fails keeps its [raw arguments](#callback-arguments), so `supports` can reject it and keep it generic. If a callback does throw:
+Callbacks should return `undefined`, or reject through `supports`, rather than throw. If a callback does throw:
 
 - Interpretation resolves all applicable metadata together, and a card is prepared again as a whole, so a call never mixes specialised and generic data. Standalone cards skip CLI-only fields; see [standalone callback failures](renderers.md#custom-adapters).
 - After any callback failure, the call stays generic while it keeps that adapter. It leaves its exploration group and uses generic summary counts, but keeps `omitFromSummary`.
@@ -62,10 +58,6 @@ The [pi-smart-compact adapter](../src/adapters/pi-smart-compact/README.md#compat
 Match verified provenance and the parameter structure the renderer needs: types, required fields, and object strictness where relevant. Do not fingerprint complete schemas or require numeric bounds, descriptions, or other details that provider-facing projection can omit or rewrite. Removing `minimum` from an integer coordinate, for example, must not disable its display adapter. Validate argument values and result shapes separately before specialised rendering.
 
 Build required schema fixtures through the registered tool's projection. Choose automated coverage through the [package testing guide](testing.md), and follow the matching [adapter validation](validation.md#adapter-validation) procedure.
-
-## Progress cards and actions
-
-Use the [progress and action callback contracts](renderers.md#progress-cards-and-actions) when adding task cards or host-dispatched actions. The [subagent adapter](../src/adapters/pi-subagents/README.md) demonstrates both.
 
 ## Summary items
 

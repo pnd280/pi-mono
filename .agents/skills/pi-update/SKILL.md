@@ -19,9 +19,7 @@ Follow the six stages in order. Audit and planning requests skip stages 4 and 5:
 3. Read every intervening changelog section and linked migration note. Fetch the current and target releases with the [release fetch](references/compatibility-checks.md#fetch-a-release); only `pi-coding-agent` ships `docs/`, and packages such as `pi-ai` and `pi-tui` ship no `CHANGELOG.md`, so read those changelogs from the GitHub tag with `gh`. Give subagents the fetched paths, and keep `.tmp/pi-releases/` until the session ends.
 4. Read relevant [Pi documentation](../../../docs/agents/pi-docs.md) fully and inspect examples, then declarations, exports, and implementation for unsettled contracts.
 5. Read every package's `docs/pi-compatibility.md` (including shared packages) and inventory Pi contracts across imports, events, provider streams, helpers, private hooks, manifests, settings, tests, launchers, and compatibility claims, following [shared consumers](../../../docs/agents/architecture.md#reuse-decision). Where a package has no compatibility guide, inspect its code and tests and report unverified contracts.
-6. Run baseline checks for affected areas to distinguish existing failures from regressions.
-
-Complete when: versions, release evidence, package coverage, shared consumers, and baseline results are recorded, with missing evidence or checks identified.
+6. Run baseline checks for affected areas to distinguish existing failures from regressions. Record versions, release evidence, package coverage, shared consumers, and baseline results, and identify missing evidence or checks.
 
 ### 2. Classify release changes
 
@@ -29,7 +27,7 @@ Review in both directions: map release changes to package contracts, and revisit
 
 Give each Pi-family package that the target introduces a disposition: whether extensions can import it at runtime, from the target's `docs/extensions.md#available-imports`, and whether to adopt it.
 
-For every package, record affected paths and consumers, old and target contracts, versioned evidence, and performed or proposed checks. Classify each result:
+For every package, record affected paths and consumers, old and target contracts, versioned evidence, and performed or proposed checks. Classify each result, and support the disposition of every package, new Pi-family package, and relevant release change with target-version evidence or a named evidence gap:
 
 | Classification     | Meaning                                                                                                    |
 | ------------------ | ---------------------------------------------------------------------------------------------------------- |
@@ -40,36 +38,28 @@ For every package, record affected paths and consumers, old and target contracts
 
 Keep target-specific results in the handoff. Reusable checklist changes belong to an authorised migration when contracts or limitations change.
 
-Complete when: every package, new Pi-family package, and relevant release change has a disposition supported by target-version evidence or a named evidence gap.
-
 ### 3. Resolve consequential decisions
 
-Pause material policy or significant user-visible choices, such as billable background requests, fallback and authentication, clipboard transports, security-sensitive shell behaviour, and persistent settings migrations. Explain old and new behaviour, affected features, consequences, options, and a recommendation. Continue independent authorised work; routine compatible substitutions need no further approval, and resolved decisions need no repeat approval.
+Pause material policy or significant user-visible choices, such as billable background requests, fallback and authentication, clipboard transports, security-sensitive shell behaviour, and persistent settings migrations. Explain old and new behaviour, affected features, consequences, options, and a recommendation. Continue independent authorised work; routine compatible substitutions need no further approval, and resolved decisions need no repeat approval. Resolve every consequential choice, or record it as blocking only the affected work.
 
-Personal-setting changes and validation with paid providers or real credentials require explicit authorisation. Report consequential cache defaults rather than silently changing them. Prior-release decisions do not authorise changes for another release.
-
-Complete when: every consequential choice is resolved or recorded as blocking only the affected work. For audit or planning requests, proceed to handoff with recommendations and unresolved choices, without applying changes.
+Personal-setting changes and validation with paid providers or real credentials require explicit authorisation. Report consequential cache defaults rather than silently changing them. Prior-release decisions do not authorise changes for another release. For audit or planning requests, proceed to handoff with recommendations and unresolved choices, without applying changes.
 
 ### 4. Apply the migration
 
 1. Use `vp update` under [dependency conventions](../../../docs/development.md#dependencies). Update the shared Pi [catalog](../../../pnpm-workspace.yaml) and [lockfile](../../../pnpm-lock.yaml); restore root `catalog:` references if the update replaces them with literals.
 2. In `minimumReleaseAgeExclude`, add Pi-family packages the target introduces and remove Pi-family names absent from the lockfile; preserve unrelated exclusions. Review transitive scope and verify installed, not merely declared, versions.
 3. Capture upgraded-dependency failures before adaptation, including [changed host fingerprints](references/compatibility-checks.md#host-fingerprints). Verify listed invariants under [testing conventions](../../../docs/agents/testing.md#coverage).
-4. Migrate runtime, shared consumers, helpers, providers, and launchers together. Use real offline Pi where stubs miss normalisation or authentication, such as an in-memory model runtime with a scripted provider.
+4. Migrate runtime, every affected consumer (including shared consumers), helpers, providers, launchers, and tests together. Use real offline Pi where stubs miss normalisation or authentication, such as an in-memory model runtime with a scripted provider.
 5. Update documentation and reusable compatibility checklists with target-version evidence. Keep historical external results and limitations version-qualified; local fixtures do not prove live-provider or external-adapter compatibility.
 
-Complete when: all authorised migrations, affected consumers, dependency records, tests, and documentation are updated. Record unresolved or blocked work rather than treating it as complete.
+Record unresolved or blocked work rather than treating it as complete.
 
 ### 5. Verify the result
 
 Follow [required verification](../../../docs/agents/verification.md). Start with [focused checks](../../../docs/development.md#focused-validation), fix migration failures, then run the documented workspace-wide checks and tests for the shared upgrade.
 
-Select behavioural checks from the affected [compatibility areas](references/compatibility-checks.md). Distinguish source, automated, terminal, and external evidence; report unavailable checks.
-
-Complete when: required checks pass, affected contracts and consumers have verification evidence, and unverified terminal, external, or platform behaviour is explicitly identified. Failed required checks leave the migration incomplete.
+Select behavioural checks from the affected [compatibility areas](references/compatibility-checks.md) so that every affected contract and consumer has verification evidence. Distinguish source, automated, terminal, and external evidence; report unavailable checks, and explicitly identify unverified terminal, external, or platform behaviour. Failed required checks leave the migration incomplete.
 
 ### 6. Hand off the result
 
-Report target and resolved versions, per-package dispositions, migrations and adoption opportunities, private hooks without a full public replacement and the Pi APIs they need, each consequential decision with its options and recommendation as stage 3 requires, personal-setting and upstream-default changes, red/green evidence, and [verification results](../../../docs/agents/verification.md). Separate completed work from proposed work and blockers.
-
-Complete when: the handoff accounts for every package, consequential decision, and evidence gap.
+Report target and resolved versions, dispositions for every package, migrations and adoption opportunities, private hooks without a full public replacement and the Pi APIs they need, each consequential decision with its options and recommendation as stage 3 requires, personal-setting and upstream-default changes, red/green evidence, every evidence gap, and [verification results](../../../docs/agents/verification.md). Separate completed work from proposed work and blockers.

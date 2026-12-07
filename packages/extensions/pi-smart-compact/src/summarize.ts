@@ -5,20 +5,11 @@ import {
   type Model
 } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/compat";
-import {
-  convertToLlm,
-  type ExtensionRunner,
-  type ModelRegistry
-} from "@earendil-works/pi-coding-agent";
+import { convertToLlm, type ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { OwnedHooks } from "@pi-mono/libs/owned-hooks";
 import { findModelReference } from "@pi-mono/utils/model-reference";
 
-import {
-  virtualModelApi,
-  type AutoCompaction,
-  type DefaultCompaction,
-  type NativeSession
-} from "./compatibility.ts";
+import { virtualModelApi, type DefaultCompaction, type NativeSession } from "./compatibility.ts";
 import { selectRule, type CompactConfig } from "./config.ts";
 import type { SummaryModelEntry } from "./summary-model-entry.ts";
 
@@ -100,6 +91,7 @@ export async function summarizeWithOverrides(
 
   const hooks = new OwnedHooks();
   const stream = session.agent.streamFunction;
+  const registry = reference === undefined ? undefined : overrides?.registry;
   let active = true;
 
   try {
@@ -112,10 +104,13 @@ export async function summarizeWithOverrides(
         if (requestThinkingLevel !== "off") configured.reasoning = requestThinkingLevel;
       }
 
-      if (overrides && reference !== undefined) {
+      if (registry || stream !== streamSimple) {
         delete configured.apiKey;
         delete configured.headers;
         delete configured.env;
+      }
+
+      if (registry) {
         const settings = session.settingsManager;
         const retry = settings.getProviderRetrySettings();
         const idleTimeout = settings.getHttpIdleTimeoutMs();
@@ -126,19 +121,13 @@ export async function summarizeWithOverrides(
         if (websocketTimeout !== undefined)
           configured.websocketConnectTimeoutMs ??= websocketTimeout;
 
-        return overrides.registry.streamSimple(model, context, {
+        return registry.streamSimple(model, context, {
           ...configured,
           transformHeaders: (headers) =>
             active && session.extensionRunner.hasHandlers("before_provider_headers")
               ? session.extensionRunner.emitBeforeProviderHeaders(headers)
               : headers
         });
-      }
-
-      if (stream !== streamSimple) {
-        delete configured.apiKey;
-        delete configured.headers;
-        delete configured.env;
       }
 
       return stream(model, context, configured);
@@ -157,7 +146,7 @@ export async function summarizeWithOverrides(
 export async function withCompactionInstructions(
   session: NativeSession,
   instructions: string | undefined,
-  reason: Parameters<AutoCompaction>[0],
+  reason: Parameters<NativeSession["_runAutoCompaction"]>[0],
   run: () => Promise<boolean>
 ) {
   if (instructions === undefined) return run();
@@ -170,24 +159,19 @@ export async function withCompactionInstructions(
     active && signal !== undefined && signal === session._autoCompactionAbortController?.signal;
 
   try {
-    const configuredSummary: DefaultCompaction = (
-      preparation,
-      model,
-      focus,
-      signal,
-      summaryReason
-    ) =>
-      summarize(
-        preparation,
-        model,
-        summaryReason === reason && ownsRequest(signal) ? instructions : focus,
-        signal,
-        summaryReason
-      );
-
-    hooks.replace(session, "_runDefaultCompaction", configuredSummary);
-
-    const focusedEmit: ExtensionRunner["emit"] = (event) => {
+    hooks.replace(
+      session,
+      "_runDefaultCompaction",
+      (preparation, model, focus, signal, summaryReason) =>
+        summarize(
+          preparation,
+          model,
+          summaryReason === reason && ownsRequest(signal) ? instructions : focus,
+          signal,
+          summaryReason
+        )
+    );
+    hooks.replace(runner, "emit", (event) => {
       if (
         event.type === "session_before_compact" &&
         event.reason === reason &&
@@ -197,9 +181,7 @@ export async function withCompactionInstructions(
       }
 
       return emit(event);
-    };
-
-    hooks.replace(runner, "emit", focusedEmit);
+    });
 
     return await run();
   } finally {

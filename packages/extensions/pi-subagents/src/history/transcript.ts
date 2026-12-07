@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 
 import { MARKER_ENTRY } from "../constants.ts";
+import { Observable } from "./observable.ts";
 import type { RunHistory } from "./sessions.ts";
 
 export type TranscriptMessage = SessionProjection["messages"][number];
@@ -60,32 +61,18 @@ type Streaming = {
   json: Map<number, ToolCallArgumentsStream>;
 };
 
-export class Transcript {
+export class Transcript extends Observable {
   private run: string | undefined;
   private projection: SessionProjection | undefined;
-  private latest: AssistantMessage | undefined;
   private messages: AssistantMessage[] = [];
   private matches = new Map<string, number>();
   private streaming: Streaming | undefined;
   private calls = new Map<string, number>();
   private executions = new Map<string, Execution>();
-  private listeners = new Set<() => void>();
   private observed = false;
   private running = false;
   private compacted: Omit<Compactions, "running"> = { count: 0, tokensBefore: undefined };
   private compacting = false;
-
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-
-  private changed(): void {
-    for (const listener of this.listeners) listener();
-  }
 
   observe(runId: string): void {
     this.observed = true;
@@ -100,10 +87,8 @@ export class Transcript {
     const { entries } = history;
     this.projection = buildSessionProjection([...entries], entries.at(-1)?.id ?? null);
     this.matches.clear();
-    this.latest = undefined;
-    this.compacted = compacted(entries);
-    for (const entry of this.projection.entries)
-      for (const message of entry.messages) if (message.role === "assistant") this.latest = message;
+    const compactions = entries.filter((entry) => entry.type === "compaction");
+    this.compacted = { count: compactions.length, tokensBefore: compactions.at(-1)?.tokensBefore };
     const owners = new Map<string, number>();
     let next = 0;
 
@@ -133,7 +118,6 @@ export class Transcript {
   private reset(runId: string): void {
     this.run = runId;
     this.projection = undefined;
-    this.latest = undefined;
     this.matches.clear();
     this.messages = [];
     this.streaming = undefined;
@@ -275,6 +259,9 @@ export class Transcript {
     const keys = new Set<string>();
     const open = new Map<string, ToolItem>();
     const stale = new Set<ToolItem>();
+    const latest = this.projection?.messages
+      .filter((message) => message.role === "assistant")
+      .at(-1);
 
     const unique = (base: string) => {
       let key = base;
@@ -307,7 +294,7 @@ export class Transcript {
         open.set(call.id, item);
         const current = this.observed
           ? owner !== undefined && this.calls.get(call.id) === owner
-          : message === this.latest;
+          : message === latest;
         if (!this.running || !current) stale.add(item);
         items.push(item);
       }
@@ -374,15 +361,6 @@ function runEntries(entries: readonly SessionEntry[]): readonly SessionEntry[] {
     if (entry.type === "custom" && entry.customType === MARKER_ENTRY) start = index + 1;
 
   return entries.slice(start);
-}
-
-function compacted(entries: readonly SessionEntry[]): Omit<Compactions, "running"> {
-  let result: Omit<Compactions, "running"> = { count: 0, tokensBefore: undefined };
-  for (const entry of entries)
-    if (entry.type === "compaction")
-      result = { count: result.count + 1, tokensBefore: entry.tokensBefore };
-
-  return result;
 }
 
 const failures = new WeakMap<AssistantMessage, ToolOutput>();

@@ -2,7 +2,7 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
 
-This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through real offline Pi [supervisors and RPC children](../GLOSSARY.md#tasks-and-processes); Pi owns host internals, and libs and utils own shared algorithms. An ID such as (J1) is a stable label of the invariant, which some test names and comments cite.
+This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through real offline Pi [supervisors and RPC children](../GLOSSARY.md#tasks-and-processes); Pi owns host internals, and libs and utils own shared algorithms. An ID such as (J1) is a stable label of the invariant, which some test names cite.
 
 ## Must not regress
 
@@ -135,19 +135,17 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 ## Not tested
 
 - Late updates of a disposed or replaced task view, such as a child event or a delayed or failed file read, are below the severity bar, because they only change what the terminal shows.
-- A delayed file read of an earlier run is below the severity bar; see [ADR 0003](adr/0003-keep-task-history-in-child-sessions.md#delayed-reads).
+- A delayed file read of an earlier run that completes after the next run starts is below the severity bar: the run reader discards a read with an earlier run ID, and without that check the earlier run would show for one refresh only.
 - The failed step, exit code, and stderr in the result of a failed launch are below the severity bar, because the call still reports the launch as failed.
 - Pi owns the wire format, prompt-disposition semantics, lineage, and its internal trust enforcement. The extension owns validation and bounds for records received from its child processes.
 - macOS and Windows are not tested because the tests run only on Linux. The tests of failed process cleanup also need `perl` to put a process into another process group.
 - Coordination-protocol races during settlement and stdin EOF, and reads of large branched child files, are not tested automatically. [ADR 0003](adr/0003-keep-task-history-in-child-sessions.md#runtime-checks) records the one-time probes and the open checks for these cases.
 - A child that blocks shutdown can survive supervisor SIGKILL, because no independent watchdog exists to stop it.
+- A path alias of a child file is not tested: the writer lease uses the canonical path, and the `run` entries record one path.
 - The wording of the `subagent` guidance and of a child's [result instructions](children.md#result-instructions) is below the severity bar. The libs [prompt-parts](../../../libs/src/prompt-parts/index.ts) coordinator owns where the instructions appear in the system prompt.
-- The template's `background` value is below the severity bar, because the call's result shows at once whether the task runs in the background.
-- The template name before the task label is below the severity bar.
 - `--prompt-template` and `--theme` values in template `launchArgs` are not tested separately, because they take the same resolution as the `--skill` value that the test of the global-template invariant uses.
 - The exact launch-argument display, including its `\u` escapes, is not tested. `displayText` already removes terminal controls; the escapes only keep values exact and stop text-direction reordering.
-- Card appearance, the activity that cards and panel rows name, task-list pagination, and the panel shortcut are below the severity bar.
-- Job card appearance, the widget's job count, panel job rows, and the job log viewer are below the severity bar.
+- These display details are below the severity bar: card appearance, the activity that cards and panel rows name, task-list pagination, the panel shortcut, job card appearance, the widget's job count, panel job rows, the job log viewer, and the template name before the task label. So is the template's `background` value, because the call's result shows at once whether the task runs in the background.
 - A job process that leaves its process group is not tested because job cleanup does not stop it.
 - A child whose [output pipes](shutdown.md#output-pipes) the supervisor closes before EOF is not tested, because the case needs a process outside the stopped group that holds the pipes; the run then fails or stays cancelled instead of completing.
 - Aborts from the task panel and its viewers are not tested. They pass the selected task or job to the same `Tasks.abort` and `Jobs.abort` calls as the tested `/subagents abort` and `job_abort`; only the selection is untested.

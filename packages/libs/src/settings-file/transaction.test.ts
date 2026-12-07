@@ -12,19 +12,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, expect, it } from "vite-plus/test";
+import { expect, it, onTestFinished } from "vite-plus/test";
 
 import { readSettingsRecord, replaceSettingsField } from "./transaction.ts";
 
-const directories: string[] = [];
-afterEach(() => {
-  for (const directory of directories.splice(0))
-    rmSync(directory, { recursive: true, force: true });
-});
-
 const fixture = () => {
   const directory = mkdtempSync(join(tmpdir(), "pi-settings-transaction-"));
-  directories.push(directory);
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
 
   return { directory, path: join(directory, "settings.json") };
 };

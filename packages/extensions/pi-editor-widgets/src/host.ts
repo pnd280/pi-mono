@@ -152,7 +152,5 @@ export function findWidgetHost(ui: ExtensionContext["ui"]) {
     hooks.restore();
   }
 
-  if (!compatible(found)) return undefined;
-
-  return { host: found, theme: () => ui.theme };
+  return compatible(found) ? found : undefined;
 }

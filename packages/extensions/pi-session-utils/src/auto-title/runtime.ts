@@ -4,13 +4,13 @@ import { raceWithAbortSignal } from "./abort-race.ts";
 import { generateTitle, TitleError, type GenerationRequest } from "./generate.ts";
 import { conversationSource, firstRequestSource, type ModelContext } from "./source.ts";
 
-export type TitleHost = Pick<ExtensionAPI, "getSessionName" | "setSessionName" | "appendUsage"> &
+type TitleHost = Pick<ExtensionAPI, "getSessionName" | "setSessionName" | "appendUsage"> &
   Pick<GenerationRequest, "settings" | "registry"> & {
     getContext(): ModelContext;
     notify: ExtensionUIContext["notify"];
   };
 
-export type TitleRun = { signal: AbortSignal; settled: Promise<void> };
+type TitleRun = { signal: AbortSignal; settled: Promise<void> };
 
 export class SessionTitle {
   private controller: AbortController | undefined;
@@ -30,13 +30,12 @@ export class SessionTitle {
 
   async command(args: string): Promise<void> {
     if (this.disposed) return;
-    const action = args.trim();
 
-    if (action === "clear") {
+    if (args === "clear") {
       this.nameChanged();
       this.host.setSessionName("");
       this.host.notify("Session title cleared.", "info");
-    } else if (action === "") {
+    } else if (args === "") {
       await this.run(conversationSource(this.host.getContext()), true);
     } else {
       this.host.notify("Usage: /sesh auto-name [clear]", "error");

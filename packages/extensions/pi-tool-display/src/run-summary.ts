@@ -2,6 +2,7 @@ import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 import { relativeDisplayPath } from "@pi-mono/utils/paths";
 
 import type {
+  ChangedLines,
   ChangeFact,
   DisplayCall,
   NestedChange,
@@ -53,30 +54,15 @@ export function fallbackItems(
   tool: string,
   change: ChangeFact | undefined
 ): SummaryItem[] {
-  switch (family) {
-    case "read":
-    case "search":
-    case "list":
-    case "shell":
-    case "edit":
-      return [{ category: family }];
-    case "write":
-      return [{ category: writeCategory(change) }];
-    case "invocation":
-      return [{ category: `${TOOL_PREFIX}${tool}` }];
-  }
-}
+  if (family === "write") return [{ category: writeCategory(change) }];
 
-export type SummaryCounts = {
-  readonly failed: number;
-  readonly cancelled: number;
-  readonly unavailable: number;
-};
+  return [{ category: family === "invocation" ? `${TOOL_PREFIX}${tool}` : family }];
+}
 
 export type SummarySegment = {
   readonly category: SummaryCategory;
   readonly count: number;
-  readonly counts: SummaryCounts;
+  readonly counts: ReturnType<typeof counts>;
   readonly toolNamed: boolean;
 };
 
@@ -85,7 +71,7 @@ export type ChangedFile = {
   readonly created: boolean;
   readonly outcome: Outcome;
   readonly changes: number;
-  readonly lines: { readonly added: number; readonly removed: number } | undefined;
+  readonly lines: ChangedLines | undefined;
 };
 
 export type RunSummary = {
@@ -110,14 +96,14 @@ function resolveCategory(
   };
 }
 
-export function counts(states: readonly Outcome[]): SummaryCounts {
+export function counts(states: readonly Outcome[]) {
   const count = (state: Outcome) => states.filter((value) => value === state).length;
 
   return {
     failed: count("failure"),
     cancelled: count("cancelled"),
     unavailable: count("unavailable")
-  };
+  } as const;
 }
 
 function addedLines(
@@ -133,42 +119,10 @@ function addedLines(
   };
 }
 
-type FileChange = {
-  path: string;
-  created: boolean;
-  outcome: Outcome;
-  lines: ChangedFile["lines"];
-};
-
 function nestedItem(change: NestedChange, cwd: string): SummaryItem {
   const category = change.created ? "create" : "edit";
 
   return change.path === undefined ? { category } : pathSummaryItem(category, change.path, cwd);
-}
-
-function fileChanges(
-  call: DisplayCall,
-  { adapter, outcome, summaryItems }: CallInterpretation,
-  cwd: string
-): FileChange[] {
-  const lines =
-    outcome === "success"
-      ? changedLines(adapter.patch ? record(call.result?.details).patch : undefined, call.change)
-      : undefined;
-  const own = summaryItems.flatMap(({ category, path }) =>
-    path !== undefined && (category === "create" || category === "edit")
-      ? [{ path, created: category === "create", outcome, lines }]
-      : []
-  );
-  const nested = (call.nestedChanges ?? []).flatMap((change) => {
-    const { path } = nestedItem(change, cwd);
-
-    return path === undefined
-      ? []
-      : [{ path, created: change.created, outcome: change.outcome, lines: change.lines }];
-  });
-
-  return [...own, ...nested];
 }
 
 function changedFiles(
@@ -178,19 +132,39 @@ function changedFiles(
 ): ChangedFile[] {
   const files = new Map<string, ChangedFile>();
 
-  for (const call of members)
-    for (const { path, created, outcome, lines } of fileChanges(call, interpretation(call), cwd)) {
-      const previous = files.get(path);
-      const succeeded = outcome === "success";
+  const update = (
+    path: string | undefined,
+    created: boolean,
+    outcome: Outcome,
+    lines: ChangedLines | undefined
+  ) => {
+    if (path === undefined) return;
+    const previous = files.get(path);
+    const succeeded = outcome === "success";
 
-      files.set(path, {
-        path: relativeDisplayPath(path, cwd),
-        created: created || previous?.created === true,
-        outcome,
-        changes: (previous?.changes ?? 0) + (succeeded ? 1 : 0),
-        lines: succeeded ? addedLines(previous, lines) : previous?.lines
-      });
-    }
+    files.set(path, {
+      path: relativeDisplayPath(path, cwd),
+      created: created || previous?.created === true,
+      outcome,
+      changes: (previous?.changes ?? 0) + (succeeded ? 1 : 0),
+      lines: succeeded ? addedLines(previous, lines) : previous?.lines
+    });
+  };
+
+  for (const call of members) {
+    const { adapter, outcome, summaryItems } = interpretation(call);
+    const lines =
+      outcome === "success"
+        ? changedLines(adapter.patch ? record(call.result?.details).patch : undefined, call.change)
+        : undefined;
+    summaryItems.forEach(({ category, path }) => {
+      if (category === "create" || category === "edit")
+        update(path, category === "create", outcome, lines);
+    });
+    (call.nestedChanges ?? []).forEach((change) =>
+      update(nestedItem(change, cwd).path, change.created, change.outcome, change.lines)
+    );
+  }
 
   return [...files.values()];
 }
@@ -215,23 +189,19 @@ export function buildRunSummary(
     entries.set(key, outcome);
   };
 
+  const addItem = ({ category, identity }: SummaryItem, fallback: string, outcome: Outcome) =>
+    add(category, identity === undefined ? fallback : `id\0${identity}`, outcome);
+
   for (const call of members) {
     const interpreted = interpretation(call);
     const supplied = interpreted.summaryItems;
     if (supplied.length) interpreted.summaryCategories.forEach(declare);
-
-    supplied.forEach((item, position) => {
-      const key =
-        item.identity === undefined ? `call\0${call.key}\0${position}` : `id\0${item.identity}`;
-      add(item.category, key, interpreted.outcome);
-    });
-
-    (call.nestedChanges ?? []).forEach((change, position) => {
-      const item = nestedItem(change, cwd);
-      const key =
-        item.identity === undefined ? `nested\0${call.key}\0${position}` : `id\0${item.identity}`;
-      add(item.category, key, change.outcome);
-    });
+    supplied.forEach((item, position) =>
+      addItem(item, `call\0${call.key}\0${position}`, interpreted.outcome)
+    );
+    (call.nestedChanges ?? []).forEach((change, position) =>
+      addItem(nestedItem(change, cwd), `nested\0${call.key}\0${position}`, change.outcome)
+    );
 
     for (const notice of notices(call)) {
       declare(notice.category);

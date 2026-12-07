@@ -20,7 +20,7 @@ export const FIELD_LIMITS = {
   removeBlockedBy: { maximum: MAX_DEPENDENCIES, unit: "todo ids" }
 } as const;
 
-export type LimitedField = keyof typeof FIELD_LIMITS;
+type LimitedField = keyof typeof FIELD_LIMITS;
 
 const LIMITED_FIELDS = Object.keys(FIELD_LIMITS).filter((field): field is LimitedField =>
   Object.hasOwn(FIELD_LIMITS, field)

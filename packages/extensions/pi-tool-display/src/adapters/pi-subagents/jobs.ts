@@ -1,11 +1,17 @@
-import type { MessageRenderer, ToolInfo } from "@earendil-works/pi-coding-agent";
+import type { MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { parseJobEnvelope } from "@pi-mono/utils/task-envelope";
 import { OPEN_EVENT } from "pi-subagents/constants";
 import { inactiveJobDetailsSchema, jobDetailsSchema } from "pi-subagents/details";
 import { z } from "zod";
 
-import type { BorrowedToolResult, DisplayProgress, ToolDisplayAdapter } from "../../contracts.ts";
+import type {
+  BorrowedToolResult,
+  DisplayProgress,
+  InvocationPart,
+  Outcome,
+  ToolDisplayAdapter
+} from "../../contracts.ts";
 
 const argsSchema = z.strictObject({
   command: z.string().min(1),
@@ -13,31 +19,44 @@ const argsSchema = z.strictObject({
   timeout: z.number().positive().optional(),
   hold_run: z.boolean().optional()
 });
-const parametersSchema = z.object({
-  type: z.literal("object"),
-  properties: z.object({
-    command: z.object({ type: z.literal("string") }),
-    description: z.object({ type: z.literal("string") }),
-    timeout: z.object({ type: z.literal("number") }),
-    hold_run: z.object({ type: z.literal("boolean") })
-  }),
-  required: z
-    .array(z.string())
-    .refine((fields) => fields.includes("command") && fields.includes("description"))
-});
+const parametersSchema = parameters(
+  { command: "string", description: "string", timeout: "number", hold_run: "boolean" },
+  ["command", "description"]
+);
 const abortArgsSchema = z.strictObject({ job_id: z.string().min(1) });
-const abortParametersSchema = z.object({
-  type: z.literal("object"),
-  properties: z.object({ job_id: z.object({ type: z.literal("string") }) }),
-  required: z.array(z.string()).refine((fields) => fields.includes("job_id"))
-});
+const abortParametersSchema = parameters({ job_id: "string" }, ["job_id"]);
 const messageArgsSchema = z.object({ description: z.string(), command: z.string() });
 
 type Inactive = z.infer<typeof inactiveJobDetailsSchema>;
 
 type ResultMessage = Pick<Parameters<MessageRenderer>[0], "content" | "details">;
 
-const shortId = (id: string) => id.slice(0, 8);
+export function endedOutcome(state: string | undefined): Outcome | undefined {
+  if (state === "failed") return "failure";
+
+  return state === "cancelled" ? "cancelled" : undefined;
+}
+
+export function parameters(
+  types: Record<string, "string" | "number" | "boolean">,
+  required: readonly string[]
+) {
+  return z.object({
+    type: z.literal("object"),
+    properties: z.object(
+      Object.fromEntries(
+        Object.entries(types).map(([name, type]) => [name, z.object({ type: z.literal(type) })])
+      )
+    ),
+    required: z
+      .array(z.string())
+      .refine((fields) => required.every((name) => fields.includes(name)))
+  });
+}
+
+export const valueInvocation = (text: string | undefined, fallback: string): InvocationPart[] => [
+  { kind: "value", text: text ?? fallback }
+];
 
 function expandedFields(id: string | undefined, timeout?: number): DisplayProgress["fields"] {
   return [
@@ -89,12 +108,7 @@ const envelopeText: NonNullable<ToolDisplayAdapter["textParts"]> = (text, _args,
     parseJobEnvelope(
       text,
       details.state === "inactive"
-        ? {
-            id: details.job_id,
-            state: details.state,
-            outcome: details.outcome,
-            exit_code: details.exit_code
-          }
+        ? { ...details, id: details.job_id }
         : { id: details.job_id, state: details.state }
     );
 
@@ -106,9 +120,7 @@ const jobDisplayAdapter: ToolDisplayAdapter = {
   family: "invocation",
   supports: (args, result) =>
     argsSchema.safeParse(args).success && jobDetailsSchema.safeParse(result.details).success,
-  invocation: (args) => [
-    { kind: "value", text: argsSchema.safeParse(args).data?.description ?? "Job" }
-  ],
+  invocation: (args) => valueInvocation(argsSchema.safeParse(args).data?.description, "Job"),
   textParts: envelopeText,
   action: openAction,
   progress: (value, result) => {
@@ -134,7 +146,7 @@ const jobDisplayAdapter: ToolDisplayAdapter = {
         text: "returned; job continues in background",
         tone: "returned"
       },
-      secondary: shortId(details.job_id),
+      secondary: details.job_id.slice(0, 8),
       fields: expandedFields(details.job_id, args.timeout)
     };
   }
@@ -146,9 +158,7 @@ const jobAbortDisplayAdapter: ToolDisplayAdapter = {
   supports: (args, result) =>
     abortArgsSchema.safeParse(args).success &&
     inactiveJobDetailsSchema.safeParse(result.details).success,
-  invocation: (args) => [
-    { kind: "value", text: abortArgsSchema.safeParse(args).data?.job_id ?? "Job" }
-  ],
+  invocation: (args) => valueInvocation(abortArgsSchema.safeParse(args).data?.job_id, "Job"),
   textParts: envelopeText,
   action: openAction,
   progress: (value, result) => {
@@ -186,16 +196,9 @@ export const jobResultDisplayAdapter: ToolDisplayAdapter = {
   supports: (args, result) =>
     messageArgsSchema.safeParse(args).success &&
     inactiveJobDetailsSchema.safeParse(result.details).success,
-  invocation: (args) => [
-    { kind: "value", text: messageArgsSchema.safeParse(args).data?.description ?? "Job" }
-  ],
-  outcome: (result) => {
-    const outcome = inactiveJobDetailsSchema.safeParse(result.details).data?.outcome;
-
-    if (outcome === "failed") return "failure";
-
-    return outcome === "cancelled" ? "cancelled" : undefined;
-  },
+  invocation: (args) => valueInvocation(messageArgsSchema.safeParse(args).data?.description, "Job"),
+  outcome: (result) =>
+    endedOutcome(inactiveJobDetailsSchema.safeParse(result.details).data?.outcome),
   textParts: envelopeText,
   action: openAction,
   progress: (_args, result) => {
@@ -222,9 +225,7 @@ export function messageResult({ content, details }: ResultMessage): BorrowedTool
   };
 }
 
-export function jobResultCard(
-  message: ResultMessage
-): { args: { description: string; command: string }; result: BorrowedToolResult } | undefined {
+export function jobResultCard(message: ResultMessage) {
   const details = inactiveJobDetailsSchema.safeParse(message.details).data;
 
   return details
@@ -235,11 +236,7 @@ export function jobResultCard(
     : undefined;
 }
 
-export function jobAdapter(tool: ToolInfo): ToolDisplayAdapter | undefined {
-  if (tool.name === "job")
-    return parametersSchema.safeParse(tool.parameters).success ? jobDisplayAdapter : undefined;
-
-  return abortParametersSchema.safeParse(tool.parameters).success
-    ? jobAbortDisplayAdapter
-    : undefined;
-}
+export const jobAdapters = {
+  job: [parametersSchema, jobDisplayAdapter],
+  job_abort: [abortParametersSchema, jobAbortDisplayAdapter]
+} as const;

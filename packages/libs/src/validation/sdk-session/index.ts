@@ -10,8 +10,8 @@ import {
   SettingsManager,
   type AgentSession,
   type CreateAgentSessionOptions,
-  type ExtensionFactory,
-  type ExtensionUIContext
+  type ExtensionUIContext,
+  type InlineExtension
 } from "@earendil-works/pi-coding-agent";
 import { expect, onTestFinished, vi } from "vite-plus/test";
 
@@ -21,7 +21,7 @@ import { createValidationWorkspace } from "../pi-process/index.ts";
 export type SdkWorkspace = { directory: string; cwd: string; agentDir: string };
 
 export type SdkSessionOptions = {
-  extensions: ExtensionFactory[];
+  extensions: InlineExtension[];
   provider: Provider;
   model: NonNullable<CreateAgentSessionOptions["model"]>;
   settings?: Parameters<typeof SettingsManager.inMemory>[0];
@@ -29,6 +29,7 @@ export type SdkSessionOptions = {
   sessionManager?: SessionManager;
   mode: "rpc" | "tui";
   ui?: Partial<ExtensionUIContext>;
+  appendSystemPrompt?: string;
 };
 
 export async function createSdkWorkspace(prefix: string): Promise<SdkWorkspace> {
@@ -57,6 +58,9 @@ export async function createSdkSession(
     noThemes: true,
     noContextFiles: true,
     noPromptTemplates: true,
+    ...(options.appendSystemPrompt === undefined
+      ? {}
+      : { appendSystemPrompt: [options.appendSystemPrompt] }),
     extensionFactories: options.extensions
   });
   await resourceLoader.reload();

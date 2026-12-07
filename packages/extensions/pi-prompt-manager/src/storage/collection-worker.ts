@@ -11,15 +11,8 @@ port.on("message", (request: CollectionRequest) => {
   let response: CollectionResponse;
 
   try {
-    const bytes = request.options.raw;
-    const raw =
-      bytes === undefined
-        ? undefined
-        : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const value =
-      request.kind === "read"
-        ? readCollection({ ...request.options, raw })
-        : updateCollection({ ...request.options, raw });
+      request.kind === "read" ? readCollection(request.options) : updateCollection(request.options);
     response = { status: "success", value };
   } catch (error) {
     response = { status: "error", message: errorMessage(error) };

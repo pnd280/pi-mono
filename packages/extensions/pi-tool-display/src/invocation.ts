@@ -13,12 +13,10 @@ const value = (text: string): InvocationPart => ({ kind: "value", text });
 const annotation = (text: string): InvocationPart => ({ kind: "annotation", text });
 const literal = (value: unknown): string => (typeof value === "string" ? value : "");
 
-const UNAVAILABLE_PARAMETERS = "<parameters unavailable>";
-
 export function serializeParameters(input: unknown, indentation?: number): string {
   const serialized = JSON.stringify(input, undefined, indentation) as string | undefined;
 
-  return serialized ?? UNAVAILABLE_PARAMETERS;
+  return serialized ?? "<parameters unavailable>";
 }
 
 function parameterPreview(input: unknown, maximum: number): { text: string; truncated: boolean } {
@@ -67,22 +65,10 @@ function parameterPreview(input: unknown, maximum: number): { text: string; trun
   const write = (value: unknown): void => {
     if (truncated) return;
 
-    if (typeof value === "string") {
-      quoted(value);
-
-      return;
-    }
-
-    if (value === null || typeof value !== "object") {
-      const serialized = JSON.stringify(value) as string | undefined;
-      append(serialized ?? UNAVAILABLE_PARAMETERS);
-
-      return;
-    }
-
-    depth++;
-
-    if (Array.isArray(value)) {
+    if (typeof value === "string") quoted(value);
+    else if (value === null || typeof value !== "object") append(serializeParameters(value));
+    else if (Array.isArray(value)) {
+      depth++;
       append("[");
 
       for (let index = 0; index < value.length; index++) {
@@ -93,7 +79,9 @@ function parameterPreview(input: unknown, maximum: number): { text: string; trun
       }
 
       append("]");
+      depth--;
     } else {
+      depth++;
       append("{");
       let first = true;
 
@@ -109,9 +97,8 @@ function parameterPreview(input: unknown, maximum: number): { text: string; trun
       }
 
       append("}");
+      depth--;
     }
-
-    depth--;
   };
 
   if (!exhausted()) write(input);
@@ -166,8 +153,7 @@ export function invocationParts(
   family: ToolFamily
 ): InvocationPart[] {
   const args = record(input);
-  const rawPath = args.path ?? args.file_path;
-  const path = literal(rawPath);
+  const path = literal(args.path ?? args.file_path);
   const target = (text: string): InvocationPart => ({ kind: "path", text });
 
   switch (family) {

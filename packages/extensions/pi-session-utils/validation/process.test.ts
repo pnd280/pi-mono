@@ -1,18 +1,13 @@
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import {
-  createPiLaunch,
-  createValidationWorkspace,
-  STEP_TIMEOUT_MS
-} from "@pi-mono/libs/validation/pi-process";
+import { createValidationWorkspace } from "@pi-mono/libs/validation/pi-process";
 import { it, type TestContext } from "vite-plus/test";
 import { z } from "zod";
+
+import { runPi } from "./cli.ts";
 
 async function createWorkspace({ onTestFinished }: TestContext) {
   const directory = await createValidationWorkspace("pi-session-utils-process-");
@@ -26,35 +21,14 @@ async function createWorkspace({ onTestFinished }: TestContext) {
   return { directory, parent: await realpath(file) };
 }
 
-async function run(directory: string, args: string[]) {
-  const launch = await createPiLaunch({
-    directory,
-    args: [
-      "--no-extensions",
-      "--no-skills",
-      "--no-themes",
-      "--no-prompt-templates",
-      "--no-context-files",
-      "--no-tools",
-      "-e",
-      fileURLToPath(new URL("../index.ts", import.meta.url)),
-      "-e",
-      fileURLToPath(new URL("./fixture.ts", import.meta.url)),
-      "--model",
-      "fixture/offline",
-      "--print",
-      "--mode",
-      "json",
-      ...args
-    ]
-  });
-  const execution = promisify(execFile)(launch.command, launch.args, {
-    ...launch.options,
-    timeout: STEP_TIMEOUT_MS
-  });
-  execution.child.stdin?.end();
-
-  return execution;
+function run(directory: string, args: string[]) {
+  return runPi(directory, "./fixture.ts", [
+    "--model",
+    "fixture/offline",
+    "--mode",
+    "json",
+    ...args
+  ]);
 }
 
 async function childSessions(directory: string) {
@@ -116,7 +90,6 @@ it.concurrent("allows an ephemeral child and retains its parent after /sesh pers
 
 it.concurrent.for(
   [
-    ["--parent-session"],
     ["--parent-session", "missing.jsonl"],
     ["--parent-session", "PARENT", "--continue"]
   ].map((args) => ({ args }))

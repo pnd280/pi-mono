@@ -75,22 +75,12 @@ const owners = {
     ...keyed(modeHookHashes, mode),
     ...keyed(rowContractHashes, row)
   ],
-  "packages/extensions/pi-tool-display/src/host/assistant.ts": () => [
-    {
-      name: "updateContent",
-      method: Reflect.get(pi.AssistantMessageComponent.prototype, "updateContent"),
-      hashes: updateHashes
-    }
-  ],
+  "packages/extensions/pi-tool-display/src/host/assistant.ts": () =>
+    keyed({ updateContent: updateHashes }, (name) => Reflect.get(pi.AssistantMessageComponent.prototype, name)),
   "packages/extensions/pi-skills/src/editor.ts": () =>
     recorded(skillRecords, (name) => Reflect.get(Editor.prototype, name)),
-  "packages/libs/src/tui/responsive-custom-ui/fullscreen-input.ts": () => [
-    {
-      name: "getVisibleOverlayFocusRestore",
-      method: Reflect.get(TuiAltScreen.prototype, "getVisibleOverlayFocusRestore"),
-      hashes: restoreFingerprints
-    }
-  ]
+  "packages/libs/src/tui/responsive-custom-ui/fullscreen-input.ts": () =>
+    keyed({ getVisibleOverlayFocusRestore: restoreFingerprints }, (name) => Reflect.get(TuiAltScreen.prototype, name))
 } satisfies Record<string, () => Target[]>;
 
 const inspectedVersions: Partial<Record<string, string>> = {
@@ -142,31 +132,24 @@ function listedHashes(): Map<string, Set<string>> {
 }
 
 function fingerprints(): Fingerprints {
-  const hashes: Fingerprints["hashes"] = {};
+  const hash = (method: unknown) =>
+    typeof method === "function"
+      ? createHash("sha256").update(Function.prototype.toString.call(method)).digest("hex")
+      : "missing";
 
-  for (const [owner, targets] of Object.entries(owners)) {
-    hashes[owner] = Object.fromEntries(
-      targets().map(({ name, method }) => [
-        name,
-        typeof method === "function"
-          ? createHash("sha256").update(Function.prototype.toString.call(method)).digest("hex")
-          : "missing"
+  return {
+    version: pi.VERSION,
+    hashes: Object.fromEntries(
+      Object.entries(owners).map(([owner, targets]) => [
+        owner,
+        Object.fromEntries(targets().map(({ name, method }) => [name, hash(method)]))
       ])
-    );
-  }
-
-  return { version: pi.VERSION, hashes };
+    )
+  };
 }
 
 export default function (): void {
   process.stderr.write(`FINGERPRINTS ${JSON.stringify(fingerprints())}\n`);
-}
-
-function parse(stderr: string): Fingerprints {
-  const line = stderr.split("\n").find((entry) => entry.startsWith("FINGERPRINTS "));
-  if (!line) throw new Error(`The bundled CLI printed no fingerprints:\n${stderr}`);
-
-  return fingerprintsSchema.parse(JSON.parse(line.slice("FINGERPRINTS ".length)));
 }
 
 export function fingerprintProbe({
@@ -219,7 +202,11 @@ function cliFingerprints(): Fingerprints {
     if (probe.error) throw probe.error;
     if (probe.status !== 0) throw new Error(`The bundled CLI failed (${probe.status}):\n${probe.stderr}`);
 
-    return parse(probe.stderr);
+    const line = probe.stderr.split("\n").find((entry) => entry.startsWith("FINGERPRINTS "));
+
+    if (!line) throw new Error(`The bundled CLI printed no fingerprints:\n${probe.stderr}`);
+
+    return fingerprintsSchema.parse(JSON.parse(line.slice("FINGERPRINTS ".length)));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

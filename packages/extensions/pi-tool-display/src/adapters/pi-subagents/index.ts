@@ -18,7 +18,14 @@ import type {
   ToolDisplayAdapter
 } from "../../contracts.ts";
 import { registeredBy } from "../provenance.ts";
-import { jobAdapter, messageResult, times } from "./jobs.ts";
+import {
+  endedOutcome,
+  jobAdapters,
+  messageResult,
+  parameters,
+  times,
+  valueInvocation
+} from "./jobs.ts";
 
 const argsSchema = z.object({
   description: z.string().min(1),
@@ -31,27 +38,16 @@ const argsSchema = z.object({
   delivery: deliverySchema.optional()
 });
 const partialArgsSchema = argsSchema.partial().extend({ prompt: z.string().optional() });
-const parametersSchema = z.object({
-  type: z.literal("object"),
-  properties: z.object({
-    description: z.object({ type: z.literal("string") }),
-    prompt: z.object({ type: z.literal("string") }),
-    task_id: z.object({ type: z.literal("string") })
-  }),
-  required: z
-    .array(z.string())
-    .refine((fields) => fields.includes("description") && fields.includes("prompt"))
-});
+const parametersSchema = parameters(
+  { description: "string", prompt: "string", task_id: "string" },
+  ["description", "prompt"]
+);
 const category: SummaryCategory = {
   id: "subagents",
   count: { one: "ran {n} subagent", other: "ran {n} subagents" }
 };
 const abortArgsSchema = z.strictObject({ task_id: z.string().min(1) });
-const abortParametersSchema = z.object({
-  type: z.literal("object"),
-  properties: z.object({ task_id: z.object({ type: z.literal("string") }) }),
-  required: z.array(z.string()).refine((fields) => fields.includes("task_id"))
-});
+const abortParametersSchema = parameters({ task_id: "string" }, ["task_id"]);
 const abortCategory: SummaryCategory = {
   id: "subagent-aborts",
   count: { one: "aborted {n} subagent", other: "aborted {n} subagents" }
@@ -89,19 +85,19 @@ function status(details: ToolDetails): NonNullable<DisplayProgress["status"]> {
 }
 
 function fields({
-  taskId,
+  task_id,
   background,
   delivery,
-  launchArgs = []
+  launch_args = []
 }: {
-  taskId: string | undefined;
+  task_id?: string | undefined;
   background?: boolean | undefined;
   delivery?: string | undefined;
-  launchArgs?: readonly string[] | undefined;
+  launch_args?: readonly string[] | undefined;
 }): DisplayProgress["fields"] {
   return [
-    ...(taskId ? [{ label: "task_id", value: taskId }] : []),
-    ...(launchArgs.length ? [{ label: "launch_args", items: launchArgItems(launchArgs) }] : []),
+    ...(task_id ? [{ label: "task_id", value: task_id }] : []),
+    ...(launch_args.length ? [{ label: "launch_args", items: launchArgItems(launch_args) }] : []),
     ...(background ? [{ label: "background", value: "true" }] : []),
     ...(delivery === "steer" ? [{ label: "delivery", value: "steer" }] : [])
   ];
@@ -130,16 +126,8 @@ export const subagentDisplayAdapter: ToolDisplayAdapter = {
   family: "invocation",
   supports: (args, result) =>
     argsSchema.safeParse(args).success && detailsSchema.safeParse(result.details).success,
-  invocation: (args) => [
-    { kind: "value", text: argsSchema.safeParse(args).data?.description ?? "Subagent" }
-  ],
-  outcome: (result) => {
-    const state = detailsSchema.safeParse(result.details).data?.state;
-
-    if (state === "failed") return "failure";
-
-    return state === "cancelled" ? "cancelled" : undefined;
-  },
+  invocation: (args) => valueInvocation(argsSchema.safeParse(args).data?.description, "Subagent"),
+  outcome: (result) => endedOutcome(detailsSchema.safeParse(result.details).data?.state),
   textParts: envelopeText,
   summaryCategories: [category],
   summaryItems: (_args, { result }) => {
@@ -160,12 +148,7 @@ export const subagentDisplayAdapter: ToolDisplayAdapter = {
         description: args.description ?? "…",
         identity: [args.model, args.thinking].filter(Boolean).join(":"),
         secondary: "",
-        fields: fields({
-          taskId: args.task_id,
-          background: args.background,
-          delivery: args.delivery,
-          launchArgs: args.launch_args
-        }),
+        fields: fields(args),
         ...prompt
       };
 
@@ -176,12 +159,7 @@ export const subagentDisplayAdapter: ToolDisplayAdapter = {
       status: status(details),
       secondary: secondary(details),
       ...(details.returned ? {} : times(details)),
-      fields: fields({
-        taskId: details.task_id,
-        background: details.background,
-        delivery: details.delivery,
-        launchArgs: details.launch_args
-      }),
+      fields: fields(details),
       ...prompt,
       ...(details.state === "completed" && !details.returned ? { resultPreview: true } : {})
     };
@@ -193,9 +171,7 @@ const subagentAbortDisplayAdapter: ToolDisplayAdapter = {
   family: "invocation",
   supports: (args, result) =>
     abortArgsSchema.safeParse(args).success && detailsSchema.safeParse(result.details).success,
-  invocation: (args) => [
-    { kind: "value", text: abortArgsSchema.safeParse(args).data?.task_id ?? "Subagent" }
-  ],
+  invocation: (args) => valueInvocation(abortArgsSchema.safeParse(args).data?.task_id, "Subagent"),
   textParts: envelopeText,
   summaryCategories: [abortCategory],
   summaryItems: (args) => {
@@ -215,7 +191,7 @@ const subagentAbortDisplayAdapter: ToolDisplayAdapter = {
         description: args.task_id ?? "…",
         identity: "",
         secondary: "",
-        fields: fields({ taskId: args.task_id })
+        fields: fields(args)
       };
 
     return {
@@ -225,7 +201,7 @@ const subagentAbortDisplayAdapter: ToolDisplayAdapter = {
       status: { glyph: TUI_GLYPHS.outcome.cancelled, text: "aborted", tone: "success" },
       secondary: usageText(details),
       ...times(details),
-      fields: fields({ taskId: details.task_id, launchArgs: details.launch_args })
+      fields: fields({ task_id: details.task_id, launch_args: details.launch_args })
     };
   }
 };
@@ -240,18 +216,17 @@ export function subagentResultCard(
     : undefined;
 }
 
-export function piSubagentAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
-  if (
-    !tool ||
-    !["subagent", "subagent_abort", "job", "job_abort"].includes(tool.name) ||
-    !registeredBy(tool, "pi-subagents")
-  )
-    return;
-  if (tool.name === "job" || tool.name === "job_abort") return jobAdapter(tool);
-  if (tool.name === "subagent_abort")
-    return abortParametersSchema.safeParse(tool.parameters).success
-      ? subagentAbortDisplayAdapter
-      : undefined;
+const adapters: Readonly<Record<string, readonly [z.ZodType, ToolDisplayAdapter]>> = {
+  subagent: [parametersSchema, subagentDisplayAdapter],
+  subagent_abort: [abortParametersSchema, subagentAbortDisplayAdapter],
+  ...jobAdapters
+};
 
-  return parametersSchema.safeParse(tool.parameters).success ? subagentDisplayAdapter : undefined;
+export function piSubagentAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
+  if (!tool || !Object.hasOwn(adapters, tool.name)) return undefined;
+  const [parameters, adapter] = adapters[tool.name] ?? [];
+
+  return registeredBy(tool, "pi-subagents") && parameters?.safeParse(tool.parameters).success
+    ? adapter
+    : undefined;
 }

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { discover, refresh } from "./discovery.ts";
 import { readType } from "./ledger.ts";
 import { decodeNotice, noticeEntry } from "./notices.ts";
+import type { Invocation } from "./scopes.ts";
 import { findSkillFolders, type SkillFolders } from "./skill-folders.ts";
 import { listingSchema, listingType } from "./skill-listings.ts";
 import { instructionFiles, type InstructionFiles } from "./storage.ts";
@@ -45,11 +46,18 @@ function listings(entries: SessionBoundaryDraft[]) {
 }
 
 const projection = () => fs.manager.buildSessionProjection().entries;
+const discoverCall = (call: Invocation) =>
+  discover([call], fs.cwd, projection(), skillFolders, files);
+const refreshed = () => refresh(fs.cwd, projection(), skillFolders, files);
+const replaceCall = (entryId: string, id: string, target: string) =>
+  fs.manager.appendContextEdit(entryId, {
+    content: [{ type: "toolCall", id, name: "read", arguments: { path: target } }]
+  });
 
 const skillFile = (description: string) => `---\nname: deploy\ndescription: ${description}\n---\n`;
 
 async function run(name = "read", input: JsonObject = { path: "pkg/deep/file.ts" }) {
-  const entries = await discover([fs.call(name, input)], fs.cwd, projection(), skillFolders, files);
+  const entries = await discoverCall(fs.call(name, input));
   fs.append(entries);
 
   return entries;
@@ -72,7 +80,7 @@ it.each([
 ] as const)("records metadata only for content-read attempts through %s", async (name, input) => {
   const instruction = await fs.write("pkg/AGENTS.md", "NEVER DUPLICATE");
   const call = fs.call(name, input);
-  const entries = await discover([call], fs.cwd, projection(), skillFolders, files);
+  const entries = await discoverCall(call);
   expect(entries).toHaveLength(1);
   const entry = entries[0];
   if (entry?.type !== "custom" || entry.customType !== readType)
@@ -84,7 +92,7 @@ it.each([
   expect(JSON.stringify(entries)).not.toContain("NEVER DUPLICATE");
   fs.append(entries);
   expect(notices(await run())).toEqual([]);
-  expect(await refresh(fs.cwd, projection(), skillFolders, files)).toEqual([]);
+  expect(await refreshed()).toEqual([]);
   expect(files.read).not.toHaveBeenCalled();
 });
 
@@ -116,7 +124,7 @@ it.each([
   async (_name, replace, reloaded) => {
     await fs.write("pkg/AGENTS.md", "rules");
     const call = fs.call("read", { path: "pkg/file" });
-    const entries = await discover([call], fs.cwd, projection(), skillFolders, files);
+    const entries = await discoverCall(call);
     const [id] = fs.append(entries);
     const [entry] = entries;
     if (entry?.type !== "custom_message" || typeof entry.content !== "string")
@@ -146,69 +154,47 @@ it.each([
   const rejected = { ...current, details: { ...decodeNotice(current).notice, ...invalid } };
   fs.append([rejected]);
   expect(decodeNotice(rejected)).toEqual({ notice: undefined, body: current.content });
-  expect(await refresh(fs.cwd, projection(), skillFolders, files)).toEqual([]);
+  expect(await refreshed()).toEqual([]);
   expect(notices(await run())).toMatchObject([{ version: 4, path: file }]);
   expect(fs.manager.getBranch()).toContainEqual(
     expect.objectContaining({ content: current.content, details: rejected.details })
   );
 });
 
-it.each(["call removed", null])(
-  "expires read markers after an originating-call edit to %j and branch navigation",
-  async (replacement) => {
+it.each([true, false])(
+  "keeps a read marker while its call stays projected (compaction that keeps the call: %s), and expires it when the call is omitted or left by branch navigation",
+  async (compacted) => {
     await fs.write("pkg/AGENTS.md", "rules");
     const call = fs.call("read", { path: "pkg/AGENTS.md" });
-    const callEntry = fs.manager.getLeafId()!;
-    fs.append(await discover([call], fs.cwd, projection(), skillFolders, files));
+    fs.append(await discoverCall(call));
+    if (compacted) fs.manager.appendCompaction("summary", call.callEntryId!, 1);
     expect(await run()).toEqual([]);
+    expect(await refreshed()).toEqual([]);
     expect(files.read).not.toHaveBeenCalled();
-    fs.manager.appendContextEdit(callEntry, replacement === null ? null : { content: replacement });
+    fs.manager.appendContextEdit(call.callEntryId!, null);
     expect(notices(await run())).toHaveLength(1);
-    fs.manager.branch(callEntry);
+    fs.manager.branch(call.callEntryId!);
     expect(notices(await run())).toHaveLength(1);
   }
 );
-
-it("keeps a read marker across a compaction that keeps its call", async () => {
-  await fs.write("pkg/AGENTS.md", "rules");
-  const call = fs.call("read", { path: "pkg/AGENTS.md" });
-  fs.append(await discover([call], fs.cwd, projection(), skillFolders, files));
-  fs.manager.appendCompaction("summary", call.callEntryId!, 1);
-  expect(await run()).toEqual([]);
-  expect(await refresh(fs.cwd, projection(), skillFolders, files)).toEqual([]);
-  expect(files.read).not.toHaveBeenCalled();
-});
 
 it("rejects malformed markers and requires the exact unchanged projected call", async () => {
   await fs.write("pkg/AGENTS.md", "rules");
   const other = await fs.write("other/AGENTS.md", "other rules");
   const call = fs.call("read", { path: "pkg/AGENTS.md" });
   const origin = fs.manager.getLeafId()!;
-  fs.append(await discover([call], fs.cwd, projection(), skillFolders, files));
+  fs.append(await discoverCall(call));
   fs.manager.appendCustomEntry(readType, { path: other });
   expect(await run()).toEqual([]);
   expect(files.read).not.toHaveBeenCalled();
   expect(notices(await run("read", { path: "other/file.ts" }))).toMatchObject([{ path: other }]);
-  fs.manager.appendContextEdit(origin, {
-    content: [
-      { type: "toolCall", id: call.toolCallId, name: "read", arguments: { path: "other/file.ts" } }
-    ]
-  });
+  replaceCall(origin, call.toolCallId, "other/file.ts");
   expect(notices(await run())).toHaveLength(1);
 
   fs.manager.appendCompaction("summary", null, 1);
   const edited = fs.call("read", { path: "pkg/AGENTS.md" });
-  fs.manager.appendContextEdit(fs.manager.getLeafId()!, {
-    content: [
-      {
-        type: "toolCall",
-        id: edited.toolCallId,
-        name: "read",
-        arguments: { path: "other/file.ts" }
-      }
-    ]
-  });
-  const discovered = await discover([edited], fs.cwd, projection(), skillFolders, files);
+  replaceCall(fs.manager.getLeafId()!, edited.toolCallId, "other/file.ts");
+  const discovered = await discoverCall(edited);
   expect(notices(discovered)).toMatchObject([{ path: path.join(fs.cwd, "pkg/AGENTS.md") }]);
   expect(discovered.filter((entry) => entry.type === "custom")).toHaveLength(0);
 
@@ -217,18 +203,9 @@ it("rejects malformed markers and requires the exact unchanged projected call", 
   const previous = fs.manager.getLeafId()!;
   const omitted = fs.call("read", { path: "pkg/AGENTS.md" });
   const omittedEntry = fs.manager.getLeafId()!;
-  fs.manager.appendContextEdit(previous, {
-    content: [
-      {
-        type: "toolCall",
-        id: omitted.toolCallId,
-        name: "read",
-        arguments: { path: "pkg/AGENTS.md" }
-      }
-    ]
-  });
+  replaceCall(previous, omitted.toolCallId, "pkg/AGENTS.md");
   fs.manager.appendContextEdit(omittedEntry, null);
-  const rediscovered = await discover([omitted], fs.cwd, projection(), skillFolders, files);
+  const rediscovered = await discoverCall(omitted);
   expect(notices(rediscovered)).toMatchObject([{ path: path.join(fs.cwd, "pkg/AGENTS.md") }]);
 });
 
@@ -239,19 +216,19 @@ it("an empty preferred instruction file still suppresses lower-priority content"
   expect(entries).toHaveLength(1);
   expect(entries[0]?.path).toBe(path.join(fs.cwd, "pkg/AGENTS.override.md"));
   expect(entries[0]?.content).not.toContain("not selected");
-  expect(await refresh(fs.cwd, projection(), skillFolders, files)).toEqual([]);
+  expect(await refreshed()).toEqual([]);
   await fs.write("pkg/AGENTS.override.md", "now non-empty");
-  const updated = await refresh(fs.cwd, projection(), skillFolders, files);
+  const updated = await refreshed();
   expect(updated.map((entry) => decodeNotice(entry).body)).toEqual(["now non-empty"]);
   fs.append(updated);
   await fs.write("pkg/AGENTS.override.md", "");
-  const emptied = await refresh(fs.cwd, projection(), skillFolders, files);
+  const emptied = await refreshed();
   expect(emptied.map((entry) => decodeNotice(entry).body)).toEqual([""]);
   fs.append(emptied);
-  expect(await refresh(fs.cwd, projection(), skillFolders, files)).toEqual([]);
+  expect(await refreshed()).toEqual([]);
   await fs.write("pkg/AGENTS.md", "");
   await rm(path.join(fs.cwd, "pkg/AGENTS.override.md"));
-  expect(notices(await refresh(fs.cwd, projection(), skillFolders, files))).toMatchObject([
+  expect(notices(await refreshed())).toMatchObject([
     { action: "updated", path: path.join(fs.cwd, "pkg/AGENTS.md") }
   ]);
 });
@@ -260,7 +237,7 @@ it("lists a directory's skills again after a context edit, compaction, or branch
   await fs.write("pkg/.agents/skills/deploy/SKILL.md", skillFile("deploys"));
   skillFolders = await findSkillFolders(fs.cwd);
   const call = fs.call("read", { path: "pkg/file" });
-  const entries = await discover([call], fs.cwd, projection(), skillFolders, files);
+  const entries = await discoverCall(call);
   expect(listings(entries)).toHaveLength(1);
   const [id] = fs.append(entries);
   expect(listings(await run())).toHaveLength(0);
@@ -280,9 +257,9 @@ it("refresh replaces a visible listing when the skills on disk differ and remove
   expect(listings(await run())).toMatchObject([
     { action: "loaded", skills: [{ name: "deploy", description: "deploys" }] }
   ]);
-  expect(await refresh(fs.cwd, projection(), skillFolders, files)).toEqual([]);
+  expect(await refreshed()).toEqual([]);
   await fs.write("pkg/.agents/skills/deploy/SKILL.md", skillFile("ships"));
-  const updated = await refresh(fs.cwd, projection(), skillFolders, files);
+  const updated = await refreshed();
   expect(listings(updated)).toMatchObject([
     {
       action: "updated",
@@ -292,10 +269,10 @@ it("refresh replaces a visible listing when the skills on disk differ and remove
   ]);
   expect(listings(updated)[0]?.content).toContain("<description>ships</description>");
   fs.append(updated);
-  expect(await refresh(fs.cwd, projection(), skillFolders, files)).toEqual([]);
+  expect(await refreshed()).toEqual([]);
   await rm(file);
-  const removed = await refresh(fs.cwd, projection(), skillFolders, files);
+  const removed = await refreshed();
   expect(listings(removed)).toMatchObject([{ action: "removed", skills: [] }]);
   fs.append(removed);
-  expect(await refresh(fs.cwd, projection(), skillFolders, files)).toEqual([]);
+  expect(await refreshed()).toEqual([]);
 });

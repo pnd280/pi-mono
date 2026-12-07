@@ -54,12 +54,12 @@ try {
     }
 
     const rows = [
-      ...owners.map((owner) => [owner.name, String(owner.tests)]),
-      ["Total", String(owners.reduce((sum, owner) => sum + owner.tests, 0))]
+      ...owners,
+      { name: "Total", tests: owners.reduce((sum, owner) => sum + owner.tests, 0) }
     ];
-    const width = Math.max(...rows.map(([name = ""]) => name.length));
+    const width = Math.max(...rows.map(({ name }) => name.length));
 
-    for (const [name = "", tests = ""] of rows) console.log(`${name.padEnd(width)}  ${tests}`);
+    for (const { name, tests } of rows) console.log(`${name.padEnd(width)}  ${tests}`);
 
     console.log("\nRuntime collection only; skipped/todo cases excluded. No tests ran.");
   }

@@ -29,6 +29,17 @@ export async function fixtureProcesses(
   return found.flat();
 }
 
+export function groupAlive(group: number): boolean {
+  try {
+    process.kill(-group, 0);
+
+    return true;
+  } catch (error) {
+    if (hasErrorCode(error, "ESRCH")) return false;
+    throw error;
+  }
+}
+
 export async function processStat(
   pid: number
 ): Promise<{ state: string; ppid: number; pgrp: number } | undefined> {

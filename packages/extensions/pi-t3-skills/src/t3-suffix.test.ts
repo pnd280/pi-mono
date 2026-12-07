@@ -19,17 +19,15 @@ const files = new Map([
   ["/skills/plan/SKILL.md", "---\nname: plan\n---\nPlan body."]
 ]);
 
-const readFile = async (path: string) => {
-  const content = files.get(path);
-  if (content === undefined) throw new Error(`ENOENT: ${path}`);
-
-  return content;
-};
+const readFile = async (path: string) =>
+  files.get(path) ?? Promise.reject(new Error(`ENOENT: ${path}`));
 
 const reviewBlock =
   '<skill name="review" location="/skills/review/SKILL.md">\nReferences are relative to /skills/review.\n\nReview body.\n</skill>';
 const planBlock =
   '<skill name="plan" location="/skills/plan/SKILL.md">\nReferences are relative to /skills/plan.\n\nPlan body.\n</skill>';
+
+const editedBlock = reviewBlock.replace("Review body.", "Edited body.");
 
 it.each([
   {
@@ -44,19 +42,13 @@ it.each([
   },
   {
     case: "keeps a block whose body differs from the skill file",
-    text: `Use $review\n\n${reviewBlock.replace("Review body.", "Edited body.")}`,
-    expected: `Use $review\n\n${reviewBlock.replace("Review body.", "Edited body.")}`
+    text: `Use $review\n\n${editedBlock}`
   },
   {
     case: "keeps blocks in a different order from the chips",
-    text: `Use $plan $review\n\n${reviewBlock}\n\n${planBlock}`,
-    expected: `Use $plan $review\n\n${reviewBlock}\n\n${planBlock}`
+    text: `Use $plan $review\n\n${reviewBlock}\n\n${planBlock}`
   },
-  {
-    case: "keeps text after the suffix",
-    text: `Use $review\n\n${reviewBlock}\n`,
-    expected: `Use $review\n\n${reviewBlock}\n`
-  }
-])("$case", async ({ text, expected }) => {
+  { case: "keeps text after the suffix", text: `Use $review\n\n${reviewBlock}\n` }
+])("$case", async ({ text, expected = text }) => {
   expect(await removeT3SkillSuffix(text, commands, readFile)).toBe(expected);
 });

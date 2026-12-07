@@ -1,5 +1,3 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-
 import type {
   CallReference,
   DisplayCall,
@@ -44,32 +42,14 @@ export type ToolSnapshot = {
 
 export type AssistantCall = Extract<TranscriptMessage, { kind: "assistant" }>["calls"][number];
 
-type DisplaySessionOptions = {
+type DisplaySessionOptions = Pick<SavedCallsOptions, "append" | "warn" | "savedPaths"> & {
   runtime: string;
   cwd: string;
   history: HistorySource;
   tools(): ToolSnapshot;
   expanded(): boolean;
-  append?: ExtensionAPI["appendEntry"] | undefined;
-  warn: SavedCallsOptions["warn"];
-  savedPaths?: SavedCallsOptions["savedPaths"];
   onFailure?: DisplayFailureHandler;
 };
-
-function retainedAdapter(
-  coordinator: TranscriptCoordinator,
-  content: AssistantCall,
-  timestamp: number,
-  origin: DisplayCall["origin"]
-): ToolDisplayAdapter | undefined {
-  const existing = coordinator.byId(content.id);
-
-  return existing?.name === content.name &&
-    existing.origin === origin &&
-    existing.reference.messageTimestamp === timestamp
-    ? existing.adapter
-    : undefined;
-}
 
 export class DisplaySession {
   readonly coordinator: TranscriptCoordinator;
@@ -89,11 +69,9 @@ export class DisplaySession {
     });
     this.history = new DisplayHistory(options.history);
     this.saved = new SavedCalls({
+      ...options,
       coordinator: this.coordinator,
-      history: this.history,
-      append: options.append,
-      warn: options.warn,
-      savedPaths: options.savedPaths
+      history: this.history
     });
     this.output = new SavedOutputs(this.coordinator);
   }
@@ -162,8 +140,7 @@ export class DisplaySession {
   }
   queued(id: string): void {
     const call = this.coordinator.byId(id);
-    if (!call) return;
-    if (call.lifecycle !== "executing") this.coordinator.update(call, "queued");
+    if (call && call.lifecycle !== "executing") this.coordinator.update(call, "queued");
   }
   result(id: string, result: ToolResult, status: ResultStatus): void {
     const call = this.publish(id, result, status);
@@ -237,9 +214,13 @@ export class DisplaySession {
 
       for (const content of input.calls) {
         const position = JSON.stringify([input.timestamp, content.index, content.id]);
+        const existing = coordinator.byId(content.id);
         const selected =
-          retainedAdapter(coordinator, content, input.timestamp, origin) ??
-          tools.adapter(content.name);
+          (existing?.name === content.name &&
+          existing.origin === origin &&
+          existing.reference.messageTimestamp === input.timestamp
+            ? existing.adapter
+            : undefined) ?? tools.adapter(content.name);
 
         if (!selected) {
           if (!this.messages.has(position)) coordinator.boundary();

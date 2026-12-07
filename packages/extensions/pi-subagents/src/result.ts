@@ -118,16 +118,11 @@ export function taskResult({
 }
 
 export function jobText(record: JobRecord, body: string, summary?: string): string {
+  const common = { id: record.job_id, summary, body };
+
   return formatJobEnvelope(
     record.state === "inactive"
-      ? {
-          id: record.job_id,
-          state: record.state,
-          outcome: record.outcome,
-          exit_code: record.exit_code,
-          summary,
-          body
-        }
-      : { id: record.job_id, state: record.state, summary, body }
+      ? { ...common, state: record.state, outcome: record.outcome, exit_code: record.exit_code }
+      : { ...common, state: record.state }
   );
 }

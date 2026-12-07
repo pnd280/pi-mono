@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { TodoController } from "./state/controller.ts";
-import { MAX_METADATA_BYTES, MAX_METADATA_DEPTH } from "./state/limits.ts";
+import { MAX_METADATA_BYTES } from "./state/limits.ts";
 import { parseTodoStateSnapshot } from "./state/session-state.ts";
 import { createTodoTool } from "./tool.ts";
 
@@ -56,25 +56,6 @@ it("keeps every tool action replayable and private state independent of emitted 
   }
 
   expect(controller.getTodos()).toEqual([]);
-});
-
-it("preflights oversized and deep metadata into replayable failures", async () => {
-  const controller = new TodoController();
-  const tool = createTodoTool(controller);
-  await tool.execute("seed", { action: "create", subject: "Preserved" });
-  const before = controller.getTodos();
-  let deep: Record<string, unknown> = {};
-  for (let depth = 0; depth < MAX_METADATA_DEPTH; depth += 1) deep = { nested: deep };
-
-  for (const { metadata, error } of [
-    { metadata: { large: "x".repeat(MAX_METADATA_BYTES) }, error: "serialized bytes" },
-    { metadata: deep, error: "maximum depth" }
-  ]) {
-    const result = await tool.execute("rejected", { action: "update", id: 1, metadata });
-    expect(result.details.error).toContain(error);
-    expect(parseTodoStateSnapshot(result.details)).toEqual({ tasks: before, nextId: 2 });
-    expect(controller.getTodos()).toEqual(before);
-  }
 });
 
 it("rejects updates whose merged metadata exceeds the limit without changing state", async () => {

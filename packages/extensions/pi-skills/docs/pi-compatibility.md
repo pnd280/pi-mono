@@ -18,8 +18,6 @@ Input expansion and completion must compose with Pi's existing providers and reg
 
 The input hook in the same file passes the current commands. The [input chain](../../../libs/src/input-chain/index.ts) runs the transform at rank `100` from one `input` handler.
 
-Token matching and existing references follow the [matching rules](rules.md#matching).
-
 - [ ] Pi's `input` event runs before native skill insertion and prompt-template expansion.
 - [ ] `getCommands()` reports each skill with its registered file path, which expansion inserts exactly.
 - [ ] Leading references don't trigger Pi's native `<skill>` insertion or prompt-template expansion.
@@ -30,8 +28,6 @@ Token matching and existing references follow the [matching rules](rules.md#matc
 ### Settings and completion
 
 The [skill-reference settings library](../../../libs/src/skill-reference-settings/index.ts) loads the format for the `ext.pi-skills` key, and [completion](../src/autocomplete.ts) owns suggestions.
-
-The user guide states the [format rules](rules.md#expansion-format) and the [completion rules](rules.md#completion) that users see.
 
 - [ ] Pi's settings files and project trust give the documented format, and `/reload` updates it, without UI or settings writes.
 - [ ] Skill suggestions come from Pi's current autocomplete provider, and Pi's `enableSkillCommands` setting turns them off.

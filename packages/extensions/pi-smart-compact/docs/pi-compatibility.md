@@ -21,20 +21,18 @@ Unknown versions, unknown fingerprints, and conflicting replacements of the boun
 
 ## Checklist
 
-### Tools
+### Tools and entry points
 
 - [ ] With a `--tools` list that replaces the defaults (no `+`/`-` modifiers), any registration activates every registered declarable tool that the list names.
 - [ ] Pi emits `resources_discover`, where [lifecycle](../../../libs/src/lifecycle/index.ts) startup commits run, after every `session_start` handler.
 - [ ] The public `ctx.getContextUsage()` returns `{ tokens: number | null, contextWindow: number, percent: number | null }` or `undefined`.
+- [ ] `AgentSession.compact()` is the shared entry point for `/compact`, RPC, and SDK manual compaction.
 
-### Outcomes and status messages
+### Outcomes, status messages, and metadata
 
 - [ ] A native attempt that returns without an event is reported as skipped.
 - [ ] A skipped attempt gets a specific reason only for a missing model or a leaf that is already compacted.
 - [ ] `registerMessageRenderer` shows the status in the transcript as plain text, without the provider's terminal controls.
-
-### Summary-model metadata
-
 - [ ] `registerEntryRenderer` renders valid stored metadata.
 
 ### Footer status
@@ -50,12 +48,9 @@ Unknown versions, unknown fingerprints, and conflicting replacements of the boun
 
 In Pi 1.7.0 and 1.8.0, the estimate counts the output of `!!` commands, which stays out of model context, as zero tokens. When a session has such output, it reports lower context usage than in Pi 1.6.1, which can delay automatic compaction and status reports that depend on a context threshold.
 
-### What Pi still owns
-
-- [ ] Selecting a summary model changes the output limit that applies, but not retention settings or the session's model and thinking metadata. Compaction sets no summary `maxTokens`, so pi-ai uses the model's `maxTokens`, clamped to the context.
-
 ### Model selection
 
+- [ ] Selecting a summary model changes the output limit that applies, but not retention settings or the session's model and thinking metadata. Compaction sets no summary `maxTokens`, so pi-ai uses the model's `maxTokens`, clamped to the context.
 - [ ] `ctx.modelRegistry.find()` resolves exact provider and model IDs, including nested IDs.
 - [ ] Non-reasoning summary models default to `off`.
 - [ ] Unconfigured virtual routing stays native.
@@ -66,10 +61,6 @@ In Pi 1.7.0 and 1.8.0, the estimate counts the output of `!!` commands, which st
 - [ ] Summary routing preserves the model's sampling configuration and request overrides without copying the conversation model's defaults.
 - [ ] For OpenCode models, registry dispatch sends the summary request's session ID in the `x-opencode-session` header (`getOpenCodeSessionHeaders` in `model-runtime.js`).
 - [ ] The adapter's retry and timeout policy matches the public `settingsManager` policy: request options take precedence, a provider timeout overrides the HTTP idle timeout, and an idle timeout of zero becomes `2147483647`.
-
-### Manual and automatic entry points
-
-- [ ] `AgentSession.compact()` is the shared entry point for `/compact`, RPC, and SDK manual compaction.
 
 ## Manual checks
 

@@ -1,20 +1,17 @@
 import { readFileSync } from "node:fs";
 
 import { InteractiveMode } from "@earendil-works/pi-coding-agent";
-import { stripTerminalSequences } from "@earendil-works/pi-tui";
-import { hostFixture } from "@pi-mono/libs/validation/interactive-host";
 import { expect, it, vi } from "vite-plus/test";
 
 import { findWidgetHost } from "../src/host.ts";
 import editorWidgets from "../src/index.ts";
 import { defaultLayout } from "../src/layout.ts";
 import { widgetSettings } from "../src/settings.ts";
-
-const plain = (lines: readonly string[]) => lines.map(stripTerminalSequences).join("\n");
+import { plain, widgetHost } from "./fixture.ts";
 
 it("discovers preexisting native closures when enabled on reload, then survives repeated reloads", async () => {
   let enabled = false;
-  const fixture = await hostFixture([
+  const fixture = await widgetHost([
     (pi) => {
       if (enabled) editorWidgets(pi);
     }
@@ -29,26 +26,22 @@ it("discovers preexisting native closures when enabled on reload, then survives 
   layout.belowEditor = [["widget:existing", "separator", "status:existing"]];
   settings.save("global", layout);
 
-  try {
-    await fixture.bind();
-    ui.setWidget("existing", ["NATIVE"]);
-    ui.setStatus("existing", "STATUS");
-    const instance = host.extensionWidgetsAbove.get("existing");
-    enabled = true;
-    await session.reload();
-    expect(plain(host.widgetContainerAbove.render(80))).not.toContain("NATIVE");
-    expect(plain(host.widgetContainerBelow.render(80))).toContain("NATIVE");
-    expect(host.extensionWidgetsAbove.get("existing")).toBe(instance);
-    expect(host.customFooter).toBeDefined();
+  await fixture.bind();
+  ui.setWidget("existing", ["NATIVE"]);
+  ui.setStatus("existing", "STATUS");
+  const instance = host.extensionWidgetsAbove.get("existing");
+  enabled = true;
+  await session.reload();
+  expect(plain(host.widgetContainerAbove.render(80))).not.toContain("NATIVE");
+  expect(plain(host.widgetContainerBelow.render(80))).toContain("NATIVE");
+  expect(host.extensionWidgetsAbove.get("existing")).toBe(instance);
+  expect(host.customFooter).toBeDefined();
 
-    for (let i = 0; i < 2; i++) {
-      host.resetExtensionUI();
-      await session.reload();
-      ui.setWidget("existing", ["RELOADED"]);
-      expect(plain(host.widgetContainerBelow.render(80)).match(/RELOADED/g)).toEqual(["RELOADED"]);
-    }
-  } finally {
-    await fixture.dispose();
+  for (let i = 0; i < 2; i++) {
+    host.resetExtensionUI();
+    await session.reload();
+    ui.setWidget("existing", ["RELOADED"]);
+    expect(plain(host.widgetContainerBelow.render(80)).match(/RELOADED/g)).toEqual(["RELOADED"]);
   }
 });
 
@@ -58,7 +51,7 @@ it("releases borrowed instances at shutdown and reacquires a clean registry for 
     invalidate(): void;
     dispose: ReturnType<typeof vi.fn>;
   }[] = [];
-  const fixture = await hostFixture([
+  const fixture = await widgetHost([
     editorWidgets,
     (pi) =>
       pi.on("session_start", (_, ctx) => {
@@ -68,69 +61,56 @@ it("releases borrowed instances at shutdown and reacquires a clean registry for 
       })
   ]);
 
-  try {
-    await fixture.bind();
-    fixture.host.widgetContainerAbove.render(80);
-    const first = instances[0];
-    expect(first).toBeDefined();
-    await fixture.session.extensionRunner.emit({ type: "session_shutdown", reason: "new" });
-    expect(first?.dispose).not.toHaveBeenCalled();
-    fixture.host.resetExtensionUI();
-    expect(first?.dispose).toHaveBeenCalledOnce();
-    const oldRenders = first?.render.mock.calls.length;
-    fixture.session.sessionManager.newSession();
-    await fixture.session.extensionRunner.emit({ type: "session_start", reason: "new" });
-    expect(plain(fixture.host.widgetContainerAbove.render(80))).toContain("CURRENT");
-    expect(instances).toHaveLength(2);
-    expect(first?.render.mock.calls.length).toBe(oldRenders);
-  } finally {
-    await fixture.dispose();
-  }
+  await fixture.bind();
+  fixture.host.widgetContainerAbove.render(80);
+  const first = instances[0];
+  expect(first).toBeDefined();
+  await fixture.session.extensionRunner.emit({ type: "session_shutdown", reason: "new" });
+  expect(first?.dispose).not.toHaveBeenCalled();
+  fixture.host.resetExtensionUI();
+  expect(first?.dispose).toHaveBeenCalledOnce();
+  const oldRenders = first?.render.mock.calls.length;
+  fixture.session.sessionManager.newSession();
+  await fixture.session.extensionRunner.emit({ type: "session_start", reason: "new" });
+  expect(plain(fixture.host.widgetContainerAbove.render(80))).toContain("CURRENT");
+  expect(instances).toHaveLength(2);
+  expect(first?.render.mock.calls.length).toBe(oldRenders);
 });
 
 it("reports unsupported discovery without acquiring a footer or changing native registrations", async () => {
-  const fixture = await hostFixture([editorWidgets]);
+  const fixture = await widgetHost([editorWidgets]);
   const notify = vi.fn();
 
-  try {
-    fixture.ui.setWidget("existing", ["NATIVE"]);
-    const instance = fixture.host.extensionWidgetsAbove.get("existing");
-    await fixture.session.bindExtensions({
-      mode: "tui",
-      uiContext: { ...fixture.ui, setStatus() {}, notify }
-    });
-    expect(notify).toHaveBeenCalledWith(
-      expect.stringContaining("unsupported Pi widget registry"),
-      "warning"
-    );
-    expect(fixture.host.customFooter).toBeUndefined();
-    expect(fixture.host.extensionWidgetsAbove.get("existing")).toBe(instance);
-    expect(plain(fixture.host.widgetContainerAbove.render(80))).toContain("NATIVE");
-  } finally {
-    await fixture.dispose();
-  }
+  fixture.ui.setWidget("existing", ["NATIVE"]);
+  const instance = fixture.host.extensionWidgetsAbove.get("existing");
+  await fixture.session.bindExtensions({
+    mode: "tui",
+    uiContext: { ...fixture.ui, setStatus() {}, notify }
+  });
+  expect(notify).toHaveBeenCalledWith(
+    expect.stringContaining("unsupported Pi widget registry"),
+    "warning"
+  );
+  expect(fixture.host.customFooter).toBeUndefined();
+  expect(fixture.host.extensionWidgetsAbove.get("existing")).toBe(instance);
+  expect(plain(fixture.host.widgetContainerAbove.render(80))).toContain("NATIVE");
 });
 
 it("captures the host without native status effects and restores its temporary prototype hook", async () => {
-  const fixture = await hostFixture();
+  const fixture = await widgetHost();
   const before = Object.getOwnPropertyDescriptor(InteractiveMode.prototype, "setExtensionStatus");
   const request = vi.spyOn(fixture.host.renderer, "requestRender");
 
-  try {
-    expect(findWidgetHost(fixture.ui)?.host).toBe(fixture.host);
-    expect(fixture.host.footerDataProvider.getExtensionStatuses().size).toBe(0);
-    expect(request).not.toHaveBeenCalled();
-    expect(
-      Object.getOwnPropertyDescriptor(InteractiveMode.prototype, "setExtensionStatus")
-    ).toEqual(before);
-  } finally {
-    request.mockRestore();
-    await fixture.dispose();
-  }
+  expect(findWidgetHost(fixture.ui)).toBe(fixture.host);
+  expect(fixture.host.footerDataProvider.getExtensionStatuses().size).toBe(0);
+  expect(request).not.toHaveBeenCalled();
+  expect(Object.getOwnPropertyDescriptor(InteractiveMode.prototype, "setExtensionStatus")).toEqual(
+    before
+  );
 });
 
 it("stays inactive outside the TUI and explains why the settings command cannot open", async () => {
-  const fixture = await hostFixture([editorWidgets]);
+  const fixture = await widgetHost([editorWidgets]);
   const before = Object.getOwnPropertyDescriptor(InteractiveMode.prototype, "setExtensionStatus");
   const ui = {
     ...fixture.ui,
@@ -140,21 +120,17 @@ it("stays inactive outside the TUI and explains why the settings command cannot 
     notify: vi.fn()
   };
 
-  try {
-    await fixture.session.bindExtensions({ mode: "rpc", uiContext: ui });
-    const runner = fixture.session.extensionRunner;
-    expect(ui.notify).not.toHaveBeenCalled();
-    await runner.getCommand("widgets")?.handler("", runner.createCommandContext());
-    expect(ui.setStatus).not.toHaveBeenCalled();
-    expect(ui.setWidget).not.toHaveBeenCalled();
-    expect(ui.setFooter).not.toHaveBeenCalled();
-    expect(ui.notify).toHaveBeenCalledWith(expect.stringContaining("interactive TUI"), "error");
-    expect(fixture.host.customFooter).toBeUndefined();
-    expect(
-      Object.getOwnPropertyDescriptor(InteractiveMode.prototype, "setExtensionStatus")
-    ).toEqual(before);
-    expect(() => readFileSync(`${fixture.agentDir}/settings.json`)).toThrow();
-  } finally {
-    await fixture.dispose();
-  }
+  await fixture.session.bindExtensions({ mode: "rpc", uiContext: ui });
+  const runner = fixture.session.extensionRunner;
+  expect(ui.notify).not.toHaveBeenCalled();
+  await runner.getCommand("widgets")?.handler("", runner.createCommandContext());
+  expect(ui.setStatus).not.toHaveBeenCalled();
+  expect(ui.setWidget).not.toHaveBeenCalled();
+  expect(ui.setFooter).not.toHaveBeenCalled();
+  expect(ui.notify).toHaveBeenCalledWith(expect.stringContaining("interactive TUI"), "error");
+  expect(fixture.host.customFooter).toBeUndefined();
+  expect(Object.getOwnPropertyDescriptor(InteractiveMode.prototype, "setExtensionStatus")).toEqual(
+    before
+  );
+  expect(() => readFileSync(`${fixture.agentDir}/settings.json`)).toThrow();
 });

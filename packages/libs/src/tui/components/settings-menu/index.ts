@@ -42,16 +42,18 @@ export function settingsSaveFeedback(
   globalOverride: boolean,
   warnings: readonly string[] = []
 ): SettingsFeedback {
-  let summary = globalOverride
-    ? "Saved globally.\nProject override remains active."
-    : "Saved and applied.";
   if (warnings.length)
-    summary = `${globalOverride ? "Saved; project override active." : "Saved and applied."}\nSettings warning. Check files.`;
+    return {
+      severity: "warning",
+      summary: `${globalOverride ? "Saved; project override active." : "Saved and applied."}\nSettings warning. Check files.`,
+      detail: warnings.join("\n")
+    };
 
   return {
-    severity: warnings.length ? "warning" : "success",
-    summary,
-    ...(warnings.length ? { detail: warnings.join("\n") } : {})
+    severity: "success",
+    summary: globalOverride
+      ? "Saved globally.\nProject override remains active."
+      : "Saved and applied."
   };
 }
 
@@ -145,11 +147,15 @@ function dirtyLines(options: SettingsMenuOptions): string[] {
   return otherDirty ? [options.theme.fg("warning", "  Unsaved draft in other scope")] : [];
 }
 
-function feedbackLines(options: SettingsMenuOptions): string[] {
+function feedbackLines(
+  options: SettingsMenuOptions,
+  field: "summary" | "detail" = "summary"
+): string[] {
   const feedback = options.feedback;
+  const text = feedback?.[field];
 
-  return feedback
-    ? textLines(options, options.theme.fg(feedback.severity, displayText(feedback.summary)))
+  return feedback && text !== undefined
+    ? textLines(options, options.theme.fg(feedback.severity, displayText(text)))
     : [];
 }
 
@@ -229,13 +235,8 @@ function menuList(options: SettingsMenuOptions, compact: boolean, available: num
       selectedIndex: selected,
       maxRows,
       width,
-      theme: {
-        selectedPrefix: (value) => theme.fg("accent", value),
-        selectedText: (value) => theme.fg("accent", value),
-        description: (value) => theme.fg("muted", value),
-        scrollInfo: (value) => theme.fg("muted", value),
-        noMatch: (value) => theme.fg("muted", value)
-      },
+      theme,
+      chrome: "muted",
       format: (visible) => {
         const rows = visible.map((item) => ({
           item,
@@ -269,14 +270,9 @@ function menuList(options: SettingsMenuOptions, compact: boolean, available: num
 }
 
 function feedbackDetails(options: SettingsMenuOptions, budget: number): string[] {
-  const feedback = options.feedback;
-  if (!feedback?.detail || budget < 1) return [];
-  const lines = textLines(
-    options,
-    options.theme.fg(feedback.severity, displayText(feedback.detail))
-  );
+  if (!options.feedback?.detail || budget < 1) return [];
 
-  return fitLines(options, lines, Math.min(3, budget));
+  return fitLines(options, feedbackLines(options, "detail"), Math.min(3, budget));
 }
 
 function fitLines(options: SettingsMenuOptions, lines: readonly string[], count: number): string[] {

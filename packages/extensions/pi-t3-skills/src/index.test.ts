@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
 import {
@@ -14,25 +14,23 @@ import { expect, it, vi } from "vite-plus/test";
 import t3Skills from "../index.ts";
 import t3InputHook from "../validation/t3-input-hook.ts";
 
-interface HostOptions {
-  files?: Record<string, string>;
-  projectTrusted?: boolean;
-  t3ExtensionPath?: string | undefined;
-}
+const section = (value: unknown) => JSON.stringify({ "ext.pi-t3-skills": value });
 
-async function host(
-  extensions: ExtensionFactory[],
-  { files = {}, projectTrusted = true, t3ExtensionPath }: HostOptions = {}
-) {
+async function host(extensions: ExtensionFactory[], t3?: { projectTrusted?: boolean }) {
   const workspace = await createSdkWorkspace("pi-t3-skills-test-");
-  const { directory, cwd } = workspace;
+  const { directory, cwd, agentDir } = workspace;
 
-  for (const [path, content] of Object.entries(files)) {
-    await mkdir(dirname(join(directory, path)), { recursive: true });
-    await writeFile(join(directory, path), content);
+  vi.stubEnv("T3_PI_MCP_EXTENSION_PATH", t3 ? "/t3/pi-t3-mcp-extension.ts" : undefined);
+
+  if (t3?.projectTrusted !== undefined) {
+    await writeFile(join(agentDir, "settings.json"), section({ expansionFormat: "File: {path}" }));
+    await mkdir(join(cwd, CONFIG_DIR_NAME), { recursive: true });
+    await writeFile(
+      join(cwd, CONFIG_DIR_NAME, "settings.json"),
+      section({ expansionFormat: "Read {path} for {command}" })
+    );
   }
 
-  vi.stubEnv("T3_PI_MCP_EXTENSION_PATH", t3ExtensionPath);
   const skillPath = join(directory, "review notes.md");
   await writeFile(
     skillPath,
@@ -57,7 +55,7 @@ async function host(
     ],
     provider: faux.provider,
     model: faux.getModel(),
-    projectTrusted,
+    projectTrusted: t3?.projectTrusted ?? true,
     sessionManager,
     mode: "rpc"
   });
@@ -72,15 +70,31 @@ async function host(
 }
 
 it.each([
-  { order: "after this extension", extensions: [t3Skills, t3InputHook] },
-  { order: "before this extension and pi-skills", extensions: [t3InputHook, t3Skills, skills] }
+  {
+    case: "T3's hook loads after this extension and the trusted project format applies",
+    extensions: [t3Skills, t3InputHook],
+    t3: { projectTrusted: true },
+    reference: (path: string) => `Read ${path} for /skill:review`
+  },
+  {
+    case: "T3's hook loads before this extension and pi-skills and the untrusted project format is ignored",
+    extensions: [t3InputHook, t3Skills, skills],
+    t3: { projectTrusted: false },
+    reference: (path: string) => `File: ${path}`
+  },
+  {
+    case: "T3's hook loads before this extension and pi-skills and no format is set",
+    extensions: [t3InputHook, t3Skills, skills],
+    t3: {},
+    reference: (path: string) => `[/skill:review](<${path}>)`
+  }
 ])(
-  "sends T3 skill chips as references without skill blocks when T3's hook loads $order",
-  async ({ extensions }) => {
-    const fixture = await host(extensions, { t3ExtensionPath: "/t3/pi-t3-mcp-extension.ts" });
+  "sends T3 skill chips as formatted references without skill blocks when $case",
+  async ({ extensions, t3, reference: format }) => {
+    const fixture = await host(extensions, t3);
     await fixture.session.prompt("Use $review and $review");
 
-    const reference = `[/skill:review](<${fixture.skillPath}>)`;
+    const reference = format(fixture.skillPath);
     expect(fixture.requests).toHaveLength(1);
     expect(fixture.requests[0]).toContain(JSON.stringify(`Use ${reference} and ${reference}`));
     const saved = await fixture.savedSession();
@@ -94,37 +108,6 @@ it.each([
     expect(fixture.errors).toEqual([]);
   }
 );
-
-const section = (value: unknown) => JSON.stringify({ "ext.pi-t3-skills": value });
-const projectSettings = join("work", CONFIG_DIR_NAME, "settings.json");
-const globalFormat = (path: string) => `File: ${path}`;
-
-it.each([
-  {
-    case: "a trusted current-directory format overrides the global one",
-    project: { expansionFormat: "Read {path} for {command}" },
-    expected: (path: string) => `Read ${path} for /skill:review`
-  },
-  {
-    case: "an untrusted project format is ignored",
-    project: { expansionFormat: "Read {path} for {command}" },
-    projectTrusted: false
-  }
-])("$case", async ({ project, projectTrusted, expected = globalFormat }) => {
-  const fixture = await host([t3Skills], {
-    t3ExtensionPath: "/t3/pi-t3-mcp-extension.ts",
-    files: {
-      [join("agent", "settings.json")]: section({ expansionFormat: "File: {path}" }),
-      [projectSettings]: section(project)
-    },
-    ...(projectTrusted === undefined ? {} : { projectTrusted })
-  });
-  await fixture.session.prompt("Use $review");
-
-  expect(fixture.requests).toHaveLength(1);
-  expect(fixture.requests[0]).toContain(JSON.stringify(`Use ${expected(fixture.skillPath)}`));
-  expect(fixture.errors).toEqual([]);
-});
 
 it("leaves skill chips unchanged outside T3", async () => {
   const fixture = await host([t3Skills]);

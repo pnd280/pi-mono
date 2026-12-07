@@ -151,7 +151,6 @@ Sessions coordinate changes to each collection through lock files and atomic rep
 
 - Each collection has its own `.json.lock` file.
 - Saving or deleting waits at most two seconds for the lock, then reports contention. Captures report through the session warning.
-- Locks are never reclaimed automatically.
 
 ### Crashes
 

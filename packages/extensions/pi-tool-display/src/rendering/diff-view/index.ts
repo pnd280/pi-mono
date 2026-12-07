@@ -16,6 +16,8 @@ const INLINE_DIFF_WORK_LIMIT = 250_000;
 const CLEANUP_WORK_PER_CHARACTER = 12;
 
 const MIN_NUMBERED_SOURCE_COLUMNS = 12;
+const COMPACT_ROWS = 30;
+const CONTEXT_ROWS = 2;
 
 const STRIP_TINT = 0.08;
 const CHANGE_TINT = 0.2;
@@ -49,18 +51,11 @@ export type DiffViewTheme = Pick<Theme, "fg" | "bg" | "bold" | "style"> & {
   >;
 };
 
-type Palette = {
-  surface: Color;
-  strip: Color;
-  added: Color;
-  removed: Color;
-};
+type Palette = ReturnType<typeof panelPalette>;
 
-export type DiffViewOptions = {
+type DiffViewOptions = {
   width: number;
   expanded: boolean;
-  compactRows: number;
-  contextRows: number;
   expansionHint: string;
   theme: DiffViewTheme;
   highlight: (text: string) => string;
@@ -196,14 +191,13 @@ function emphasizeChanges(
   return result;
 }
 
-function token(line: PatchLine): "toolDiffAdded" | "toolDiffRemoved" | "toolDiffContext" {
-  if (line.kind === "added") return "toolDiffAdded";
-  if (line.kind === "removed") return "toolDiffRemoved";
+const tokens = {
+  added: "toolDiffAdded",
+  removed: "toolDiffRemoved",
+  context: "toolDiffContext"
+} as const;
 
-  return "toolDiffContext";
-}
-
-function panelPalette(theme: DiffViewOptions["theme"]): Palette {
+function panelPalette(theme: DiffViewTheme) {
   const { colors } = theme;
   const surface = colors.toolPendingBg;
 
@@ -215,13 +209,6 @@ function panelPalette(theme: DiffViewOptions["theme"]): Palette {
   };
 }
 
-function changeBackground(line: PatchLine, palette: Palette): Color | undefined {
-  if (line.kind === "added") return palette.added;
-  if (line.kind === "removed") return palette.removed;
-
-  return undefined;
-}
-
 function padRow(row: string, width: number): string {
   const rowWidth = visibleWidth(row);
   const clipped = rowWidth <= width ? row : truncateToWidth(row, width, "");
@@ -230,7 +217,7 @@ function padRow(row: string, width: number): string {
   return clipped + "\x1b[0m" + " ".repeat(Math.max(0, width - clippedWidth));
 }
 
-function fill(text: string, background: Color, theme: DiffViewOptions["theme"]): string {
+function fill(text: string, background: Color, theme: DiffViewTheme): string {
   return (
     text
       .split(RESET)
@@ -243,11 +230,11 @@ function shadeRow(
   row: string,
   line: PatchLine,
   width: number,
-  theme: DiffViewOptions["theme"],
+  theme: DiffViewTheme,
   palette: Palette
 ): Cell {
   const padded = padRow(row, width);
-  const background = changeBackground(line, palette);
+  const background = line.kind === "context" ? undefined : palette[line.kind];
 
   return { text: background ? fill(padded, background, theme) : padded, background };
 }
@@ -284,7 +271,7 @@ function excerptLine(
   styled: string,
   width: number,
   focus: number,
-  theme: DiffViewOptions["theme"]
+  theme: DiffViewTheme
 ): string {
   const total = visibleWidth(source);
   if (total <= width) return styled;
@@ -302,47 +289,38 @@ function excerptLine(
   );
 }
 
-type HunkPreview = {
-  rows: ReadonlySet<PatchRow>;
-  excerpts: ReadonlySet<PatchRow>;
-};
-
 function isChangedRow(row: PatchRow): boolean {
   return row.old?.kind === "removed" || row.new?.kind === "added";
 }
 
 function selectPreviewRows(
   rows: readonly PatchRow[],
-  height: (row: PatchRow, excerpt: boolean) => number,
-  options: Pick<DiffViewOptions, "compactRows" | "contextRows">
-): HunkPreview {
-  const selected = new Set<PatchRow>(),
-    excerpts = new Set<PatchRow>();
-  let remaining = options.compactRows;
+  height: (row: PatchRow, excerpt: boolean) => number
+): Map<PatchRow, boolean> {
+  const selected = new Map<PatchRow, boolean>();
+  let remaining = COMPACT_ROWS;
 
   for (const row of rows.filter(isChangedRow)) {
     const excerpt = height(row, false) > remaining;
     const size = height(row, excerpt);
     if (size > remaining) break;
     remaining -= size;
-    selected.add(row);
-    if (excerpt) excerpts.add(row);
+    selected.set(row, excerpt);
   }
 
-  const anchors = [...selected].map((row) => rows.indexOf(row));
+  const anchors = [...selected.keys()].map((row) => rows.indexOf(row));
 
-  for (let distance = 1; distance <= options.contextRows; distance++) {
+  for (let distance = 1; distance <= CONTEXT_ROWS; distance++) {
     for (const anchor of anchors) {
       for (const index of [anchor - distance, anchor + distance]) {
         const row = rows[index];
         if (row?.old?.kind !== "context" || selected.has(row)) continue;
-        selected.add(row);
-        if (height(row, false) > height(row, true)) excerpts.add(row);
+        selected.set(row, height(row, false) > height(row, true));
       }
     }
   }
 
-  return { rows: selected, excerpts };
+  return selected;
 }
 
 export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): string[] {
@@ -370,12 +348,8 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
   };
 
   const sourceText = (line: PatchLine) => {
-    let source = sources.get(line);
-
-    if (source === undefined) {
-      source = displayText(line.text);
-      sources.set(line, source);
-    }
+    const source = sources.get(line) ?? displayText(line.text);
+    sources.set(line, source);
 
     return source;
   };
@@ -392,7 +366,7 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
         source,
         styled: emphasizeChanges(
           source,
-          highlighted === source ? theme.fg(token(line), source) : highlighted,
+          highlighted === source ? theme.fg(tokens[line.kind], source) : highlighted,
           ranges.get(line),
           (text) => theme.bg("selectedBg", theme.bold(text))
         )
@@ -403,6 +377,12 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
     return value;
   };
 
+  const excerptOf = (line: PatchLine, contentWidth: number) => {
+    const { source, styled } = presentation(line);
+
+    return excerptLine(source, styled, contentWidth, columns.get(line) ?? 0, theme);
+  };
+
   const lineRows = (
     line: PatchLine | undefined,
     side: "old" | "new",
@@ -410,14 +390,11 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
     excerpt: boolean
   ): Cell[] => {
     if (!line) return [];
-    const { source, styled } = presentation(line);
     const layout = gutter(cellWidth);
-    const content = excerpt
-      ? excerptLine(source, styled, layout.content, columns.get(line) ?? 0, theme)
-      : styled;
+    const content = excerpt ? excerptOf(line, layout.content) : presentation(line).styled;
     const number = String(side === "old" ? line.oldLine : line.newLine).padStart(digits);
     const sign = layout.width
-      ? theme.fg(token(line), { added: "+", removed: "-", context: " " }[line.kind])
+      ? theme.fg(tokens[line.kind], { added: "+", removed: "-", context: " " }[line.kind])
       : "";
     const prefix = layout.numbered ? `${theme.fg("dim", number)} ${sign}` : sign;
     const wrapped = wrapRows(content, layout.content);
@@ -499,15 +476,13 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
     let height = cached?.width === contentWidth ? cached.height : undefined;
 
     if (height === undefined) {
-      if (excerpt) {
-        const { source, styled } = presentation(line);
-        const content = excerptLine(source, styled, contentWidth, columns.get(line) ?? 0, theme);
-        height = Math.max(1, wrapRows(content, contentWidth).length);
-      } else {
+      if (excerpt)
+        height = Math.max(1, wrapRows(excerptOf(line, contentWidth), contentWidth).length);
+      else {
         const source = sourceText(line);
         height =
-          visibleWidth(source) > contentWidth * (options.compactRows + 4)
-            ? options.compactRows + 5
+          visibleWidth(source) > contentWidth * (COMPACT_ROWS + 4)
+            ? COMPACT_ROWS + 5
             : Math.max(1, wrapRows(source, contentWidth).length);
       }
 
@@ -533,8 +508,7 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
       const height = rowHeight(row, false);
       total += height;
       if (isChangedRow(row)) changed += height;
-      if (total > options.compactRows + 2 * options.contextRows || changed > options.compactRows)
-        return false;
+      if (total > COMPACT_ROWS + 2 * CONTEXT_ROWS || changed > COMPACT_ROWS) return false;
     }
 
     return true;
@@ -542,14 +516,18 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
 
   const gap = split ? join(theme.fg("dim", "⋮"), theme.fg("dim", "⋮")) : theme.fg("dim", "⋮");
 
-  const renderHunk = (index: number, preview?: HunkPreview): PanelRow[] => {
+  const renderHunk = (index: number, preview?: Map<PatchRow, boolean>): PanelRow[] => {
     const paired = hunks[index];
     const hunk = parsed.hunks[index];
     if (!paired || !hunk) return [];
-    const selectedLines =
-      preview && new Set([...preview.rows].flatMap((row) => [row.old, row.new]));
-    const excerptedLines =
-      preview && new Set([...preview.excerpts].flatMap((row) => [row.old, row.new]));
+    const lines =
+      preview &&
+      new Map(
+        [...preview].flatMap(([row, excerpt]) => [
+          [row.old, excerpt] as const,
+          [row.new, excerpt] as const
+        ])
+      );
     const rows: PanelRow[] = [];
     let skipped = false;
 
@@ -567,8 +545,8 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
 
     if (split) {
       for (const row of paired)
-        append(!preview || preview.rows.has(row), () => {
-          const excerpt = preview?.excerpts.has(row) ?? false;
+        append(!preview || preview.has(row), () => {
+          const excerpt = preview?.get(row) ?? false;
           const left = lineRows(row.old, "old", leftWidth, excerpt);
           const right = lineRows(row.new, "new", rightWidth, excerpt);
 
@@ -580,12 +558,12 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
         });
     } else {
       for (const line of hunk.lines)
-        append(!selectedLines || selectedLines.has(line), () =>
+        append(!lines || lines.has(line), () =>
           lineRows(
             line,
             line.kind === "removed" ? "old" : "new",
             available,
-            excerptedLines?.has(line) ?? false
+            lines?.get(line) ?? false
           ).map(({ text, background }) => ({ text, left: background, right: background }))
         );
     }
@@ -622,13 +600,13 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
     return finish(renderHunk(0), false);
   }
 
-  const preview = selectPreviewRows(first, rowHeight, options);
-  ranges = changeRanges([...preview.rows]);
-  columns = changeColumns([...preview.excerpts]);
+  const preview = selectPreviewRows(first, rowHeight);
+  ranges = changeRanges([...preview.keys()]);
+  columns = changeColumns([...preview].flatMap(([row, excerpt]) => (excerpt ? [row] : [])));
   presentations.clear();
 
   return finish(
     renderHunk(0, preview),
-    preview.rows.size < first.length || preview.excerpts.size > 0
+    preview.size < first.length || [...preview.values()].includes(true)
   );
 }

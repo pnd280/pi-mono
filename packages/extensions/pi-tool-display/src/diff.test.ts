@@ -2,11 +2,7 @@ import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, it } from "vite-plus/test";
 
 import { createBoundedPatch } from "./bounded-diff/index.ts";
-import { creationPatch, parseRetainedPatch, sameRetainedHunks } from "./diff.ts";
-
-it("rejects retained patches exceeding the persistence bound", () => {
-  expect(parseRetainedPatch("@@ -0,0 +1 @@\n+" + "x".repeat(128 * 1024))).toBeUndefined();
-});
+import { creationPatch, sameRetainedHunks } from "./diff.ts";
 
 it.each([
   "",

@@ -1,7 +1,11 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { CodeHighlightOptions } from "@pi-mono/libs/tui/components/code-highlight";
-import { renderTree, type TreeItem } from "@pi-mono/libs/tui/components/tree";
+import {
+  renderTree,
+  renderTreeContinuation,
+  type TreeItem
+} from "@pi-mono/libs/tui/components/tree";
 import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
 import { wrapRows } from "@pi-mono/libs/tui/text-budget";
 
@@ -40,6 +44,19 @@ export function tree(
   });
 }
 
+export function continuation(
+  rows: readonly string[],
+  p: { width: number; theme: Pick<DisplayTheme, "fg"> },
+  hasChildren: boolean
+): string[] {
+  return renderTreeContinuation(rows, {
+    width: p.width,
+    indent: 2,
+    style: (text) => p.theme.fg("dim", text),
+    hasChildren
+  });
+}
+
 export function styleParameters(text: string, theme: DisplayTheme): string {
   if (Buffer.byteLength(text) > MAX_HIGHLIGHT_BYTES) return theme.fg("text", text);
 
@@ -50,73 +67,55 @@ export function styleParameters(text: string, theme: DisplayTheme): string {
   );
 }
 
-type RowBudgetOptions = {
-  width: number;
-  maxRows: number;
-  notice: (omittedRows: number) => string;
-};
+export function wrap(text: string, p: { width: number }): string[] {
+  return wrapRows(text, bodyWidth(p.width));
+}
 
-function compactRows(rows: readonly string[], options: RowBudgetOptions): string[] {
-  const { maxRows, width, notice } = options;
-  if (rows.length <= maxRows) return [...rows];
-  const retained = maxRows - 1;
-  const head = Math.ceil(retained / 2);
-  const tail = Math.floor(retained / 2);
-  const omitted = rows.length - retained;
+export function omission(detail: string, p: Projection): string {
+  return truncateToWidth(
+    p.theme.fg("dim", `… ${detail}${expansionHint(p)}`),
+    bodyWidth(p.width),
+    "…"
+  );
+}
 
+function elide(
+  head: readonly string[],
+  detail: string,
+  tail: readonly string[],
+  p: Projection,
+  maximum: number
+): string[] {
   return [
-    ...rows.slice(0, head),
-    truncateToWidth(notice(omitted), width, "…"),
-    ...rows.slice(-tail)
+    ...head.slice(0, Math.ceil((maximum - 1) / 2)),
+    omission(detail, p),
+    ...tail.slice(-Math.floor((maximum - 1) / 2))
   ];
 }
 
-type TextBudgetOptions = {
-  width: number;
-  maxRows: number;
-  maxCharacters: number;
-  notice: (omittedRows: number | undefined) => string;
-};
+export function output(text: string, p: Projection, maximum = 5): string[] {
+  if (p.expanded) return wrap(text, p);
 
-function compactText(text: string, options: TextBudgetOptions): string[] {
-  const { maxRows, width, maxCharacters, notice } = options;
-  if (text.length <= maxCharacters) return compactRows(wrapRows(text, width), options);
-  const omission = truncateToWidth(notice(undefined), width, "…");
-  const head = Math.ceil((maxRows - 1) / 2),
-    tail = Math.floor((maxRows - 1) / 2);
-  const prefix = sliceTerminalText(text, 0, Math.ceil(maxCharacters / 2)).text;
-  const suffix = sliceTerminalText(text, text.length - Math.floor(maxCharacters / 2), text.length, {
-    preserveSgr: true
-  });
+  if (text.length > COMPACT_OUTPUT_CHARACTERS) {
+    const head = sliceTerminalText(text, 0, Math.ceil(COMPACT_OUTPUT_CHARACTERS / 2)).text;
+    const tail = sliceTerminalText(
+      text,
+      text.length - Math.floor(COMPACT_OUTPUT_CHARACTERS / 2),
+      text.length,
+      { preserveSgr: true }
+    );
 
-  return [
-    ...wrapRows(prefix, width).slice(0, head),
-    omission,
-    ...wrapRows(suffix.leadingSgr + suffix.text, width).slice(-tail)
-  ];
-}
+    return elide(wrap(head, p), "more output", wrap(tail.leadingSgr + tail.text, p), p, maximum);
+  }
 
-export function output(text: string, p: Projection, maximum = 5, expanded = p.expanded): string[] {
-  const width = bodyWidth(p.width);
+  const rows = wrap(text, p);
+  if (rows.length <= maximum) return rows;
 
-  return expanded || maximum === Number.MAX_SAFE_INTEGER
-    ? wrapRows(text, width)
-    : compactText(text, {
-        maxRows: maximum,
-        width,
-        maxCharacters: COMPACT_OUTPUT_CHARACTERS,
-        notice: (omitted) =>
-          p.theme.fg(
-            "dim",
-            omitted === undefined
-              ? `… more output${expansionHint(p)}`
-              : `… ${omitted} more rows${expansionHint(p)}`
-          )
-      });
+  return elide(rows, `${rows.length - (maximum - 1)} more rows`, rows, p, maximum);
 }
 
 export function message(text: string, p: Projection, color: Parameters<Theme["fg"]>[0]): string[] {
-  return wrapRows(p.theme.fg(color, displayText(text)), bodyWidth(p.width));
+  return wrap(p.theme.fg(color, displayText(text)), p);
 }
 
 export function reference(label: string, value: string, p: Projection): string {

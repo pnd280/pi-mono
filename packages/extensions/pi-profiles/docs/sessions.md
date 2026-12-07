@@ -2,8 +2,6 @@
 
 [pi-profiles](../README.md)
 
-pi-profiles saves each switch in the session, so a resumed, forked, or reloaded session keeps its profile.
-
 ## Restoration
 
 - Each switch, also to no profile, saves the selection in the session. The model does not see it. The selection names the profile and its settings scope (`global` or `project`), but keeps none of its server entries, which can contain secrets in `env` or `headers`.

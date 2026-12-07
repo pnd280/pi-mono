@@ -26,9 +26,7 @@ The `compactionInstructionsFile` setting names a UTF-8 file of extra focus for e
 
 - The file's text comes first, then a blank line, then any `/compact <instructions>` or tool instructions.
 - `session_before_compact` handlers receive the combined focus. Custom summarisers must apply it themselves and control their own requests and output.
-- Relative paths resolve from the directory of the settings file that set them: the agent directory for global settings, or `<cwd>/.pi` for project settings. Absolute and `~/` paths also work.
 - A trusted project can override an inherited file, including with an empty file to turn the focus off.
-- Only the selected file is read, at startup or `/reload`, up to 1 MiB.
 
 ## Docs
 
@@ -36,9 +34,7 @@ The `docs` setting lists UTF-8 files that tell the model how to use `context_win
 
 - Each file is trimmed. The files follow the built-in `context_window` description in list order, separated by a blank line. `compact` gets no docs.
 - The text goes into the current tool declaration. Descriptions already recorded in conversation history stay.
-- Relative paths resolve from the directory of the settings file that lists them. Absolute and `~/` paths also work.
 - A trusted project's list replaces the global list, and an empty array removes the docs.
-- Only the selected files are read, at startup or `/reload`, each up to 1 MiB.
 
 ## Context status
 
@@ -73,6 +69,8 @@ Edge cases:
 
 - A trusted project's fields override the global fields, and fields that it leaves out are inherited.
 - The extension doesn't watch settings, instruction files, or docs files, so run `/reload` after changes.
+- Relative `compactionInstructionsFile` and `docs` paths resolve from the directory of the settings file that sets them: the agent directory for global settings, or `<cwd>/.pi` for project settings. Absolute and `~/` paths also work.
+- Only the selected instruction and docs files are read, at startup or `/reload`, each up to 1 MiB.
 - To use native selection in a project that inherits global rules, set `rules` to `[]` in the project's settings.
 - To remove routing entirely, remove `rules` from both participating scopes.
 - The extension has no environment variables and never writes settings.

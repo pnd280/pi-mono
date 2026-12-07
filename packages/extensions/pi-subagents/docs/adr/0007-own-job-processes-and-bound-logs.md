@@ -16,7 +16,7 @@ The [job runner](../../src/jobs/process.ts) owns the shell handle from spawn thr
 
 On Linux and macOS, completion, timeout, cancellation, and session shutdown wait for the shell's process-group cleanup. The runner reuses `forceStop`, `stopRemainingGroup`, and `processOptions` from the [child platform module](../../src/child/platform.ts). Normal job cleanup does not change `ChildRun` policy. The existing process-group number reuse limit still applies.
 
-On Windows, the runner waits for `taskkill /F /T` and reports launch errors and non-zero exits. Windows has no Unix process group, and the existing parent-exit limit remains. A process that leaves a Unix job group is also outside cleanup. These limits stay visible in the [job guide](../jobs.md#limits).
+On Windows, the runner waits for `taskkill /F /T` and reports launch errors and non-zero exits. The Windows parent-exit limit and processes that leave a Unix job group stay outside cleanup; see [job limits](../jobs.md#limits).
 
 Pi's private detached-child tracker does not cover these owned operations. Each job registry instead keeps one synchronous Node `exit` listener while it owns shell handles or process groups, and removes the listener when the last group cleanup ends. This gives jobs a final stop attempt if Pi exits before [normal cleanup](../shutdown.md#supervisor-hard-exit) finishes. On Linux and macOS, the listener sends SIGKILL immediately, with no grace period. On Windows, it launches detached `taskkill /F /T /PID` from System32 with ignored stdio. This exit cleanup is best effort. It cannot wait for termination or log writes. Supervisor SIGKILL bypasses the listener.
 
@@ -30,7 +30,7 @@ The writer creates the private file exclusively and uses the same handle for eve
 
 The pending-write queue is separately bounded at 16 MiB. Overflow aborts the process, discards the stalled queue, and reports a log write failure without waiting for that queue to drain. The result retains only a bounded output tail. No job output enters Pi's accumulator, so there is no second full log.
 
-The live viewer keeps the disk omission count in its smaller display window. It follows the newest output by default; **Home** reveals the omission marker. The [log policy](../jobs.md#log-files) defines the displayed limits and file deletion rules. There is no automatic deletion or global disk budget across jobs.
+The [log policy](../jobs.md#log-files) defines the viewer's limits and the file deletion rules. There is no automatic deletion or global disk budget across jobs.
 
 ## Rejected options
 
@@ -42,6 +42,4 @@ The live viewer keeps the disk omission count in its smaller display window. It 
 
 ## Verification
 
-The registry integration cases cover a background member after shell exit and after shutdown, and a stalled log writer whose pending queue reaches the bound. The shell-exit case fails with the old runner; the stalled-writer case fails with the cap disabled. Existing job e2e cases cover shell settings, timeout, abort, delivery, and session changes. The timeout case also checks that a later abort during group cleanup does not replace the established failed outcome or discard its result.
-
-See [job log test coverage](../testing.md#jobs). Linux terminal checks covered regular and fullscreen modes, multiple compactions, the latest output, the omission count, and the absence of a duplicate Pi log. Windows and macOS were not run.
+The registry integration cases cover a background member after shell exit and after shutdown, which fails with the old runner, and a stalled log writer, which fails with the cap disabled; see [job log test coverage](../testing.md#jobs). The timeout case also checks that an abort during group cleanup does not replace the established failed outcome or discard its result. Linux terminal checks covered regular and fullscreen modes and multiple compactions. Windows and macOS were not run.

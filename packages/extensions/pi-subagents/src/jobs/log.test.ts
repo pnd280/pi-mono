@@ -11,7 +11,6 @@ import { afterEach, expect, test } from "vite-plus/test";
 import { JobLog, readLogTail } from "./log.ts";
 
 const exec = promisify(execFile);
-const posix = test.skipIf(process.platform === "win32");
 const directories: string[] = [];
 
 afterEach(async () => {
@@ -65,30 +64,15 @@ test("reports omitted bytes only from the writer's header when output imitates t
   );
 });
 
-posix("refuses a symbolic link to a regular file", async () => {
-  const { log, other } = await logs();
-  await fs.rm(log);
-  await fs.symlink(other, log);
-
-  await expect(readLogTail(log)).rejects.toThrow("Job log is not a regular file");
-});
-
-posix("refuses a FIFO without blocking", async () => {
-  const { log } = await logs();
-  await fs.rm(log);
-  await exec("mkfifo", [log], { timeout: STEP_TIMEOUT_MS });
-
-  await expect(readLogTail(log)).rejects.toThrow("Job log is not a regular file");
-});
-
-const replacements = [
-  { kind: "regular file", error: { message: "Job log changed while it was opened" } },
+const changed = { message: "Job log changed while it was opened" };
+const cases = [
+  { kind: "regular file", error: changed },
   { kind: "symbolic link to the checked file", error: { code: "ELOOP" } },
-  { kind: "FIFO", error: { message: "Job log changed while it was opened" } }
+  { kind: "FIFO", error: changed }
 ];
 
-test.for(replacements)(
-  "refuses a $kind that replaced the log path after the reader checked it",
+test.for(cases)(
+  "refuses a $kind that replaced the log path after the check, without blocking",
   async ({ kind, error }, context) => {
     context.skip(kind !== "regular file" && process.platform === "win32", "Needs POSIX");
     const { directory, log, other } = await logs();

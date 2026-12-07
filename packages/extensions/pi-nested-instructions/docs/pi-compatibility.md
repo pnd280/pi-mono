@@ -24,8 +24,6 @@ Nested discovery must preserve Pi's native instruction loading and system prompt
 - [ ] The selective-read and native path schemas still match the fields that the adapters read.
 - [ ] On Windows, native tools still map `/c/…`, `/mnt/c/…`, and `/cygdrive/c/…` to `C:\…`, as `nativePath()` in the [scope extraction](../src/scopes.ts) does.
 
-Discovery collects nested inputs until the same `turn_end`, without reading results. Only direct calls create [read markers](../GLOSSARY.md#discovery), because nested output may never reach the model.
-
 ### Session
 
 - [ ] `turn_end.context.contextEntries` includes earlier boundary drafts and applies their compaction and context edits.
@@ -39,8 +37,6 @@ Discovery collects nested inputs until the same `turn_end`, without reading resu
 - [ ] `sendMessage(..., { triggerTurn: false })` doesn't interrupt a running batch.
 - [ ] Metadata-only custom entries stay out of model context.
 - [ ] Visible notices and skill listings keep their content and details without a registered renderer.
-
-Discovery preserves `turn_end.entries` when it adds notices or markers, because returned entries replace the draft list. Replaced content doesn't keep its loaded status just because its details are unchanged, and no pending discovery state is kept across turns or sessions. Presentation belongs to the [pi-tool-display adapter](../../pi-tool-display/src/adapters/pi-nested-instructions/README.md).
 
 ### Skills
 
@@ -57,7 +53,7 @@ Discovery preserves `turn_end.entries` when it adds notices or markers, because 
 - [ ] Pi's skill scanner still skips dot directories and `node_modules`, as the [skill folder search](../src/skill-folders.ts) does.
 - [ ] Pi's skill scanner still reads `.gitignore`, `.ignore`, and `.fdignore`, the files that the skill folder search reads.
 
-The `resources_discover` order is the [session checkbox](#session) above. Pi has no API that registers a skill during a session, so every nested skill folder registers when a session starts. The [nested skills design](design.md#nested-skills) explains why the prompt filter and the listings replace the system prompt entry.
+The [nested skills design](design.md#nested-skills) explains why every nested skill folder registers when a session starts, and why the prompt filter and the listings replace the system prompt entry.
 
 ## Persisted contracts
 

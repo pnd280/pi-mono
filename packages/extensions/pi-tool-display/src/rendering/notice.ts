@@ -5,18 +5,22 @@ import {
   type MessageRenderOptions,
   type Theme
 } from "@earendil-works/pi-coding-agent";
-import { Markdown, MouseRegion, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import {
-  renderTree,
-  renderTreeContinuation,
-  type TreeItem
-} from "@pi-mono/libs/tui/components/tree";
+  Markdown,
+  MouseRegion,
+  Text,
+  type Component,
+  truncateToWidth,
+  visibleWidth
+} from "@earendil-works/pi-tui";
+import { renderTree } from "@pi-mono/libs/tui/components/tree";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { wrapHangingRows } from "@pi-mono/libs/tui/text-budget";
 import { decodeNotice } from "pi-nested-instructions/notices";
 import { listingSchema } from "pi-nested-instructions/skill-listings";
 
+import { continuation } from "./format.ts";
 import { modifierHeld } from "./mouse.ts";
 import { pathRows } from "./target-layout.ts";
 
@@ -24,131 +28,103 @@ type CardMessage = Parameters<MessageRenderer>[0];
 
 type CardTheme = Pick<Theme, "fg" | "bold">;
 
-const labels = {
-  loaded: "Loaded instructions",
-  updated: "Updated instructions",
-  removed: "Removed instructions"
-};
-const explanations = {
-  loaded: "",
-  updated: "Replaces the earlier instructions for this directory.",
-  removed: "The earlier instructions for this directory no longer apply."
-};
-const listingLabels = {
-  loaded: "Listed skills",
-  updated: "Updated skills",
-  removed: "Removed skills"
-};
-const listingExplanations = {
-  loaded: "",
-  updated: "Replaces the earlier skill list for this directory.",
-  removed: "The earlier skill list for this directory no longer applies."
-};
+const instructionWording = {
+  loaded: ["Loaded instructions", ""],
+  updated: ["Updated instructions", "Replaces the earlier instructions for this directory."],
+  removed: ["Removed instructions", "The earlier instructions for this directory no longer apply."]
+} as const;
+const listingWording = {
+  loaded: ["Listed skills", ""],
+  updated: ["Updated skills", "Replaces the earlier skill list for this directory."],
+  removed: ["Removed skills", "The earlier skill list for this directory no longer applies."]
+} as const;
 
 type Card = {
   label: string;
   target: string | undefined;
   explanation: string;
-  body(width: number): readonly TreeItem[];
-  invalidate(): void;
+  parts: readonly Component[];
 };
 
 function instructionCard(message: CardMessage, theme: CardTheme): Card {
   const { notice, body } = decodeNotice(message);
-  const markdown = new Markdown(displayText(body), 0, 0, getMarkdownTheme());
+  const [label, explanation] = notice
+    ? instructionWording[notice.action]
+    : ["Nested instructions", ""];
+  const empty: Component[] =
+    notice?.action === "removed"
+      ? []
+      : [
+          {
+            render: (width) =>
+              new Text(theme.fg("dim", "Empty instruction file."), 0, 0).render(width),
+            invalidate() {}
+          }
+        ];
 
   return {
-    label: notice ? labels[notice.action] : "Nested instructions",
+    label,
     target: notice?.displayPath,
-    explanation: notice ? explanations[notice.action] : "",
-    body(width) {
-      if (body) return [{ rows: markdown.render(width) }];
-      if (notice?.action === "removed") return [];
-
-      return [{ rows: new Text(theme.fg("dim", "Empty instruction file."), 0, 0).render(width) }];
-    },
-    invalidate: () => markdown.invalidate()
+    explanation,
+    parts: body ? [new Markdown(displayText(body), 0, 0, getMarkdownTheme())] : empty
   };
 }
 
 function listingCard(message: CardMessage, theme: CardTheme): Card {
   const parsed = listingSchema.safeParse(message.details);
-
-  if (!parsed.success) {
-    const text = new Text(theme.fg("text", displayText(contentText(message.content))), 0, 0);
-
+  if (!parsed.success)
     return {
       label: "Nested skills",
       target: undefined,
       explanation: "",
-      body: (width) => [{ rows: text.render(width) }],
-      invalidate: () => text.invalidate()
+      parts: [new Text(theme.fg("text", displayText(contentText(message.content))), 0, 0)]
     };
-  }
-
   const { action, displayPath, skills } = parsed.data;
-  const entries = skills.map(
-    ({ name, description }) =>
-      new Text(
-        `${theme.bold(displayText(name))} ${theme.fg("dim", displayText(description))}`,
-        0,
-        0
-      )
-  );
+  const [label, explanation] = listingWording[action];
 
   return {
-    label:
-      action === "removed" ? listingLabels[action] : `${listingLabels[action]} (${skills.length})`,
+    label: action === "removed" ? label : `${label} (${skills.length})`,
     target: displayPath,
-    explanation: listingExplanations[action],
-    body: (width) => entries.map((entry) => ({ rows: entry.render(width) })),
-    invalidate() {
-      for (const entry of entries) entry.invalidate();
-    }
+    explanation,
+    parts: skills.map(
+      ({ name, description }) =>
+        new Text(
+          `${theme.bold(displayText(name))} ${theme.fg("dim", displayText(description))}`,
+          0,
+          0
+        )
+    )
   };
 }
 
-function headerRows({
-  label,
-  target,
-  width,
-  expanded,
-  hasChildren,
-  theme
-}: {
-  label: string;
-  target: string | undefined;
-  width: number;
-  expanded: boolean;
-  hasChildren: boolean;
-  theme: CardTheme;
-}): string[] {
+function headerRows(
+  { label, target }: Card,
+  width: number,
+  expanded: boolean,
+  hasChildren: boolean,
+  theme: CardTheme
+): string[] {
   const marker = expanded ? TUI_GLYPHS.expanded : TUI_GLYPHS.bullet;
   const title = `${theme.fg("accent", marker)} ${theme.fg("accent", theme.bold(label))}`;
-  const continuation = {
-    width,
-    indent: 2,
-    style: (text: string) => theme.fg("dim", text),
-    hasChildren
-  };
   const [first = "", ...wrapped] = wrapHangingRows(title, width, Math.max(1, width - 4));
-  if (!target) return [first, ...renderTreeContinuation(wrapped, continuation)];
+  if (!target) return [first, ...continuation(wrapped, { width, theme }, hasChildren)];
   const indent = visibleWidth(title) + 1;
   const path = displayText(target);
   const inline = pathRows(path, { width: width - indent, theme, expanded });
   if (inline)
     return [
       `${title} ${inline[0] ?? ""}`,
-      ...renderTreeContinuation(
+      ...continuation(
         inline.slice(1).map((row) => " ".repeat(Math.max(0, indent - 4)) + row),
-        continuation
+        { width, theme },
+        hasChildren
       )
     ];
   const rows =
     pathRows(path, { width: width - 4, theme, expanded }) ??
     new Text(theme.fg("text", path), 0, 0).render(Math.max(1, width - 4));
 
-  return [first, ...renderTreeContinuation([...wrapped, ...rows], continuation)];
+  return [first, ...continuation([...wrapped, ...rows], { width, theme }, hasChildren)];
 }
 
 export const createNoticeRenderer = () => createCardRenderer(instructionCard);
@@ -174,28 +150,19 @@ function createCardRenderer(describe: (message: CardMessage, theme: CardTheme) =
       {
         render(width) {
           const innerWidth = Math.max(1, width - 4);
-          const children = expansion.expanded ? card.body(innerWidth) : [];
+          const children = expansion.expanded
+            ? card.parts.map((part) => ({ rows: part.render(innerWidth) }))
+            : [];
           const hasChildren = children.some((item) => item.rows.length > 0);
-          const lines = headerRows({
-            label: card.label,
-            target: card.target,
-            width,
-            expanded: expansion.expanded,
-            hasChildren,
-            theme
-          });
+          const lines = headerRows(card, width, expansion.expanded, hasChildren, theme);
           headerHeight = lines.length;
 
           if (expansion.expanded && card.explanation)
             lines.push(
-              ...renderTreeContinuation(
+              ...continuation(
                 new Text(theme.fg("dim", card.explanation), 0, 0).render(innerWidth),
-                {
-                  width,
-                  indent: 2,
-                  style: (text) => theme.fg("dim", text),
-                  hasChildren
-                }
+                { width, theme },
+                hasChildren
               )
             );
 
@@ -205,7 +172,9 @@ function createCardRenderer(describe: (message: CardMessage, theme: CardTheme) =
 
           return lines.map((line) => truncateToWidth(line, width, ""));
         },
-        invalidate: () => card.invalidate()
+        invalidate() {
+          for (const part of card.parts) part.invalidate();
+        }
       },
       (event) => {
         if (

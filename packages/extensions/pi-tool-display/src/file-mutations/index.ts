@@ -108,6 +108,19 @@ export function observeMutationDefinition(
           await writeFile(path, content, "utf8");
           outcome = "success";
         } finally {
+          const generate = (data: PatchLimits): MutationPatch | Promise<MutationPatch> => {
+            const previous = observedSource(before);
+            const next = observedSource(after);
+            if (nativePatch && Buffer.byteLength(nativePatch) > data.maxPatchBytes)
+              return { status: "patch-too-large" };
+            if (nativePatch && parsePatch(nativePatch, data.maxPatchBytes))
+              return { status: "ready", patch: nativePatch };
+            if (previous === undefined || next === undefined)
+              return { status: "source-unavailable" };
+
+            return createBoundedPatch({ ...data, path: identity, before: previous, after: next });
+          };
+
           mutation = {
             path: identity,
             sequence: order,
@@ -122,25 +135,7 @@ export function observeMutationDefinition(
                 data.timeoutMs,
                 data.contextLines
               ]);
-              const cached = patches.get(key);
-              if (cached) return cached;
-              let result: MutationPatch | Promise<MutationPatch>;
-              const previous = observedSource(before);
-              const next = observedSource(after);
-              if (nativePatch && Buffer.byteLength(nativePatch) > data.maxPatchBytes)
-                result = { status: "patch-too-large" };
-              else if (nativePatch && parsePatch(nativePatch, data.maxPatchBytes))
-                result = { status: "ready", patch: nativePatch };
-              else if (previous === undefined || next === undefined)
-                result = { status: "source-unavailable" };
-              else
-                result = createBoundedPatch({
-                  ...data,
-                  path: identity,
-                  before: previous,
-                  after: next
-                });
-              const pending = Promise.resolve(result);
+              const pending = patches.get(key) ?? Promise.resolve(generate(data));
               patches.set(key, pending);
 
               return pending;
@@ -188,6 +183,8 @@ export function observeMutationDefinition(
 }
 
 const sharedKey = Symbol.for("pi-mono.file-mutations");
+const prototype: object & { [sharedKey]?: SharedMutations } = AgentSession.prototype;
+
 class SharedMutations {
   private observers = new Set<{ observer: MutationObserver }>();
   private native = observeNativeTools({
@@ -228,18 +225,13 @@ class SharedMutations {
   subscribe(observer: MutationObserver) {
     const subscription = { observer };
     this.observers.add(subscription);
-    let active = true;
 
     return {
       bind: (manager: ExtensionContext["sessionManager"]) =>
         this.native.bindSessionManager(manager),
       dispose: () => {
-        if (!active) return;
-        active = false;
-        this.observers.delete(subscription);
-        if (this.observers.size) return;
+        if (!this.observers.delete(subscription) || this.observers.size) return;
         this.native.dispose();
-        const prototype: object & { [sharedKey]?: SharedMutations } = AgentSession.prototype;
         delete prototype[sharedKey];
       }
     };
@@ -247,13 +239,5 @@ class SharedMutations {
 }
 
 export function observeFileMutations(observer: MutationObserver) {
-  const prototype: object & { [sharedKey]?: SharedMutations } = AgentSession.prototype;
-  let shared = prototype[sharedKey];
-
-  if (!shared) {
-    shared = new SharedMutations();
-    prototype[sharedKey] = shared;
-  }
-
-  return shared.subscribe(observer);
+  return (prototype[sharedKey] ??= new SharedMutations()).subscribe(observer);
 }

@@ -19,17 +19,6 @@ const finishTimeFormatter = new Intl.DateTimeFormat("en-US", {
   hour12: true
 });
 
-function countSegment(
-  { verb, singular, plural, count }: Omit<NonNullable<RunSummary["counters"]>[number], "id">,
-  theme: SummaryTheme
-): string {
-  return [
-    theme.fg("dim", verb),
-    theme.bold(theme.fg("dim", String(count))),
-    theme.fg("dim", count === 1 ? singular : plural)
-  ].join(" ");
-}
-
 function summaryLine(summary: RunSummary, expanded: boolean, theme: SummaryTheme): string {
   const parts: string[] = [];
   const rate =
@@ -59,24 +48,17 @@ function summaryLine(summary: RunSummary, expanded: boolean, theme: SummaryTheme
 
   if (!summary.models && rate) parts.push(throughput(rate, "", ""));
 
-  if (summary.bashCalls)
+  const commands = { verb: "ran", singular: "command", plural: "commands" };
+  for (const { verb, singular, plural, count } of [
+    ...(summary.bashCalls ? [{ ...commands, count: summary.bashCalls }] : []),
+    ...(summary.counters ?? [])
+  ])
     parts.push(
-      countSegment(
-        { verb: "ran", singular: "command", plural: "commands", count: summary.bashCalls },
-        theme
-      )
-    );
-  for (const { verb, singular, plural, count } of summary.counters ?? [])
-    parts.push(
-      countSegment(
-        {
-          verb: compactDisplayText(verb),
-          singular: compactDisplayText(singular),
-          plural: compactDisplayText(plural),
-          count
-        },
-        theme
-      )
+      [
+        theme.fg("dim", compactDisplayText(verb)),
+        theme.bold(theme.fg("dim", String(count))),
+        theme.fg("dim", compactDisplayText(count === 1 ? singular : plural))
+      ].join(" ")
     );
 
   return parts.join(theme.fg("dim", " · "));

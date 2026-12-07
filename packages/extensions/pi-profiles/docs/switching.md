@@ -18,7 +18,7 @@ A switch with **Alt+I**, `/profile`, or `--profile` applies a profile's fields t
 
 ## MCP servers
 
-- A switch registers the profile's servers and unregisters the servers of the previous profile. No profile (`/profile clear`) unregisters all profile servers. A switch can also change the active [MCP presets](tools.md#mcp-presets) and their servers; see [MCP presets](#mcp-presets). Unregistering a server closes its connection, and its tools become unreachable.
+- A switch registers the profile's servers and unregisters the servers of the previous profile. No profile (`/profile clear`) unregisters all profile servers. Unregistering a server closes its connection, and its tools become unreachable.
 - Pi manages the servers in `mcp.json` separately, so a switch neither starts nor stops them.
 - A server whose name and entry stay the same across a switch keeps its connection. A server with a changed entry reconnects.
 - When settings load, pi-profiles checks only that each entry is an object. Pi checks the name and the entry when pi-profiles registers the server at a switch. If Pi refuses a server (an invalid entry, or a name that another extension registered), pi-profiles shows an error (or writes it to stderr in modes without a UI), and the switch applies without that server.
@@ -36,7 +36,7 @@ A switch with **Alt+I**, `/profile`, or `--profile` applies a profile's fields t
 ## Repeated switches and no profile
 
 - A switch to the current profile applies it again, for example after you edit settings and run `/reload`.
-- No profile undoes the previous profile's tool changes, adds no texts, and unregisters the previous profile's MCP servers. The model and the thinking level do not change, and the active MCP presets stay as in [MCP presets](#mcp-presets).
+- No profile undoes the previous profile's tool changes and adds no texts. The model and the thinking level do not change.
 
 ## Profile change notices
 
@@ -63,5 +63,3 @@ When the effective profile changes after at least one run has happened on the br
 - pi-profiles uses Pi's configured-credentials check. A stored login counts as configured, and the check does not refresh it. If `/login` shows "stored key did not resolve" for a `!command` key, follow Pi's [retry steps](https://pi.dev/docs/latest/providers#load-an-api-key-from-a-command) before retrying the switch.
 
 You cannot cancel a switch. A request, tree navigation, session replacement, and the end of the session wait until the switch is complete.
-
-pi-profiles saves each switch in the session. Resume, `/fork`, `/tree`, and `/reload` use the branch's latest selection; read [sessions](sessions.md) for what each one restores.

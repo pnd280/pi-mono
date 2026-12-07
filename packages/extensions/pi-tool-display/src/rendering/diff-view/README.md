@@ -10,7 +10,7 @@ Showing a patch inside Pi needs rows that fit the terminal and respect expansion
 - Replacements align within change blocks, never across context or hunk separators.
 - A narrow unified view drops line numbers when fewer than 12 source columns would remain, and then drops the add and remove sign when only one column remains. Compact excerpts too narrow for ellipsis markers show source only.
 - The panel sanitises text before highlighting.
-- Compact budgets count changed rows, not context or structural markers. Expansion includes all supplied hunks.
+- Compact panels show up to 30 changed rows; context rows and structural markers do not count against the 30. A patch or first hunk that fits is shown whole. Otherwise the excerpt keeps up to 2 context rows on each side of a shown change. Expansion includes all supplied hunks.
 - Patches remain unmodified.
 - Every row is exactly the supplied width.
 
@@ -31,8 +31,6 @@ const rows =
     : renderDiffPanel(parsed, {
         width,
         expanded,
-        compactRows: 30,
-        contextRows: 2,
         expansionHint,
         theme,
         highlight: (source) => highlightCodeBounded(source, { ...limits, path }),
@@ -47,4 +45,4 @@ const rows =
 - Own labels, totals, empty and unavailable messages, outcomes, expansion keys, loading, and retention.
 - Pass totals and notes as styled header and footer rows.
 
-Related: [`patch.ts`](../../patch.ts) owns patch parsing and patch types. Its `parsePatch` accepts one unified patch, with or without file headers, within a byte limit that the caller supplies. When present, file headers must be an adjacent `--- ` and `+++ ` pair. Invalid patches and patches over the limit return `undefined`.
+Related: [`patch.ts`](../../patch.ts) owns patch parsing and patch types; [result patches](../../../docs/renderers.md#result-patches) gives the accepted format. `parsePatch` returns `undefined` for invalid patches and patches over the caller's byte limit.

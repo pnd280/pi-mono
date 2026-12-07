@@ -1,6 +1,6 @@
 import { fauxToolCall, type JsonObject, type JsonValue } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import { nativeAdapter } from "../adapters/index.ts";
 import {
@@ -12,32 +12,25 @@ import {
 } from "../contracts.ts";
 import { parseRetainedPatch } from "../diff.ts";
 import { assistantMessage } from "../test-fixture.ts";
-import { TranscriptCoordinator } from "./coordinator.ts";
-import { DisplayHistory } from "./history.ts";
+import { TranscriptMessages } from "./messages.ts";
 import { CALL_TYPE } from "./metadata.ts";
-import { SavedCalls, type SavedCallsOptions } from "./saved-calls.ts";
+import { DisplaySession } from "./session.ts";
 
-type Fixture = { coordinator: TranscriptCoordinator; saved: SavedCalls; dispose(): void };
+type Options = Partial<Pick<ConstructorParameters<typeof DisplaySession>[0], "append" | "warn">>;
 
-function fixture(
-  history: SessionManager,
-  options: Partial<Pick<SavedCallsOptions, "append" | "warn">> = {}
-): Fixture {
-  const coordinator = new TranscriptCoordinator("saved-calls", { cwd: "/tmp" });
-  const saved = new SavedCalls({
-    coordinator,
-    history: new DisplayHistory(history),
-    append: options.append,
-    warn: options.warn ?? (() => {})
+function displaySession(history: SessionManager, options: Options = {}): DisplaySession {
+  const session = new DisplaySession({
+    runtime: "saved-calls",
+    cwd: "/tmp",
+    history,
+    tools: () => ({ adapter: nativeAdapter, args: (_name, args) => args }),
+    expanded: () => false,
+    warn() {},
+    ...options
   });
+  onTestFinished(() => session.dispose());
 
-  return {
-    coordinator,
-    saved,
-    dispose() {
-      coordinator.dispose();
-    }
-  };
+  return session;
 }
 
 const operation = (fact: Omit<OperationFact, "kind">): OperationFact => ({
@@ -55,99 +48,55 @@ type LiveCall = {
   durationMs?: number | undefined;
 };
 
-function runLive({ coordinator, saved }: Fixture, history: SessionManager, input: LiveCall) {
+function runLive(input: LiveCall, options: Options = {}) {
   const { id, name, args, outcome, durationMs } = input;
-  const published = {
+  const history = SessionManager.inMemory("/tmp");
+  const session = displaySession(history, {
+    append: history.appendCustomEntry.bind(history),
+    ...options
+  });
+  const result = {
     content: [{ type: "text" as const, text: "published body" }],
     details: input.details
   };
-  history.appendMessage(assistantMessage([fauxToolCall(name, args, { id })], 1));
-  const call = coordinator.add({
-    reference: { messageTimestamp: 1, contentIndex: 0, toolCallId: id },
-    name,
-    args,
-    adapter: nativeAdapter(name)!,
-    origin: "live"
-  });
-  saved.observe(call);
-  for (const fact of input.facts) saved.fact(call, fact);
-  if (outcome === "cancelled") coordinator.fact(call, { kind: "cancellation" });
-  saved.end(call, outcome);
-  const isError = outcome !== "success";
-  coordinator.result(call, published, { outcome: isError ? "failure" : "success", durationMs });
-  saved.finish(call, published, isError ? "failure" : "success");
-  history.appendMessage({
-    role: "toolResult",
+  const assistant = history.appendMessage(assistantMessage([fauxToolCall(name, args, { id })], 1));
+  session.message(
+    { kind: "assistant", source: {}, timestamp: 1, calls: [{ index: 0, id, name, args }] },
+    "live"
+  );
+  const sink = session.beginObservation(id, nativeAdapter(name)!.id)!;
+  for (const fact of input.facts) sink.fact(fact);
+  session.result(id, result, { outcome, durationMs });
+  const message = {
+    role: "toolResult" as const,
     toolCallId: id,
     toolName: name,
-    content: published.content,
+    content: result.content,
     ...(input.details === undefined ? {} : { details: input.details }),
     ...(durationMs === undefined ? {} : { durationMs }),
-    isError,
+    isError: outcome !== "success",
     timestamp: 1
-  });
-
-  return call;
-}
-
-function replay(history: SessionManager): Fixture {
-  const replayed = fixture(history);
-  const { coordinator, saved } = replayed;
-
-  for (const entry of history.getBranch()) {
-    if (entry.type !== "message") continue;
-    const message = entry.message;
-
-    if (message.role === "assistant")
-      for (const [index, content] of message.content.entries()) {
-        if (content.type !== "toolCall") continue;
-        const call = coordinator.add({
-          reference: {
-            messageTimestamp: message.timestamp,
-            contentIndex: index,
-            toolCallId: content.id,
-            messageEntryId: entry.id
-          },
-          name: content.name,
-          args: content.arguments,
-          adapter: nativeAdapter(content.name)!,
-          origin: "historical"
-        });
-        saved.replay(call);
-      }
-
-    if (message.role === "toolResult") {
-      const call = coordinator.byId(message.toolCallId)!;
-      coordinator.result(
-        call,
-        { content: message.content, details: message.details },
-        { outcome: message.isError ? "failure" : "success", durationMs: message.durationMs }
-      );
-      saved.replay(call);
-    }
-  }
-
-  return replayed;
-}
-
-function custom(history: SessionManager, type: string): unknown[] {
-  return history
+  };
+  session.message(new TranscriptMessages().read(message), "live");
+  history.appendMessage(message);
+  const call = session.coordinator.byId(id)!;
+  session.dispose();
+  const records = history
     .getBranch()
-    .flatMap((entry) => (entry.type === "custom" && entry.customType === type ? [entry.data] : []));
-}
-
-function assistantEntry(history: SessionManager, id: string): string {
-  const entry = history
-    .getBranch()
-    .find(
-      (entry) =>
-        entry.type === "message" &&
-        entry.message.role === "assistant" &&
-        entry.message.content.some((content) => content.type === "toolCall" && content.id === id)
+    .flatMap((entry) =>
+      entry.type === "custom" && entry.customType === CALL_TYPE ? [entry.data] : []
     );
-  if (!entry) throw new Error(`No assistant entry for ${id}`);
 
-  return entry.id;
+  return { history, call, records, entry: assistant };
+}
+
+function replay(history: SessionManager, id: string): DisplayCall {
+  const session = displaySession(history);
+  const messages = new TranscriptMessages();
+  for (const entry of history.getBranch())
+    if (entry.type === "message") session.message(messages.read(entry.message), "historical");
+
+  return session.coordinator.byId(id)!;
 }
 
 it.each([
@@ -218,39 +167,20 @@ it.each([
 ] as const)(
   "saves only facts that Pi's entries lack, and replay shows the live card: $case",
   ({ name = "bash", facts, outcome, saved, ...input }) => {
-    const history = SessionManager.inMemory("/tmp");
-    const live = fixture(history, { append: history.appendCustomEntry.bind(history) });
     const args = name === "bash" ? { command: "run" } : { path: "a.bin", content: "x" };
     const durationMs = "durationMs" in input ? input.durationMs : 5;
-    const observed = runLive(live, history, {
-      id: "call",
-      name,
-      args,
-      facts,
-      outcome,
-      durationMs
-    });
+    const live = runLive({ id: "call", name, args, facts, outcome, durationMs });
     const shown = (call: DisplayCall) => ({
       operation: call.operation,
       change: call.change,
       cancelled: isCancelled(call)
     });
-    const expected = shown(observed);
-    live.dispose();
-
-    const entry = assistantEntry(history, "call");
-    expect(custom(history, CALL_TYPE)).toEqual(
-      saved ? [{ entry, toolCallId: "call", ...saved }] : []
+    expect(live.records).toEqual(
+      saved ? [{ entry: live.entry, toolCallId: "call", ...saved }] : []
     );
-    const restored = replay(history);
-
-    try {
-      const call = restored.coordinator.byId("call")!;
-      expect(shown(call)).toEqual(expected);
-      expect(call.durationMs).toBe(durationMs);
-    } finally {
-      restored.dispose();
-    }
+    const call = replay(live.history, "call");
+    expect(shown(call)).toEqual(shown(live.call));
+    expect(call.durationMs).toBe(durationMs);
   }
 );
 
@@ -270,29 +200,19 @@ it.each([
 ] as const)(
   "saves a write creation patch only when content cannot reproduce it, and replays the observed diff: $case",
   ({ observed, saved }) => {
-    const history = SessionManager.inMemory("/tmp");
-    const live = fixture(history, { append: history.appendCustomEntry.bind(history) });
-    runLive(live, history, {
+    const live = runLive({
       id: "write",
       name: "write",
       args: { path: "new.ts", content: "line\n" },
       facts: [{ kind: "change", change: "creation", patch: observed }],
       outcome: "success"
     });
-    live.dispose();
-    const entry = assistantEntry(history, "write");
-    expect(custom(history, CALL_TYPE)).toEqual([{ entry, toolCallId: "write", change: saved }]);
-    const restored = replay(history);
-
-    try {
-      const change = restored.coordinator.byId("write")?.change;
-      expect(change).toMatchObject({ kind: "change", change: "creation" });
-      expect(parseRetainedPatch(change?.patch ?? "")?.hunks).toEqual(
-        parseRetainedPatch(observed)?.hunks
-      );
-    } finally {
-      restored.dispose();
-    }
+    expect(live.records).toEqual([{ entry: live.entry, toolCallId: "write", change: saved }]);
+    const { change } = replay(live.history, "write");
+    expect(change).toMatchObject({ kind: "change", change: "creation" });
+    expect(parseRetainedPatch(change?.patch ?? "")?.hunks).toEqual(
+      parseRetainedPatch(observed)?.hunks
+    );
   }
 );
 
@@ -314,66 +234,80 @@ it.each([
 ] as const)(
   "persists the observed edit change when the result cannot replace it: $case",
   ({ outcome, observed = piPatch, ...input }) => {
-    const history = SessionManager.inMemory("/tmp");
-    const append = vi.fn();
-    const live = fixture(history, { append });
-    const fact = { kind: "change", change: "modification", patch: observed } as const;
-
-    try {
-      runLive(live, history, {
-        id: "edit",
-        name: "edit",
-        args: {},
-        facts: [fact],
-        outcome,
-        details: "details" in input ? input.details : { patch: piPatch }
-      });
-    } finally {
-      live.dispose();
-    }
-
-    const entry = assistantEntry(history, "edit");
-    expect(append.mock.calls.filter(([type]) => type === CALL_TYPE)).toEqual([
-      [
-        CALL_TYPE,
-        {
-          entry,
-          toolCallId: "edit",
-          change: { kind: "modification", patch: observed }
-        }
-      ]
+    const live = runLive({
+      id: "edit",
+      name: "edit",
+      args: {},
+      facts: [{ kind: "change", change: "modification", patch: observed }],
+      outcome,
+      details: "details" in input ? input.details : { patch: piPatch }
+    });
+    expect(live.records).toEqual([
+      { entry: live.entry, toolCallId: "edit", change: { kind: "modification", patch: observed } }
     ]);
   }
 );
 
 it("warns when call entries exceed the size limit, keeping the live facts", () => {
-  const history = SessionManager.inMemory("/tmp");
   const warn = vi.fn();
-  const append = vi.fn();
-  const live = fixture(history, { append, warn });
   const fact: DisplayFact = {
     kind: "change",
     change: "creation",
     patch: `@@ -0,0 +1,1 @@\n+${'"'.repeat(100_000)}\n`
   };
-
-  try {
-    for (const id of ["first", "second"]) {
-      const call = runLive(live, history, {
-        id,
-        name: "write",
-        args: { path: "new.ts", content: "x" },
-        facts: [fact],
-        outcome: "success"
-      });
-      expect(call.change).toEqual(fact);
-    }
-  } finally {
-    live.dispose();
-  }
-
-  expect(append).not.toHaveBeenCalled();
+  const live = runLive(
+    {
+      id: "write",
+      name: "write",
+      args: { path: "new.ts", content: "x" },
+      facts: [fact],
+      outcome: "success"
+    },
+    { warn }
+  );
+  expect(live.call.change).toEqual(fact);
+  expect(live.records).toEqual([]);
   expect(warn).toHaveBeenCalledWith(
     "call record not saved: it exceeds 160 KiB or fails validation."
   );
+});
+
+it("makes retained observation callbacks inert after session disposal, including persistence", () => {
+  const history = SessionManager.inMemory("/tmp");
+  history.appendMessage(assistantMessage([fauxToolCall("bash", {}, { id: "shell" })]));
+  const append = vi.fn();
+  const session = displaySession(history, { append });
+  session.message(
+    {
+      kind: "assistant",
+      source: {},
+      timestamp: 1,
+      calls: [{ index: 0, id: "shell", name: "bash", args: {} }]
+    },
+    "live"
+  );
+  const call = session.coordinator.byId("shell")!;
+  const row = { invalidate: vi.fn(), requestRender: vi.fn(), setExpanded: vi.fn() };
+  session.coordinator.attach(call, row);
+  const observation = session.beginObservation("shell", "pi:bash")!;
+  observation.started();
+  observation.preview({ text: "live preview" });
+  observation.fact({ kind: "operation", outcome: "failure", exitCode: 1 });
+  expect(call.lifecycle).toBe("executing");
+  expect(call.liveOutput?.text).toBe("live preview");
+  const retained = { ...call };
+  session.dispose();
+  vi.clearAllMocks();
+  observation.started();
+  observation.preview({ text: "late preview" });
+  observation.fact({ kind: "operation", outcome: "success", exitCode: 0 });
+  observation.fact({ kind: "saved-output", path: "/late" });
+  observation.fact({ kind: "change", change: "modification", unavailable: "binary" });
+  expect(call).toEqual(retained);
+  expect(append).not.toHaveBeenCalled();
+  expect(row.invalidate).not.toHaveBeenCalled();
+  expect(row.requestRender).not.toHaveBeenCalled();
+  expect(row.setExpanded).not.toHaveBeenCalled();
+  expect(session.beginObservation("shell", "pi:bash")).toBeUndefined();
+  expect(session.coordinator.calls.size).toBe(0);
 });

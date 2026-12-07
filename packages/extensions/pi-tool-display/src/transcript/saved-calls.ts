@@ -85,8 +85,7 @@ function derivedOperation(
     else if (recorded.cancelled && recorded.outcome !== "failure") outcome = "cancelled";
   }
 
-  let code = exitCode;
-  if (code === undefined && family === "shell" && outcome === "success") code = 0;
+  const code = exitCode === undefined && family === "shell" && outcome === "success" ? 0 : exitCode;
 
   return {
     outcome,
@@ -95,33 +94,13 @@ function derivedOperation(
   };
 }
 
-function addOperationFacts(
-  family: DisplayCall["adapter"]["family"],
-  operation: OperationFact,
-  published: Outcome,
-  facts: OperationRecord
-): void {
-  const differs = (field: "outcome" | "exitCode", value: unknown) =>
-    derivedOperation(family, published, facts)[field] !== value;
-  const { exitCode } = operation;
-  if (exitCode !== undefined && differs("exitCode", exitCode)) facts.exitCode = exitCode;
-  if (
-    (family === "edit" || family === "write") &&
-    operation.outcome === "success" &&
-    differs("outcome", "success")
-  )
-    facts.applied = true;
-  if (!facts.outcome && operation.outcome === "failure" && differs("outcome", "failure"))
-    facts.outcome = "failure";
-}
-
 function recordedFacts(
   call: DisplayCall,
   observed: ObservedCall | undefined,
   result: ToolResult,
   published: Outcome,
   cancelled: boolean
-): Omit<CallRecord, "entry" | "toolCallId"> | undefined {
+): Omit<CallRecord, "entry" | "toolCallId"> {
   const operation = observed?.operation;
   const change = recordedChange(call, observed?.change, result, published);
   const facts: OperationRecord = {
@@ -130,13 +109,22 @@ function recordedFacts(
   };
 
   if (operation) {
+    const { family } = call.adapter;
+    const differs = (field: "outcome" | "exitCode", value: unknown) =>
+      derivedOperation(family, published, facts)[field] !== value;
+    const { exitCode } = operation;
     facts.operation = true;
-    addOperationFacts(call.adapter.family, operation, published, facts);
+    if (exitCode !== undefined && differs("exitCode", exitCode)) facts.exitCode = exitCode;
+    if (
+      (family === "edit" || family === "write") &&
+      operation.outcome === "success" &&
+      differs("outcome", "success")
+    )
+      facts.applied = true;
+    if (operation.outcome === "failure" && differs("outcome", "failure")) facts.outcome = "failure";
   }
 
-  const record = { ...facts, ...(change ? { change } : {}) };
-
-  return Object.keys(record).length ? record : undefined;
+  return { ...facts, ...(change ? { change } : {}) };
 }
 
 function replayedChange(call: DisplayCall, change: RecordedChange): ChangeFact | undefined {
@@ -147,15 +135,6 @@ function replayedChange(call: DisplayCall, change: RecordedChange): ChangeFact |
   const patch = change.patch ?? (content === undefined ? undefined : creationPatch(content));
 
   return patch === undefined ? undefined : { kind: "change", change: change.kind, patch };
-}
-
-function replayedOperation(
-  call: DisplayCall,
-  recorded: CallRecord | undefined
-): OperationFact | undefined {
-  if (!recorded?.operation) return undefined;
-
-  return { kind: "operation", ...derivedOperation(call.adapter.family, call.outcome, recorded) };
 }
 
 export type SavedCallsOptions = {
@@ -230,11 +209,16 @@ export class SavedCalls {
     };
     if (!Object.keys(facts).length) return;
     const value = { entry, toolCallId, ...facts };
-    if (parseCallRecord(value)) this.appendRecord(CALL_TYPE, value);
-    else
-      this.options.warn(
+    if (!parseCallRecord(value))
+      return this.options.warn(
         `call record not saved: it exceeds ${MAX_RECORD_BYTES / 1024} KiB or fails validation.`
       );
+
+    try {
+      append(CALL_TYPE, value);
+    } catch {
+      this.options.warn("call record not saved: the session write failed.");
+    }
   }
 
   replay(call: DisplayCall): void {
@@ -249,8 +233,11 @@ export class SavedCalls {
     if (path) coordinator.fact(call, { kind: "saved-output", path });
     const change = replayedChange(call, recorded?.change);
     if (change) coordinator.fact(call, change);
-    const operation = replayedOperation(call, recorded);
-    if (operation) coordinator.fact(call, operation);
+    if (recorded?.operation)
+      coordinator.fact(call, {
+        kind: "operation",
+        ...derivedOperation(call.adapter.family, call.outcome, recorded)
+      });
   }
 
   private sourceEntry(call: DisplayCall): string | undefined {
@@ -259,13 +246,5 @@ export class SavedCalls {
     if (source) this.options.coordinator.setReferenceEntry(call, source);
 
     return source;
-  }
-
-  private appendRecord(type: string, data: object) {
-    try {
-      this.options.append?.(type, data);
-    } catch {
-      this.options.warn("call record not saved: the session write failed.");
-    }
   }
 }

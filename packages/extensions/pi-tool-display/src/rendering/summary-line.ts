@@ -14,7 +14,7 @@ const FILE_ROWS = 8;
 const FILE_LEAD = 6;
 const FILE_GAP = "  ";
 
-export type SummaryLineOptions = {
+type SummaryLineOptions = {
   width: number;
   theme: DisplayTheme;
   open: boolean;

@@ -11,18 +11,16 @@ import { selectionSchema } from "./selection.ts";
 const span = (startLine: number, endLine = startLine) =>
   selectionSchema.parse({ startLine, endLine });
 
-function result(text: string, details?: unknown): ReadResultView {
-  return { content: [{ type: "text", text }], details };
+const text = (...texts: string[]) => texts.map((text) => ({ type: "text" as const, text }));
+
+function result(source: string, details?: unknown): ReadResultView {
+  return { content: text(source), details };
 }
 
 describe("preview provenance", () => {
   it("restores serialised provenance without replacing borrowed blocks or unrelated details", () => {
     const persisted: ReadResultView = {
-      content: [
-        { type: "text", text: "Selected source preview:\nsource" },
-        { type: "text", text: "more source\n" },
-        { type: "text", text: "preview" }
-      ],
+      content: text("Selected source preview:\nsource", "more source\n", "preview"),
       details: {
         selectiveRead: { sourceBlocks: 2, selection: span(1) },
         unrelated: { retained: true }
@@ -58,54 +56,35 @@ describe("preview provenance", () => {
     }
   });
 
+  const image = { type: "image" as const, data: "AA==", mimeType: "image/png" };
+
   it.each([
-    { sourceBlocks: 0, texts: ["source"] },
+    { sourceBlocks: 0, content: text("source") },
     ...[0.5, 2, "1", null, undefined].map((sourceBlocks) => ({
       sourceBlocks,
-      texts: ["source", "preview"]
-    }))
+      content: text("source", "preview")
+    })),
+    ...[
+      text("source"),
+      text("source", "preview", "unowned"),
+      [...text("source"), image],
+      [image, ...text("preview")]
+    ].map((content) => ({ sourceBlocks: 1, content }))
   ])(
-    "preserves all retained blocks for a malformed marked count: $sourceBlocks",
-    ({ sourceBlocks, texts }) => {
+    "preserves all retained blocks for a malformed count or preview position: %j",
+    ({ sourceBlocks, content }) => {
       const retained: ReadResultView = {
-        content: texts.map((text) => ({ type: "text", text })),
+        content,
         details: { selectiveRead: { sourceBlocks, selection: span(1) } }
       };
       const interpreted = interpretReadResult(retained);
       expect(interpreted.valid).toBe(false);
       expect(interpreted.preview).toEqual({ kind: "invalid" });
-      expect(interpreted.sourceContent).toBe(retained.content);
-      expect(interpreted.document?.lines).toEqual(texts);
+      expect(interpreted.sourceContent).toBe(content);
+      const texts = content.flatMap((block) => (block.type === "text" ? [block.text] : []));
+      if (texts.length === content.length) expect(interpreted.document?.lines).toEqual(texts);
     }
   );
-
-  it("requires exactly one trailing text preview and an entirely text marked result", () => {
-    for (const content of [
-      [{ type: "text", text: "source" }],
-      [
-        { type: "text", text: "source" },
-        { type: "text", text: "preview" },
-        { type: "text", text: "unowned" }
-      ],
-      [
-        { type: "text", text: "source" },
-        { type: "image", data: "AA==", mimeType: "image/png" }
-      ],
-      [
-        { type: "image", data: "AA==", mimeType: "image/png" },
-        { type: "text", text: "preview" }
-      ]
-    ] satisfies ReadResultView["content"][]) {
-      const retained = {
-        content,
-        details: { selectiveRead: { sourceBlocks: 1, selection: span(1) } }
-      };
-      const interpreted = interpretReadResult(retained);
-      expect(interpreted.valid).toBe(false);
-      expect(interpreted.preview.kind).toBe("invalid");
-      expect(interpreted.sourceContent).toBe(content);
-    }
-  });
 
   it("distinguishes absent provenance from invalid unrelated details", () => {
     for (const details of [
@@ -121,10 +100,7 @@ describe("preview provenance", () => {
     }
 
     const retained = {
-      content: [
-        { type: "text", text: "source" },
-        { type: "text", text: "preview" }
-      ],
+      content: text("source", "preview"),
       details: {
         selectiveRead: { sourceBlocks: 1, selection: span(1) },
         truncation: { outputLines: -1 }
@@ -139,15 +115,12 @@ describe("preview provenance", () => {
 
 it("preserves invalid details when appending, and replaces only a validated preview", () => {
   const retained: ReadResult = {
-    content: [
-      { type: "text", text: "source" },
-      { type: "text", text: "retained unknown block" }
-    ],
+    content: text("source", "retained unknown block"),
     details: { selectiveRead: { sourceBlocks: 9, selection: span(1) } }
   };
   expect(appendPreview(retained, { path: "a.ts" }, span(1))).toBe(retained);
   const invalidNative: ReadResult = {
-    content: [{ type: "text", text: "native diagnostic" }],
+    content: text("native diagnostic"),
     details: {
       truncation: {
         content: "",
@@ -170,10 +143,7 @@ it("preserves invalid details when appending, and replaces only a validated prev
     unrelated: { retained: true }
   };
   const valid: ReadResult = {
-    content: [
-      { type: "text", text: "source" },
-      { type: "text", text: "old preview" }
-    ],
+    content: text("source", "old preview"),
     details
   };
   const updated = appendPreview(valid, { path: "a.ts" }, span(1));
@@ -232,15 +202,12 @@ it.each([
 describe("native source windows", () => {
   it("bounds multi-block source by returned counts despite trailing newlines and empty blocks", () => {
     const retained: ReadResultView = {
-      content: [
-        { type: "text", text: "alpha\n" },
-        { type: "text", text: "" },
-        {
-          type: "text",
-          text: "\t😀界tail\nnext\n\n[3 more lines in file. Use offset=15 to continue.]"
-        },
-        { type: "text", text: "preview" }
-      ],
+      content: text(
+        "alpha\n",
+        "",
+        "\t😀界tail\nnext\n\n[3 more lines in file. Use offset=15 to continue.]",
+        "preview"
+      ),
       details: {
         selectiveRead: { sourceBlocks: 3, selection: span(1) },
         truncation: { outputLines: 5 }

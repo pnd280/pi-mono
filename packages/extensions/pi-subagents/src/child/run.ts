@@ -26,6 +26,7 @@ import {
   type ChildCommands,
   type ChildMessage
 } from "../coordination/protocol.ts";
+import { listen } from "../listen.ts";
 import { firstLine } from "../result.ts";
 import { ChildConnection, type ProcessExit } from "./connection.ts";
 import type { PiInvocation } from "./invocation.ts";
@@ -41,6 +42,16 @@ import type { RpcRecord } from "./rpc-records.ts";
 import { observeStopFailures } from "./stop-failures.ts";
 
 type Begun = Extract<ChildMessage, { kind: "begun" }>;
+
+type Answer<Type extends RpcCommand["type"]> = Extract<
+  RpcResponse,
+  { success: true; command: Type }
+>;
+
+const answers = <Type extends RpcCommand["type"]>(
+  response: RpcResponse,
+  type: Type
+): response is Answer<Type> => response.success && response.command === type;
 
 type StreamingBehavior = NonNullable<Extract<RpcCommand, { type: "prompt" }>["streamingBehavior"]>;
 
@@ -80,16 +91,13 @@ export type ChildResult = {
   stopError?: string;
 };
 
-type ChildSelection = {
+type ChildOptions = {
   model: string;
   thinking: string;
   launchArgs: readonly string[];
   trusted: boolean;
   extension?: string;
   sessionFile?: string;
-};
-
-type ChildOptions = ChildSelection & {
   invocation: PiInvocation;
   cwd: string;
   env?: NodeJS.ProcessEnv;
@@ -223,11 +231,13 @@ export class ChildRun {
     return this.done;
   }
 
-  private async request(command: RpcCommand): Promise<Extract<RpcResponse, { success: true }>> {
+  private async request<Type extends RpcCommand["type"]>(
+    command: Extract<RpcCommand, { type: Type }>
+  ): Promise<Answer<Type>> {
     this.step = command.type;
     const response = await this.connection.request(command);
     if (!response.success) throw new Error(response.error);
-    if (response.command !== command.type) throw new Error("Mismatched Pi RPC response");
+    if (!answers(response, command.type)) throw new Error("Mismatched Pi RPC response");
 
     return response;
   }
@@ -238,9 +248,7 @@ export class ChildRun {
     try {
       const response = await this.connection.request({ type: "get_session_stats" });
 
-      return response.success && response.command === "get_session_stats"
-        ? response.data
-        : undefined;
+      return answers(response, "get_session_stats") ? response.data : undefined;
     } catch {
       return this.usageEnd;
     }
@@ -258,9 +266,7 @@ export class ChildRun {
   }
 
   listen(listener: (message: ChildMessage) => void): () => void {
-    this.listeners.add(listener);
-
-    return () => this.listeners.delete(listener);
+    return listen(this.listeners, listener);
   }
 
   async ask<Name extends keyof ChildCommands, T>(
@@ -311,9 +317,7 @@ export class ChildRun {
       ...(this.options.parentSession ? { parentSession: this.options.parentSession } : {})
     });
 
-    if (response.command === "new_session" && response.data.cancelled) {
-      throw new Error("Child cancelled new_session");
-    }
+    if (response.data.cancelled) throw new Error("Child cancelled new_session");
 
     if (this.options.sessionName?.trim()) {
       await this.request({ type: "set_session_name", name: this.options.sessionName });
@@ -323,7 +327,6 @@ export class ChildRun {
   private async begin(): Promise<Begun> {
     const commands = await this.request({ type: "get_commands" });
     if (
-      commands.command !== "get_commands" ||
       !commands.data.commands.some(
         (command) => command.source === "extension" && command.name === "subagents"
       )
@@ -356,17 +359,12 @@ export class ChildRun {
     if (this.options.previousRunId === null) await this.newSession();
 
     const state = await this.request({ type: "get_state" });
-
-    if (state.command !== "get_state" || !state.data.sessionFile) {
-      throw new Error("Child has no session file");
-    }
-
+    if (!state.data.sessionFile) throw new Error("Child has no session file");
     if (this.options.sessionId !== undefined && state.data.sessionId !== this.options.sessionId)
       throw new Error("Subagent session identity does not match its task");
     const begun = await this.begin();
     if (this.closing) return;
     const usage = await this.request({ type: "get_session_stats" });
-    if (usage.command !== "get_session_stats") throw new Error("Missing child usage");
     this.start = {
       taskId: this.options.taskId,
       sessionId: begun.session_id,
@@ -388,15 +386,7 @@ export class ChildRun {
       streamingBehavior: this.options.streamingBehavior ?? "followUp"
     });
     this.initialised = true;
-
-    if (
-      response.command === "prompt" &&
-      response.data.disposition === "handled" &&
-      this.epoch === 0
-    ) {
-      this.settled = true;
-    }
-
+    if (response.data.disposition === "handled" && this.epoch === 0) this.settled = true;
     this.step = "agent_settled";
     this.scheduleCollection();
   }
@@ -406,16 +396,6 @@ export class ChildRun {
   }
 
   private observe(record: RpcRecord): void {
-    if (record.type === "response") {
-      if (record.success && record.command === "prompt" && record.data.disposition === "started") {
-        this.agentEnded = false;
-        this.settled = false;
-        this.epoch++;
-      }
-
-      return;
-    }
-
     if (record.type === "extension_ui_request") {
       if (record.method === "setStatus" && record.statusKey === PROTOCOL_KEY) {
         const message =
@@ -429,6 +409,39 @@ export class ChildRun {
     }
 
     this.observeEvent(record);
+  }
+
+  private observeEvent(record: Exclude<RpcRecord, RpcExtensionUIRequest>): void {
+    if (
+      record.type === "response"
+        ? record.success && record.command === "prompt" && record.data.disposition === "started"
+        : record.type === "agent_start"
+    ) {
+      this.agentEnded = false;
+      this.settled = false;
+      this.epoch++;
+    }
+
+    if (record.type === "agent_start") this.setActivity("");
+    else if (record.type === "agent_end") {
+      this.agentEnded = true;
+      if (this.closing) this.statsAndClose();
+    } else if (record.type === "agent_settled") {
+      this.settled = true;
+      this.epoch++;
+    } else if (record.type === "message_end" && record.message.role === "assistant") {
+      this.lastAssistant = record.message;
+      if (!STOP_REASONS.has(record.message.stopReason))
+        this.unknownStopReason ??= record.message.stopReason;
+      this.reply = contentText(record.message.content, "").trim();
+    } else if (record.type === "message_end" && record.message.role === "user") {
+      if (this.reply && this.lastAssistant?.stopReason === "stop") this.earlier.push(this.reply);
+      this.reply = "";
+    } else if (record.type === "tool_execution_start" && !record.parentToolCallId) {
+      this.setActivity(
+        truncateHead(compactDisplayText(record.toolName), { maxBytes: 2048, maxLines: 1 }).content
+      );
+    }
   }
 
   private message(message: ChildMessage): void {
@@ -448,33 +461,6 @@ export class ChildRun {
       message.kind !== "control-reply"
     )
       for (const listener of this.listeners) listener(message);
-  }
-
-  private observeEvent(event: JsonAgentSessionEvent): void {
-    if (event.type === "agent_start") {
-      this.agentEnded = false;
-      this.settled = false;
-      this.epoch++;
-      this.setActivity("");
-    } else if (event.type === "agent_end") {
-      this.agentEnded = true;
-      if (this.closing) this.statsAndClose();
-    } else if (event.type === "agent_settled") {
-      this.settled = true;
-      this.epoch++;
-    } else if (event.type === "message_end" && event.message.role === "assistant") {
-      this.lastAssistant = event.message;
-      if (!STOP_REASONS.has(event.message.stopReason))
-        this.unknownStopReason ??= event.message.stopReason;
-      this.reply = contentText(event.message.content, "").trim();
-    } else if (event.type === "message_end" && event.message.role === "user") {
-      if (this.reply && this.lastAssistant?.stopReason === "stop") this.earlier.push(this.reply);
-      this.reply = "";
-    } else if (event.type === "tool_execution_start" && !event.parentToolCallId) {
-      this.setActivity(
-        truncateHead(compactDisplayText(event.toolName), { maxBytes: 2048, maxLines: 1 }).content
-      );
-    }
   }
 
   private setActivity(activity: string): void {
@@ -511,7 +497,7 @@ export class ChildRun {
         !this.closing
       ) {
         this.text = [...this.earlier, this.reply].filter(Boolean).join("\n\n");
-        if (usage.command === "get_session_stats") this.usageEnd = usage.data;
+        this.usageEnd = usage.data;
         this.closeInput();
       }
     } finally {
@@ -548,8 +534,7 @@ export class ChildRun {
     void this.connection
       .request({ type: "get_session_stats" })
       .then((response) => {
-        if (response.success && response.command === "get_session_stats")
-          this.usageEnd ??= response.data;
+        if (answers(response, "get_session_stats")) this.usageEnd ??= response.data;
       })
       .catch(() => {})
       .finally(() => this.closeInput());
@@ -601,41 +586,27 @@ export class ChildRun {
       ...(stopError ? { stopError } : {})
     };
 
-    if (this.cancellation !== undefined) {
-      return {
-        ...common,
-        outcome: "cancelled",
-        text: stopError ? `${this.cancellation}; ${stopError}` : this.cancellation
-      };
-    }
+    const end = (outcome: ChildResult["outcome"], text: string): ChildResult => ({
+      ...common,
+      outcome,
+      text
+    });
 
+    if (this.cancellation !== undefined)
+      return end("cancelled", stopError ? `${this.cancellation}; ${stopError}` : this.cancellation);
     if (this.failure || !this.closing || exit.code !== 0 || exit.error)
-      return { ...common, outcome: "failed", text: this.failedText(exit) };
-
-    const modelError = this.modelError();
-    if (modelError !== undefined) return { ...common, outcome: "failed", text: modelError };
-
-    if (this.lastAssistant?.stopReason === "aborted") {
-      return {
-        ...common,
-        outcome: "cancelled",
-        text: this.lastAssistant.errorMessage ?? "Child model cancelled"
-      };
-    }
-
-    if (this.lastAssistant?.stopReason === "length")
-      return { ...common, outcome: "failed", text: `${REPLY_CUT}\n\n${this.text}`.trimEnd() };
-
-    return { ...common, outcome: "completed", text: this.text };
-  }
-
-  private modelError(): string | undefined {
-    const message = this.lastAssistant;
-    if (message?.stopReason === "error") return message.errorMessage ?? "Child model failed";
+      return end("failed", this.failedText(exit));
+    const last = this.lastAssistant;
+    if (last?.stopReason === "error")
+      return end("failed", last.errorMessage ?? "Child model failed");
     if (this.unknownStopReason !== undefined)
-      return `Child model stopped with an unknown reason: ${this.unknownStopReason}`;
+      return end("failed", `Child model stopped with an unknown reason: ${this.unknownStopReason}`);
+    if (last?.stopReason === "aborted")
+      return end("cancelled", last.errorMessage ?? "Child model cancelled");
+    if (last?.stopReason === "length")
+      return end("failed", `${REPLY_CUT}\n\n${this.text}`.trimEnd());
 
-    return undefined;
+    return end("completed", this.text);
   }
 
   private noteOutput(result: ChildResult): ChildResult {

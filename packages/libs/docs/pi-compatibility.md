@@ -14,9 +14,7 @@ Check both API and installed-CLI consumers wherever a library depends on Pi's ho
 
 ### Tool schemas
 
-After an upgrade, these [tool schema](../src/tool-schema/index.ts) results hold:
-
-- [ ] Pi accepts the TypeBox parameters that `toToolSchema` projects from Zod input.
+- [ ] Pi accepts the TypeBox parameters that [`toToolSchema`](../src/tool-schema/index.ts) projects from Zod input.
 - [ ] Hidden metadata stays excluded after TypeBox composition.
 - [ ] The projected parameters contain no integer bounds.
 - [ ] Pi validates tool arguments against the projected parameters.
@@ -24,9 +22,7 @@ After an upgrade, these [tool schema](../src/tool-schema/index.ts) results hold:
 
 ### TUI
 
-The [shared TUI](../src/tui/) depends on these Pi host contracts:
-
-- [ ] The pi-tui public exports that the shared TUI imports still exist.
+- [ ] The pi-tui public exports that the [shared TUI](../src/tui/) imports still exist.
 - [ ] Shared TUI layout, keybindings, images, and invalidation render as the presentation scenarios expect in the current Pi host.
 - [ ] Responsive remounts keep the logical view.
 - [ ] Closing an inline custom component removes only its own dialog, then shows the previous dialog or the editor and focuses it.
@@ -43,9 +39,7 @@ The [shared TUI](../src/tui/) depends on these Pi host contracts:
 
 ### Coordinators
 
-The [coordinator protocol](../src/coordination/index.ts) depends on these Pi host contracts:
-
-- [ ] Event-bus listeners run synchronously during `pi.events.emit`.
+- [ ] Event-bus listeners run synchronously during `pi.events.emit`, as the [coordinator protocol](../src/coordination/index.ts) requires.
 - [ ] A failed factory loses its load-time bus subscriptions, and its `pi.events.emit` throws.
 - [ ] A replaced or reloaded runtime removes its subscriptions, and its `pi.events.emit` throws.
 - [ ] The project-trust pass can run a factory and then leave its extension out without discarding it. Its bus subscriptions stay, and Pi runs none of its handlers.
@@ -64,8 +58,6 @@ The late shortcut and command setup lets [lifecycle claims](../src/lifecycle/coo
 
 ### Working message
 
-After an upgrade, these [working message](../src/working-message/index.ts) results hold:
-
 - [ ] Among live participants and participants that can still become live, the one with the lowest `ownerRank` registers `/working-message`, with the tie-breaks and the left-out-factory case in the [command owner rules](../src/working-message/index.ts).
 - [ ] Stale or disposed handles cannot change a replacement's text.
 - [ ] When no live component or override has text, Pi's default working message returns.
@@ -74,9 +66,7 @@ After an upgrade, these [working message](../src/working-message/index.ts) resul
 
 ### Offline fixtures
 
-The [offline fixtures](../src/validation/) depend on these Pi contracts:
-
-- [ ] Offline fixtures match the real provider message and stream contracts.
+- [ ] [Offline fixtures](../src/validation/) match the real provider message and stream contracts.
 - [ ] Offline fixtures isolate authentication.
 - [ ] The [process fixture](../src/validation/pi-process/index.ts) launches the executable in the installed Pi package's `bin.pi`.
 - [ ] Pi accepts the flags that offline launches pass, including `--offline`, `--approve`, and the terminal launcher's `--tui-mode regular` and `--tui-mode fullscreen`.

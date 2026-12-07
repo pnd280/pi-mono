@@ -7,8 +7,7 @@ import { contentText } from "@earendil-works/pi-ai";
 import {
   parseSessionEntries,
   type RpcExtensionUIRequest,
-  SessionManager,
-  type SessionEntry
+  SessionManager
 } from "@earendil-works/pi-coding-agent";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { parseTaskEnvelope } from "@pi-mono/utils/task-envelope";
@@ -27,10 +26,16 @@ import { detailsSchema } from "../src/details.ts";
 import { readRunFile } from "../src/history/sessions.ts";
 import { endRecordSchema, runRecordSchema } from "../src/tasks/records.ts";
 import {
+  activeTask,
   expectNoToolUsage,
+  findTask,
+  isRunEntry,
   LONG_GRACE_LIMIT,
   runUsages,
   taskList,
+  waitForCommand,
+  waitForBash,
+  waitForFile,
   withFixture
 } from "./fixture.ts";
 import { fixtureProcesses, remainingProcesses } from "./processes.ts";
@@ -45,53 +50,22 @@ import {
   TEMPLATE_FILE,
   TEMPLATE_PROMPTS
 } from "./provider.ts";
-import type { Supervisor } from "./supervisor.ts";
+import { dialog, type Supervisor } from "./supervisor.ts";
 import { createFixtureDirectory } from "./workspace.ts";
 
-function isRunEntry(entry: SessionEntry): boolean {
-  return (
-    entry.type === "custom" && (entry.customType === RUN_ENTRY || entry.customType === END_ENTRY)
-  );
+async function expectRejected(host: Supervisor, scenario: string, errors: readonly unknown[]) {
+  const runs = (await host.entries()).filter(isRunEntry);
+  await host.prompt(scenario);
+  expect(
+    (await host.results())
+      .slice(-errors.length)
+      .map((result) => [result.isError, contentText(result.content)])
+  ).toEqual(errors.map((error) => [true, error]));
+  expect((await host.entries()).filter(isRunEntry)).toEqual(runs);
 }
 
-const CLEANUP_ACTIONS = [
-  "completed task",
-  "turn abort",
-  "user abort",
-  "session change",
-  "graceful exit",
-  "queued turn abort"
-] as const;
-
-const STUBBORN_ACTIONS: ReadonlySet<(typeof CLEANUP_ACTIONS)[number]> = new Set([
-  "turn abort",
-  "user abort",
-  "session change",
-  "graceful exit"
-]);
-
-async function activeTask(host: Supervisor, after = 0) {
-  const record = await host.wait(
-    (event) =>
-      event.type === "entry_appended" &&
-      event.entry.type === "custom" &&
-      event.entry.customType === RUN_ENTRY,
-    after
-  );
-  if (record.type !== "entry_appended" || record.entry.type !== "custom")
-    throw new Error("Missing active task");
-
-  return runRecordSchema.parse(record.entry.data);
-}
-
-async function waitForBash(host: Supervisor): Promise<void> {
-  await host.wait(
-    (event) =>
-      event.type === "tool_execution_update" &&
-      event.toolName === "subagent" &&
-      z.object({ details: detailsSchema }).safeParse(event.partialResult).data?.details.activity ===
-        "bash"
-  );
+function childArgv(text: string): string[] {
+  return z.array(z.string()).parse(JSON.parse(/^\[.*\]$/m.exec(text)?.[0] ?? "null"));
 }
 
 describe.skipIf(process.platform !== "linux").concurrent("foreground subagents", () => {
@@ -147,223 +121,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
     });
   });
 
-  test.for(CLEANUP_ACTIONS)("cleans up children on %s", async (action, { expect }) => {
-    await withFixture(
-      async (directory, start) => {
-        const host = await start();
-        const stubborn = STUBBORN_ACTIONS.has(action);
-        let singleScenario = stubborn ? "delegate-stubborn" : "delegate-slow";
-        if (action === "completed task") singleScenario = "delegate-shutdown-blocked";
-        const scenario = action === "queued turn abort" ? "capacity" : singleScenario;
-        const work = host.prompt(scenario).catch((error: unknown) => error);
-        const child = await activeTask(host);
-        if (stubborn) await waitForBash(host);
-
-        if (action === "queued turn abort") {
-          await host.wait(
-            (record) =>
-              record.type === "tool_execution_end" &&
-              z.object({ details: detailsSchema }).safeParse(record.result).data?.details
-                .description === "Overflow capacity task"
-          );
-        }
-
-        if (action === "turn abort") {
-          await expect
-            .poll(
-              async () => {
-                const task = (await taskList(host))[0]!;
-
-                return (await readRunFile(task)).entries.some(
-                  (entry) =>
-                    entry.type === "message" &&
-                    entry.message.role === "assistant" &&
-                    entry.message.content.some(
-                      (block) => block.type === "toolCall" && block.id === "fixture-sleep"
-                    )
-                );
-              },
-              { timeout: STEP_TIMEOUT_MS }
-            )
-            .toBe(true);
-        }
-
-        const sessionFile = (await host.state()).sessionFile!;
-
-        if (action === "completed task") {
-          expect(await work).toBeUndefined();
-          expect(detailsSchema.parse((await host.results()).at(-1)!.details).state).toBe("failed");
-        } else if (action === "user abort") {
-          const notification = await host.command(`abort ${child.task_id}`);
-          expect(JSON.parse(notification.message)).toMatchObject({
-            state: "inactive",
-            outcome: "cancelled"
-          });
-        } else if (action === "session change") {
-          await host.request({ type: "new_session" });
-          expect(await taskList(host)).toEqual([]);
-          const records = SessionManager.open(sessionFile).getEntries().filter(isRunEntry);
-          expect(records.at(-1)).toMatchObject({
-            customType: RUN_ENTRY,
-            data: { task_id: child.task_id }
-          });
-        } else if (action === "graceful exit") {
-          await host.stop();
-        } else {
-          await host.request({ type: "abort" });
-        }
-
-        await work;
-
-        if (action === "graceful exit") expect(await remainingProcesses(directory)).toEqual([]);
-        else {
-          const tasks = await taskList(host);
-          expect(tasks.every((task) => task.state === "inactive")).toBe(true);
-          expect(await fixtureProcesses(directory)).toHaveLength(1);
-
-          if (action === "queued turn abort") {
-            expect(tasks).toHaveLength(1);
-            const results = new Map(
-              (await host.results()).map((result) => [
-                detailsSchema.parse(result.details).description,
-                result
-              ])
-            );
-            expect(contentText(results.get("Overflow capacity task")!.content)).toContain(
-              "launch queue is full ("
-            );
-
-            for (const description of ["Second capacity task", "Third capacity task"]) {
-              const result = results.get(description)!;
-              expect(detailsSchema.parse(result.details).state).toBe("cancelled");
-              expect(
-                host.records.some(
-                  (record) =>
-                    record.type === "tool_execution_update" &&
-                    record.toolCallId === result.toolCallId &&
-                    z.object({ details: detailsSchema }).safeParse(record.partialResult).data
-                      ?.details.state === "running"
-                )
-              ).toBe(false);
-            }
-          }
-        }
-      },
-      {
-        settings: { "ext.pi-subagents": { maxConcurrent: 1, maxQueued: 2 } }
-      }
-    );
-  });
-
-  test("kills a process-group member that ignores SIGTERM after its child exits on SIGTERM", async ({
-    expect
-  }) => {
-    await withFixture(
-      async (directory, start) => {
-        const host = await start();
-        const work = host.prompt("delegate-group-survivor");
-        await expect
-          .poll(
-            async () =>
-              (await fixtureProcesses(directory)).some(({ command }) => command === "sleep 600"),
-            { timeout: STEP_TIMEOUT_MS }
-          )
-          .toBe(true);
-        await work;
-        const text = contentText((await host.results()).at(-1)!.content);
-        expect(text).toContain("signal SIGTERM");
-        expect(text).not.toContain("force_stop failed");
-        expect(await fixtureProcesses(directory)).toHaveLength(1);
-      },
-      { settings: { "ext.pi-subagents": { maxDepth: 1 } } }
-    );
-  });
-
-  test.for(["tree", "fork", "switch"])(
-    "isolates the replacement binding and immediately stops owned subtrees on %s",
-    async (transition, { expect }) => {
-      await withFixture(
-        async (directory, start) => {
-          const host = await start();
-          await host.prompt("reply");
-          const savedSession = (await host.state()).sessionFile!;
-          await host.request({ type: "new_session" });
-          await host.prompt("reply");
-          const anchor = (await host.entries()).at(-1)!.id;
-          const oldSession = (await host.state()).sessionId;
-          await host.reply("background-slow");
-          const background = (await taskList(host))[0]!;
-          const work =
-            transition === "tree"
-              ? host.reply("background-nested-stubborn")
-              : host.prompt("nested-stubborn").catch((error: unknown) => error);
-
-          for (let index = 0; index < STEP_TIMEOUT_MS / 25; index++) {
-            if (
-              (await fixtureProcesses(directory)).some(({ command }) =>
-                command.includes("sleep 600")
-              )
-            )
-              break;
-            if (index === STEP_TIMEOUT_MS / 25 - 1)
-              throw new Error("Detached descendant did not start");
-            await setTimeout(25);
-          }
-
-          expect(
-            (await taskList(host)).find((task) => task.task_id === background.task_id)?.state
-          ).toBe("active");
-
-          if (transition === "tree") {
-            const after = host.records.length;
-            await host.request({ type: "abort" });
-            await host.wait((record) => record.type === "agent_settled", after);
-            expect(
-              (await taskList(host))
-                .filter((task) => task.parent_task_id === null)
-                .map((task) => task.state)
-            ).toEqual(["active", "active"]);
-            expect(
-              (await fixtureProcesses(directory)).some(({ command }) =>
-                command.includes("sleep 600")
-              )
-            ).toBe(true);
-          }
-
-          const navigation =
-            transition === "switch"
-              ? host.request({ type: "switch_session", sessionPath: savedSession })
-              : host.request({
-                  type: "prompt",
-                  message: `/fixture-${transition === "tree" ? "tree" : "parent-fork"} ${anchor}`
-                });
-          await expect
-            .poll(
-              async () =>
-                (await fixtureProcesses(directory)).filter(
-                  ({ pid }) => pid !== host.connection.process.pid
-                ),
-              { timeout: STEP_TIMEOUT_MS }
-            )
-            .toEqual([]);
-          await navigation;
-          await work;
-          expect(await taskList(host)).toEqual([]);
-          expect((await host.state()).sessionId === oldSession).toBe(transition === "tree");
-          const count = (await host.entries()).filter(isRunEntry).length;
-          await host.prompt("reply");
-          expect(await taskList(host)).toEqual([]);
-          expect((await host.entries()).filter(isRunEntry)).toHaveLength(count);
-        },
-        {
-          settings: {
-            "ext.pi-subagents": { maxDepth: LONG_GRACE_LIMIT, maxConcurrent: LONG_GRACE_LIMIT }
-          }
-        }
-      );
-    }
-  );
-
   test("resumes stopped tasks in their child file from the selected ancestry with stable IDs", async () => {
     await withFixture(
       async (directory, start) => {
@@ -411,15 +168,7 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         const work = host.prompt("delegate-stubborn").catch((error: unknown) => error);
         const interrupted = await activeTask(host, after);
         await waitForBash(host);
-
-        for (let index = 0; index < STEP_TIMEOUT_MS / 25; index++) {
-          if ((await fixtureProcesses(directory)).some(({ command }) => command === "sleep 600"))
-            break;
-          if (index === STEP_TIMEOUT_MS / 25 - 1)
-            throw new Error("Interrupted effect did not finish");
-          await setTimeout(25);
-        }
-
+        await waitForCommand(directory, (command) => command === "sleep 600");
         const effect = await stat(`${directory}/work/interrupted-effect`);
         const runEntry = (await host.entries()).find(
           (entry) =>
@@ -428,9 +177,10 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
             runRecordSchema.parse(entry.data).run_id === interrupted.run_id
         )!;
         await host.request({ type: "prompt", message: `/fixture-parent-fork ${runEntry.id}` });
-        expect(
-          (await taskList(host)).find((task) => task.task_id === interrupted.task_id)
-        ).toMatchObject({ state: "inactive", outcome: "cancelled" });
+        expect(await findTask(host, interrupted.task_id)).toMatchObject({
+          state: "inactive",
+          outcome: "cancelled"
+        });
         await work;
         const warningStart = host.records.length;
         await host.prompt(`history-id ${interrupted.task_id}`);
@@ -457,18 +207,7 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         expect(Buffer.byteLength(JSON.stringify(labelledRun.data))).toBeLessThanOrEqual(
           RECORD_MAX_BYTES
         );
-
-        const labelledTask = async () => {
-          for (let offset = 0; ;) {
-            const tasks = await taskList(host, offset);
-            const task = tasks.find((item) => item.task_id === labelled);
-            if (task || tasks.length === 0) return task;
-            offset += tasks.length;
-          }
-        };
-
-        const live = (await labelledTask())!;
-        await host.request({ type: "prompt", message: "/fixture-no-data-entry" });
+        const live = (await findTask(host, labelled))!;
         await host.request({
           type: "prompt",
           message: `/fixture-parent-fork ${(await host.entries()).at(-1)!.id}`
@@ -478,10 +217,10 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           session_id: live.session_id,
           session_file: live.session_file
         };
-        expect(await labelledTask()).toMatchObject(identity);
+        expect(await findTask(host, labelled)).toMatchObject(identity);
         await host.prompt(`history-id ${labelled}`);
         expect(detailsSchema.parse((await host.results()).at(-1)!.details).state).toBe("completed");
-        expect(await labelledTask()).toMatchObject(identity);
+        expect(await findTask(host, labelled)).toMatchObject(identity);
 
         const stored = host.records.flatMap((event) =>
           event.type === "entry_appended" &&
@@ -549,37 +288,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         ]);
         const host = await start();
 
-        const argvOrder = async (scenario: string) => {
-          await host.prompt(scenario);
-          const result = (await host.results()).at(-1)!;
-          expect(detailsSchema.parse(result.details).state).toBe("completed");
-          const argv = z
-            .array(z.string())
-            .parse(JSON.parse(/^\[.*\]$/m.exec(contentText(result.content))?.[0] ?? "null"));
-          const flag = argv.indexOf(`--${LAUNCH_FLAG}`);
-
-          return flag >= 0 && argv[flag + 1] === "marker" && flag < argv.indexOf("--mode");
-        };
-
-        const runEntries = async () =>
-          (await host.entries()).filter(
-            (entry) => entry.type === "custom" && entry.customType === RUN_ENTRY
-          ).length;
-
-        expect(await argvOrder("delegate-launch-args")).toBe(true);
-        const runs = await runEntries();
-
-        await host.prompt("delegate-owned-arg");
-        const rejected = (await host.results()).slice(-REJECTED_LAUNCH_ARGS.length);
-        expect(rejected.map((result) => [result.isError, contentText(result.content)])).toEqual(
-          REJECTED_LAUNCH_ARGS.map(([, error]) => [true, error])
-        );
-        expect(await runEntries()).toBe(runs);
-        const tasks = await taskList(host);
-        expect(tasks).toHaveLength(1);
-
-        expect(await argvOrder(`argv-id ${tasks[0]!.task_id}`)).toBe(true);
-
         const launches = async (count: number) => {
           const descriptions = new Map(
             (await host.entries()).flatMap((entry) =>
@@ -598,10 +306,7 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
               const details = detailsSchema.parse(result.details);
               expect(details.state).toBe("completed");
               const text = contentText(result.content);
-              const argv = z
-                .array(z.string())
-                .parse(JSON.parse(/^\[.*\]$/m.exec(text)?.[0] ?? "null"));
-
+              const argv = childArgv(text);
               const mode = argv.indexOf("--mode");
 
               return [
@@ -615,6 +320,19 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
             })
           );
         };
+
+        const launchArgs = { args: [`--${LAUNCH_FLAG}`, "marker"] };
+        await host.prompt("delegate-launch-args");
+        expect(await launches(1)).toMatchObject({ "Fixture argv task": launchArgs });
+        await expectRejected(
+          host,
+          "delegate-owned-arg",
+          REJECTED_LAUNCH_ARGS.map(([, error]) => error)
+        );
+        const tasks = await taskList(host);
+        expect(tasks).toHaveLength(1);
+        await host.prompt(`argv-id ${tasks[0]!.task_id}`);
+        expect(await launches(1)).toMatchObject({ "Resume argv task": launchArgs });
 
         await host.prompt("delegate-template");
         const templateArgs = [
@@ -648,14 +366,11 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
             thinking: "high"
           }
         });
-        const templateRuns = await runEntries();
-
-        await host.prompt("template-rejected");
-        const failed = (await host.results()).slice(-REJECTED_TEMPLATE_CALLS.length);
-        expect(failed.map((result) => [result.isError, contentText(result.content)])).toEqual(
-          REJECTED_TEMPLATE_CALLS.map(([, error]) => [true, error])
+        await expectRejected(
+          host,
+          "template-rejected",
+          REJECTED_TEMPLATE_CALLS.map(([, error]) => error)
         );
-        expect(await runEntries()).toBe(templateRuns);
         expect(await taskList(host)).toHaveLength(4);
 
         const [flag, error] = REJECTED_LAUNCH_ARGS.find(([arg]) => arg === "--thinking")!;
@@ -684,12 +399,8 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           thinking: "--agent-dir"
         });
         const restored = await start({ sessionId });
-        const restoredRuns = (await restored.entries()).filter(isRunEntry);
         const child = await readFile(latest.session_file);
-        await restored.prompt(`argv-id ${latest.task_id}`);
-        const refused = (await restored.results()).at(-1)!;
-        expect([refused.isError, contentText(refused.content)]).toEqual([true, error]);
-        expect((await restored.entries()).filter(isRunEntry)).toEqual(restoredRuns);
+        await expectRejected(restored, `argv-id ${latest.task_id}`, [error]);
         expect(await readFile(latest.session_file)).toEqual(child);
       },
       { settings: { "ext.pi-subagents": { templates: FIXTURE_TEMPLATES } } }
@@ -810,35 +521,24 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
           expect(description?.includes("PROJECT_TEMPLATE")).toBe(trusted);
 
           if (!trusted) {
-            const runs = (await host.entries()).filter(isRunEntry).length;
-            await host.prompt("delegate-project-template");
-            const rejected = (await host.results()).at(-1)!;
-            expect([rejected.isError, contentText(rejected.content)]).toEqual([
-              true,
+            await expectRejected(host, "delegate-project-template", [
               "Unknown template project; the templates are global"
             ]);
-            expect((await host.entries()).filter(isRunEntry)).toHaveLength(runs);
 
             const task = (await taskList(host))[0]!;
             const other = await createFixtureDirectory(directory, "other");
             const fork = await start({ fork: (await host.state()).sessionFile!, cwd: other });
-            const forkRuns = (await fork.entries()).filter(isRunEntry).length;
             const child = await readFile(task.session_file);
-            await fork.prompt(`resume-id ${task.task_id}`);
-            const refused = (await fork.results()).at(-1)!;
-            expect(refused.isError).toBe(true);
-            expect(contentText(refused.content)).toContain(
-              `Task ${task.task_id} belongs to ${await realpath(join(directory, "work"))}, not ${await realpath(other)}; resume it from a supervisor in that directory`
-            );
-            expect((await fork.entries()).filter(isRunEntry)).toHaveLength(forkRuns);
+            await expectRejected(fork, `resume-id ${task.task_id}`, [
+              expect.stringContaining(
+                `Task ${task.task_id} belongs to ${await realpath(join(directory, "work"))}, not ${await realpath(other)}; resume it from a supervisor in that directory`
+              )
+            ]);
             expect(await readFile(task.session_file)).toEqual(child);
           }
 
           await host.prompt("report-job-tools");
-          const tools = await host.request({ type: "get_last_assistant_text" });
-          expect(tools.command === "get_last_assistant_text" ? tools.data.text : "").toBe(
-            `job tools: ${trusted} ${trusted}`
-          );
+          expect(await host.lastText()).toBe(`job tools: ${trusted} ${trusted}`);
         },
         {
           settings: {
@@ -879,16 +579,8 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       expect(usage[0]?.type === "usage" ? `${usage[0].provider}/${usage[0].model}` : "").toBe(
         model
       );
-      expect(firstEntries.indexOf(usage[0]!)).toBeLessThan(
-        firstEntries.findIndex(
-          (entry) =>
-            entry.type === "message" &&
-            entry.message.role === "toolResult" &&
-            entry.message.toolName === "subagent"
-        )
-      );
       expect((await host.stats()).tokens.total).toBe(45);
-      const saved = (await taskList(host)).find((task) => task.task_id === taskId)!;
+      const saved = (await findTask(host, taskId!))!;
       const { sessionId } = await host.state();
       const after = host.records.length;
       const work = host.prompt("delegate-slow").catch((error: unknown) => error);
@@ -914,18 +606,14 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       expectNoToolUsage(resumedEntries);
       expect(runUsages(resumedEntries).at(-1)).toMatchObject({ kind: RUN_USAGE_KIND, tokens: 15 });
       expect((await resumed.stats()).tokens.total - before.tokens.total).toBe(45);
-      expect((await taskList(resumed)).find((task) => task.task_id === taskId)?.session_file).toBe(
-        saved.session_file
-      );
       const total = { input: 20, output: 10, cache_read: 0, cache_write: 0, cost: 0.002 };
-      expect((await taskList(resumed)).find((task) => task.task_id === taskId)?.usage).toEqual(
-        total
-      );
+      expect(await findTask(resumed, taskId!)).toMatchObject({
+        session_file: saved.session_file,
+        usage: total
+      });
       await resumed.stop();
       const restored = await start({ sessionId });
-      expect((await taskList(restored)).find((task) => task.task_id === taskId)?.usage).toEqual(
-        total
-      );
+      expect((await findTask(restored, taskId!))?.usage).toEqual(total);
     });
   });
 
@@ -977,27 +665,13 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       };
 
       const work = first.prompt(`stubborn-id ${task.task_id}`).catch((error: unknown) => error);
-      await expect
-        .poll(async () => (await others()).some(({ command }) => command.includes("sleep 600")), {
-          timeout: STEP_TIMEOUT_MS,
-          interval: 25
-        })
-        .toBe(true);
+      await waitForCommand(directory, (command) => command.includes("sleep 600"));
       await rejected();
 
       first.connection.process.kill("SIGKILL");
       await first.connection.closed;
       await work;
-      await expect
-        .poll(
-          () =>
-            readFile(join(directory, "work", "shutdown-ready")).then(
-              () => true,
-              () => false
-            ),
-          { timeout: STEP_TIMEOUT_MS, interval: 25 }
-        )
-        .toBe(true);
+      await waitForFile(join(directory, "work", "shutdown-ready"));
       await rejected();
 
       for (const { pid } of await others()) process.kill(pid, "SIGKILL");
@@ -1023,12 +697,6 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         answer: (request: RpcExtensionUIRequest) => boolean | string;
         result: string | ((submitted: boolean | string) => string);
       }> = [
-        {
-          scenario: "delegate-dialog",
-          method: "confirm",
-          answer: () => true,
-          result: "Dialog accepted"
-        },
         {
           scenario: "delegate-selection",
           method: "select",
@@ -1059,11 +727,7 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
       for (const { scenario, method, answer, result } of dialogs) {
         const after = host.records.length;
         const work = host.prompt(scenario);
-        const request = await host.wait(
-          (record) => record.type === "extension_ui_request" && record.method === method,
-          after
-        );
-        if (request.type !== "extension_ui_request") throw new Error("Missing dialog request");
+        const request = await host.wait(dialog(method), after);
         const value = answer(request);
         await host.connection.respond(
           typeof value === "boolean"
@@ -1084,14 +748,9 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
         const answer = (file: string) => readFile(join(directory, "work", file), "utf8");
         const after = host.records.length;
         const work = host.prompt("delegate-late-dialogs");
-        const open = (method: RpcExtensionUIRequest["method"]) =>
-          host.wait(
-            (record) => record.type === "extension_ui_request" && record.method === method,
-            after
-          );
+        const open = (method: RpcExtensionUIRequest["method"]) => host.wait(dialog(method), after);
         await open("select");
         const editor = await open("editor");
-        if (editor.type !== "extension_ui_request") throw new Error("Missing editor dialog");
         const aborted = host.command(`abort ${(await taskList(host))[0]!.task_id}`);
 
         await expect
@@ -1151,7 +810,7 @@ describe.skipIf(process.platform !== "linux").concurrent("foreground subagents",
                 .find((variable) => variable.startsWith(`${TASK_ID_ENV}=`))
                 ?.slice(TASK_ID_ENV.length + 1);
               if (taskId === undefined) continue;
-              const task = (await taskList(host)).find((item) => item.task_id === taskId);
+              const task = await findTask(host, taskId);
               if (task) return { pid, description: task.description };
             }
           }

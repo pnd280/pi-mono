@@ -129,13 +129,7 @@ Copy, save, deletion, and numbered commands report through Pi notifications. Suc
 
 Numbers start at 1, newest first, across the full collection. Each command reloads the collection, so another session can change the order. Use a positive decimal number, without leading zeros or extra arguments.
 
-| Command                                  | Action                                      |
-| ---------------------------------------- | ------------------------------------------- |
-| `/prompts drafts show <n>`               | Inspect without restoring.                  |
-| `/prompts drafts copy <n>`               | Copy.                                       |
-| `/prompts drafts restore <n>`            | Replace the editor text and keep the draft. |
-| `/prompts drafts restore-and-delete <n>` | Restore, then try to delete.                |
-| `/prompts drafts delete <n>`             | Delete without the browser's confirmation.  |
+The [Controls table](../README.md#controls) lists the commands.
 
 `show` opens a standalone inspection view. Scrolling and copying work, and confirm or cancel closes it. There are no tabs, restoring, deletion, or collection switching.
 

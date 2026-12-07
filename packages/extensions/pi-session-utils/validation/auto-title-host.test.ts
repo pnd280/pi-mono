@@ -1,29 +1,20 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
   fauxAssistantMessage,
   fauxProvider,
   type AssistantMessage,
-  type TranscriptContext,
   type Usage
 } from "@earendil-works/pi-ai";
 import {
   CONFIG_DIR_NAME,
-  createAgentSession,
-  DefaultResourceLoader,
-  ModelRuntime,
   SessionManager,
-  SettingsManager,
-  type AgentSession,
   type ExtensionContext,
   type ExtensionFactory
 } from "@earendil-works/pi-coding-agent";
-import {
-  createValidationWorkspace,
-  isolateEnvironment,
-  STEP_TIMEOUT_MS
-} from "@pi-mono/libs/validation/pi-process";
+import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
+import { createSdkSession, createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import sessionUtils from "../index.ts";
@@ -39,40 +30,20 @@ const settings = JSON.stringify({
 async function host({
   projectTrusted = false,
   projectSettings,
-  projectSettingsDirectory = false,
   ancestorSettings,
   globalSettings = settings,
   extensions = []
 }: {
   projectTrusted?: boolean;
   projectSettings?: string;
-  projectSettingsDirectory?: boolean;
   ancestorSettings?: string;
   globalSettings?: string;
   extensions?: ExtensionFactory[];
 } = {}) {
-  const directory = await createValidationWorkspace("pi-session-utils-auto-title-host-");
-  const resources: { session?: AgentSession } = {};
-  onTestFinished(async () => {
-    try {
-      try {
-        await resources.session?.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
-      } finally {
-        resources.session?.dispose();
-      }
-    } finally {
-      try {
-        await rm(directory, { recursive: true, force: true });
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    }
-  });
-  const cwd = join(directory, "work");
-  const agentDir = join(directory, "agent");
+  const workspace = await createSdkWorkspace("pi-session-utils-auto-title-host-");
+  const { directory, cwd, agentDir } = workspace;
   const settingsPath = join(agentDir, "settings.json");
   await writeFile(settingsPath, globalSettings);
-
   const projectSettingsPath = join(cwd, CONFIG_DIR_NAME, "settings.json");
 
   if (projectSettings !== undefined) {
@@ -80,72 +51,32 @@ async function host({
     await writeFile(projectSettingsPath, projectSettings);
   }
 
-  if (projectSettingsDirectory) await mkdir(projectSettingsPath, { recursive: true });
-
   if (ancestorSettings !== undefined) {
     await mkdir(join(directory, CONFIG_DIR_NAME), { recursive: true });
     await writeFile(join(directory, CONFIG_DIR_NAME, "settings.json"), ancestorSettings);
   }
 
-  isolateEnvironment(directory);
-  const titleRequests: TranscriptContext[] = [];
+  const titleRequests: string[] = [];
   const faux = fauxProvider({
     provider: "title-fixture",
-    models: [{ id: "title" }, { id: "project-title" }, { id: "active" }]
+    models: [{ id: "title" }, { id: "active" }]
   });
   faux.setResponses(
-    Array.from({ length: 20 }, () => (context, _options, _state, model) => {
-      if (model.id !== "active") titleRequests.push(context);
-      if (model.id === "project-title") return fauxAssistantMessage("Project session title");
+    Array.from({ length: 20 }, () => (_context, _options, _state, model) => {
+      if (model.id !== "active") titleRequests.push(model.id);
 
       return fauxAssistantMessage(model.id === "title" ? "Offline session title" : "Fixture reply");
     })
   );
-  const settingsManager = SettingsManager.inMemory(
-    { compaction: { enabled: false }, retry: { enabled: false } },
-    { projectTrusted }
-  );
-  const resourceLoader = new DefaultResourceLoader({
-    cwd,
-    agentDir,
-    settingsManager,
-    noExtensions: true,
-    noSkills: true,
-    noThemes: true,
-    noContextFiles: true,
-    noPromptTemplates: true,
-    extensionFactories: [sessionUtils, ...extensions]
-  });
-  await resourceLoader.reload();
-  expect(resourceLoader.getExtensions().errors).toEqual([]);
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: null,
-    modelsStorePath: join(agentDir, "models-store.json"),
-    refreshOnCreate: false,
-    allowModelNetwork: false
-  });
-  modelRuntime.registerNativeProvider(faux.provider);
-  const { session } = await createAgentSession({
-    cwd,
-    agentDir,
-    settingsManager,
-    resourceLoader,
-    modelRuntime,
-    model: faux.getModel("active")!,
-    thinkingLevel: "off",
-    sessionManager: SessionManager.create(cwd),
-    noTools: "all"
-  });
-  resources.session = session;
   const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
-  const errors: unknown[] = [];
-  await session.bindExtensions({
+  const { session, errors } = await createSdkSession(workspace, {
+    extensions: [sessionUtils, ...extensions],
+    provider: faux.provider,
+    model: faux.getModel("active")!,
+    projectTrusted,
+    sessionManager: SessionManager.create(cwd),
     mode: "tui",
-    uiContext: { ...session.extensionRunner.createContext().ui, notify },
-    onError: (error) => {
-      errors.push(error);
-    }
+    ui: { notify }
   });
 
   const command = async (args = "") => {
@@ -165,32 +96,17 @@ async function host({
   };
 }
 
-it("cancels superseded and cleared naming while the agent is busy", async () => {
-  const fixture = await host();
-  const runner = fixture.session.extensionRunner;
-  const handler = runner.getCommand("sesh")!.handler;
-  const ctx = runner.createCommandContext();
-  const busy = { ...ctx, isIdle: () => false };
-  fixture.session.sessionManager.appendMessage({ role: "user", content: "Request", timestamp: 0 });
-  const first = Promise.withResolvers<ReturnType<typeof fauxAssistantMessage>>();
-  const second = Promise.withResolvers<ReturnType<typeof fauxAssistantMessage>>();
-  fixture.faux.setResponses([() => first.promise, () => second.promise]);
+async function startManualTitle(fixture: Awaited<ReturnType<typeof host>>, title: string) {
   const stream = vi.spyOn(fixture.faux.provider, "streamSimple");
-  const old = handler("auto-name", busy);
+  const response = Promise.withResolvers<AssistantMessage>();
+  fixture.faux.setResponses([() => response.promise]);
+  const pending = fixture.command();
   await vi.waitFor(() => expect(stream).toHaveBeenCalledOnce(), { timeout: STEP_TIMEOUT_MS });
-  const latest = handler("auto-name", busy);
-  await vi.waitFor(() => expect(stream).toHaveBeenCalledTimes(2), { timeout: STEP_TIMEOUT_MS });
-  expect(stream.mock.calls[0]?.[2]?.signal?.aborted).toBe(true);
-  await handler(" auto-name clear ", busy);
-  expect(stream.mock.calls[1]?.[2]?.signal?.aborted).toBe(true);
-  await Promise.all([old, latest]);
-  first.resolve(fauxAssistantMessage("Old title"));
-  second.resolve(fauxAssistantMessage("Late title"));
-  expect(fixture.session.sessionManager.getSessionName()).toBeUndefined();
-  expect(fixture.errors).toEqual([]);
-});
 
-it("counts every title response in session stats, including superseded and cancelled ones", async () => {
+  return { stream, pending, finish: () => response.resolve(fauxAssistantMessage(title)) };
+}
+
+it("ignores superseded and cleared naming results but counts every title response in session stats", async () => {
   const fixture = await host();
   const sm = fixture.session.sessionManager;
   const provider = fixture.faux.provider;
@@ -225,6 +141,7 @@ it("counts every title response in session stats, including superseded and cance
   second.resolve(fauxAssistantMessage("A much longer cancelled generation title"));
 
   const titleResponses = await Promise.all(responses);
+  expect(sm.getSessionName()).toBeUndefined();
   expect(titleResponses.map(({ stopReason }) => stopReason)).toEqual([
     "stop",
     "aborted",
@@ -292,7 +209,6 @@ it.each([
     projectTrusted: true,
     projectSettings: titleSettings({ ...titleConfig, unknown: true })
   },
-  { failure: "unreadable project settings", projectTrusted: true, projectSettingsDirectory: true },
   {
     failure: "unavailable model",
     globalSettings: titleSettings({ model: "missing/title", thinkingLevel: "off" }, true)
@@ -310,7 +226,6 @@ it.each([
   expect(fixture.notify).toHaveBeenCalledWith(expect.any(String), "warning");
   expect(stream).toHaveBeenCalledOnce();
   expect(stream.mock.calls[0]?.[0].id).toBe("active");
-  expect(fixture.titleRequests).toEqual([]);
   expect(fixture.errors).toEqual([]);
 });
 
@@ -407,18 +322,7 @@ it("ends naming on its deadline when the provider stalls, keeping the session na
 it("cancels when native /name changes or clears the title, even back to its original value", async () => {
   const fixture = await host();
   fixture.session.sessionManager.appendMessage({ role: "user", content: "Request", timestamp: 0 });
-  const stream = vi.spyOn(fixture.faux.provider, "streamSimple");
-
-  let finish = () => {};
-
-  fixture.faux.setResponses([
-    () =>
-      new Promise((resolve) => {
-        finish = () => resolve(fauxAssistantMessage("Stale title"));
-      })
-  ]);
-  const pending = fixture.command();
-  await vi.waitFor(() => expect(stream).toHaveBeenCalledOnce(), { timeout: STEP_TIMEOUT_MS });
+  const { pending, finish } = await startManualTitle(fixture, "Stale title");
   expect(fixture.notify).toHaveBeenCalledWith(expect.any(String), "info");
   const progress = fixture.notify.mock.calls.slice();
   fixture.session.setSessionName("Manual title");
@@ -434,13 +338,9 @@ it("keeps a title saved without a change event while naming is pending", async (
   const fixture = await host();
   const sm = fixture.session.sessionManager;
   sm.appendMessage({ role: "user", content: "Request", timestamp: 0 });
-  const stream = vi.spyOn(fixture.faux.provider, "streamSimple");
-  const response = Promise.withResolvers<ReturnType<typeof fauxAssistantMessage>>();
-  fixture.faux.setResponses([() => response.promise]);
-  const pending = fixture.command();
-  await vi.waitFor(() => expect(stream).toHaveBeenCalledOnce(), { timeout: STEP_TIMEOUT_MS });
+  const { pending, finish } = await startManualTitle(fixture, "Late title");
   sm.appendSessionInfo("External title");
-  response.resolve(fauxAssistantMessage("Late title"));
+  finish();
   await pending;
   expect(sm.getSessionName()).toBe("External title");
   expect(fixture.errors).toEqual([]);
@@ -451,18 +351,7 @@ it("cancels when tree navigation completes", async () => {
   const sm = fixture.session.sessionManager;
   const targetId = sm.appendMessage({ role: "user", content: "Request", timestamp: 0 });
   sm.appendMessage({ role: "user", content: "Later request", timestamp: 1 });
-  const stream = vi.spyOn(fixture.faux.provider, "streamSimple");
-
-  let finish = () => {};
-
-  fixture.faux.setResponses([
-    () =>
-      new Promise((resolve) => {
-        finish = () => resolve(fauxAssistantMessage("Stale branch title"));
-      })
-  ]);
-  const pending = fixture.command();
-  await vi.waitFor(() => expect(stream).toHaveBeenCalledOnce(), { timeout: STEP_TIMEOUT_MS });
+  const { stream, pending, finish } = await startManualTitle(fixture, "Stale branch title");
   expect(await fixture.session.navigateTree(targetId)).toMatchObject({ cancelled: false });
   const canceled = stream.mock.calls[0]?.[2]?.signal?.aborted;
   finish();

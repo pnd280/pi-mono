@@ -2,16 +2,9 @@ import type { ToolInfo } from "@earendil-works/pi-coding-agent";
 import { formatDuration } from "@pi-mono/libs/tui/duration";
 import { z } from "zod";
 
-import type {
-  NestedCall,
-  ResultTextPart,
-  SummaryCategory,
-  ToolDisplayAdapter
-} from "../../../contracts.ts";
+import type { NestedCall, SummaryCategory, ToolDisplayAdapter } from "../../../contracts.ts";
 import { truncationNotices } from "../../truncation.ts";
 
-const TOOL_NAME = "codemode";
-const SOURCE_PATH = "builtin:codemode";
 const SCRIPT_HEADER = /^Script (completed|failed)\nWall time [\d.]+ seconds\nOutput:\n$/;
 
 const argsSchema = z.strictObject({ code: z.string() });
@@ -31,7 +24,9 @@ const detailsSchema = z.object({
     z.object({
       name: z.string(),
       args: z.string(),
-      status: z.enum(["running", "ok", "error", "cancelled"]),
+      status: z
+        .enum(["running", "ok", "error", "cancelled"])
+        .transform((status) => statuses[status]),
       durationMs: z.number().optional(),
       error: z.string().optional(),
       cost: z.number().optional()
@@ -56,20 +51,15 @@ const codemodeDisplayAdapter: ToolDisplayAdapter = {
 
     return code === undefined ? undefined : { text: code, language: "javascript" };
   },
-  nestedCalls(result) {
-    return detailsSchema
-      .safeParse(result.details)
-      .data?.calls.map(({ status, ...call }) => ({ ...call, status: statuses[status] }));
-  },
+  nestedCalls: (result) => detailsSchema.safeParse(result.details).data?.calls,
   summary: (_result, { durationMs }) =>
     durationMs === undefined
       ? undefined
       : { text: `Took ${formatDuration(durationMs)}`, preserveOutput: true, neutral: true },
-  textParts(text, _args, { contentIndex, isError }): ResultTextPart[] {
-    if (contentIndex === 0 && SCRIPT_HEADER.test(text)) return [];
-
-    return [{ kind: isError ? "error" : "output", text }];
-  },
+  textParts: (text, _args, { contentIndex, isError }) =>
+    contentIndex === 0 && SCRIPT_HEADER.test(text)
+      ? []
+      : [{ kind: isError ? "error" : "output", text }],
   notices(result, expanded) {
     const path = expanded
       ? undefined
@@ -83,9 +73,9 @@ const codemodeDisplayAdapter: ToolDisplayAdapter = {
 
 export function builtinCodemodeAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
   if (
-    tool?.name !== TOOL_NAME ||
+    tool?.name !== "codemode" ||
     tool.sourceInfo.source !== "builtin" ||
-    tool.sourceInfo.path !== SOURCE_PATH ||
+    tool.sourceInfo.path !== "builtin:codemode" ||
     !parametersSchema.safeParse(tool.parameters).success
   )
     return undefined;

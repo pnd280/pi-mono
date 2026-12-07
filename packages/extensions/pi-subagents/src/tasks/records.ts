@@ -9,13 +9,16 @@ import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
 
 import { END_ENTRY, RUN_ENTRY } from "../constants.ts";
-import { usageSchema } from "../details.ts";
+import { idSchema as id, jobOutcomeSchema as outcome, usageSchema } from "../details.ts";
 import { withinRecordLimit } from "../history/record-limit.ts";
 import { detailsUsage, firstLine, sumUsage } from "../result.ts";
 
-const id = z.string().min(1).max(1024);
-const outcome = z.enum(["completed", "failed", "cancelled"]);
 const contextSchema = z.object({ tokens: z.number().nullable(), window: z.number() });
+const stats = {
+  usage: usageSchema.optional(),
+  context: contextSchema.optional(),
+  cache_hit: z.number().optional()
+};
 
 export const runRecordSchema = z.object({
   task_id: id,
@@ -36,9 +39,7 @@ export const endRecordSchema = z.object({
   outcome,
   error: z.string().optional(),
   ended_at: z.number(),
-  usage: usageSchema.optional(),
-  context: contextSchema.optional(),
-  cache_hit: z.number().optional(),
+  ...stats,
   model: z.string(),
   thinking: z.string(),
   background: z.boolean()
@@ -46,7 +47,7 @@ export const endRecordSchema = z.object({
 
 export type RunRecord = z.infer<typeof runRecordSchema>;
 
-export type EndRecord = z.infer<typeof endRecordSchema>;
+type EndRecord = z.infer<typeof endRecordSchema>;
 
 const fields = {
   task_id: id,
@@ -63,9 +64,7 @@ const fields = {
   background: z.boolean(),
   started_at: z.number(),
   ended_at: z.number().nullable(),
-  usage: usageSchema.optional(),
-  context: contextSchema.optional(),
-  cache_hit: z.number().optional(),
+  ...stats,
   error: z.string().optional()
 };
 
@@ -76,8 +75,8 @@ export const taskRecordSchema = z.discriminatedUnion("state", [
 
 export type TaskRecord = z.infer<typeof taskRecordSchema>;
 
-function contextOf(stats: SessionStats | undefined): Pick<TaskRecord, "context"> {
-  const usage = stats?.contextUsage;
+function contextOf(session: SessionStats | undefined) {
+  const usage = session?.contextUsage;
 
   return usage ? { context: { tokens: usage.tokens, window: usage.contextWindow } } : {};
 }

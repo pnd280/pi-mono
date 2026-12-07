@@ -52,18 +52,6 @@ export class ScrollableTextPreview {
 
   constructor(private readonly options: { changed(): void; current(): boolean }) {}
 
-  setText(text: string): void {
-    if (text === this.text) return;
-    this.text = text;
-    this.layout = undefined;
-    this.offset = 0;
-  }
-
-  setViewport({ height, scroll }: { height: number; scroll: number }): void {
-    this.height = height;
-    this.offset = scroll;
-  }
-
   get loading(): boolean {
     return this.layout?.lines === undefined;
   }
@@ -80,26 +68,33 @@ export class ScrollableTextPreview {
       : { above: this.offset, below: Math.max(0, lines.length - this.offset - this.height) };
   }
 
-  render(width: number): string[] {
-    if (this.layout?.width !== width) this.prepare(width);
-    const lines = this.layout?.lines;
+  render(text: string, width: number, height: number, scroll: number): string[] {
+    if (text !== this.text) {
+      this.text = text;
+      this.layout = undefined;
+    }
+
+    this.height = height;
+    this.offset = scroll;
+
+    if (this.layout?.width !== width) {
+      const layout: PreviewLayout = { width, lines: undefined };
+      this.layout = layout;
+      const current = () => !this.disposed && this.options.current() && this.layout === layout;
+      void layoutPreview(text, width, current).then((lines) => {
+        if (!current()) return;
+        layout.lines = lines;
+        this.options.changed();
+      });
+    }
+
+    const lines = this.layout.lines;
     if (lines === undefined) return [];
     this.offset = Math.min(this.offset, Math.max(0, lines.length - this.height));
 
     return lines
       .slice(this.offset, this.offset + this.height)
       .map((line) => truncateToWidth(line, width));
-  }
-
-  private prepare(width: number): void {
-    const layout: PreviewLayout = { width, lines: undefined };
-    this.layout = layout;
-    const current = () => !this.disposed && this.options.current() && this.layout === layout;
-    void layoutPreview(this.text, width, current).then((lines) => {
-      if (!current()) return;
-      layout.lines = lines;
-      this.options.changed();
-    });
   }
 
   dispose(): void {

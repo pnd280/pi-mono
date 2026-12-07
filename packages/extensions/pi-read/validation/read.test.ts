@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { createReadToolDefinition, type ReadToolOptions } from "@earendil-works/pi-coding-agent";
 import { hostFixture } from "@pi-mono/libs/validation/interactive-host";
-import { describe, expect, it } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import { interpretReadResult, type ReadResult, type ReadResultView } from "../src/result.ts";
 import { createSelectiveReadTool } from "../src/tool.ts";
@@ -115,7 +115,7 @@ function previewLines(result: ReadResultView): string[] {
   return lastText(result).split("\n").slice(1);
 }
 
-it("executes the native read once with the caller's context, and appends a preview only for valid selections", async () => {
+it("executes the native read once with the caller's numeric window and context, and appends a preview only for valid selections", async () => {
   const window = { path: "sample.txt", offset: 2, limit: 2 };
   const run = await readCalls({ "sample.txt": sample }, [
     { id: "identity", args: window },
@@ -134,7 +134,11 @@ it("executes the native read once with the caller's context, and appends a previ
       }
     },
     { id: "reversed", args: { path: "sample.txt", selection: { startLine: 5, endLine: 2 } } },
-    { id: "missing", args: { path: "missing.txt", selection: { startLine: 1 } } }
+    { id: "missing", args: { path: "missing.txt", selection: { startLine: 1 } } },
+    {
+      id: "coerced",
+      args: { path: "sample.txt", offset: "2", limit: "2", selection: { startLine: 2 } }
+    }
   ]);
 
   const [identity] = run.executions("identity");
@@ -164,6 +168,14 @@ it("executes the native read once with the caller's context, and appends a previ
     expect(lastText(run.result(id)), id).toContain("Invalid read selection");
     expect(run.executions(id), id).toEqual([]);
   }
+
+  const [coerced, ...extra] = run.executions("coerced");
+  expect(extra).toEqual([]);
+  expect(coerced?.call[1]).toEqual(window);
+  expect(run.result("coerced")).toMatchObject({
+    details: { selectiveRead: { offset: 2, limit: 2 } }
+  });
+  expect(previewLines(run.result("coerced"))).toEqual(["alpha"]);
 
   const [missing] = run.executions("missing");
   const failure = await Promise.resolve(missing?.value).then(
@@ -210,7 +222,7 @@ it("forwards the caller's cancellation to the native read", async () => {
   await expect(Promise.resolve(cancelled?.value)).rejects.toThrow();
 });
 
-describe("native source windows", () => {
+it("previews only returned source and leaves native images and text-only image failure notes untouched", async () => {
   const windows = [
     { window: { limit: -1 }, lines: ["before", "alpha", "beta", "after"] },
     { window: { offset: 2, limit: -2 }, lines: ["alpha", "beta", "after"] },
@@ -219,85 +231,6 @@ describe("native source windows", () => {
   ];
   const big = Array.from({ length: 2002 }, (_, index) => `line ${index + 1}`).join("\n");
   const special = "before\r\n\t😀\u001b[31m\r\n\nend";
-
-  it("previews only the source that the native read returned", async () => {
-    const run = await readCalls(
-      {
-        "sample.txt": sample,
-        "big.txt": big,
-        "wide.txt": "x".repeat(60 * 1024),
-        "special.txt": special
-      },
-      [
-        ...windows.map(({ window }, index) => ({
-          id: `window-${index}`,
-          args: { path: "sample.txt", ...window, selection: { startLine: 1, endLine: 5 } }
-        })),
-        {
-          id: "partial",
-          args: { path: "sample.txt", offset: 2, limit: 2, selection: { startLine: 1, endLine: 3 } }
-        },
-        { id: "outside", args: { path: "sample.txt", limit: 1, selection: { startLine: 3 } } },
-        {
-          id: "returned",
-          args: { path: "big.txt", limit: 2001, selection: { startLine: 2000, endLine: 2001 } }
-        },
-        { id: "wide", args: { path: "wide.txt", selection: { startLine: 1 } } },
-        { id: "special", args: { path: "special.txt", selection: { startLine: 2, endLine: 3 } } }
-      ]
-    );
-
-    for (const [index, { window, lines }] of windows.entries()) {
-      const id = `window-${index}`;
-      const result = run.result(id);
-      const interpreted = interpretReadResult(result, window);
-      expect(interpreted.sourceContent, id).toEqual((await run.native(id)).content);
-      expect(interpreted.document?.lines, id).toEqual(lines);
-      expect(interpreted.document?.notice, id).toContain("more lines in file");
-      expect(lastText(result), id).not.toContain("more lines in file");
-      if (lines.length > 0) expect(previewLines(result), id).toEqual(lines);
-    }
-
-    const partial = run.result("partial");
-    expect(interpretReadResult(partial).document?.notice).toContain("more lines in file");
-    expect(previewLines(partial)).toEqual(["alpha", "beta"]);
-
-    const outside = run.result("outside");
-    expect(interpretReadResult(outside).document?.notice).toContain("more lines in file");
-    expect(lastText(outside)).not.toContain("more lines in file");
-
-    const returned = run.result("returned");
-    const returnedNative = await run.native("returned");
-    expect(returnedNative.details?.truncation?.outputLines).toBe(2000);
-    expect(interpretReadResult(returned).sourceContent).toEqual(returnedNative.content);
-    expect(previewLines(returned)).toEqual(["line 2000"]);
-    expect(lastText(returned)).not.toContain("Showing lines");
-
-    const wideNative = await run.native("wide");
-    expect(wideNative.details?.truncation?.firstLineExceedsLimit).toBe(true);
-    expect(lastText(run.result("wide"))).not.toContain(lastText(wideNative));
-
-    expect(previewLines(run.result("special")).join("\n")).toBe("\t😀\u001b[31m\r\n");
-  });
-});
-
-it("executes and records the numeric window for coerced string windows", async () => {
-  const run = await readCalls({ "sample.txt": sample }, [
-    {
-      id: "coerced",
-      args: { path: "sample.txt", offset: "2", limit: "2", selection: { startLine: 2 } }
-    }
-  ]);
-
-  const executions = run.executions("coerced");
-  expect(executions).toHaveLength(1);
-  expect(executions[0]?.call[1]).toEqual({ path: "sample.txt", offset: 2, limit: 2 });
-  const result = run.result("coerced");
-  expect(result).toMatchObject({ details: { selectiveRead: { offset: 2, limit: 2 } } });
-  expect(previewLines(result)).toEqual(["alpha"]);
-});
-
-it("leaves native images and text-only image failure notes untouched", async () => {
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==",
     "base64"
@@ -309,13 +242,67 @@ it("leaves native images and text-only image failure notes untouched", async () 
   bmp.writeUInt16LE(1, 26);
   bmp.writeUInt16LE(24, 28);
   const run = await readCalls(
-    { "image.png": png, "broken.bmp": bmp },
+    {
+      "sample.txt": sample,
+      "big.txt": big,
+      "wide.txt": "x".repeat(60 * 1024),
+      "special.txt": special,
+      "image.png": png,
+      "broken.bmp": bmp
+    },
     [
+      ...windows.map(({ window }, index) => ({
+        id: `window-${index}`,
+        args: { path: "sample.txt", ...window, selection: { startLine: 1, endLine: 5 } }
+      })),
+      {
+        id: "partial",
+        args: { path: "sample.txt", offset: 2, limit: 2, selection: { startLine: 1, endLine: 3 } }
+      },
+      { id: "outside", args: { path: "sample.txt", limit: 1, selection: { startLine: 3 } } },
+      {
+        id: "returned",
+        args: { path: "big.txt", limit: 2001, selection: { startLine: 2000, endLine: 2001 } }
+      },
+      { id: "wide", args: { path: "wide.txt", selection: { startLine: 1 } } },
+      { id: "special", args: { path: "special.txt", selection: { startLine: 2, endLine: 3 } } },
       { id: "png", args: { path: "image.png", selection: { startLine: 1 } } },
       { id: "bmp", args: { path: "broken.bmp", selection: { startLine: 1 } } }
     ],
     { autoResizeImages: false }
   );
+
+  for (const [index, { window, lines }] of windows.entries()) {
+    const id = `window-${index}`;
+    const result = run.result(id);
+    const interpreted = interpretReadResult(result, window);
+    expect(interpreted.sourceContent, id).toEqual((await run.native(id)).content);
+    expect(interpreted.document?.lines, id).toEqual(lines);
+    expect(interpreted.document?.notice, id).toContain("more lines in file");
+    expect(lastText(result), id).not.toContain("more lines in file");
+    if (lines.length > 0) expect(previewLines(result), id).toEqual(lines);
+  }
+
+  const partial = run.result("partial");
+  expect(interpretReadResult(partial).document?.notice).toContain("more lines in file");
+  expect(previewLines(partial)).toEqual(["alpha", "beta"]);
+
+  const outside = run.result("outside");
+  expect(interpretReadResult(outside).document?.notice).toContain("more lines in file");
+  expect(lastText(outside)).not.toContain("more lines in file");
+
+  const returned = run.result("returned");
+  const returnedNative = await run.native("returned");
+  expect(returnedNative.details?.truncation?.outputLines).toBe(2000);
+  expect(interpretReadResult(returned).sourceContent).toEqual(returnedNative.content);
+  expect(previewLines(returned)).toEqual(["line 2000"]);
+  expect(lastText(returned)).not.toContain("Showing lines");
+
+  const wideNative = await run.native("wide");
+  expect(wideNative.details?.truncation?.firstLineExceedsLimit).toBe(true);
+  expect(lastText(run.result("wide"))).not.toContain(lastText(wideNative));
+
+  expect(previewLines(run.result("special")).join("\n")).toBe("\t😀\u001b[31m\r\n");
 
   for (const [id, hasImage] of [
     ["png", true],

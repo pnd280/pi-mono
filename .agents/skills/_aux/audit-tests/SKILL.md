@@ -12,8 +12,6 @@ Enforce the [testing policy](../../../../docs/agents/testing.md#coverage) for li
 
 Read the owning invariant list for each in-scope suite. Map every test case and parameterised row to the listed invariants it protects, or to none.
 
-Complete when: every case maps to an invariant or to none.
-
 ## 2. Classify
 
 | Classification | Criterion                                                                                                                                                |
@@ -23,17 +21,13 @@ Complete when: every case maps to an invariant or to none.
 | Replace        | Several cases that one e2e scenario can cover. That scenario must reach the same failure state.                                                          |
 | Unresolved     | Protects behaviour that seems high or critical but is not listed. Propose the invariant to the user.                                                     |
 
-Also flag invariants that are below the severity bar, that describe removed behaviour, or that no case covers. If evidence is uncertain, inject the defect temporarily in a disposable copy and confirm that a retained case fails.
-
-Complete when: every case and invariant has a classification with `path:line` and evidence. For an audit-only request, go to step 4.
+Classify every case and invariant with `path:line` and evidence. Also flag invariants that are below the severity bar, that describe removed behaviour, or that no case covers. If evidence is uncertain, inject the defect temporarily in a disposable copy and confirm that a retained case fails. For an audit-only request, go to step 4.
 
 ## 3. Clean up
 
 1. Get user approval to drop each invariant whose behaviour still exists. Record baseline counts and failures.
 2. Per package: write replacement scenarios first, then remove cases and the scaffolding that only they used.
-3. Update the owning invariant list to match the retained invariants.
-
-Complete when: every case maps to a listed invariant and the owning invariant list matches.
+3. Update the owning invariant list to match the retained invariants, and confirm that every retained case maps to a listed invariant.
 
 ## 4. Report
 

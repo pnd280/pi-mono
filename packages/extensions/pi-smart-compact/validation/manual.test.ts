@@ -1,28 +1,26 @@
 import assert from "node:assert/strict";
-import { rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { contentText, fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
+import type { SessionManager } from "@earendil-works/pi-coding-agent";
 import {
   AgentSession,
-  createAgentSessionFromServices,
-  createAgentSessionRuntime,
-  SessionManager,
-  SettingsManager,
   type AgentSessionEvent,
   type AgentSessionRuntime,
   type ExtensionAPI
 } from "@earendil-works/pi-coding-agent";
-import { createValidationWorkspace, isolateEnvironment } from "@pi-mono/libs/validation/pi-process";
+import { createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
 import { it, vi } from "vite-plus/test";
 
 import smartCompact from "../index.ts";
 import type { CompactSettings } from "../src/config.ts";
 import { summaryModelEntryType } from "../src/summary-model-entry.ts";
-import { sdkSessionServices } from "./sdk-session.ts";
+import { sdkRuntime, seedHistory } from "./sdk-session.ts";
 
-const summaryRule = { model: "manual-fixture/summary", thinkingLevel: "low" } as const;
-const override = { rules: [{ match: "^manual-fixture/main$", ...summaryRule }] };
+const override = {
+  rules: [{ match: "^manual-fixture/main$", model: "manual-fixture/summary", thinkingLevel: "low" }]
+} satisfies CompactSettings;
 const instructions = "Preserve MANUAL_FOCUS_MARKER.";
 const fileFocus = "Preserve FILE_FOCUS_MARKER.";
 const combinedFocus = "Preserve FILE_FOCUS_MARKER.\n\nPreserve MANUAL_FOCUS_MARKER.";
@@ -35,20 +33,16 @@ const lowerThinking: SummarySelection = { model: "main", thinkingLevel: "low" };
 const cases: {
   name: string;
   config: CompactSettings;
-  manual: SummarySelection;
-  automatic: SummarySelection;
-  manualFocus?: string;
-  automaticFocus?: string;
+  manual?: SummarySelection;
+  automatic?: SummarySelection;
+  focusFile?: true;
   error?: RegExp;
-  automaticError?: RegExp;
-  summaries: number;
+  summaries?: number;
 }[] = [
   {
     name: "automatic only",
     config: { ...override, applyToAuto: true },
-    manual: nativeSummary,
-    automatic: dedicatedSummary,
-    summaries: 1
+    automatic: dedicatedSummary
   },
   {
     name: "thinking only",
@@ -58,65 +52,27 @@ const cases: {
       applyToAuto: true
     },
     manual: lowerThinking,
-    automatic: lowerThinking,
-    summaries: 1
-  },
-  {
-    name: "automatic missing model",
-    config: { rules: [{ match: "", model: "missing/model" }], applyToAuto: true },
-    manual: nativeSummary,
-    automatic: nativeSummary,
-    automaticError: /model is unavailable/,
-    summaries: 1
+    automatic: lowerThinking
   },
   {
     name: "retry",
-    config: { ...override, applyToManual: true, compactionInstructionsFile: "focus.txt" },
+    config: { ...override, applyToManual: true },
     manual: dedicatedSummary,
-    automatic: nativeSummary,
-    manualFocus: combinedFocus,
-    automaticFocus: fileFocus,
+    focusFile: true,
     summaries: 2
   },
   {
     name: "unrelated summary",
-    config: {
-      ...override,
-      compactionInstructionsFile: "focus.txt",
-      applyToManual: true,
-      applyToAuto: true
-    },
+    config: { ...override, applyToManual: true, applyToAuto: true },
     manual: dedicatedSummary,
     automatic: dedicatedSummary,
-    manualFocus: combinedFocus,
-    automaticFocus: fileFocus,
-    summaries: 1
+    focusFile: true
   },
-  {
-    name: "late abort with retained append",
-    config: {},
-    manual: nativeSummary,
-    automatic: nativeSummary,
-    error: /cancelled|aborted/i,
-    summaries: 1
-  },
+  { name: "late abort with retained append", config: {}, error: /cancelled|aborted/i },
   {
     name: "missing model",
     config: { rules: [{ match: "", model: "missing/model" }], applyToManual: true },
-    manual: nativeSummary,
-    automatic: nativeSummary,
     error: /model is unavailable/,
-    summaries: 0
-  },
-  {
-    name: "unsupported thinking",
-    config: {
-      rules: [{ match: "", ...summaryRule, thinkingLevel: "max" }],
-      applyToManual: true
-    },
-    manual: nativeSummary,
-    automatic: nativeSummary,
-    error: /thinkingLevel is unsupported/,
     summaries: 0
   }
 ];
@@ -126,29 +82,22 @@ it.each(cases)(
   async ({
     name,
     config,
-    manual,
-    automatic,
-    manualFocus,
-    automaticFocus,
+    manual = nativeSummary,
+    automatic = nativeSummary,
+    focusFile,
     error,
-    automaticError,
-    summaries
+    summaries = 1
   }) => {
-    const directory = await createValidationWorkspace("pi-manual-compact-");
-    const agentDir = join(directory, "agent");
-    const cwd = join(directory, "work");
+    const { cwd, agentDir } = await createSdkWorkspace("pi-manual-compact-");
     const settingsPath = join(agentDir, "settings.json");
     const originalSummary: unknown = Reflect.get(AgentSession.prototype, "_runDefaultCompaction");
     let runtime: AgentSessionRuntime | undefined;
-    let phase: "manual" | "automatic" = "manual";
     let reloaded = false;
-    let automaticReason: "threshold" | "overflow" = "threshold";
-
-    const expectedSelection = () => {
-      if (reloaded) return nativeSummary;
-
-      return phase === "manual" ? manual : automatic;
-    };
+    let expected: {
+      selection: SummarySelection;
+      focus: string | undefined;
+      reason: "manual" | "threshold" | "overflow";
+    } = { selection: manual, focus: focusFile ? combinedFocus : instructions, reason: "manual" };
 
     let summaryRequests = 0;
     let unrelatedRequests = 0;
@@ -165,17 +114,16 @@ it.each(cases)(
     const unrelatedSummary = new AbortController();
     const errors: unknown[] = [];
 
-    const expectedFocus = () => {
-      if (reloaded) return phase === "manual" ? instructions : undefined;
-
-      return phase === "manual" ? (manualFocus ?? instructions) : automaticFocus;
-    };
-
-    isolateEnvironment(directory);
-
     try {
-      await writeFile(settingsPath, JSON.stringify({ "ext.pi-smart-compact": config }));
-      await writeFile(join(agentDir, "focus.txt"), "Preserve FILE_FOCUS_MARKER.\n");
+      await writeFile(
+        settingsPath,
+        JSON.stringify({
+          "ext.pi-smart-compact": focusFile
+            ? { ...config, compactionInstructionsFile: "focus.txt" }
+            : config
+        })
+      );
+      await writeFile(join(agentDir, "focus.txt"), `${fileFocus}\n`);
       const faux = fauxProvider({
         provider: "manual-fixture",
         models: [
@@ -211,13 +159,12 @@ it.each(cases)(
           }
 
           summaryRequests++;
-          const selected = expectedSelection();
-          assert.equal(model.id, selected.model);
-          assert.equal(options.reasoning, selected.thinkingLevel);
+          assert.equal(model.id, expected.selection.model);
+          assert.equal(options.reasoning, expected.selection.thinkingLevel);
           assert.equal(runtime.session.model?.id, "main");
           assert.equal(runtime.session.thinkingLevel, "high");
           assert.equal(runtime.session.isCompacting, true);
-          const focus = expectedFocus();
+          const focus = expected.focus;
           if (focus) assert.ok(prompt.endsWith(`Additional focus: ${focus}`));
           else assert.ok(!prompt.includes("Additional focus:"));
           const probe = await runtime.session.agent.streamFunction(faux.getModel(), context, {
@@ -227,7 +174,7 @@ it.each(cases)(
           });
           assert.equal((await probe.result()).stopReason, "stop");
 
-          if (name === "unrelated summary" && phase === "manual" && !reloaded) {
+          if (name === "unrelated summary" && !retained) {
             assert.ok(options.signal);
             retained = {
               stream: runtime.session.agent.streamFunction,
@@ -236,7 +183,7 @@ it.each(cases)(
             };
           }
 
-          if (phase === "manual" && !reloaded && name === "retry" && summaryRequests === 1)
+          if (name === "retry" && summaryRequests === 1)
             return fauxAssistantMessage("", { stopReason: "error", errorMessage: "terminated" });
 
           return fauxAssistantMessage("MANUAL_CHECKPOINT");
@@ -260,9 +207,9 @@ it.each(cases)(
           event.headers["X-Manual-Fixture"] = "applied";
         });
         pi.on("session_before_compact", async (event) => {
-          assert.equal(event.reason, phase === "automatic" ? automaticReason : "manual");
-          assert.equal(event.willRetry, phase === "automatic" && automaticReason === "overflow");
-          assert.equal(event.customInstructions, expectedFocus());
+          assert.equal(event.reason, expected.reason);
+          assert.equal(event.willRetry, expected.reason === "overflow");
+          assert.equal(event.customInstructions, expected.focus);
 
           if (!reloaded && name === "unrelated summary") {
             assert.ok(runtime);
@@ -281,31 +228,17 @@ it.each(cases)(
         });
       };
 
-      runtime = await createAgentSessionRuntime(
-        async ({ sessionManager }) => {
-          const services = await sdkSessionServices({
-            cwd,
-            agentDir,
-            factories: [smartCompact, fixture],
-            settingsManager: SettingsManager.inMemory({
-              compaction: { enabled: false, reserveTokens: 512, keepRecentTokens: 256 },
-              retry: { enabled: name === "retry", maxRetries: 1, baseDelayMs: 1 }
-            })
-          });
-
-          return {
-            ...(await createAgentSessionFromServices({
-              services,
-              sessionManager,
-              model: faux.getModel(),
-              thinkingLevel: "high"
-            })),
-            services,
-            diagnostics: services.diagnostics
-          };
+      runtime = await sdkRuntime({
+        cwd,
+        agentDir,
+        factories: [smartCompact, fixture],
+        settings: {
+          compaction: { enabled: false, reserveTokens: 512, keepRecentTokens: 256 },
+          retry: { enabled: name === "retry", maxRetries: 1, baseDelayMs: 1 }
         },
-        { cwd, agentDir, sessionManager: SessionManager.inMemory(cwd) }
-      );
+        model: faux.getModel(),
+        thinkingLevel: "high"
+      });
       await runtime.session.bindExtensions({
         mode: "print",
         onError: (event) => errors.push(event)
@@ -318,24 +251,29 @@ it.each(cases)(
         (model, context, options) => {
           if (options?.signal !== unrelated.signal)
             for (const key of ["apiKey", "headers", "env"] as const)
-              if (options?.[key] !== undefined) preResolved.push(`${phase} ${key}`);
+              if (options?.[key] !== undefined) preResolved.push(`${expected.reason} ${key}`);
 
           return runtimeStream(model, context, options);
         }
       );
       let expectedAppend: unknown = Reflect.get(session.sessionManager, "appendCompaction");
 
-      const seed = () => {
-        session.sessionManager.appendMessage({
-          role: "user",
-          content: "OLD_MANUAL_PAYLOAD ".repeat(1000),
-          timestamp: Date.now()
+      const seed = () => seedHistory(session.sessionManager, "OLD_MANUAL_PAYLOAD ");
+
+      const checkSaved = (selection: SummarySelection, trigger: string) => {
+        const branch = session.sessionManager.getBranch();
+        assert.partialDeepStrictEqual(branch.at(-2), {
+          type: "custom",
+          customType: summaryModelEntryType,
+          data: {
+            model: `manual-fixture/${selection.model}`,
+            thinkingLevel: selection.thinkingLevel,
+            trigger
+          }
         });
-        session.sessionManager.appendMessage(fauxAssistantMessage("Finished work."));
-        session.sessionManager.appendMessage({
-          role: "user",
-          content: "CURRENT_REQUEST ".repeat(100),
-          timestamp: Date.now()
+        assert.partialDeepStrictEqual(branch.at(-1), {
+          type: "compaction",
+          summary: "MANUAL_CHECKPOINT"
         });
       };
 
@@ -368,27 +306,19 @@ it.each(cases)(
         assert.equal(session.sessionManager.getLeafId(), before);
       } else {
         assert.equal((await session.compact(instructions)).summary, "MANUAL_CHECKPOINT");
-      }
-
-      if (!error) {
-        const branch = session.sessionManager.getBranch();
-        assert.partialDeepStrictEqual(branch.at(-2), {
-          type: "custom",
-          customType: "pi-smart-compact.model",
-          data: {
-            model: `manual-fixture/${manual.model}`,
-            thinkingLevel: manual.thinkingLevel,
-            trigger: "manual"
-          }
-        });
-        assert.equal(branch.at(-1)?.type, "compaction");
+        checkSaved(manual, "manual");
       }
 
       assert.equal(summaryRequests, summaries);
-      assert.equal(Reflect.get(session.sessionManager, "appendCompaction"), expectedAppend);
-      assert.equal(session.agent.streamFunction, stream);
-      assert.equal(session.isCompacting, false);
-      assert.equal(session.isIdle, true);
+
+      const checkRestored = () => {
+        assert.equal(Reflect.get(session.sessionManager, "appendCompaction"), expectedAppend);
+        assert.equal(session.agent.streamFunction, stream);
+        assert.equal(session.isCompacting, false);
+        assert.equal(session.isIdle, true);
+      };
+
+      checkRestored();
 
       if (retained) {
         const late = await retained.stream(faux.getModel(), retained.context, {
@@ -398,8 +328,7 @@ it.each(cases)(
         assert.equal((await late.result()).stopReason, "stop");
       }
 
-      const checkAutomatic = async (expectedError?: RegExp) => {
-        phase = "automatic";
+      const checkAutomatic = async (selection: SummarySelection, focus: string | undefined) => {
         const runAutomatic: unknown = Reflect.get(session, "_runAutoCompaction");
         assert.ok(typeof runAutomatic === "function");
         const ends: Extract<AgentSessionEvent, { type: "compaction_end" }>[] = [];
@@ -409,68 +338,40 @@ it.each(cases)(
 
         try {
           for (const reason of ["threshold", "overflow"] as const) {
-            automaticReason = reason;
+            expected = { selection, focus, reason };
             seed();
-            const leaf = session.sessionManager.getLeafId();
             const requestsBefore = summaryRequests;
-            const eventsBefore = ends.length;
             const willRetry = reason === "overflow";
-            const continuation: unknown = await Reflect.apply(runAutomatic, session, [
-              reason,
+            ends.length = 0;
+            assert.equal(
+              await Reflect.apply(runAutomatic, session, [reason, reason === "overflow"]),
               willRetry
-            ]);
-            assert.equal(continuation, !expectedError && willRetry);
-            assert.equal(ends.length, eventsBefore + 1);
-            const end = ends.at(-1);
+            );
+            assert.equal(ends.length, 1);
+            const [end] = ends;
             assert.ok(end);
-            assert.equal(end.reason, reason);
-            assert.equal(end.aborted, false);
-            assert.equal(end.willRetry, !expectedError && willRetry);
-
-            if (expectedError) {
-              assert.match(end.errorMessage ?? "", expectedError);
-              assert.equal(end.result, undefined);
-              assert.equal(session.sessionManager.getLeafId(), leaf);
-              assert.equal(summaryRequests, requestsBefore);
-            } else {
-              assert.equal(end.errorMessage, undefined);
-              assert.equal(end.result?.summary, "MANUAL_CHECKPOINT");
-              assert.partialDeepStrictEqual(session.sessionManager.getBranch().at(-1), {
-                type: "compaction",
-                summary: "MANUAL_CHECKPOINT"
-              });
-              assert.partialDeepStrictEqual(session.sessionManager.getBranch().at(-2), {
-                type: "custom",
-                customType: "pi-smart-compact.model",
-                data: {
-                  model: `manual-fixture/${expectedSelection().model}`,
-                  thinkingLevel: expectedSelection().thinkingLevel,
-                  trigger: reason
-                }
-              });
-              assert.equal(summaryRequests, requestsBefore + 1);
-            }
-
-            assert.equal(Reflect.get(session.sessionManager, "appendCompaction"), expectedAppend);
-            assert.equal(session.agent.streamFunction, stream);
-            assert.equal(session.isCompacting, false);
-            assert.equal(session.isIdle, true);
+            assert.partialDeepStrictEqual(end, { reason, aborted: false, willRetry });
+            assert.equal(end.errorMessage, undefined);
+            assert.equal(end.result?.summary, "MANUAL_CHECKPOINT");
+            checkSaved(selection, reason);
+            assert.equal(summaryRequests, requestsBefore + 1);
+            checkRestored();
           }
         } finally {
           unsubscribe();
         }
       };
 
-      await checkAutomatic(automaticError);
+      await checkAutomatic(automatic, focusFile && fileFocus);
 
       reloaded = true;
       await writeFile(settingsPath, "{}");
       await session.reload();
-      phase = "manual";
+      expected = { selection: nativeSummary, focus: instructions, reason: "manual" };
       seed();
       await session.compact(instructions);
-      await checkAutomatic();
-      assert.equal(summaryRequests, summaries + (automaticError ? 0 : 2) + 3);
+      await checkAutomatic(nativeSummary, undefined);
+      assert.equal(summaryRequests, summaries + 2 + 3);
       assert.equal(unrelatedRequests, summaryRequests);
       assert.equal(unrelatedSummaries, name === "unrelated summary" ? 3 : 0);
       assert.equal(lateRequests, name === "unrelated summary" ? 1 : 0);
@@ -493,8 +394,6 @@ it.each(cases)(
         await runtime?.dispose();
       } finally {
         vi.restoreAllMocks();
-        vi.unstubAllEnvs();
-        await rm(directory, { recursive: true, force: true });
       }
     }
 

@@ -55,8 +55,7 @@ These tools get dedicated cards:
 - Pi's native tools: read, bash, PowerShell, edit, write, and the search and listing tools.
 - Pi's built-in codemode, MCP, and tool search.
 - Extensions: todo, selective read, smart compact, pi-profiles' tool search, and subagents, including background jobs.
-- Nested-instruction notices and nested-skill listings, which also count towards run summaries.
-- Subagent background results and job results.
+- Session messages: nested-instruction notices and nested-skill listings, which also count towards run summaries, and subagent background results and job results.
 
 A dedicated card replaces any renderer the tool supplies. Other tools keep their own renderer if they have one, including renderers that extensions supply through `registerToolRenderer`; otherwise they get a generic card. Calls to tools that are not loaded, such as old calls or MCP calls before the server reconnects, get a generic card. If the tool registers later, cards from earlier in the session history switch to its dedicated card; cards of calls made while it was missing stay generic.
 
@@ -125,13 +124,11 @@ Mode changes from **Ctrl+O** survive `/reload` and session switches within the p
 ## Docs
 
 - [Supported tool cards](docs/tools.md): how each tool's calls appear and what each card needs.
-- [Tool card presentation](docs/presentation.md): card layout, groups, summary lines, diffs, and display limits.
+- [Tool card presentation](docs/presentation.md): card layout, groups, summary lines, diffs, saved-output previews, and display limits.
 - [Recorded data and replay](docs/recording.md): saved facts, exclusions, and replay rules.
-- [Saved-output previews](docs/presentation.md#saved-output-previews): why an expanded shell card can show no preview after `/reload`.
 - [Standalone renderer API](docs/renderers.md): giving a custom tool its own card.
 - [Add an adapter](docs/adapters.md#add-an-adapter): automatic integration for a tool through a resolver in this package.
 - [Coverage specification](docs/testing.md): invariants and tested behaviour.
-- [Terminal checks](docs/validation.md): manual checks for clicks, keys, and layout.
-- [Adapter validation](docs/validation.md#adapter-validation): manual checks for individual adapters.
+- [Terminal checks](docs/validation.md): manual checks for clicks, keys, layout, and [individual adapters](docs/validation.md#adapter-validation).
 - [Pi compatibility](docs/pi-compatibility.md): verified Pi version, host contracts, and coverage limits.
 - [Architecture decision index](docs/adr/README.md): the design decisions behind each layer, for maintainers changing it.

@@ -3,50 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-  createAgentSession,
-  DefaultResourceLoader,
-  ModelRuntime,
   SessionManager,
-  SettingsManager,
   type AgentSession,
   type ToolDefinition
 } from "@earendil-works/pi-coding-agent";
 import { isolateEnvironment } from "@pi-mono/libs/validation/pi-process";
 import { expect, it, vi } from "vite-plus/test";
 
+import { offlineSession, reloadDefaultTools } from "../test-fixture.ts";
 import { observeNativeTools } from "./index.ts";
-
-async function createSession(directory: string, manager: SessionManager): Promise<AgentSession> {
-  const settingsManager = SettingsManager.create(directory, directory);
-  const resourceLoader = new DefaultResourceLoader({
-    cwd: directory,
-    agentDir: directory,
-    settingsManager,
-    noExtensions: true,
-    noSkills: true,
-    noPromptTemplates: true,
-    noThemes: true,
-    noContextFiles: true
-  });
-  await resourceLoader.reload();
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(directory, "auth.json"),
-    modelsPath: null,
-    modelsStorePath: join(directory, "models-store.json"),
-    refreshOnCreate: false,
-    allowModelNetwork: false
-  });
-  const { session } = await createAgentSession({
-    cwd: directory,
-    agentDir: directory,
-    settingsManager,
-    resourceLoader,
-    modelRuntime,
-    sessionManager: manager
-  });
-
-  return session;
-}
 
 it("shares wrappers through default-tool reloads and restores after the last subscriber is removed", async () => {
   const directory = await mkdtemp(join(tmpdir(), "native-tools-"));
@@ -72,7 +37,9 @@ it("shares wrappers through default-tool reloads and restores after the last sub
 
   try {
     await writeFile(join(directory, "file"), "first\n");
-    session = await createSession(directory, manager);
+    session = (
+      await offlineSession({ cwd: directory, agentDir: directory, sessionManager: manager })
+    ).session;
 
     const read = () => {
       const tool = session?.agent.state.tools.find((tool) => tool.name === "read");
@@ -92,18 +59,11 @@ it("shares wrappers through default-tool reloads and restores after the last sub
     await read();
     expect(readCalls).toHaveLength(2);
 
-    await session.bindExtensions({});
-
-    for (const defaultTools of [["read", "grep"], ["read"]]) {
-      await writeFile(join(directory, "settings.json"), JSON.stringify({ defaultTools }));
-      await session.reload();
-      expect(session.getActiveToolNames()).toEqual(
-        expect.arrayContaining(["read", "bash", "edit", "write", "grep"])
-      );
+    await reloadDefaultTools(session, directory, async () => {
       const before = readCalls.length;
       await read();
       expect(readCalls).toHaveLength(before + 1);
-    }
+    });
 
     secondRead.dispose();
     const observed = readCalls.length;
@@ -160,7 +120,9 @@ it("deactivates subscribers disposed by another callback during dispatch", async
 
   try {
     await writeFile(join(directory, "file"), "written\n");
-    session = await createSession(directory, manager);
+    session = (
+      await offlineSession({ cwd: directory, agentDir: directory, sessionManager: manager })
+    ).session;
     retireNative = () => retiredNative.dispose();
     retiredEligible.mockClear();
     retiredWrap.mockClear();

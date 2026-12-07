@@ -7,7 +7,7 @@ export type BrowserSnapshot<Item> = {
   message?: string;
 };
 
-export type BrowserSelectionAction<Item> = {
+type BrowserSelectionAction<Item> = {
   label: string;
   run(item: Item): boolean | Promise<boolean>;
 };

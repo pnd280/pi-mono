@@ -33,7 +33,7 @@ function validId(value: unknown): value is string {
 export const reductionGuidance =
   "Back up the collection and manually reduce or repair it with all participating Pi sessions stopped.";
 
-function decode(raw: Buffer): unknown {
+function decode(raw: Uint8Array): unknown {
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
   } catch {
@@ -68,7 +68,8 @@ function snapshot({
   bytes,
   warnings = [],
   serializationSafe = true,
-  unusableRecords = false
+  unusableRecords = false,
+  count = document.entries.length
 }: {
   collection: Collection;
   document: Document;
@@ -76,34 +77,33 @@ function snapshot({
   warnings?: string[];
   serializationSafe?: boolean;
   unusableRecords?: boolean;
+  count?: number;
 }): Snapshot {
-  const ids = new Map<string, number>();
+  const ids = document.entries.map((entry) =>
+    validId(entry.id) ? entry.id.toLowerCase() : undefined
+  );
+  const counts = new Map<string, number>();
+  for (const id of ids) if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + 1);
 
-  for (const entry of document.entries) {
-    if (validId(entry.id))
-      ids.set(entry.id.toLowerCase(), (ids.get(entry.id.toLowerCase()) ?? 0) + 1);
-  }
-
-  const entries: Occurrence[] = document.entries.map((source, index) => {
-    let identity: Occurrence["identity"] = "invalid";
-    if (validId(source.id))
-      identity = ids.get(source.id.toLowerCase()) === 1 ? "valid" : "ambiguous";
+  const entries = document.entries.map((source, index): Occurrence => {
+    const id = ids[index];
+    if (id === undefined) return { source, key: `unresolved:${index}`, identity: "invalid" };
+    const unique = counts.get(id) === 1;
 
     return {
       source,
-      key:
-        validId(source.id) && ids.get(source.id.toLowerCase()) === 1
-          ? source.id.toLowerCase()
-          : `unresolved:${index}`,
-      identity
+      key: unique ? id : `unresolved:${index}`,
+      identity: unique ? "valid" : "ambiguous"
     };
   });
   const invalid = entries.some((entry) => entry.identity === "invalid");
+  const readOnly = invalid || !serializationSafe;
   const recovery =
     collection === "drafts" &&
     (bytes > limits.draftFile ||
       entries.length > limits.draftCount ||
-      entries.some((entry) => Buffer.byteLength(entry.source.text) > limits.draftText));
+      entries.some((entry) => Buffer.byteLength(entry.source.text) > limits.draftText) ||
+      (!readOnly && count > limits.draftCount));
 
   if (invalid)
     warnings.push(`Invalid occurrence IDs: collection is read-only. ${reductionGuidance}`);
@@ -115,7 +115,7 @@ function snapshot({
     );
   if (recovery) warnings.push("Draft capacity recovery: deletions only; additions are disabled.");
   let access: Snapshot["access"] = "writable";
-  if (invalid || !serializationSafe) access = "read-only";
+  if (readOnly) access = "read-only";
   else if (recovery) access = "delete-only";
 
   return {
@@ -137,7 +137,7 @@ export function readCollection({
 }: {
   collection: Collection;
   cwd: string;
-  raw: Buffer | undefined;
+  raw: Uint8Array | undefined;
 }): Snapshot {
   if (raw === undefined)
     return snapshot({ collection, document: { version: 1, cwd, entries: [] }, bytes: 0 });
@@ -174,25 +174,15 @@ export function readCollection({
     entries.push(entry);
   }
 
-  const result = snapshot({
+  return snapshot({
     collection,
     document: { ...value, version: 1, cwd, entries },
     bytes: raw.length,
     warnings,
     serializationSafe,
-    unusableRecords
+    unusableRecords,
+    count: value.entries.length
   });
-
-  if (
-    collection === "drafts" &&
-    value.entries.length > limits.draftCount &&
-    result.access === "writable"
-  ) {
-    result.access = "delete-only";
-    result.warnings.push("Draft capacity recovery: deletions only; additions are disabled.");
-  }
-
-  return result;
 }
 
 function deleteTarget(current: Snapshot, target: Occurrence): StoredEntry[] {
@@ -202,13 +192,9 @@ function deleteTarget(current: Snapshot, target: Occurrence): StoredEntry[] {
     throw new PromptError(
       "Selected occurrence has invalid or ambiguous identity; deletion refused."
     );
-  const matches = current.entries.filter(
-    (entry) => validId(entry.source.id) && entry.source.id.toLowerCase() === id.toLowerCase()
-  );
-  const latest = matches[0];
+  const latest = current.entries.find((entry) => entry.key === id.toLowerCase());
 
   if (
-    matches.length !== 1 ||
     !latest ||
     latest.source.text !== target.source.text ||
     !isDeepStrictEqual(latest.source.recordedAt, target.source.recordedAt) ||
@@ -288,7 +274,7 @@ export function updateCollection({
 }: {
   collection: Collection;
   cwd: string;
-  raw: Buffer | undefined;
+  raw: Uint8Array | undefined;
   operation: Mutation;
   retention: number;
 }): PrivateFileUpdate<Snapshot> {

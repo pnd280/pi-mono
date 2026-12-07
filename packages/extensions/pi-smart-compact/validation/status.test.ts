@@ -9,12 +9,11 @@ import {
   type Message
 } from "@earendil-works/pi-ai";
 import type { AgentSession, ContextUsage, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
 import { expect, it } from "vite-plus/test";
 
 import smartCompact from "../index.ts";
 import { contextStatusSchema, contextStatusType } from "../src/result.ts";
-import { sdkSessionFixture } from "./sdk-session.ts";
+import { registerWorkTool, sdkSessionFixture } from "./sdk-session.ts";
 
 const step = 50_000;
 const block = "WORK ".repeat(48_000);
@@ -33,31 +32,18 @@ async function statusFixture(
   const fixture = await sdkSessionFixture([
     (pi) => {
       pi.registerProvider(faux.provider);
-      pi.registerTool({
-        name: "fixture_work",
-        label: "Fixture work",
-        description: "Offline fixture",
-        parameters: Type.Object({}),
-        async execute() {
-          return { content: [{ type: "text", text: block }], details: undefined };
-        }
-      });
+      registerWorkTool(pi, () => block);
       observe(pi);
     },
     smartCompact
   ]);
   const { session } = fixture;
 
-  try {
-    await writeFile(
-      join(fixture.agentDir, "settings.json"),
-      JSON.stringify({ "ext.pi-smart-compact": { statusStep: step } })
-    );
-    await fixture.bind();
-  } catch (error) {
-    await fixture.dispose();
-    throw error;
-  }
+  await writeFile(
+    join(fixture.agentDir, "settings.json"),
+    JSON.stringify({ "ext.pi-smart-compact": { statusStep: step } })
+  );
+  await fixture.bind();
 
   return {
     ...fixture,
@@ -115,40 +101,36 @@ it("gives the model each newly passed usage boundary without starting a request"
   });
   const { session, faux } = fixture;
 
-  try {
-    await fixture.select("offline");
-    await fixture.run("Do the work.", work(), (context) => {
-      requests.push(statusTexts(context.messages));
+  await fixture.select("offline");
+  await fixture.run("Do the work.", work(), (context) => {
+    requests.push(statusTexts(context.messages));
 
-      return fauxAssistantMessage(block.slice(0, block.length - 40_000));
-    });
-    expect(faux.state.callCount).toBe(2);
-    await session.sendCustomMessage({ customType: "fixture", content: block, display: false });
-    await fixture.run("Continue.", (context) => {
-      requests.push(statusTexts(context.messages));
+    return fauxAssistantMessage(block.slice(0, block.length - 40_000));
+  });
+  expect(faux.state.callCount).toBe(2);
+  await session.sendCustomMessage({ customType: "fixture", content: block, display: false });
+  await fixture.run("Continue.", (context) => {
+    requests.push(statusTexts(context.messages));
 
-      return fauxAssistantMessage("done");
-    });
-    expect(faux.state.callCount).toBe(3);
+    return fauxAssistantMessage("done");
+  });
+  expect(faux.state.callCount).toBe(3);
 
-    expect(checks.map((usage) => Math.floor((usage?.tokens ?? 0) / step))).toEqual([0, 1, 2, 3, 3]);
-    const expected = checks.slice(1, 4).map((usage) => `Context usage: ${JSON.stringify(usage)}`);
-    expect(shape(session)).toEqual([
-      "user",
-      "assistant",
-      "toolResult",
-      "status",
-      "assistant",
-      "status",
-      "custom",
-      "user",
-      "status",
-      "assistant"
-    ]);
-    expect(requests).toEqual([expected.slice(0, 1), expected]);
-  } finally {
-    await fixture.dispose();
-  }
+  expect(checks.map((usage) => Math.floor((usage?.tokens ?? 0) / step))).toEqual([0, 1, 2, 3, 3]);
+  const expected = checks.slice(1, 4).map((usage) => `Context usage: ${JSON.stringify(usage)}`);
+  expect(shape(session)).toEqual([
+    "user",
+    "assistant",
+    "toolResult",
+    "status",
+    "assistant",
+    "status",
+    "custom",
+    "user",
+    "status",
+    "assistant"
+  ]);
+  expect(requests).toEqual([expected.slice(0, 1), expected]);
 });
 
 it("reports a boundary once per branch, and again after a compaction or a model change", async () => {
@@ -168,43 +150,39 @@ it("reports a boundary once per branch, and again after a compaction or a model 
   );
   const { session } = fixture;
   const done = () => fauxAssistantMessage("done");
+  const reported: string[] = [];
 
-  try {
-    await fixture.select("first");
-    await fixture.run("Do the work.", work(), done());
-    const reported = ["user", "assistant", "toolResult", "status", "assistant"];
+  const expectAppended = (...entries: string[]) => {
+    reported.push(...entries);
     expect(shape(session)).toEqual(reported);
-    await session.reload();
-    await fixture.run("Carry on.", done());
-    reported.push("user", "assistant");
-    expect(shape(session)).toEqual(reported);
+  };
 
-    await fixture.select("second");
-    await fixture.run("Carry on.", done());
-    const ownResponse = session.sessionManager
-      .getBranch()
-      .filter((entry) => entry.type === "message" && entry.message.role === "assistant")
-      .at(-1);
-    if (!ownResponse) throw new Error("Missing the second model's response");
-    reported.push("user", "status", "assistant");
-    const beforeOwnStatus = [...reported];
-    reported.push("status");
-    expect(shape(session)).toEqual(reported);
-    expect(countedBy(session).slice(-2)).toEqual(["status-branch/first", "status-branch/second"]);
+  await fixture.select("first");
+  await fixture.run("Do the work.", work(), done());
+  expectAppended("user", "assistant", "toolResult", "status", "assistant");
+  await session.reload();
+  await fixture.run("Carry on.", done());
+  expectAppended("user", "assistant");
 
-    compactNext = true;
-    await fixture.run("Do the work.", work(), done());
-    reported.push("user", "assistant", "toolResult", "compaction", "assistant");
-    expect(shape(session)).toEqual(reported);
+  await fixture.select("second");
+  await fixture.run("Carry on.", done());
+  const ownResponse = session.sessionManager
+    .getBranch()
+    .filter((entry) => entry.type === "message" && entry.message.role === "assistant")
+    .at(-1);
+  if (!ownResponse) throw new Error("Missing the second model's response");
+  expectAppended("user", "status", "assistant", "status");
+  const beforeOwnStatus = reported.slice(0, -1);
+  expect(countedBy(session).slice(-2)).toEqual(["status-branch/first", "status-branch/second"]);
 
-    await fixture.run("Do the work.", work(), done());
-    reported.push("user", "assistant", "toolResult", "status", "assistant");
-    expect(shape(session)).toEqual(reported);
+  compactNext = true;
+  await fixture.run("Do the work.", work(), done());
+  expectAppended("user", "assistant", "toolResult", "compaction", "assistant");
 
-    await session.navigateTree(ownResponse.id);
-    await fixture.run("Carry on.", done());
-    expect(shape(session)).toEqual([...beforeOwnStatus, "user", "status", "assistant"]);
-  } finally {
-    await fixture.dispose();
-  }
+  await fixture.run("Do the work.", work(), done());
+  expectAppended("user", "assistant", "toolResult", "status", "assistant");
+
+  await session.navigateTree(ownResponse.id);
+  await fixture.run("Carry on.", done());
+  expect(shape(session)).toEqual([...beforeOwnStatus, "user", "status", "assistant"]);
 });

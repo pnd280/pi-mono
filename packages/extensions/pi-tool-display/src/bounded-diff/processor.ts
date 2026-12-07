@@ -86,12 +86,5 @@ const processorKey = Symbol.for("pi-mono.bounded-diff");
 const shared: typeof globalThis & { [processorKey]?: PatchProcessor } = globalThis;
 
 export function processPatch(options: BoundedPatchOptions): Promise<BoundedPatchResult> {
-  let processor = shared[processorKey];
-
-  if (!processor) {
-    processor = new PatchProcessor();
-    shared[processorKey] = processor;
-  }
-
-  return processor.run(options);
+  return (shared[processorKey] ??= new PatchProcessor()).run(options);
 }

@@ -183,13 +183,9 @@ export function installHostIntegration(
     const current = coordinator.mode;
     if (current === mode || !originalSetExpanded) return;
 
-    if (mode === "verbose") {
-      coordinator.setMode(mode);
-      originalSetExpanded.call(host, true);
-    } else if (current === "verbose") {
-      originalSetExpanded.call(host, false);
-      coordinator.setMode(mode);
-    } else coordinator.setMode(mode);
+    if (current === "verbose") originalSetExpanded.call(host, false);
+    coordinator.setMode(mode);
+    if (mode === "verbose") originalSetExpanded.call(host, true);
 
     host[hostMode] = mode;
     host.showStatus?.(`Tool output: ${shownMode(mode, summaries(host, rowChrome))}`);
@@ -240,15 +236,10 @@ export function installHostIntegration(
       "maybeShowThinkingDropNotice",
       "addCacheMissNotice",
       "addCacheWarmingUsage",
-      "addCustomEntryToChat"
+      "addCustomEntryToChat",
+      "showExtensionNotify"
     ] as const)
       hooks.replace(prototype, key, observeInsertion(prototype[key]));
-
-    hooks.replace(
-      prototype,
-      "showExtensionNotify",
-      observeInsertion(prototype.showExtensionNotify)
-    );
 
     if (modeHooks && originalToggle && originalSetExpanded) {
       hooks.replace(prototype, "toggleToolOutputExpansion", function (this: Host) {

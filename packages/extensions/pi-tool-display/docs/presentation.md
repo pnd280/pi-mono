@@ -22,7 +22,7 @@ Cards share one layout: a heading marker, a target line, and a bounded result ar
 | Collapsed card or group heading | `•`                                                                                                                                                                                                                          |
 | Expanded card                   | `▾`                                                                                                                                                                                                                          |
 | Pending card or group           | The marker alternates between `muted` and `dim` every 600 ms and stays visible. [Standalone renderers](renderers.md) keep a steady marker. Pending verbs and labels use `warning`, also in group members and progress cards. |
-| Summary line                    | `▸` when its run is collapsed, `▾` when it is open. An opened run ends with a `▴ collapse` bar.                                                                                                                              |
+| Summary line                    | `▸` when its run is collapsed, `▾` when it is open.                                                                                                                                                                          |
 
 ### Target paths
 
@@ -55,7 +55,6 @@ When validated result metadata allows it, successful text can be replaced with a
 | Successful read                      | Hidden until expansion                      |
 | Edit or write                        | Diff                                        |
 | Non-progress failure or cancellation | Output stays visible                        |
-| Notices and images                   | Stay visible                                |
 
 Shell status, operation rows, script times, nested calls, and progress cards use one duration format: milliseconds below one second, tenths of a second below one minute, then minutes and seconds, such as `1m 5s`, with hours for durations of an hour or more. A running progress timer counts whole seconds.
 
@@ -112,25 +111,11 @@ Groups appear in `compact` and `verbose` modes. In [summary mode](#summary-mode)
 
 ### Notices and images
 
-Notices, images, and failure diagnostics stay beneath their call. Notices follow the result output. Native image previews align with the card body, continue the collapsed group guide, and shrink to fit the remaining width. Images stay inline and have no click action:
-
-```text
-• Explored .
-  ├ Read screenshot.png
-  │   [Image: image/png]
-  └ Read renderers.ts
-```
+Notices, images, and failure diagnostics stay visible beneath their call, also on collapsed cards. Notices follow the result output. Native image previews align with the card body, continue the collapsed group guide, and shrink to fit the remaining width. Images stay inline and have no click action.
 
 ## Summary mode
 
-In [summary mode](../README.md#usage), each ended run becomes one line, placed in its first call's Pi row. The [files that the run changed](#changed-files) show below the line. `compact` and `verbose` modes keep groups and cards unchanged.
-
-```text
-▸ Read 4 files · 2 searches · edited 2 files · ran 3 commands (1 failed) · created 1 file   14 calls
-  ├ M src/run-summary.ts             +18 -4
-  ├ M src/rendering/summary-line.ts  +44 -11  3 edits
-  └ A docs/changed-files.md          +64
-```
+In [summary mode](../README.md#usage), each ended run becomes one line, placed in its first call's Pi row, as in the [README example](../README.md). The [files that the run changed](#changed-files) show below the line.
 
 ### What a run is
 
@@ -140,7 +125,7 @@ A [run](../GLOSSARY.md#transcript-structure) is the longest sequence of this ext
 - An unrelated visible message, notice, or custom entry splits a run.
 - A call that uses its original renderer splits a run.
 
-Visible thinking separates exploration groups, but never splits or ends a run. A single call is a run of one. Exploration groups are counted inside their run.
+Visible thinking separates exploration groups, but never splits or ends a run, so tools on both sides of thinking stay compact until a non-thinking boundary or the agent's end. A single call is a run of one.
 
 ### Notices and todo calls in runs
 
@@ -163,27 +148,15 @@ Summary lines [need fullscreen mode](../README.md#mouse-and-terminal-modes) and 
 
 ### Counting
 
-Each category counts identities separately and keeps their latest outcomes.
-
-#### Identity
+Each category counts identities separately:
 
 - Files and directories count once per category, by lexically resolved path using [target normalisation](#target-paths).
 - Other calls count once each, so a command run twice counts twice.
-- A file that is read and then edited counts in both categories.
 - A write that observably created a file counts as created. Modifications, and writes with no recorded change, count as edited.
-
-#### Latest outcomes
-
 - Only the latest outcome per file or directory counts; a later successful edit clears an earlier failed one.
 - Items with unresolved calls append `(n failed)` or `(n cancelled)`, and unknown historical outcomes append `(n unavailable)`.
-
-#### Categories
-
 - Built-in categories cover creations, edits, shell commands, MCP calls, searches, listings, reads, and unmatched tool names. The current labels are in [summary wording](../src/run-summary.ts).
 - Pi's built-in [codemode](tools.md#codemode) and [tool search](tools.md#tool-search), [pi-subagents](tools.md#subagents-in-summary-lines), and [instruction notices and skill listings](tools.md#nested-instructions) count as their sections in supported tool cards describe. Instruction and skill counts stay separate from tool outcomes and file-read counts.
-
-#### Order and wording
-
 - Items appear in the order of their category's first call, notice, or listing. Failures never reorder them.
 - The first item starts with a capital letter, unless it begins with a tool name, which keeps its case.
 - Adapter-declared count labels become single-line terminal-safe text, without changing category identities or counts.
@@ -203,7 +176,7 @@ A closed summary line lists the files that the run created or edited, one row fo
 
 #### Which files show
 
-- A file gets a row when a call counts it as [created or edited](#identity) by its path, including the nested `edit` and `write` calls of a [codemode](tools.md#codemode) script. Files that a shell command, another nested call, or another tool changed get no row.
+- A file gets a row when a call counts it as [created or edited](#counting) by its path, including the nested `edit` and `write` calls of a [codemode](tools.md#codemode) script. Files that a shell command, another nested call, or another tool changed get no row.
 - Each file shows once, by lexically resolved path, in the order of its first change in the run. A file that is created and then edited is one row.
 - At most eight rows show. A run that changed more files shows seven of them, and a last row counts the rest, such as `… 4 more changed files`.
 
@@ -215,9 +188,6 @@ A closed summary line lists the files that the run created or edited, one row fo
 - A file has no line counts when any of its successful calls lacks a readable patch, as for a write with no recorded change or an [unavailable patch](#unavailable-patches).
 - A file whose latest call failed shows `✗` and `failed` in `error`, and a cancelled one shows `⊘` and `cancelled`. An unknown historical outcome shows the marker and `unavailable` in `muted`. Line counts from earlier successful calls stay.
 - A file with more than one successful call shows their number in `dim`, such as `3 edits`.
-
-#### Row layout
-
 - Rows sit below the bar on the transcript background, joined by tree guides in `dim`.
 - The text after the paths starts in one column.
 - A path that is too wide loses leading directories behind `…/`. A file name that is still too wide is cut at its end.
@@ -226,13 +196,7 @@ A closed summary line lists the files that the run created or edited, one row fo
 
 ### Opening and closing a run
 
-Use fullscreen summary mode with an ended run.
-
-| Do                                                    | Expect                                                                                                                                 |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Left-click the summary line.                          | The run opens as compact cards.                                                                                                        |
-| Click a group or card in the opened run.              | It responds as the [controls](../README.md#controls) describe: most expand or collapse; subagent and job cards open their task or job. |
-| Click the run's summary line or its `▴ collapse` bar. | The summary line returns; individual cards keep their expansion state.                                                                 |
+In fullscreen summary mode, a left click on an ended run's summary line opens the run as compact cards, whose groups and cards respond to clicks as the [controls](../README.md#controls) describe. Clicking the line or its `▴ collapse` bar again restores the line, and individual cards keep their expansion state.
 
 An opened, ended run keeps its summary line as a header above its first card, with the `▾` marker. A `▴ collapse` bar follows its last card, or its trailing instruction notice or skill listing, including any images. The end bar uses the same `toolPendingBg` surface, with the marker in `muted` and the label in `dim`. One blank row separates the content from each bar. Only the bar rows collapse the run.
 
@@ -245,7 +209,6 @@ With collapsed thinking (default **Ctrl+T**), a placeholder is hidden once all o
 - Pi keeps its thinking indicator while a hidden block is active, unless an extension sets the indicator label to blank.
 - Message completion also hides any remaining collapsed placeholders, including in history.
 - Revealing thinking restores its rows and group boundaries, without changing which calls a run holds, whether it has ended, or which runs you opened.
-- A sequence of tools, then thinking, then more tools stays compact until a non-thinking boundary or the agent's end, whether thinking is visible or not.
 - Assistant text and diagnostics stay. Recorded messages never change.
 
 ## Outcomes
@@ -322,13 +285,7 @@ Expanding a completed shell card loads a preview of Pi's temporary output file: 
 
 ### Retrying
 
-Use fullscreen mode for card clicks, or Pi's expansion key (default **Ctrl+O**) in either terminal mode.
-
-| Do                                                              | Expect                                                 |
-| --------------------------------------------------------------- | ------------------------------------------------------ |
-| Collapse and expand after the loading-limit notice appears.     | A free read slot starts a retry and clears the notice. |
-| Repair an unreadable file, run `/reload`, then expand the card. | The file is read again.                                |
-| Toggle expansion without reloading a cached failure.            | The cached failure is reused.                          |
+After the loading-limit notice appears, collapse and expand the card, by a click in fullscreen mode or with Pi's expansion key (default **Ctrl+O**) in either terminal mode; a free read slot starts a retry and clears the notice. A cached failure is reused until `/reload`, so repair an unreadable file and run `/reload` before you expand the card again.
 
 ## Resource limits
 
@@ -341,8 +298,7 @@ Limits affect display only, never execution or Pi's saved arguments and results.
 - Compact headings format at most 16,384 characters of invocation text, such as commands, values, parameters, and source code. Longer text ends with a `… more details` hint.
 - A collapsed target keeps at most 16,384 characters, including its range and annotations, which keep at most 4,096 characters each. A longer part keeps its start and end around `…`.
 - Expansion restores only what Pi retained or what the bounded observation captured. Live shell output keeps up to 1 MiB; beyond that, the first and last 50 lines and the current line, each cut to 10,280 bytes.
-- Exceeded limits make a patch unavailable; they never make an edit or write unsuccessful.
-- A saved call fact that exceeds the [record size limit](recording.md#record-size-limits) is not saved and cannot be replayed.
+- Exceeded limits make a patch unavailable.
 
 ### How work is bounded
 
@@ -350,4 +306,4 @@ Limits affect display only, never execution or Pi's saved arguments and results.
 - Compact invocation values, patterns, source-code previews, and progress result previews are bounded before terminal normalisation.
 - Generic parameter previews bound JSON serialisation by text size, values visited, and nesting depth. An incomplete preview shows a "more details" notice. Expansion serialises all retained arguments.
 
-Change observation and patch limits are under [record size limits](recording.md#record-size-limits). Renderer authors can find the current budgets and argument sources in [renderer integration](renderers.md#display-budgets).
+Change observation, patch, and saved call fact limits are under [record size limits](recording.md#record-size-limits). Renderer authors can find the current budgets and argument sources in [renderer integration](renderers.md#display-budgets).

@@ -16,7 +16,7 @@ const toneColors = {
   returned: "accent"
 } as const satisfies Record<DisplayProgressStatus["tone"], StatusColor>;
 
-export type ProgressHeading = {
+type ProgressHeading = {
   readonly rows: string[];
   readonly stale: () => boolean;
 };
@@ -46,11 +46,7 @@ function status(
     return { text: "outcome unavailable", color: "muted" };
   if (!p.context.isPartial && (p.outcome === "failure" || p.outcome === "cancelled"))
     return {
-      text: [
-        p.outcome === "failure" ? TUI_GLYPHS.outcome.failure : TUI_GLYPHS.outcome.cancelled,
-        p.outcome === "failure" ? "failed" : "cancelled",
-        time
-      ]
+      text: [TUI_GLYPHS.outcome[p.outcome], p.outcome === "failure" ? "failed" : "cancelled", time]
         .filter(Boolean)
         .join(" "),
       color: p.outcome === "cancelled" ? "warning" : "error"

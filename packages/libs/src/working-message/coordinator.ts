@@ -175,12 +175,8 @@ export class WorkingMessageCoordinator<Owner> {
     return text || undefined;
   }
 
-  private alone(): boolean {
-    return this.events !== undefined && this.host.disabled(this.events);
-  }
-
   private publish(): void {
-    if (this.alone())
+    if (this.events !== undefined && this.host.disabled(this.events))
       for (const [participant, writer] of this.writers)
         this.write(participant, writer, this.text(participant));
     else {

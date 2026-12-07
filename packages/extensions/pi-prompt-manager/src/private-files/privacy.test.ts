@@ -57,39 +57,32 @@ it("honors caller byte limits, including empty and missing files, and preserves 
   await expect(boundedRead(path, bytes.length)).rejects.toBeInstanceOf(ReadLimitError);
 });
 
-posixIt("refuses a final-file symlink without changing the target", async () => {
-  const path = join(directory, "data");
-  const target = join(directory, "unrelated");
-  const bytes = Buffer.from("unrelated symlink target\0");
-  await writeFile(target, bytes);
-  await chmod(target, 0o640);
-  await symlink(target, path);
+posixIt.for([symlink, link])(
+  "refuses a final-path link without changing the shared file (%o)",
+  async (create) => {
+    const path = join(directory, "data");
+    const source = join(directory, "unrelated");
+    const bytes = Buffer.from("unrelated link source\0");
+    await writeFile(source, bytes);
+    await chmod(source, 0o640);
+    await create(source, path);
 
-  await expect(boundedRead(path, bytes.length)).rejects.toBeInstanceOf(PrivateFileError);
-  expect(await readFile(target)).toEqual(bytes);
-  expect((await stat(target)).mode & 0o777).toBe(0o640);
-});
+    await expect(boundedRead(path, bytes.length)).rejects.toBeInstanceOf(PrivateFileError);
 
-posixIt("refuses a hard link without changing the shared source", async () => {
-  const path = join(directory, "data");
-  const source = join(directory, "unrelated");
-  const bytes = Buffer.from("unrelated hard-link source\0");
-  await writeFile(source, bytes);
-  await chmod(source, 0o640);
-  await link(source, path);
+    if (create === link) {
+      const handle = await open(path, "r");
 
-  await expect(boundedRead(path, bytes.length)).rejects.toBeInstanceOf(PrivateFileError);
-  const handle = await open(path, "r");
+      try {
+        await expect(checkHandle(handle)).rejects.toBeInstanceOf(PrivateFileError);
+      } finally {
+        await handle.close();
+      }
+    }
 
-  try {
-    await expect(checkHandle(handle)).rejects.toBeInstanceOf(PrivateFileError);
-  } finally {
-    await handle.close();
+    expect(await readFile(source)).toEqual(bytes);
+    expect((await stat(source)).mode & 0o777).toBe(0o640);
   }
-
-  expect(await readFile(source)).toEqual(bytes);
-  expect((await stat(source)).mode & 0o777).toBe(0o640);
-});
+);
 
 it.runIf(process.platform === "linux")("refuses a FIFO", async () => {
   const path = join(directory, "data");

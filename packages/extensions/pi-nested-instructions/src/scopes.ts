@@ -26,14 +26,8 @@ type Scope = {
   reads: string[];
 };
 
-const inputSchema = z.object({
-  path: z.string().max(65536).nullish(),
-  pattern: z.string().max(65536).nullish(),
-  glob: z.string().max(65536).nullish(),
-  command: z.string().max(65536).nullish()
-});
-
-type Input = z.infer<typeof inputSchema>;
+const text = z.string().max(65536).nullish();
+const inputSchema = z.object({ path: text, pattern: text, glob: text, command: text });
 
 export function nestedPath(cwd: string, target: string): boolean {
   return containsPath(cwd, target) && path.relative(cwd, target) !== "";
@@ -41,12 +35,6 @@ export function nestedPath(cwd: string, target: string): boolean {
 
 function resolveInput(value: string, base: string, expandHome = true): string {
   return path.resolve(base, expandHome ? expandHomePath(value, homedir()) : value);
-}
-
-async function hints(invocation: Invocation, cwd: string): Promise<PathHint[]> {
-  const parsed = inputSchema.safeParse(invocation.input);
-
-  return parsed.success ? nativeHints(invocation.toolName, parsed.data, cwd) : [];
 }
 
 function nativePath(value: string | null | undefined): string | undefined {
@@ -57,7 +45,10 @@ function nativePath(value: string | null | undefined): string | undefined {
   return normalized.startsWith("file://") ? fileURLToPath(normalized) : normalized;
 }
 
-async function nativeHints(name: string, input: Input, cwd: string): Promise<PathHint[]> {
+async function hints({ toolName, input: raw }: Invocation, cwd: string): Promise<PathHint[]> {
+  const parsed = inputSchema.safeParse(raw);
+  if (!parsed.success) return [];
+  const input = parsed.data;
   const output: PathHint[] = [];
   const searchPath = nativePath(input.path);
   const base = resolveInput(searchPath ?? ".", cwd);
@@ -69,23 +60,18 @@ async function nativeHints(name: string, input: Input, cwd: string): Promise<Pat
     if (value) output.push({ value, cwd, pattern: false, ...hint });
   };
 
-  switch (name) {
-    case "read":
-      add(searchPath, { kind: "auto", read: true });
-      break;
+  switch (toolName) {
     case "ls":
-      add(searchPath, { kind: "directory", read: false });
-      break;
-
     case "find":
       add(searchPath, { kind: "directory", read: false });
-      if (input.pattern?.includes("/"))
+      if (toolName === "find" && input.pattern?.includes("/"))
         add(input.pattern, { kind: "auto", read: false, pattern: true, cwd: base });
       break;
 
+    case "read":
     case "grep":
       add(searchPath, { kind: "auto", read: true });
-      if (input.glob?.includes("/") && !input.glob.startsWith("!"))
+      if (toolName === "grep" && input.glob?.includes("/") && !input.glob.startsWith("!"))
         add(input.glob, { kind: "auto", read: true, pattern: true, cwd: base });
       break;
 
@@ -94,9 +80,6 @@ async function nativeHints(name: string, input: Input, cwd: string): Promise<Pat
 
       return bashHints(input.command ?? "", { cwd, home: homedir() });
     }
-
-    default:
-      break;
   }
 
   return output;

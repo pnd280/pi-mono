@@ -111,9 +111,7 @@ Links to published Pi documentation point to the latest version, which can be ne
 
 ### Publish from your fork
 
-To use your changes without publishing a branch, [load local extensions](#load-local-extensions) from your clone.
-
-Each push to `master` runs the [release workflow](docs/development.md#release-branch), which checks the workspace and builds the `release` branch. In a fork, the workflow runs only the checks. To publish a `release` branch from your fork:
+To use your changes without publishing a branch, [load local extensions](#load-local-extensions) from your clone. Each push to `master` runs the [release workflow](docs/development.md#release-branch), which checks the workspace and builds the `release` branch. In a fork, the workflow runs only the checks. To publish a `release` branch from your fork:
 
 1. Enable workflows on the fork's Actions tab. GitHub turns them off in a new fork.
 2. Remove the fork condition from the `release` job in [release.yml](.github/workflows/release.yml). A repository that is not a GitHub fork publishes without this change.

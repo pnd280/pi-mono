@@ -1,4 +1,4 @@
-export type SearchQuery = { phrase: string; terms: readonly string[] };
+type SearchQuery = { phrase: string; terms: readonly string[] };
 
 export type SearchRank = { category: number; score: number };
 
@@ -141,12 +141,12 @@ function* fuzzy(text: string, query: string): Steps<number | undefined> {
   return swapped === undefined ? undefined : swapped + 5;
 }
 
-export function* rankText(
+function* everyTerm(
   normalized: string,
-  { phrase, terms }: SearchQuery
-): Steps<SearchRank | undefined> {
-  if (yield* contains(normalized, phrase)) return { category: 0, score: 0 };
-  let literal = true;
+  terms: readonly string[],
+  match: (term: string) => Steps<number | undefined>
+): Steps<number | undefined> {
+  let score = 0;
   let scanned = 0;
 
   for (const term of terms) {
@@ -155,30 +155,25 @@ export function* rankText(
       scanned = 0;
     }
 
-    const found = yield* contains(normalized, term);
+    const result = yield* match(term);
     scanned += normalized.length;
-
-    if (!found) {
-      literal = false;
-      break;
-    }
+    if (result === undefined) return undefined;
+    score += result;
   }
 
-  if (literal) return { category: 1, score: 0 };
-  let score = 0;
-  scanned = 0;
+  return score;
+}
 
-  for (const term of terms) {
-    if (scanned > 0 && scanned + normalized.length > chunkSize) {
-      yield;
-      scanned = 0;
-    }
+export function* rankText(
+  normalized: string,
+  { phrase, terms }: SearchQuery
+): Steps<SearchRank | undefined> {
+  if (yield* contains(normalized, phrase)) return { category: 0, score: 0 };
+  const literal = yield* everyTerm(normalized, terms, function* (term) {
+    return (yield* contains(normalized, term)) ? 0 : undefined;
+  });
+  if (literal !== undefined) return { category: 1, score: 0 };
+  const score = yield* everyTerm(normalized, terms, (term) => fuzzy(normalized, term));
 
-    const match = yield* fuzzy(normalized, term);
-    scanned += normalized.length;
-    if (match === undefined) return undefined;
-    score += match;
-  }
-
-  return { category: 2, score };
+  return score === undefined ? undefined : { category: 2, score };
 }

@@ -14,6 +14,7 @@ import { pathSummaryItem } from "../../run-summary.ts";
 import { nativeFilePath, nativeInvocationParts } from "./invocation.ts";
 import {
   nativeImageCaption,
+  nativeReadDiagnostics,
   nativeResultNotices,
   nativeResultParts
 } from "./result-presentation.ts";
@@ -29,7 +30,7 @@ export function readExploration(parts: InvocationPart[], path: string): Explorat
 export function readNotices(result: BorrowedToolResult, expanded: boolean): DisplayNotice[] {
   return [
     ...nativeResultNotices(result.details, expanded),
-    ...(expanded ? [] : textDiagnostics(result))
+    ...(expanded ? [] : nativeReadDiagnostics(result))
   ];
 }
 
@@ -45,26 +46,6 @@ export function readTextParts(
 
 export function readImageCaptionMimeType(text: string): string | undefined {
   return nativeImageCaption(text)?.mimeType;
-}
-
-function textDiagnostics(result: BorrowedToolResult): DisplayNotice[] {
-  const hasImages = result.content.some((block) => block.type === "image");
-
-  return result.content.flatMap((block, contentIndex) =>
-    block.type === "text"
-      ? readTextParts(block.text, {
-          result,
-          contentIndex,
-          expanded: false,
-          isError: false,
-          isPartial: false,
-          isCancelled: false,
-          hasImages
-        })
-          .filter((part) => part.kind === "warning")
-          .map((part) => ({ kind: "warning" as const, text: part.text }))
-      : []
-  );
 }
 
 export const nativeReadAdapter: ToolDisplayAdapter = {

@@ -83,11 +83,6 @@ function* escapeSequences(text: string): Generator<{ index: number; end: number;
   }
 }
 
-type TerminalTextSlice = {
-  text: string;
-  leadingSgr: string;
-};
-
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 function isSimpleBoundary(text: string, position: number): boolean {
@@ -122,7 +117,7 @@ export function sliceTerminalText(
   requestedStart: number,
   requestedEnd: number,
   options: { preserveSgr?: boolean } = {}
-): TerminalTextSlice {
+): { text: string; leadingSgr: string } {
   let start = Math.max(0, Math.min(text.length, Math.trunc(requestedStart)));
   let end = Math.max(start, Math.min(text.length, Math.trunc(requestedEnd)));
   if (start === 0 && end === text.length) return { text, leadingSgr: "" };

@@ -1,38 +1,24 @@
 import { readFile } from "node:fs/promises";
-import { setTimeout } from "node:timers/promises";
 
 import { contentText } from "@earendil-works/pi-ai";
 import { parseSessionEntries } from "@earendil-works/pi-coding-agent";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, test as caseTest } from "vite-plus/test";
 
-import { RESULT_MESSAGE } from "../src/constants.ts";
 import { detailsSchema } from "../src/details.ts";
 import {
   expectNoToolUsage,
+  findTask,
   isResult,
   release,
   runUsages,
   taskList,
+  waitForFile,
   withFixture
 } from "./fixture.ts";
 import type { Supervisor } from "./supervisor.ts";
 
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
-
-async function ready(path: string): Promise<void> {
-  for (let index = 0; index < STEP_TIMEOUT_MS / 25; index++) {
-    try {
-      await readFile(path);
-
-      return;
-    } catch {
-      await setTimeout(25);
-    }
-  }
-
-  throw new Error("Fixture boundary was not reached");
-}
 
 async function sendUpdate(host: Supervisor, directory: string, message: string): Promise<void> {
   const after = host.records.length;
@@ -58,8 +44,8 @@ test.each(["follow_up", "steer", "settling", "exiting"] as const)(
         await host.reply(`background-${scenario}`);
         const initial = (await host.results())[0]!;
         const id = detailsSchema.parse(initial.details).task_id!;
-        if (mode === "settling") await ready(`${directory}/work/settle-ready`);
-        if (mode === "exiting") await ready(`${directory}/work/exit-ready`);
+        if (mode === "settling") await waitForFile(`${directory}/work/settle-ready`);
+        if (mode === "exiting") await waitForFile(`${directory}/work/exit-ready`);
         const message = `update-id ${id} ${mode === "steer" ? "steer" : "follow_up"}`;
         if (mode === "settling") await host.prompt(message);
         else if (mode === "exiting") {
@@ -83,15 +69,9 @@ test.each(["follow_up", "steer", "settling", "exiting"] as const)(
           );
         if (mode !== "exiting") await host.wait(isResult);
         const entries = await host.entries();
-        const completions = entries.filter(
-          (entry) => entry.type === "custom_message" && entry.customType === RESULT_MESSAGE
-        );
+        const completions = await host.messages();
         expect(completions).toHaveLength(1);
-        expect(
-          completions[0]?.type === "custom_message"
-            ? detailsSchema.parse(completions[0].details).usage
-            : undefined
-        ).toMatchObject({
+        expect(detailsSchema.parse(completions[0]!.details).usage).toMatchObject({
           input: mode === "exiting" ? 10 : 20,
           output: mode === "exiting" ? 5 : 10
         });
@@ -100,9 +80,7 @@ test.each(["follow_up", "steer", "settling", "exiting"] as const)(
           mode === "exiting" ? [15, 15] : [30]
         );
         if (mode !== "exiting")
-          expect(
-            completions[0]?.type === "custom_message" ? contentText(completions[0].content) : ""
-          ).toMatch(
+          expect(contentText(completions[0]!.content)).toMatch(
             /Choose a subagents fixture scenario\.\s+Input occurrences: 1; earlier context: true/
           );
         const tasks = await taskList(host);
@@ -144,13 +122,11 @@ test.for(["stopped", "live"])(
         expect(contentText(update.content)).toContain("Background task updated");
         expect(update.usage).toBeUndefined();
         await host.wait(isResult);
-        const completion = (await host.entries()).filter(
-          (entry) => entry.type === "custom_message" && entry.customType === RESULT_MESSAGE
-        );
+        const completion = await host.messages();
         expect(completion).toHaveLength(1);
-        expect(
-          completion[0]?.type === "custom_message" ? contentText(completion[0].content) : ""
-        ).toContain("Input occurrences: 1; earlier context: true");
+        expect(contentText(completion[0]!.content)).toContain(
+          "Input occurrences: 1; earlier context: true"
+        );
         await expect
           .poll(async () => (await page())[0]?.state, { timeout: STEP_TIMEOUT_MS })
           .toBe("inactive");
@@ -171,9 +147,7 @@ test.for(["stopped", "live"])(
       const state = await host.state();
       await host.stop();
       host = await start({ sessionId: state.sessionId });
-      expect((await page()).find((task) => task.task_id === child!.task_id)?.parent_task_id).toBe(
-        owner!.task_id
-      );
+      expect((await findTask(host, child!.task_id))?.parent_task_id).toBe(owner!.task_id);
       const foreign = await start();
 
       try {

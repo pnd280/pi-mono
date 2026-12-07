@@ -1,7 +1,3 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import {
   contentText,
   fauxAssistantMessage,
@@ -10,18 +6,14 @@ import {
   type FauxResponseFactory,
   type ImageContent
 } from "@earendil-works/pi-ai";
-import {
-  createAgentSession,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-  type ExtensionContext,
-  type InlineExtension
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  InlineExtension
 } from "@earendil-works/pi-coding-agent";
-import { expect, onTestFinished, vi } from "vite-plus/test";
+import { vi } from "vite-plus/test";
 
-import { isolateEnvironment } from "../validation/pi-process/environment.ts";
+import { createSdkSession, createSdkWorkspace } from "../validation/sdk-session/index.ts";
 
 export const loadOrders: ["a" | "b", "a" | "b"][] = [
   ["a", "b"],
@@ -30,44 +22,17 @@ export const loadOrders: ["a" | "b", "a" | "b"][] = [
 
 export const ranks = { a: 200, b: 100 };
 
+export const named = <Id extends string>(
+  ids: readonly Id[],
+  factory: (id: Id, pi: ExtensionAPI) => void
+): InlineExtension[] => ids.map((id) => ({ name: id, factory: (pi) => factory(id, pi) }));
+
 type ProviderRequest = { systemPrompt: string; userText: string; images: ImageContent[] };
 
 export async function coordinationHost(
   extensions: InlineExtension[],
   options: { appendSystemPrompt?: string } = {}
 ) {
-  const directory = await mkdtemp(join(tmpdir(), "libs-coordination-"));
-  onTestFinished(() => rm(directory, { recursive: true, force: true }));
-  const cwd = join(directory, "work");
-  const agentDir = join(directory, "agent");
-  await mkdir(cwd);
-  await mkdir(agentDir);
-  isolateEnvironment(directory);
-  onTestFinished(() => {
-    vi.unstubAllEnvs();
-  });
-
-  const settingsManager = SettingsManager.inMemory({
-    compaction: { enabled: false },
-    retry: { enabled: false }
-  });
-  const resourceLoader = new DefaultResourceLoader({
-    cwd,
-    agentDir,
-    settingsManager,
-    noExtensions: true,
-    noSkills: true,
-    noThemes: true,
-    noContextFiles: true,
-    noPromptTemplates: true,
-    ...(options.appendSystemPrompt === undefined
-      ? {}
-      : { appendSystemPrompt: [options.appendSystemPrompt] }),
-    extensionFactories: extensions
-  });
-  await resourceLoader.reload();
-  expect(resourceLoader.getExtensions().errors).toEqual([]);
-
   const requests: ProviderRequest[] = [];
   const faux = fauxProvider({ provider: "faux", models: [{ id: "test" }] });
   faux.setResponses(
@@ -86,41 +51,26 @@ export async function coordinationHost(
       return fauxAssistantMessage("Offline response");
     })
   );
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: null,
-    modelsStorePath: join(agentDir, "models-store.json"),
-    refreshOnCreate: false,
-    allowModelNetwork: false
-  });
-  modelRuntime.registerNativeProvider(faux.provider);
-  const { session } = await createAgentSession({
-    cwd,
-    agentDir,
-    settingsManager,
-    resourceLoader,
-    modelRuntime,
-    model: faux.models[0],
-    thinkingLevel: "off",
-    sessionManager: SessionManager.inMemory(cwd),
-    noTools: "all"
-  });
-  onTestFinished(() => {
-    session.dispose();
-  });
-
   const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
-  const errors: unknown[] = [];
-  const ui = { ...session.extensionRunner.createContext().ui, notify };
+  const { session, errors } = await createSdkSession(
+    await createSdkWorkspace("libs-coordination-"),
+    {
+      ...options,
+      extensions,
+      provider: faux.provider,
+      model: faux.models[0],
+      mode: "rpc",
+      ui: { notify }
+    }
+  );
   const bind = () =>
     session.bindExtensions({
       mode: "rpc",
-      uiContext: ui,
+      uiContext: { ...session.extensionRunner.createContext().ui, notify },
       onError: (error) => {
         errors.push(error);
       }
     });
-  await bind();
 
   return { session, requests, notify, errors, bind };
 }

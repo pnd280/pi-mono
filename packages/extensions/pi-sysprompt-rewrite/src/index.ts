@@ -1,11 +1,11 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-import { loadRewriteConfig, type RewriteConfig } from "./config.ts";
+import { loadRewriteConfig } from "./config.ts";
 import { collapseDocs, latestDocsBody, syncDocsFile } from "./docs-collapse.ts";
 import { rewriteSection } from "./rules.ts";
 
 export default function syspromptRewrite(pi: ExtensionAPI): void {
-  let config: RewriteConfig | undefined;
+  let config: ReturnType<typeof loadRewriteConfig> | undefined;
 
   const warn = (ctx: ExtensionContext, warning: string): void => {
     if (ctx.hasUI) ctx.ui.notify(`pi-sysprompt-rewrite: ${warning}`, "warning");

@@ -68,12 +68,6 @@ type ProfileLists = {
   activatesSearch: boolean;
 };
 
-type SwitchPlan = {
-  tools: string[];
-  change: string;
-  settle(this: void, active: readonly string[]): { entry: Selection; rules: Rules; change: string };
-};
-
 type RestoreOptions = {
   reload: boolean;
   previous: Selection | undefined;
@@ -81,29 +75,11 @@ type RestoreOptions = {
   messages: () => Parameters<typeof getCurrentSystemMessage>[0];
 };
 
-type RestorePlan = {
-  selection: Selection | undefined;
-  rules: Rules;
-  tools: string[] | undefined;
-};
-
-export type ProfileNoticeMessage = {
-  customType: typeof NOTICE_MESSAGE;
-  content: string;
-  display: true;
-  details: ProfileNoticeDetails;
-};
-
 const runSchema = z.strictObject({});
-
-type RunRecord = z.output<typeof runSchema>;
 
 type EffectiveProfile = { profile: ProfileRef | undefined };
 
-export function profileNotice(
-  branch: readonly SessionEntry[],
-  profiles: readonly Profile[]
-): ProfileNoticeMessage | undefined {
+export function profileNotice(branch: readonly SessionEntry[], profiles: readonly Profile[]) {
   const lastRun = lastRunProfile(branch);
   if (!lastRun) return undefined;
 
@@ -131,16 +107,10 @@ export function profileNotice(
   };
 }
 
-export function runRecord(
-  branch: readonly SessionEntry[],
-  profiles: readonly Profile[]
-): RunRecord | undefined {
-  const profile = selectedProfile(latestSelection(branch), profiles);
-  const current = profile && { name: profile.name, scope: profile.scope };
-  if (current || sameRef(lastRunProfile(branch)?.profile, undefined)) return undefined;
-
-  return {};
-}
+export const runRecord = (branch: readonly SessionEntry[], profiles: readonly Profile[]) =>
+  selectedProfile(latestSelection(branch), profiles) || !lastRunProfile(branch)?.profile
+    ? undefined
+    : {};
 
 function lastRunProfile(branch: readonly SessionEntry[]): EffectiveProfile | undefined {
   let ran = false;
@@ -217,26 +187,20 @@ export const selectedProfile = (selection: Selection | undefined, profiles: read
     ? undefined
     : profiles.find(({ name, scope }) => name === selection.name && scope === selection.scope);
 
-export function planSwitch(profile: Profile | undefined, state: ToolState): SwitchPlan {
+export function planSwitch(profile: Profile | undefined, state: ToolState) {
   const before = state.active;
   const base = baseTools(before, latestSelection(state.branch));
   const exposure = exposures(state.tools);
   const { tools, deferred } = profile
-    ? profileTools(profile, {
-        base,
-        active: before,
-        used: usedTools(state.branch),
-        exposure,
-        ownsToolSearch: ownsToolSearch(state)
-      })
+    ? profileTools(profile, state, base, exposure)
     : { tools: base, deferred: [] };
   const deferredNames = new Set(deferred.flat());
-  const declared = tools.filter((name) => exposure.has(name) && exposure.get(name) !== "hidden");
+  const declared = tools.filter((name) => visible(exposure, name));
 
   return {
     tools,
     change: describeChange(before, declared, deferredNames),
-    settle: (active) => ({
+    settle: (active: readonly string[]): { entry: Selection; rules: Rules; change: string } => ({
       entry: {
         ...(profile ? { name: profile.name, scope: profile.scope } : {}),
         base: [...base].sort(),
@@ -249,7 +213,7 @@ export function planSwitch(profile: Profile | undefined, state: ToolState): Swit
   };
 }
 
-export function planRestore(state: ToolState, options: RestoreOptions): RestorePlan {
+export function planRestore(state: ToolState, options: RestoreOptions) {
   const latest = latestEntry(state.branch);
   const selection = latest?.selection;
   const profile = selectedProfile(selection, options.profiles);
@@ -384,14 +348,11 @@ function usedTools(branch: readonly SessionEntry[]): Set<string> {
 const exposures = (tools: readonly ToolInfo[]) =>
   new Map(tools.map((tool) => [tool.name, tool.exposure]));
 
-function declaresSearch(
-  tools: readonly string[],
-  exposure: ReadonlyMap<string, ToolExposure>
-): boolean {
-  const search = exposure.get(TOOL_SEARCH);
+const visible = (exposure: ReadonlyMap<string, ToolExposure>, name: string) =>
+  exposure.has(name) && exposure.get(name) !== "hidden";
 
-  return search !== undefined && search !== "hidden" && tools.includes(TOOL_SEARCH);
-}
+const declaresSearch = (tools: readonly string[], exposure: ReadonlyMap<string, ToolExposure>) =>
+  tools.includes(TOOL_SEARCH) && visible(exposure, TOOL_SEARCH);
 
 const ownsToolSearch = ({ tools, searchReach }: ToolState) =>
   searchReach !== undefined &&
@@ -491,8 +452,7 @@ function deferUnits(
 
   for (const name of candidates) {
     const index = deferEntry(name);
-    const tool = exposure.get(name);
-    if (name === TOOL_SEARCH || tool === undefined || tool === "hidden" || index < 0) continue;
+    if (name === TOOL_SEARCH || !visible(exposure, name) || index < 0) continue;
     const key = typeof defer[index] === "string" ? name : index;
     units.set(key, [...(units.get(key) ?? []), name]);
   }
@@ -500,41 +460,36 @@ function deferUnits(
   return [...units.values()];
 }
 
-type ResolveState = {
-  base: readonly string[];
-  active: readonly string[];
-  used: ReadonlySet<string>;
-  exposure: ReadonlyMap<string, ToolExposure>;
-  ownsToolSearch: boolean;
-};
-
 function profileTools(
   profile: Profile,
-  state: ResolveState
+  state: ToolState,
+  base: readonly string[],
+  exposure: ReadonlyMap<string, ToolExposure>
 ): { tools: string[]; deferred: Deferred } {
   const { allow, deny = [], defer = [] } = profile.tools ?? {};
   const denied = toolMatcher(deny);
-  const searchesDirect = state.ownsToolSearch && !denied(TOOL_SEARCH);
-  const selectable = [...state.exposure].flatMap(([name, exposure]) =>
-    allowPatternSelects(name, exposure, state.base) ? [name] : []
+  const searchesDirect = ownsToolSearch(state) && !denied(TOOL_SEARCH);
+  const selectable = [...exposure].flatMap(([name, kind]) =>
+    allowPatternSelects(name, kind, base) ? [name] : []
   );
   const named = allow?.flatMap((entry) =>
     entry.includes("*") ? selectable.filter(toolMatcher([entry])) : [entry]
   );
-  const candidates = [...new Set(named ?? state.base)].filter((name) => !denied(name));
-  const units = deferUnits(candidates, defer, state.exposure);
+  const candidates = [...new Set(named ?? base)].filter((name) => !denied(name));
+  const units = deferUnits(candidates, defer, exposure);
 
   const loader = (name: string) => {
-    const exposure = state.exposure.get(name);
-    if (searchesDirect && isDirect(exposure)) return "direct";
+    const kind = exposure.get(name);
+    if (searchesDirect && isDirect(kind)) return "direct";
 
-    return exposure === "codemode" || exposure === "deferred" ? "native" : undefined;
+    return kind === "codemode" || kind === "deferred" ? "native" : undefined;
   };
 
   const active = new Set(state.active);
+  const used = usedTools(state.branch);
   const deferrable = (unit: readonly string[]) =>
     (unit.length === 1 || searchesDirect) &&
-    unit.every((name) => loader(name) && !(active.has(name) && state.used.has(name)));
+    unit.every((name) => loader(name) && !(active.has(name) && used.has(name)));
   const deferring = new Set(units.filter(deferrable).flat());
 
   const tools: string[] = [];
@@ -547,7 +502,7 @@ function profileTools(
   }
 
   if (direct.length > 0 && !tools.includes(TOOL_SEARCH)) tools.push(TOOL_SEARCH);
-  const searchDeclared = declaresSearch(tools, state.exposure);
+  const searchDeclared = declaresSearch(tools, exposure);
   if (!searchDeclared) tools.push(...native);
 
   const off = [...direct, ...(searchDeclared ? native : [])];
@@ -569,73 +524,49 @@ function restoreTarget(
   if (!latest && !previous) return undefined;
 
   const message = getCurrentSystemMessage(messages());
-  if (!latest && message) return undefined;
-  const recorded =
-    latest && loadoutRecordedAfter(state.branch, latest.index)
-      ? (message?.toolsAdded ?? []).map(({ name }) => name)
-      : undefined;
   const { active } = state;
   const exposure = exposures(state.tools);
-  const tools = latest
-    ? restoredTools(latest.selection, {
-        active,
-        recorded,
-        reload,
-        exposure,
-        ownsToolSearch: ownsToolSearch(state),
-        denied: toolMatcher(deny)
-      })
-    : baseTools(active, previous);
-
-  const changed =
+  const ifChanged = (tools: string[]) =>
     active.some((name) => !tools.includes(name)) ||
-    tools.some((name) => exposure.has(name) && !active.includes(name));
+    tools.some((name) => exposure.has(name) && !active.includes(name))
+      ? tools
+      : undefined;
+  if (!latest) return message ? undefined : ifChanged(baseTools(active, previous));
 
-  return changed ? tools : undefined;
-}
-
-type RestoreState = {
-  active: readonly string[];
-  recorded: readonly string[] | undefined;
-  reload: boolean;
-  exposure: ReadonlyMap<string, ToolExposure>;
-  ownsToolSearch: boolean;
-  denied: (name: string) => boolean;
-};
-
-function restoredTools(selection: Selection, state: RestoreState): string[] {
-  const { recorded } = state;
+  const { selection, index } = latest;
+  const recorded = loadoutRecordedAfter(state.branch, index)
+    ? (message?.toolsAdded ?? []).map(({ name }) => name)
+    : undefined;
+  const denied = toolMatcher(deny);
   const known = new Set([...selection.base, ...selection.tools, ...selection.deferred.flat()]);
   let tools: string[];
 
-  if (state.reload) {
+  if (reload) {
     const off = [...selection.base, ...selection.deferred.flat()].filter(
       (name) => !selection.tools.includes(name) && !recorded?.includes(name)
     );
-    tools = state.active.filter((name) => !off.includes(name));
+    tools = active.filter((name) => !off.includes(name));
   } else if (recorded) {
-    tools = state.active.filter((name) => recorded.includes(name) || !known.has(name));
+    tools = active.filter((name) => recorded.includes(name) || !known.has(name));
   } else {
-    const added = state.active.filter(
-      (name) => !known.has(name) && isDirect(state.exposure.get(name)) && !state.denied(name)
+    const added = active.filter(
+      (name) => !known.has(name) && isDirect(exposure.get(name)) && !denied(name)
     );
     tools = [...selection.tools, ...added];
   }
 
-  const searchDeclared = !state.denied(TOOL_SEARCH) && declaresSearch(tools, state.exposure);
+  const searchDeclared = !denied(TOOL_SEARCH) && declaresSearch(tools, exposure);
 
-  if (!searchDeclared || !state.ownsToolSearch) {
+  if (!searchDeclared || !ownsToolSearch(state)) {
     const unreachable = selection.deferred.flatMap((entry) =>
       typeof entry === "string" && searchDeclared
-        ? [entry].filter((name) => isDirect(state.exposure.get(name)))
-        : entryNames(entry).filter(
-            (name) => state.exposure.has(name) && state.exposure.get(name) !== "hidden"
-          )
+        ? [entry].filter((name) => isDirect(exposure.get(name)))
+        : entryNames(entry).filter((name) => visible(exposure, name))
     );
     tools.push(...unreachable.filter((name) => !tools.includes(name)));
   }
 
-  return tools;
+  return ifChanged(tools);
 }
 
 function describeChange(

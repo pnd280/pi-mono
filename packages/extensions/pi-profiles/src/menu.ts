@@ -1,10 +1,6 @@
 import type { ExtensionContext, ToolInfo } from "@earendil-works/pi-coding-agent";
 import { fuzzyFilter } from "@earendil-works/pi-tui";
-import {
-  openBrowser,
-  type BrowserOptions,
-  type BrowserSection
-} from "@pi-mono/libs/tui/open-browser";
+import { openBrowser, type BrowserOptions } from "@pi-mono/libs/tui/open-browser";
 import { compactDisplayText, displayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 
@@ -12,7 +8,7 @@ import { overriddenServers, presetConflict, presetSummary } from "./presets.ts";
 import type { ToolReport } from "./selection.ts";
 import type { McpPreset, Profile } from "./settings.ts";
 
-export type ProfileChoice = {
+type ProfileChoice = {
   name: string;
   profile: Profile | undefined;
   current: boolean;
@@ -181,14 +177,14 @@ const searchText = (item: MenuItem) =>
     ? `${item.choice.name} ${item.choice.profile?.description ?? "No profile"}`
     : `${item.tool.name} ${item.status} ${item.tool.exposure}`;
 
-export type MenuOptions = {
+type MenuOptions = {
   ui: ExtensionContext["ui"];
   signal: AbortSignal;
   data: MenuData;
   onSwitch(this: void, profile: Profile | undefined): Promise<void>;
 };
 
-export type PresetMenuOptions = {
+type PresetMenuOptions = {
   ui: ExtensionContext["ui"];
   signal: AbortSignal;
   presets: readonly McpPreset[];
@@ -264,17 +260,7 @@ export async function openPresetMenu({
     preview: (preset) => ({ text: displayText(presetDetails(preset, state())) })
   };
 
-  await openBrowser({
-    ui,
-    signal,
-    browser,
-    onError: (error) => ui.notify(displayText(errorMessage(error)), "error"),
-    onInputRoutingUnavailable: () =>
-      ui.notify(
-        "Fullscreen input routing is unavailable. Use regular mode if controls do not respond.",
-        "warning"
-      )
-  });
+  await browse(ui, signal, browser);
 }
 
 export async function openMenu({ ui, signal, data, onSwitch }: MenuOptions): Promise<void> {
@@ -285,28 +271,27 @@ export async function openMenu({ ui, signal, data, onSwitch }: MenuOptions): Pro
     details: displayText(profileDetails(choice))
   }));
   const tools = toolItems(data);
-  const sections: BrowserSection<MenuItem>[] = [
-    {
-      id: "profiles",
-      label: "Profiles",
-      load: async () => ({ items: profiles }),
-      confirm: {
-        label: "switch",
-        run: (item) => {
-          if (item.kind === "profile") chosen = item.choice;
-
-          return item.kind === "profile";
-        }
-      }
-    },
-    {
-      id: "tools",
-      label: "Tools",
-      load: async () => ({ items: tools, message: toolSummary(tools, data.profile) })
-    }
-  ];
   const browser: BrowserOptions<MenuItem> = {
-    sections,
+    sections: [
+      {
+        id: "profiles",
+        label: "Profiles",
+        load: async () => ({ items: profiles }),
+        confirm: {
+          label: "switch",
+          run: (item) => {
+            if (item.kind === "profile") chosen = item.choice;
+
+            return item.kind === "profile";
+          }
+        }
+      },
+      {
+        id: "tools",
+        label: "Tools",
+        load: async () => ({ items: tools, message: toolSummary(tools, data.profile) })
+      }
+    ],
     initialSection: "profiles",
     key: (item) =>
       item.kind === "profile" ? `profile:${item.choice.name}` : `tool:${item.tool.name}`,
@@ -333,7 +318,18 @@ export async function openMenu({ ui, signal, data, onSwitch }: MenuOptions): Pro
     preview: (item) => ({ text: item.details })
   };
 
-  await openBrowser({
+  await browse(ui, signal, browser, () =>
+    chosen && !signal.aborted ? onSwitch(chosen.profile) : undefined
+  );
+}
+
+function browse<T>(
+  ui: ExtensionContext["ui"],
+  signal: AbortSignal,
+  browser: BrowserOptions<T>,
+  afterClose?: () => Promise<void> | undefined
+): Promise<void> {
+  return openBrowser({
     ui,
     signal,
     browser,
@@ -343,6 +339,6 @@ export async function openMenu({ ui, signal, data, onSwitch }: MenuOptions): Pro
         "Fullscreen input routing is unavailable. Use regular mode if controls do not respond.",
         "warning"
       ),
-    afterClose: () => (chosen && !signal.aborted ? onSwitch(chosen.profile) : undefined)
+    ...(afterClose && { afterClose })
   });
 }

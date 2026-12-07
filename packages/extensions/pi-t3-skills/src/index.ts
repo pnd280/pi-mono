@@ -11,18 +11,12 @@ import {
 
 import { removeT3SkillSuffix } from "./t3-suffix.ts";
 
-const T3_EXTENSION_ENV = "T3_PI_MCP_EXTENSION_PATH";
-
 const SUFFIX_RANK = 90;
 
 const CHIP_RANK = 110;
 
-function chipCommand(token: string): string | undefined {
-  return token.startsWith("$") ? `/skill:${token.slice(1)}` : undefined;
-}
-
 export default function t3Skills(pi: ExtensionAPI): void {
-  if (!process.env[T3_EXTENSION_ENV]) return;
+  if (!process.env["T3_PI_MCP_EXTENSION_PATH"]) return;
 
   const input = joinInputChain(pi, { id: "pi-t3-skills" });
   let format = defaultSkillReferenceFormat;
@@ -39,7 +33,7 @@ export default function t3Skills(pi: ExtensionAPI): void {
     const text = expandSkillReferences(event.text, {
       catalog: skillReferenceCatalog(pi.getCommands()),
       format,
-      resolve: chipCommand
+      resolve: (token) => (token.startsWith("$") ? `/skill:${token.slice(1)}` : undefined)
     });
 
     return text === event.text ? undefined : { action: "transform", text };

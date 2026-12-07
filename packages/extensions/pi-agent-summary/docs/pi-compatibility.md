@@ -4,11 +4,9 @@
 
 > Last verified against Pi 1.8.0 with package checks, offline tests, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: a tmux run on Pi 1.8.0 in regular mode with an offline fixture, for the live timer and the summary line after a run settled; the other [manual checks](testing.md#manual-checks), and these checks in fullscreen mode; counting of `bash` calls skipped by an abort in a real host; live-provider usage reporting; nested `bash` counting and virtual-model attribution in a real host; and a quit during a run through Pi's own runtime, whose order the offline host fixture copies.
 
-## Upgrade procedure
-
-Run the [manual checks](testing.md#manual-checks).
-
 ## Checklist
+
+Run the [manual checks](testing.md#manual-checks), then confirm the items below.
 
 ### Lifecycle
 
@@ -47,7 +45,6 @@ Confirm these items against [src/throughput.ts](../src/throughput.ts):
 - [ ] Reported output usage from cancelled and failed responses contributes to throughput.
 - [ ] Tool and nested usage is excluded from throughput.
 - [ ] Throughput combines output tokens and response times across continuations.
-- [ ] Summaries save throughput outside the TUI.
 
 ### Persistence and rendering
 
@@ -57,7 +54,7 @@ Confirm persistence and rendering in [src/index.ts](../src/index.ts):
 - [ ] Resuming a session restores its summaries.
 - [ ] The tool-output shortcut expands and collapses all summaries.
 - [ ] In fullscreen mode, a mouse click expands and collapses one summary.
-- [ ] Outside the TUI, `appendEntry` still saves summaries.
+- [ ] Outside the TUI, `appendEntry` still saves summaries, including their throughput.
 
 ## Limitations
 

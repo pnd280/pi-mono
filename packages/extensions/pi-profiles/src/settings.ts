@@ -48,6 +48,13 @@ const mcpServersSchema = z.custom<Record<string, McpServerConfig>>((value) => {
   return servers.length <= MAX_SERVERS && servers.every(isObject);
 });
 
+const usesAuth = (servers: Record<string, McpServerConfig> = {}) =>
+  Object.values(servers).some((server) => "auth" in server);
+
+const byName = <T extends { name: string }>(...lists: T[][]) => [
+  ...new Map(lists.flat().map((item) => [item.name, item])).values()
+];
+
 const presetSchema = z.strictObject({
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   mcpServers: mcpServersSchema.refine((servers) => Object.keys(servers).length > 0)
@@ -77,12 +84,7 @@ const profileSchema = z.strictObject({
   mcpPresets: z.array(presetNameSchema).max(MAX_MERGED_PRESETS).optional()
 });
 
-const sectionSchema = z.looseObject({
-  profiles: z.array(z.unknown()).max(MAX_PROFILES).optional(),
-  mcpPresets: presetsSchema.optional(),
-  defaultProfile: z.string().optional(),
-  shortcut: canonicalKeySchema.optional()
-});
+const SECTION_FIELDS = new Set(["profiles", "mcpPresets", "defaultProfile", "shortcut"]);
 
 export type Profile = Omit<z.output<typeof profileSchema>, "appendSystemPrompts"> & {
   prompts: string[];
@@ -125,11 +127,7 @@ export type ProfileConfig = {
 
 type Section = {
   path: string;
-  profiles: {
-    index: number;
-    profile: Omit<Profile, "prompts">;
-    appendSystemPrompts: string[];
-  }[];
+  profiles: { index: number; profile: z.output<typeof profileSchema> & { scope: SettingsScope } }[];
   mcpPresets: McpPreset[];
   defaultProfile: unknown;
   shortcut: Shortcut | undefined;
@@ -161,13 +159,14 @@ function readSection(scoped: ScopedSection): Section {
     return section;
   }
 
-  const fields = sectionSchema.shape;
-  const known = new Set(Object.keys(fields));
-
-  if (Object.keys(parsed.data).some((key) => !known.has(key)))
+  if (Object.keys(parsed.data).some((key) => !SECTION_FIELDS.has(key)))
     section.warnings.push(`${SETTINGS_KEY} has unknown fields; they were ignored`);
 
-  const profiles = fields.profiles.safeParse(parsed.data.profiles);
+  const profiles = z
+    .array(z.unknown())
+    .max(MAX_PROFILES)
+    .optional()
+    .safeParse(parsed.data.profiles);
   if (!profiles.success)
     section.warnings.push(
       `profiles is invalid; expected an array of at most ${MAX_PROFILES} profiles`
@@ -180,24 +179,16 @@ function readSection(scoped: ScopedSection): Section {
       section.warnings.push(`profiles[${index}] skipped: invalid profile; check its fields`);
     } else if (profile.data.name === CLEAR) {
       section.warnings.push(`profiles[${index}] skipped: the name ${CLEAR} is reserved`);
-    } else if (
-      scoped.scope === "project" &&
-      Object.values(profile.data.mcpServers ?? {}).some((server) => "auth" in server)
-    ) {
+    } else if (scoped.scope === "project" && usesAuth(profile.data.mcpServers)) {
       section.warnings.push(
         `profiles[${index}] skipped: an MCP server uses auth, which only global profiles can use`
       );
     } else {
-      const { appendSystemPrompts = [], ...rest } = profile.data;
-      section.profiles.push({
-        index,
-        profile: { ...rest, scope: scoped.scope },
-        appendSystemPrompts
-      });
+      section.profiles.push({ index, profile: { ...profile.data, scope: scoped.scope } });
     }
   }
 
-  const presets = fields.mcpPresets.safeParse(parsed.data.mcpPresets);
+  const presets = presetsSchema.optional().safeParse(parsed.data.mcpPresets);
   if (presets.success)
     section.mcpPresets = readPresets(presets.data, scoped.scope, section.warnings);
   else
@@ -205,7 +196,7 @@ function readSection(scoped: ScopedSection): Section {
       `mcpPresets is invalid; expected an object of at most ${MAX_PRESETS} presets`
     );
 
-  const shortcut = fields.shortcut.safeParse(parsed.data.shortcut);
+  const shortcut = canonicalKeySchema.optional().safeParse(parsed.data.shortcut);
   if (shortcut.success) section.shortcut = shortcut.data;
   else section.warnings.push("shortcut is invalid and was ignored");
 
@@ -235,10 +226,7 @@ function readPresets(
       warnings.push(
         `${label}: invalid preset; expected mcpServers (1 to ${MAX_SERVERS} servers) and an optional description`
       );
-    } else if (
-      scope === "project" &&
-      Object.values(preset.data.mcpServers).some((server) => "auth" in server)
-    ) {
+    } else if (scope === "project" && usesAuth(preset.data.mcpServers)) {
       warnings.push(`${label}: an MCP server uses auth, which only global presets can use`);
     } else if (
       new Set(Object.keys(preset.data.mcpServers).map(mcpNamespace)).size !==
@@ -261,7 +249,7 @@ function readPresets(
 function validProfiles(section: Section, presets: readonly McpPreset[]): Profile[] {
   const valid = new Map<string, Profile>();
 
-  for (const { index, profile, appendSystemPrompts } of section.profiles) {
+  for (const { index, profile } of section.profiles) {
     const problem = valid.has(profile.name)
       ? "duplicate name"
       : presetRefsProblem(profile, presets);
@@ -271,12 +259,13 @@ function validProfiles(section: Section, presets: readonly McpPreset[]): Profile
       continue;
     }
 
+    const { appendSystemPrompts = [], ...rest } = profile;
     const prompts = readPrompts(appendSystemPrompts, section.path);
     if (typeof prompts === "number")
       section.warnings.push(
         `profiles[${index}] skipped: appendSystemPrompts[${prompts}] could not be read`
       );
-    else valid.set(profile.name, { ...profile, prompts });
+    else valid.set(profile.name, { ...rest, prompts });
   }
 
   return [...valid.values()];
@@ -286,15 +275,11 @@ export function loadProfiles(options: SettingsScopeOptions): ProfileConfig {
   const [globalSettings, projectSettings] = readScopedSections(options, SETTINGS_KEY);
   const global = readSection(globalSettings);
   const project = projectSettings && readSection(projectSettings);
-  const presetsByName = new Map(global.mcpPresets.map((preset) => [preset.name, preset]));
-  for (const preset of project?.mcpPresets ?? []) presetsByName.set(preset.name, preset);
-  const mcpPresets = [...presetsByName.values()];
-  const byName = new Map(
-    validProfiles(global, mcpPresets).map((profile) => [profile.name, profile])
+  const mcpPresets = byName(global.mcpPresets, project?.mcpPresets ?? []);
+  const profiles = byName(
+    validProfiles(global, mcpPresets),
+    project ? validProfiles(project, mcpPresets) : []
   );
-  for (const profile of project ? validProfiles(project, mcpPresets) : [])
-    byName.set(profile.name, profile);
-  const profiles = [...byName.values()];
 
   const defaultScope = project?.defaultProfile === undefined ? "global" : "project";
   const defaultName = (defaultScope === "project" ? project : global)?.defaultProfile;

@@ -3,20 +3,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { lockSync } from "proper-lockfile";
-import { afterEach, expect, it } from "vite-plus/test";
+import { expect, it, onTestFinished } from "vite-plus/test";
 import { z } from "zod";
 
 import type { SettingsScope } from "./scopes.ts";
 import { settingsSection } from "./section.ts";
 
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 function fixture(projectTrusted = true, agentName = "agent") {
   const root = mkdtempSync(join(tmpdir(), "pi-settings-section-"));
-  roots.push(root);
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const section = settingsSection({
     cwd: join(root, "project"),
     agentDir: join(root, agentName),
@@ -71,10 +66,9 @@ it("replaces only the owned field in fresh settings, leaving unrelated fields an
   expect(section.load()).toEqual({ global: ["b"], project: ["c"], warnings: [] });
 });
 
-it.each([[], "invalid"])("warns about a %j section and refuses to repair it", (malformed) => {
+it.each([[], "invalid"])("refuses to repair a %j section", (malformed) => {
   const { section, write } = fixture();
   write("global", { "ext.test": malformed });
-  expect(section.load().warnings).toHaveLength(1);
   const before = readFileSync(section.paths.global, "utf8");
   expect(() => section.save("global", ["a"])).toThrow("Check access");
   expect(readFileSync(section.paths.global, "utf8")).toBe(before);

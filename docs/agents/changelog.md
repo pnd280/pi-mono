@@ -16,12 +16,10 @@ Write `changelog/<version>.md` from the version's commit range, checked against 
 
 2. Check every commit in the range against the primary source: package exports, runtime dependencies, catalog and lockfile updates; settings keys, CLI flags, slash commands, shortcuts, defaults, and behaviour; persisted entry and message types and replay or configuration migrations; and the supported Pi host version (from locked packages and compatibility docs) with the latest compatible release tag. Done when every commit maps to checked facts or is marked internal.
 
-3. Write `changelog/<version>.md` following [documentation conventions](../documentation.md) and matching the previous changelog's heading, section order, and flat-bullet form, keeping only non-empty sections:
+3. Write `changelog/<version>.md` following [documentation conventions](../documentation.md) and matching the previous changelog's heading, section order, and flat-bullet form, keeping only non-empty sections. Give every material change in the range a source-checked bullet:
    - Prefix single-extension bullets with `<package-name>:`; end every bullet with the short commit SHA(s) from the range in parentheses.
    - State concrete behaviour and link the owning doc for rules, limits, and edge-case matrices.
    - For a Pi host upgrade, write a breaking bullet with the target Pi version, `pi update` before `pi update --extensions`, the latest compatible tag, and `[Install](../README.md#install)`. Put Pi dependency bumps without extension behaviour changes under `## Workspace`.
    - In `## Workspace`, report the test total change from the previous changelog to `vpr test:count`.
-
-   Done when every material change in the range has a source-checked bullet ending with its SHA.
 
 4. Have a read-only review subagent (or review directly when delegation is unavailable) compare `changelog/<version>.md` against the range diff and check every claim, link, SHA, and test count against the primary source; on large ranges, inspect per commit or per package. Triage confirmed findings for materiality and conciseness, then apply the accepted edits. Done when every finding is resolved and the Markdown checks of [verification](verification.md) pass.

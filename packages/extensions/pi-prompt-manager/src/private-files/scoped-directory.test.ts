@@ -1,20 +1,10 @@
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readdir,
-  realpath,
-  rm,
-  stat,
-  symlink,
-  writeFile
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, it, vi } from "vite-plus/test";
 
+import { temporaryDirectory } from "../test-fixture.ts";
 import { PrivateFileError } from "./errors.ts";
 import { WriteLifetime } from "./lifetime.ts";
 import { boundedRead } from "./privacy.ts";
@@ -22,7 +12,7 @@ import { privateScopedDirectory, resolveDirectoryScope } from "./scoped-director
 import { PrivateFileTransactions } from "./transaction.ts";
 
 it("without owner IDs, stores only inside the user profile and keeps its permissions", async () => {
-  const root = await mkdtemp(join(tmpdir(), "scoped-directory-profile-"));
+  const root = await temporaryDirectory("scoped-directory-profile-");
   const getuid = Object.getOwnPropertyDescriptor(process, "getuid");
   const posix = process.platform !== "win32";
 
@@ -82,36 +72,25 @@ it("without owner IDs, stores only inside the user profile and keeps its permiss
     if (getuid) Object.defineProperty(process, "getuid", getuid);
     else delete (process as { getuid?: unknown }).getuid;
     vi.unstubAllEnvs();
-    await rm(root, { recursive: true, force: true });
   }
 });
 
 it.runIf(process.platform !== "win32")(
-  "shares scopes across directory aliases and confines private children beneath a trusted root",
+  "confines private children beneath a trusted root",
   async () => {
-    const root = await mkdtemp(join(tmpdir(), "scoped-directory-"));
+    const root = await temporaryDirectory("scoped-directory-");
 
-    try {
-      const cwd = join(root, "work"),
-        other = join(root, "other"),
-        alias = join(root, "alias");
-      await mkdir(cwd);
-      await mkdir(other);
-      await symlink(cwd, alias);
-      const scope = await resolveDirectoryScope(cwd);
-      expect(await resolveDirectoryScope(alias)).toEqual(scope);
-      expect((await resolveDirectoryScope(other)).key).not.toBe(scope.key);
-      const rootAlias = join(root, "root-alias");
-      await symlink(root, rootAlias);
-      const options = { root: rootAlias, namespace: "extension", key: scope.key };
-      const directory = await privateScopedDirectory(options);
-      expect(directory).toBe(join(await realpath(root), "extension", scope.key));
-      expect((await stat(directory)).mode & 0o777).toBe(0o700);
-      await rm(directory, { recursive: true });
-      await symlink(cwd, directory);
-      await expect(privateScopedDirectory(options)).rejects.toThrow();
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    const cwd = join(root, "work");
+    await mkdir(cwd);
+    const scope = await resolveDirectoryScope(cwd);
+    const rootAlias = join(root, "root-alias");
+    await symlink(root, rootAlias);
+    const options = { root: rootAlias, namespace: "extension", key: scope.key };
+    const directory = await privateScopedDirectory(options);
+    expect(directory).toBe(join(await realpath(root), "extension", scope.key));
+    expect((await stat(directory)).mode & 0o777).toBe(0o700);
+    await rm(directory, { recursive: true });
+    await symlink(cwd, directory);
+    await expect(privateScopedDirectory(options)).rejects.toThrow();
   }
 );

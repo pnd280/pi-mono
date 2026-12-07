@@ -9,11 +9,33 @@ import { readCollectionAsync, updateCollectionAsync } from "../src/storage/proce
 
 const eventLoopDelay = monitorEventLoopDelay();
 
-async function enableEventLoopDelay(): Promise<void> {
+function rawCollection(count: number, text: (index: number) => string): Buffer {
+  const entries = Array.from({ length: count }, (_, index) => ({
+    id: randomUUID(),
+    text: text(index),
+    recordedAt: "2026-01-01T00:00:00Z"
+  }));
+
+  return Buffer.from(JSON.stringify({ version: 1, cwd: "/fixture", entries }));
+}
+
+async function measure(
+  sample: string,
+  run: () => Promise<[Record<string, number>, Record<string, number>?]>
+): Promise<void> {
   eventLoopDelay.reset();
   eventLoopDelay.enable();
-
   while (eventLoopDelay.count === 0) await delay(1);
+
+  try {
+    const [metrics, trailing] = await run();
+    await delay(20);
+    console.log(
+      JSON.stringify({ sample, ...metrics, maximumStallMs: eventLoopDelay.max / 1e6, ...trailing })
+    );
+  } finally {
+    eventLoopDelay.disable();
+  }
 }
 
 const samples = [
@@ -36,15 +58,8 @@ const samples = [
 ];
 
 for (const sample of samples) {
-  const entries = Array.from({ length: sample.count }, () => ({
-    id: randomUUID(),
-    text: sample.text,
-    recordedAt: "2026-01-01T00:00:00Z"
-  }));
-  const raw = Buffer.from(JSON.stringify({ version: 1, cwd: "/fixture", entries }));
-  await enableEventLoopDelay();
-
-  try {
+  const raw = rawCollection(sample.count, () => sample.text);
+  await measure(sample.name, async () => {
     const start = performance.now();
     const collection = await readCollectionAsync({ collection: "drafts", cwd: "/fixture", raw });
     const loaded = performance.now();
@@ -56,36 +71,25 @@ for (const sample of samples) {
     if (!first) throw new Error(`Sample ${sample.name} produced no items.`);
     const lines = await layoutPreview(first.display, 40, () => true);
     const previewed = performance.now();
-    await delay(20);
-    console.log(
-      JSON.stringify({
-        sample: sample.name,
+
+    return [
+      {
         readMs: loaded - start,
         prepareMs: prepared - loaded,
         searchMs: searched - prepared,
-        previewMs: previewed - searched,
-        maximumStallMs: eventLoopDelay.max / 1e6,
-        previewLines: lines.length
-      })
-    );
-  } finally {
-    eventLoopDelay.disable();
-  }
+        previewMs: previewed - searched
+      },
+      { previewLines: lines.length }
+    ];
+  });
 }
 
 for (const [count, size] of [
   [250, 33000],
   [5000, 1500]
 ] as const) {
-  const entries = Array.from({ length: count }, (_, index) => ({
-    id: randomUUID(),
-    text: `${index}:` + "x".repeat(size),
-    recordedAt: "2026-01-01T00:00:00Z"
-  }));
-  const raw = Buffer.from(JSON.stringify({ version: 1, cwd: "/fixture", entries }));
-  await enableEventLoopDelay();
-
-  try {
+  const raw = rawCollection(count, (index) => `${index}:` + "x".repeat(size));
+  await measure(`history-${count}`, async () => {
     const start = performance.now();
     await updateCollectionAsync({
       collection: "history",
@@ -94,16 +98,7 @@ for (const [count, size] of [
       retention: count,
       operation: { kind: "add", text: "new incoming", recordedAt: "2026-01-02T00:00:00Z" }
     });
-    const updateMs = performance.now() - start;
-    await delay(20);
-    console.log(
-      JSON.stringify({
-        sample: `history-${count}`,
-        updateMs,
-        maximumStallMs: eventLoopDelay.max / 1e6
-      })
-    );
-  } finally {
-    eventLoopDelay.disable();
-  }
+
+    return [{ updateMs: performance.now() - start }];
+  });
 }

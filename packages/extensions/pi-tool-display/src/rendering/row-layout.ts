@@ -5,7 +5,7 @@ import type { DisplayCall, DisplayGroup, DisplayRun, SummaryRole } from "../cont
 import { renderRunFooter } from "./summary-line.ts";
 import type { DisplayTheme } from "./types.ts";
 
-export type RowChrome =
+type RowChrome =
   | { kind: "hidden" }
   | { kind: "summary"; line: readonly string[] }
   | {
@@ -16,7 +16,7 @@ export type RowChrome =
       footer: readonly string[];
     };
 
-export type RowTarget = { kind: "card"; y: number } | { kind: "collapse" };
+type RowTarget = { kind: "card"; y: number } | { kind: "collapse" };
 
 export type RowLayout = { rows: string[]; targets: (RowTarget | undefined)[] };
 

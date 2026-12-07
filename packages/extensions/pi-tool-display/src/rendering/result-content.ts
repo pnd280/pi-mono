@@ -3,7 +3,6 @@ import {
   highlightCodeBounded,
   highlightCodeSelection
 } from "@pi-mono/libs/tui/components/code-highlight";
-import { renderTreeContinuation } from "@pi-mono/libs/tui/components/tree";
 import { formatDuration } from "@pi-mono/libs/tui/duration";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import {
@@ -17,18 +16,12 @@ import { splitOutputText, type OutputText } from "@pi-mono/utils/output-text";
 
 import type {
   BorrowedToolResult,
-  DisplayNotice,
   McpFacts,
   NestedCall,
   ResultTextPart,
   ToolFamily
 } from "../contracts.ts";
-import {
-  changeReasonText,
-  firstRetainedPatch,
-  patchCandidates,
-  type PatchCandidate
-} from "../diff.ts";
+import { changeReasons, firstRetainedPatch, patchCandidates } from "../diff.ts";
 import type { ParsedPatch } from "../patch.ts";
 import { record, stringField } from "../values.ts";
 import { renderDiffPanel } from "./diff-view/index.ts";
@@ -37,7 +30,10 @@ import {
   COMPACT_OUTPUT_CHARACTERS,
   expansionHint,
   codeHighlightLimits,
+  continuation,
+  omission,
   output,
+  wrap,
   message,
   reference,
   tree
@@ -60,7 +56,10 @@ export class PreparedResult {
   private body: ResultBody | undefined;
   private group: readonly string[] | undefined;
 
-  constructor(private card: Projection) {}
+  constructor(
+    private card: Projection,
+    private narrow: Projection
+  ) {}
 
   private get cardBody(): ResultBody {
     const p = this.card;
@@ -79,23 +78,14 @@ export class PreparedResult {
     if (p.group && !p.expanded) return [];
     const { items, annotations, panel } = this.cardBody;
 
-    return [
-      ...renderTreeContinuation(annotations, {
-        width: p.width,
-        indent: 2,
-        style: (text) => p.theme.fg("dim", text),
-        hasChildren: this.hasBody
-      }),
-      ...panel,
-      ...tree(items, p)
-    ];
+    return [...continuation(annotations, p, this.hasBody), ...panel, ...tree(items, p)];
   }
 
   get groupRows(): readonly string[] {
     if (this.group) return this.group;
     const p = this.card;
     if (!p.call || !p.result) return (this.group = []);
-    const body = buildResultBody(p.result, atWidth(p, p.width - 2));
+    const body = buildResultBody(p.result, this.narrow);
 
     return (this.group = [
       ...body.annotations,
@@ -107,18 +97,13 @@ export class PreparedResult {
   progressNotices(): string[] {
     const p = this.card;
 
-    return renderTreeContinuation(p.result ? notices(p.result, p) : [], {
-      width: p.width,
-      indent: 2,
-      style: (text) => p.theme.fg("dim", text),
-      hasChildren: false
-    });
+    return continuation(p.result ? notices(p.result, p) : [], p, false);
   }
 
   progressPreview(): string[] {
     const p = this.card;
     const theme = p.theme;
-    const width = Math.max(1, p.width - 4);
+    const width = bodyWidth(p.width);
     const result = p.result;
     if (!result) return [];
     const annotations = notices(result, p);
@@ -161,56 +146,26 @@ export class PreparedResult {
     const first = allLines.findIndex(hasText);
     const end = allLines.reduce((end, line, index) => (hasText(line) ? index + 1 : end), 0);
     const lines = allLines.slice(Math.max(0, first), end);
-    if (!lines.length && !truncated)
-      return tree([{ rows: [theme.fg("dim", "(no output)"), ...annotations] }], p);
     const shown = lines.length > PREVIEW_LINES + 1 ? PREVIEW_LINES : lines.length;
     const hidden = lines.length - shown;
+    const rows =
+      lines.length || truncated
+        ? lines.slice(0, shown).map((line) => truncateToWidth(line, width, "…"))
+        : [theme.fg("dim", "(no output)")];
+    if (truncated || hidden > 0)
+      rows.push(
+        theme.fg(
+          "dim",
+          truncateToWidth(
+            `… ${truncated ? "more output" : `${hidden} more lines`}${expansionHint(p)}`,
+            width,
+            "…"
+          )
+        )
+      );
 
-    return tree(
-      [
-        {
-          rows: [
-            ...lines.slice(0, shown).map((line) => truncateToWidth(line, width, "…")),
-            ...(truncated || hidden > 0
-              ? [
-                  theme.fg(
-                    "dim",
-                    truncateToWidth(
-                      `… ${truncated ? "more output" : `${hidden} more lines`}${expansionHint(p)}`,
-                      width,
-                      "…"
-                    )
-                  )
-                ]
-              : []),
-            ...annotations
-          ]
-        }
-      ],
-      p
-    );
+    return tree([{ rows: [...rows, ...annotations] }], p);
   }
-}
-
-function atWidth(p: Projection, width: number): Projection {
-  const { name, adapter, context, theme, expanded, showParameters, call, result, group } = p;
-
-  return {
-    name,
-    adapter,
-    context,
-    theme,
-    width,
-    expanded,
-    showParameters,
-    call,
-    result,
-    group,
-    mcp: p.mcp,
-    outcome: p.outcome,
-    summary: p.summary,
-    markerColor: p.markerColor
-  };
 }
 
 function textParts(
@@ -274,13 +229,7 @@ function nestedCallItems(result: BorrowedToolResult, p: Projection): TreeItem[] 
   const shown = p.expanded ? calls : calls.slice(-COMPACT_NESTED_CALLS);
   const rows: string[] = [];
   if (shown.length < calls.length)
-    rows.push(
-      truncateToWidth(
-        p.theme.fg("dim", `… ${calls.length - shown.length} earlier calls${expansionHint(p)}`),
-        bodyWidth(p.width),
-        "…"
-      )
-    );
+    rows.push(omission(`${calls.length - shown.length} earlier calls`, p));
 
   for (const call of shown) rows.push(...nestedCallRows(call, p));
   const priced = calls.filter((call) => call.cost !== undefined && call.cost > 0);
@@ -313,8 +262,6 @@ function patchPanel(change: PatchChange, p: Projection, footer: readonly string[
   return renderDiffPanel(parsed, {
     width: p.width,
     expanded: p.expanded,
-    compactRows: 30,
-    contextRows: 2,
     expansionHint: expansionHint(p),
     theme: p.theme,
     highlight: (source) =>
@@ -331,60 +278,52 @@ function applicationFailure(p: Projection): string[] {
   const outcome = p.call?.operation?.outcome;
   if (!p.context.isError && outcome !== "failure") return [];
 
-  let text =
-    outcome === "success"
-      ? "Tool result reports failure after application."
-      : "Failed to apply change";
+  const applied = outcome === "success";
   if (p.outcome === "cancelled")
-    text =
-      outcome === "success"
-        ? "Tool call cancelled after application."
-        : "Change application cancelled.";
+    return message(
+      applied ? "Tool call cancelled after application." : "Change application cancelled.",
+      p,
+      "warning"
+    );
 
-  return message(text, p, p.outcome === "cancelled" ? "warning" : "error");
-}
-
-function selectPatch(
-  candidates: readonly PatchCandidate[],
-  p: Projection
-): { rows: string[]; patch: PatchChange | undefined } {
-  const unconfirmed = (observed: boolean | undefined) =>
-    observed && p.call?.operation?.outcome !== "success"
-      ? message("Proposed change; application not confirmed.", p, "warning")
-      : [];
-  const selected = firstRetainedPatch(candidates);
-  if (selected)
-    return {
-      rows: [],
-      patch: { parsed: selected.parsed, annotations: unconfirmed(selected.observed) }
-    };
-
-  return {
-    rows: [
-      ...unconfirmed(candidates.at(-1)?.observed),
-      ...message("Patch display unavailable: invalid or oversized patch.", p, "warning")
-    ],
-    patch: undefined
-  };
+  return message(
+    applied ? "Tool result reports failure after application." : "Failed to apply change",
+    p,
+    "error"
+  );
 }
 
 function changeRows(
   result: BorrowedToolResult,
   p: Projection
 ): { rows: string[]; patch: PatchChange | undefined } {
+  const change = p.call?.change;
   const candidates = patchCandidates(
     p.adapter.patch && !p.context.isError ? record(result.details).patch : undefined,
-    p.call?.change
+    change
   );
-  const selected = candidates.length ? selectPatch(candidates, p) : { rows: [], patch: undefined };
-  const rows = [...selected.rows];
+  const rows: string[] = [];
+  let patch: PatchChange | undefined;
 
-  if (candidates.length) rows.push(...applicationFailure(p));
-  const change = p.call?.change;
-  if (!selected.patch && change?.unavailable)
-    rows.push(...message(changeReasonText(change.unavailable), p, "warning"));
+  if (candidates.length) {
+    const unconfirmed = (observed: boolean | undefined) =>
+      observed && p.call?.operation?.outcome !== "success"
+        ? message("Proposed change; application not confirmed.", p, "warning")
+        : [];
+    const selected = firstRetainedPatch(candidates);
+    if (selected) patch = { parsed: selected.parsed, annotations: unconfirmed(selected.observed) };
+    else
+      rows.push(
+        ...unconfirmed(candidates.at(-1)?.observed),
+        ...message("Patch display unavailable: invalid or oversized patch.", p, "warning")
+      );
+    rows.push(...applicationFailure(p));
+  }
 
-  return { rows, patch: selected.patch };
+  if (!patch && change?.unavailable)
+    rows.push(...message(changeReasons[change.unavailable], p, "warning"));
+
+  return { rows, patch };
 }
 
 function mcpItems(facts: McpFacts, p: Projection): TreeItem[] {
@@ -398,30 +337,43 @@ function mcpItems(facts: McpFacts, p: Projection): TreeItem[] {
     } as const
   )[p.outcome];
 
+  textRuns(
+    facts.content,
+    (text) => (replacesOutput(p) ? [] : [{ kind: "output", text }]),
+    (run) => items.push({ rows: resultPartRows(run, p, 10, { outputColor: color }) }),
+    (mimeType) => items.push({ rows: wrap(media("Media", mimeType, p), p) })
+  );
+
+  return items;
+}
+
+function textRuns(
+  blocks: BorrowedToolResult["content"] | McpFacts["content"],
+  parts: (text: string, index: number) => readonly ResultTextPart[],
+  onRun: (run: ResultTextPart[]) => void,
+  onMedia: (mimeType: string, index: number) => void
+): void {
   let run: ResultTextPart[] = [];
 
-  const flushRun = () => {
-    if (run.length) items.push({ rows: resultPartRows(run, p, 10, { outputColor: color }) });
-    run = [];
-  };
-
-  for (const block of facts.content) {
-    if (block.type === "text") {
-      if (replacesOutput(p)) continue;
-      if (run.length) run.push({ kind: "output", text: "\n" });
-      run.push({ kind: "output", text: block.text });
+  for (const [index, block] of blocks.entries()) {
+    if (block.type !== "text") {
+      if (run.length) onRun(run);
+      run = [];
+      onMedia(block.mimeType, index);
       continue;
     }
 
-    flushRun();
-
-    const text = `${reference("[Media: ", block.mimeType, p)}${p.theme.fg("dim", "]")}`;
-    items.push({ rows: output(text, p, Number.MAX_SAFE_INTEGER) });
+    const blockParts = parts(block.text, index);
+    if (!blockParts.length) continue;
+    if (run.length) run.push({ kind: "output", text: "\n" });
+    run.push(...blockParts);
   }
 
-  flushRun();
+  if (run.length) onRun(run);
+}
 
-  return items;
+function media(label: string, mimeType: string, p: Projection): string {
+  return `${reference(`[${label}: `, mimeType, p)}${p.theme.fg("dim", "]")}`;
 }
 
 function imageItems(content: BorrowedToolResult["content"], p: Projection): TreeItem[] {
@@ -429,17 +381,7 @@ function imageItems(content: BorrowedToolResult["content"], p: Projection): Tree
 
   return content.flatMap((block) =>
     block.type === "image"
-      ? [
-          {
-            image: true,
-            rows: output(
-              `${reference("[Image: ", block.mimeType, p)}${p.theme.fg("dim", "]")}`,
-              p,
-              5,
-              true
-            )
-          }
-        ]
+      ? [{ image: true, rows: wrap(media("Image", block.mimeType, p), p) }]
       : []
   );
 }
@@ -553,7 +495,7 @@ function resultPartRows(
   maximum: number,
   options: { empty?: string; outputColor?: ThemeColor } = {}
 ): string[] {
-  const characters = parts.reduce((total, part) => total + part.text.length, 0);
+  const characters = partLength(parts);
 
   if (p.expanded || characters <= COMPACT_OUTPUT_CHARACTERS) {
     const styled = styleResultParts(parts, p, options.outputColor) || options.empty || "";
@@ -562,32 +504,33 @@ function resultPartRows(
     return output(text || (p.adapter.family === "shell" ? emptyOutputText(p) : ""), p, maximum);
   }
 
-  const headCharacters = Math.ceil(COMPACT_OUTPUT_CHARACTERS / 2);
-  const tailCharacters = Math.floor(COMPACT_OUTPUT_CHARACTERS / 2);
-  const head = resultPartSlice(parts, 0, headCharacters, p.adapter.family === "shell");
+  const shell = p.adapter.family === "shell";
+  const head = resultPartSlice(parts, 0, Math.ceil(COMPACT_OUTPUT_CHARACTERS / 2), shell);
   const tail = resultPartSlice(
     parts,
-    characters - tailCharacters,
+    characters - Math.floor(COMPACT_OUTPUT_CHARACTERS / 2),
     characters,
-    p.adapter.family === "shell"
-  );
-  const width = bodyWidth(p.width);
-  const headRows = Math.ceil((maximum - 1) / 2);
-  const tailRows = Math.floor((maximum - 1) / 2);
-  const omission = truncateToWidth(
-    p.theme.fg("dim", `… more output${expansionHint(p)}`),
-    width,
-    "…"
+    shell
   );
 
+  const width = bodyWidth(p.width);
+  const more = omission("more output", p);
+
   return [
-    ...wrapRows(styleResultParts(head, p, options.outputColor), width).slice(0, headRows),
-    omission,
+    ...wrapRows(styleResultParts(head, p, options.outputColor), width).slice(
+      0,
+      Math.ceil((maximum - 1) / 2)
+    ),
+    more,
     ...wrapRows(
       trimShellTrailingRows(styleResultParts(tail, p, options.outputColor), p),
       width
-    ).slice(-tailRows)
+    ).slice(-Math.floor((maximum - 1) / 2))
   ];
+}
+
+function partLength(parts: readonly ResultTextPart[]): number {
+  return parts.reduce((total, part) => total + part.text.length, 0);
 }
 
 function emptyOutputText(p: Projection): string {
@@ -629,46 +572,35 @@ function describedImage(
 function contentItems(result: BorrowedToolResult, p: Projection): TreeItem[] {
   if (replacesOutput(p)) return imageItems(result.content, p);
   const preview = outputPreview(p);
-  const items: TreeItem[] =
-    preview === undefined
-      ? []
-      : [
-          {
-            rows: resultPartRows(previewParts(preview), p, 5, { empty: emptyOutputText(p) })
-          }
-        ];
-  if (preview !== undefined && !p.context.isError)
-    return [...items, ...imageItems(result.content, p)];
-  const parts = textParts(result, p, p.expanded);
+  const items: TreeItem[] = [];
 
-  let run: ResultTextPart[] = [];
-  let runAfterImage = false;
-
-  const flushRun = () => {
-    if (!run.length) return;
-    const rows = resultPartRows(run, p, p.adapter.family === "invocation" ? 10 : 5, {
-      empty: emptyOutputText(p)
+  if (preview !== undefined) {
+    items.push({
+      rows: resultPartRows(previewParts(preview), p, 5, { empty: emptyOutputText(p) })
     });
-    if (runAfterImage) items.push({ rows });
-    else appendDetails(items, rows);
-    run = [];
-  };
-
-  for (const [index, block] of result.content.entries()) {
-    if (block.type === "image") {
-      flushRun();
-      runAfterImage = true;
-      if (!describedImage(result.content, index, p)) items.push(...imageItems([block], p));
-      continue;
-    }
-
-    const blockParts = parts(index, block.text);
-    if (!blockParts.length) continue;
-    if (run.length) run.push({ kind: "output", text: "\n" });
-    run.push(...blockParts);
+    if (!p.context.isError) return [...items, ...imageItems(result.content, p)];
   }
 
-  flushRun();
+  const parts = textParts(result, p, p.expanded);
+
+  let runAfterImage = false;
+
+  textRuns(
+    result.content,
+    (text, index) => parts(index, text),
+    (run) => {
+      const rows = resultPartRows(run, p, p.adapter.family === "invocation" ? 10 : 5, {
+        empty: emptyOutputText(p)
+      });
+      if (runAfterImage) items.push({ rows });
+      else appendDetails(items, rows);
+    },
+    (_, index) => {
+      runAfterImage = true;
+      if (!describedImage(result.content, index, p))
+        items.push(...imageItems(result.content.slice(index, index + 1), p));
+    }
+  );
 
   if (!result.content.length && preview === undefined)
     items.push({ rows: output(emptyOutputText(p), p) });
@@ -683,13 +615,8 @@ function appendDetails(items: TreeItem[], rows: string[]): void {
   else items.push({ rows: [...rows] });
 }
 
-function unavailableHistory(p: Projection): DisplayNotice[] {
-  if (p.call?.origin !== "historical") return [];
-  const notices: DisplayNotice[] = [];
-  if (p.adapter.id === "pi:write" && !p.call.change)
-    notices.push({ kind: "unavailable", text: "Before-state unavailable; no historical diff." });
-
-  return notices;
+function missingHistory(p: Projection): boolean {
+  return p.call?.origin === "historical" && p.adapter.id === "pi:write" && !p.call.change;
 }
 
 function notices(result: BorrowedToolResult, p: Projection): string[] {
@@ -699,7 +626,8 @@ function notices(result: BorrowedToolResult, p: Projection): string[] {
     notices.push({ kind: "reference", label: "Saved output", value: path });
   if (p.call?.savedOutput?.notice)
     notices.push({ kind: "warning", text: p.call.savedOutput.notice });
-  notices.push(...unavailableHistory(p));
+  if (missingHistory(p))
+    notices.push({ kind: "unavailable", text: "Before-state unavailable; no historical diff." });
   const rows = notices.flatMap((notice) => {
     const text =
       notice.kind === "reference"
@@ -709,7 +637,7 @@ function notices(result: BorrowedToolResult, p: Projection): string[] {
             displayText(notice.text)
           );
 
-    return wrapRows(text, bodyWidth(p.width));
+    return wrap(text, p);
   });
 
   if (p.expanded && p.call?.operation && !(p.adapter.family === "shell" && p.summary)) {
@@ -728,7 +656,7 @@ function notices(result: BorrowedToolResult, p: Projection): string[] {
         ? p.theme.fg("dim", "; exit ") + p.theme.fg(color, String(operation.exitCode ?? "unknown"))
         : "") +
       (operation.timedOut ? p.theme.fg("error", "; timed out") : "");
-    rows.push(...output(detail, p, 5, true));
+    rows.push(...wrap(detail, p));
   }
 
   return rows;
@@ -764,17 +692,7 @@ function resultBody(current: BorrowedToolResult, p: Projection): ResultBody {
   const change = changeRows(current, p);
   const facts = p.mcp;
 
-  if (facts) {
-    const body = annotateResult([...nested, ...mcpItems(facts, p)], annotations);
-
-    return {
-      items: body.items,
-      annotations: [...(!change.patch ? change.rows : []), ...body.annotations],
-      panel: change.patch ? patchPanel(change.patch, p, change.rows) : []
-    };
-  }
-
-  if (change.patch) {
+  if (change.patch && !facts) {
     const details = p.context.isError
       ? contentItems(current, p).flatMap((item) => (item.image ? [] : item.rows))
       : [];
@@ -786,15 +704,25 @@ function resultBody(current: BorrowedToolResult, p: Projection): ResultBody {
     };
   }
 
-  const items: TreeItem[] = [...nested];
-  const content = contentItems(current, p);
-  if (detailFamilies.has(p.adapter.family))
-    appendDetails(
-      items,
-      content.flatMap((item) => item.rows)
-    );
-  else items.push(...content);
-  appendDetails(items, change.rows);
+  const items: TreeItem[] = [...nested, ...(facts ? mcpItems(facts, p) : [])];
 
-  return annotateResult(items, annotations);
+  if (!facts) {
+    const content = contentItems(current, p);
+    if (detailFamilies.has(p.adapter.family))
+      appendDetails(
+        items,
+        content.flatMap((item) => item.rows)
+      );
+    else items.push(...content);
+    appendDetails(items, change.rows);
+  }
+
+  const body = annotateResult(items, annotations);
+  if (!facts) return body;
+
+  return {
+    items: body.items,
+    annotations: [...(change.patch ? [] : change.rows), ...body.annotations],
+    panel: change.patch ? patchPanel(change.patch, p, change.rows) : []
+  };
 }

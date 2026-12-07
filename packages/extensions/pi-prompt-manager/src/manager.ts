@@ -4,8 +4,8 @@ import { displayText, hasUnsafeTerminalControls } from "@pi-mono/libs/tui/termin
 import { NativeClipboardError } from "./clipboard.ts";
 import { parseCommand, usage, type NumberedAction } from "./commands.ts";
 import {
-  captureText,
   errorMessage,
+  historyTextSchema,
   limits,
   PromptError,
   type Collection,
@@ -26,13 +26,11 @@ export type ViewRequest = {
   afterClose(restoration: RestorationRequest | undefined): Promise<void>;
 };
 
-export type EditorPort = { read(): string; write(text: string): void };
-
 type Severity = NonNullable<Parameters<ExtensionContext["ui"]["notify"]>[1]>;
 
 export type ManagerPorts = {
   repository: Repository;
-  editor: EditorPort;
+  editor: { read(): string; write(text: string): void };
   copy(text: string, signal: AbortSignal): Promise<void>;
   notify(this: void, message: string, severity: Severity): void;
   open(request: ViewRequest): Promise<void>;
@@ -90,7 +88,7 @@ export class PromptManager {
   capture(source: string): void {
     if (!this.isActive()) return;
     const recordedAt = this.ports.now().toISOString();
-    const text = captureText(source);
+    const text = historyTextSchema.safeParse(source.trim()).data;
 
     if (text === undefined) return;
     const bytes = Buffer.byteLength(text);
@@ -246,7 +244,7 @@ export class PromptManager {
     }
   }
 
-  restore(target: Occurrence): boolean {
+  private restore(target: Occurrence): boolean {
     if (!this.isActive()) return false;
 
     try {
@@ -270,14 +268,12 @@ export class PromptManager {
     return result;
   }
 
-  async restoreAndDelete(target: Occurrence): Promise<boolean> {
-    if (!this.restore(target)) return false;
+  private async restoreAndDelete(target: Occurrence): Promise<void> {
+    if (!this.restore(target)) return;
     const result = await this.deleteOccurrence("drafts", target);
 
     if (result.status === "failed")
       this.notify("Text was restored; deletion failed. The editor was not rolled back.", "warning");
-
-    return true;
   }
 
   private async numbered(action: NumberedAction, index: number) {

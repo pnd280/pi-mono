@@ -8,6 +8,12 @@ const marker = ".pi-tool-display-fixture";
 
 export const UNPACED_ENV = "PI_TOOL_DISPLAY_FIXTURE_UNPACED";
 
+export const NAMED_FILES = [
+  "space name.txt",
+  "unicode-☃.txt",
+  "this-is-a-deliberately-long-filename-for-wrapping-and-tree-connectors.txt"
+];
+
 export async function createFixtureWorkspace(): Promise<string> {
   return createValidationWorkspace("pi-tool-display-terminal-", async (directory) => {
     const work = join(directory, "work");
@@ -18,9 +24,7 @@ export async function createFixtureWorkspace(): Promise<string> {
       [
         "a/alpha.txt",
         "a/beta.txt",
-        "a/space name.txt",
-        "a/unicode-☃.txt",
-        "a/this-is-a-deliberately-long-filename-for-wrapping-and-tree-connectors.txt",
+        ...NAMED_FILES.map((name) => `a/${name}`),
         "a/nested/nested.txt",
         "b/gamma.txt"
       ].map((name) =>

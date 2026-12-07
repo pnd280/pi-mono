@@ -12,14 +12,9 @@ Collection saves call facts through the runtime's `appendEntry` callback, which 
 
 ### Session ownership
 
-[collection.ts](../../src/host/collection.ts) ties each collector to one session manager.
-
-- [Host limitations](../pi-compatibility.md#limitations) tie `DisplayCollectors.manager` to the session manager announced by this runtime's `session_start` because the `appendEntry` callback writes to this runtime's session, so collection must reject every other manager.
-- Once `session_start` announces this runtime's manager, `DisplayCollectors.start` disposes any collector created earlier for another session manager, because that collector could belong to another runtime's session.
+- [Host limitations](../pi-compatibility.md#limitations) tie `DisplayCollectors.manager` in [collection.ts](../../src/host/collection.ts) to the session manager announced by this runtime's `session_start`, and `DisplayCollectors.start` then disposes any collector created earlier for another session manager, because the `appendEntry` callback writes to this runtime's session: collection must reject every other manager, and an earlier collector could belong to another runtime's session.
 - While `session.isStreaming` is true, `DisplayCollector.reconstruct` returns the current `DisplaySession` unchanged so a terminal remount never invalidates in-flight native observation sinks or loses the current run.
 
 ### Per-call native observation
 
-Native shell observation in [native.ts](../../src/observation/native.ts) keeps its state per call.
-
-- `observeNativeDefinition` builds fresh `BashOperations`, a fresh `OutputBuffer`, and a fresh Pi tool definition inside each `execute` invocation that `begin` gives an observation sink, because Pi's `exec` and `onData` callbacks receive no tool-call ID and must never share mutable current-call state across concurrent calls.
+- `observeNativeDefinition` in [native.ts](../../src/observation/native.ts) builds fresh `BashOperations`, a fresh `OutputBuffer`, and a fresh Pi tool definition inside each `execute` invocation that `begin` gives an observation sink, because Pi's `exec` and `onData` callbacks receive no tool-call ID and must never share mutable current-call state across concurrent calls.

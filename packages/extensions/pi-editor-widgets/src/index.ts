@@ -10,7 +10,6 @@ const loadMenu = lazyImport(() =>
 );
 
 export default function editorWidgets(pi: ExtensionAPI): void {
-  let binding: ReturnType<typeof findWidgetHost>;
   let coordinator: WidgetCoordinator | undefined;
   let lifetime = new AbortController();
   let menuOpen = false;
@@ -32,17 +31,18 @@ export default function editorWidgets(pi: ExtensionAPI): void {
     coordinator = undefined;
 
     try {
-      binding = findWidgetHost(ctx.ui);
-      if (!binding)
+      const ui = ctx.ui;
+      const host = findWidgetHost(ui);
+      if (!host)
         throw new Error(
           `pi-editor-widgets: unsupported Pi widget registry. Use Pi ${inspectedPiVersion} and /reload, or disable the extension. Native UI was left unchanged.`
         );
-      coordinator = new WidgetCoordinator({
-        host: binding.host,
-        theme: binding.theme,
-        warn: (message) => notify(ctx, message),
-        exec: (command, args, options) => pi.exec(command, args, options)
-      });
+      coordinator = new WidgetCoordinator(
+        host,
+        () => ui.theme,
+        (message) => notify(ctx, message),
+        (command, args, options) => pi.exec(command, args, options)
+      );
       apply(ctx, settingsFor(ctx).load());
     } catch (error) {
       const message =
@@ -92,7 +92,6 @@ export default function editorWidgets(pi: ExtensionAPI): void {
 
       const ui = ctx.ui;
       const signal = ctx.signal ? AbortSignal.any([ctx.signal, lifetime.signal]) : lifetime.signal;
-      const theme = () => ui.theme;
 
       try {
         current.apply(preferences.project ?? preferences.global);
@@ -112,7 +111,7 @@ export default function editorWidgets(pi: ExtensionAPI): void {
               settings,
               preferences,
               coordinator: current,
-              theme,
+              theme: () => ui.theme,
               keys,
               rows: () => tui.terminal.rows,
               requestRender: () => tui.requestRender(),
@@ -130,6 +129,5 @@ export default function editorWidgets(pi: ExtensionAPI): void {
     lifetime.abort();
     coordinator?.dispose();
     coordinator = undefined;
-    binding = undefined;
   });
 }

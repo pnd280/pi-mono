@@ -1,19 +1,29 @@
-import { rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { access, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 import { contentText } from "@earendil-works/pi-ai";
-import type { FileEntry } from "@earendil-works/pi-coding-agent";
+import type { FileEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { expect, type ExpectStatic } from "vite-plus/test";
+import { expect, vi, type ExpectStatic } from "vite-plus/test";
 import { z } from "zod";
 
 import type { RpcRecord } from "../src/child/rpc-records.ts";
-import { KILL_GRACE_MS, RESULT_MESSAGE, RUN_USAGE_KIND, STOP_GRACE_MS } from "../src/constants.ts";
+import {
+  END_ENTRY,
+  JOB_END_ENTRY,
+  KILL_GRACE_MS,
+  RESULT_MESSAGE,
+  RUN_ENTRY,
+  RUN_USAGE_KIND,
+  STOP_GRACE_MS
+} from "../src/constants.ts";
 import { detailsSchema, type ToolDetails } from "../src/details.ts";
-import { taskRecordSchema } from "../src/tasks/records.ts";
-import { killFixtureProcesses, remainingProcesses } from "./processes.ts";
+import { runRecordSchema, taskRecordSchema } from "../src/tasks/records.ts";
+import { fixtureProcesses, killFixtureProcesses, remainingProcesses } from "./processes.ts";
 import { Supervisor } from "./supervisor.ts";
-import { createFixtureWorkspace } from "./workspace.ts";
+import { createFixtureWorkspace, fixtureLaunch } from "./workspace.ts";
 
 export const LONG_GRACE_LIMIT = 3 + Math.ceil(STEP_TIMEOUT_MS / (STOP_GRACE_MS + KILL_GRACE_MS));
 
@@ -77,6 +87,29 @@ export async function withFixture(
   }
 }
 
+export async function withPrint(
+  args: (directory: string) => string[],
+  body: (run: Promise<{ stdout: string }>, directory: string) => Promise<void>,
+  options: Parameters<typeof createFixtureWorkspace>[0] = {}
+): Promise<void> {
+  const directory = await createFixtureWorkspace(options);
+
+  try {
+    const launch = await fixtureLaunch(directory);
+    const run = promisify(execFile)(
+      launch.command,
+      [...launch.args, "--print", ...args(directory)],
+      { ...launch.options, timeout: STEP_TIMEOUT_MS }
+    );
+    run.child.stdin?.end();
+    await body(run, directory);
+    expect(await remainingProcesses(directory)).toEqual([]);
+  } finally {
+    await killFixtureProcesses(directory);
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 async function cleanUp(directory: string, hosts: readonly Supervisor[]): Promise<void> {
   const stops = await Promise.allSettled(hosts.map((host) => host.stop()));
   const leaked = await remainingProcesses(directory);
@@ -90,7 +123,7 @@ function tokens(usage: ToolDetails["usage"]): number {
   return usage.input + usage.output + usage.cache_read + usage.cache_write;
 }
 
-export type RunUsage = { kind: string; model: string; note?: string; tokens: number };
+type RunUsage = { kind: string; model: string; note?: string; tokens: number };
 
 export function runUsages(entries: readonly FileEntry[]): RunUsage[] {
   return entries.flatMap((entry) =>
@@ -142,11 +175,20 @@ export function expectChildUsageOnce(entries: readonly FileEntry[], count: numbe
   expect(sorted(runUsages(entries))).toEqual(sorted(delivered));
 }
 
-export function isResult(record: RpcRecord): boolean {
-  return (
+export function isMessage(customType: string): (record: RpcRecord) => boolean {
+  return (record) =>
     record.type === "message_end" &&
     record.message.role === "custom" &&
-    record.message.customType === RESULT_MESSAGE
+    record.message.customType === customType;
+}
+
+export const isResult = isMessage(RESULT_MESSAGE);
+
+export function isJobEnd(record: RpcRecord): boolean {
+  return (
+    record.type === "entry_appended" &&
+    record.entry.type === "custom" &&
+    record.entry.customType === JOB_END_ENTRY
   );
 }
 
@@ -157,10 +199,63 @@ export function replies(text: string): (record: RpcRecord) => boolean {
     contentText(record.message.content).includes(text);
 }
 
+function runRecord(record: RpcRecord) {
+  return record.type === "entry_appended" &&
+    record.entry.type === "custom" &&
+    record.entry.customType === RUN_ENTRY
+    ? runRecordSchema.safeParse(record.entry.data).data
+    : undefined;
+}
+
+export async function activeTask(host: Supervisor, after = 0, description?: string) {
+  const record = await host.wait((event) => {
+    const run = runRecord(event);
+
+    return run !== undefined && (description === undefined || run.description === description);
+  }, after);
+
+  const run = runRecord(record);
+  if (!run) throw new Error("Missing active task");
+
+  return run;
+}
+
+const resultDetails = z.object({ details: detailsSchema });
+
+export function toolDetails(result: unknown): ToolDetails | undefined {
+  return resultDetails.safeParse(result).data?.details;
+}
+
+export async function waitForFile(path: string): Promise<void> {
+  await vi.waitFor(() => access(path), { timeout: STEP_TIMEOUT_MS, interval: 25 });
+}
+
+export async function waitForCommand(
+  directory: string,
+  matches: (command: string) => boolean
+): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      if (!(await fixtureProcesses(directory)).some(({ command }) => matches(command)))
+        throw new Error("The fixture command did not start");
+    },
+    { timeout: STEP_TIMEOUT_MS, interval: 25 }
+  );
+}
+
 export async function taskList(host: Supervisor, offset = 0) {
   return z
     .object({ tasks: z.array(taskRecordSchema) })
     .parse(JSON.parse((await host.command(`list --offset ${offset}`)).message)).tasks;
+}
+
+export async function findTask(host: Supervisor, id: string) {
+  for (let offset = 0; ;) {
+    const tasks = await taskList(host, offset);
+    const task = tasks.find((item) => item.task_id === id);
+    if (task || tasks.length === 0) return task;
+    offset += tasks.length;
+  }
 }
 
 export async function descendantStarted(host: Supervisor, expect: ExpectStatic): Promise<void> {
@@ -170,4 +265,19 @@ export async function descendantStarted(host: Supervisor, expect: ExpectStatic):
       interval: 25
     })
     .toBe(true);
+}
+
+export function isRunEntry(entry: SessionEntry): boolean {
+  return (
+    entry.type === "custom" && (entry.customType === RUN_ENTRY || entry.customType === END_ENTRY)
+  );
+}
+
+export async function waitForBash(host: Supervisor): Promise<void> {
+  await host.wait(
+    (event) =>
+      event.type === "tool_execution_update" &&
+      event.toolName === "subagent" &&
+      toolDetails(event.partialResult)?.activity === "bash"
+  );
 }

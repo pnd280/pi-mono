@@ -6,6 +6,8 @@ import { it, vi } from "vite-plus/test";
 import { bindNativeCompaction } from "./native.ts";
 
 const boundary = "_compactBeforeNextAssistantResponse";
+const hooks = [boundary, "_runDefaultCompaction", "_runAutoCompaction", "compact"];
+const snapshot = () => hooks.map((name): unknown => Reflect.get(AgentSession.prototype, name));
 const context = { messages: ["before"] };
 const unexpectedSummary = () => assert.fail("These fixtures do not generate default summaries.");
 
@@ -18,16 +20,13 @@ async function invoke(receiver: object) {
 }
 
 it("scopes and consumes requests, clears abandoned requests, and restores the boundary", async () => {
-  const prototype = AgentSession.prototype;
-  const original: unknown = Reflect.get(prototype, boundary);
-  const originalSummary: unknown = Reflect.get(prototype, "_runDefaultCompaction");
+  const originals = snapshot();
   const managerA = {
     buildSessionProjection: () => ({ messages: ["compacted"] }),
     getBranch: () => []
   };
   const managerB = { buildSessionProjection: () => context, getBranch: () => [] };
-  const a = bindNativeCompaction(managerA, unexpectedSummary);
-  const b = bindNativeCompaction(managerB, unexpectedSummary);
+  const skipped = { details: { status: "skipped", reason: "Pi did not start compaction." } };
   let forcedCalls = 0;
   let fail = false;
   let listeners = 0;
@@ -56,7 +55,28 @@ it("scopes and consumes requests, clears abandoned requests, and restores the bo
     }
   };
 
+  const a = bindNativeCompaction(managerA, unexpectedSummary);
+  let b: ReturnType<typeof bindNativeCompaction> | undefined;
+
   try {
+    b = bindNativeCompaction(managerB, unexpectedSummary);
+    const shared: unknown = Reflect.get(
+      AgentSession.prototype,
+      Symbol.for("pi-smart-compact.native.v4")
+    );
+    assert.ok(typeof shared === "object" && shared !== null);
+    assert.deepEqual(Object.keys(shared), [
+      "original",
+      "wrapper",
+      "originalSummary",
+      "summaryWrapper",
+      "originalAuto",
+      "autoWrapper",
+      "originalManual",
+      "manualWrapper",
+      "hooks",
+      "registrations"
+    ]);
     a.request("superseded focus");
     a.request();
     assert.deepEqual(await invoke({ ...session, sessionManager: managerB }), {
@@ -66,9 +86,7 @@ it("scopes and consumes requests, clears abandoned requests, and restores the bo
     assert.deepEqual(await invoke(session), { messages: ["compacted"] });
     assert.equal(forcedCalls, 1);
     assert.equal(listeners, 0);
-    assert.partialDeepStrictEqual(outcomes, [
-      { details: { status: "skipped", reason: "Pi did not start compaction." } }
-    ]);
+    assert.partialDeepStrictEqual(outcomes, [skipped]);
     await invoke(session);
     assert.equal(forcedCalls, 1);
     const controller = new AbortController();
@@ -100,40 +118,34 @@ it("scopes and consumes requests, clears abandoned requests, and restores the bo
       messages: ["before"]
     });
     assert.equal(forcedCalls, 3);
-    assert.partialDeepStrictEqual(outcomes.at(-1), {
-      details: { status: "skipped", reason: "Pi did not start compaction." }
-    });
+    assert.partialDeepStrictEqual(outcomes.at(-1), skipped);
     b.dispose();
-    assert.equal(Reflect.get(prototype, boundary), original);
-    assert.equal(Reflect.get(prototype, "_runDefaultCompaction"), originalSummary);
+    assert.deepEqual(snapshot(), originals);
   } finally {
     a.dispose();
-    b.dispose();
+    b?.dispose();
   }
 });
 
-it.each([
-  boundary,
-  "_appendCustomMessage",
-  "_runDefaultCompaction",
-  "_runAutoCompaction",
-  "compact"
-])("rejects unknown %s implementations without replacing them", (method) => {
-  const prototype = AgentSession.prototype;
-  const original: unknown = Reflect.get(prototype, method);
-  const unknown = async () => context;
-  Reflect.set(prototype, method, unknown);
+it.each([...hooks, "_appendCustomMessage"])(
+  "rejects unknown %s implementations without replacing them",
+  (method) => {
+    const prototype = AgentSession.prototype;
+    const original: unknown = Reflect.get(prototype, method);
+    const unknown = async () => context;
+    Reflect.set(prototype, method, unknown);
 
-  try {
-    assert.throws(
-      () => bindNativeCompaction({}, unexpectedSummary),
-      /unsupported version or conflicting runtime patch/
-    );
-    assert.equal(Reflect.get(prototype, method), unknown);
-  } finally {
-    Reflect.set(prototype, method, original);
+    try {
+      assert.throws(
+        () => bindNativeCompaction({}, unexpectedSummary),
+        /unsupported version or conflicting runtime patch/
+      );
+      assert.equal(Reflect.get(prototype, method), unknown);
+    } finally {
+      Reflect.set(prototype, method, original);
+    }
   }
-});
+);
 
 it.each([
   ["an unsupported Pi version", { VERSION: "1.5.3" }],
@@ -163,18 +175,14 @@ it.each([
 it("rolls back if compact cannot be patched", () => {
   const method = "compact";
   const prototype = AgentSession.prototype;
-  const patched = [boundary, "_runDefaultCompaction", "_runAutoCompaction", "compact"];
-  const originals = patched.map((name): unknown => Reflect.get(prototype, name));
+  const originals = snapshot();
   const descriptor = Object.getOwnPropertyDescriptor(prototype, method);
   assert.ok(descriptor);
   Object.defineProperty(prototype, method, { ...descriptor, writable: false });
 
   try {
     assert.throws(() => bindNativeCompaction({}, unexpectedSummary), /writable data properties/);
-    assert.deepEqual(
-      patched.map((name): unknown => Reflect.get(prototype, name)),
-      originals
-    );
+    assert.deepEqual(snapshot(), originals);
   } finally {
     Object.defineProperty(prototype, method, descriptor);
   }
@@ -212,12 +220,11 @@ it("does not publish an outcome after its session binding is disposed", async ()
   }
 });
 
-it.each([boundary, "_runDefaultCompaction", "_runAutoCompaction", "compact"])(
+it.each(hooks)(
   "does not overwrite a later %s wrapper and restores the hooks it still owns",
   (method) => {
     const prototype = AgentSession.prototype;
-    const patched = [boundary, "_runDefaultCompaction", "_runAutoCompaction", "compact"];
-    const originals = patched.map((name): unknown => Reflect.get(prototype, name));
+    const originals = snapshot();
     const original: unknown = Reflect.get(prototype, method);
     const binding = bindNativeCompaction({}, unexpectedSummary);
     const foreign = async () => context;
@@ -230,18 +237,15 @@ it.each([boundary, "_runDefaultCompaction", "_runAutoCompaction", "compact"])(
       );
       binding.dispose();
       assert.deepEqual(
-        patched.map((name): unknown => Reflect.get(prototype, name)),
-        originals.map((value, index) => (patched[index] === method ? foreign : value))
+        snapshot(),
+        originals.map((value, index) => (hooks[index] === method ? foreign : value))
       );
       Reflect.set(prototype, method, original);
       bindNativeCompaction({}, unexpectedSummary).dispose();
-      assert.deepEqual(
-        patched.map((name): unknown => Reflect.get(prototype, name)),
-        originals
-      );
+      assert.deepEqual(snapshot(), originals);
     } finally {
       binding.dispose();
-      patched.forEach((name, index) => Reflect.set(prototype, name, originals[index]));
+      hooks.forEach((name, index) => Reflect.set(prototype, name, originals[index]));
     }
   }
 );

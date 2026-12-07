@@ -7,20 +7,20 @@ import { readCollectionAsync, updateCollectionAsync } from "./processing.ts";
 
 const options = { collection: "drafts", cwd: "/fixture", retention: 250 } as const;
 const metadata = "x".repeat(2 * 1024 * 1024);
-const retainedId = "00000000-0000-4000-8000-000000000001";
-const raw = () =>
-  Buffer.from(
-    JSON.stringify({
-      version: 1,
-      cwd: options.cwd,
-      entries: [
-        { id: retainedId, text: "exact\ttext", recordedAt, metadata },
-        { id: "00000000-0000-4000-8000-000000000002", text: "plain", recordedAt }
-      ],
-      ["__proto__"]: { preserved: true },
-      extra: { preserved: true }
-    })
-  );
+const retained = {
+  id: "00000000-0000-4000-8000-000000000001",
+  text: "exact\ttext",
+  recordedAt,
+  metadata
+};
+const stored = {
+  version: 1,
+  cwd: options.cwd,
+  entries: [retained, { id: "00000000-0000-4000-8000-000000000002", text: "plain", recordedAt }],
+  ["__proto__"]: { preserved: true },
+  extra: { preserved: true }
+};
+const raw = () => Buffer.from(JSON.stringify(stored));
 
 const nonFinite = (padding: number) =>
   Buffer.from(
@@ -43,38 +43,18 @@ it("processes collections without detaching borrowed bytes or rewriting retained
   const operation = { kind: "delete", target: actual.entries[1]! } as const;
   const update = await updateCollectionAsync({ ...options, raw: bytes, operation });
   expect(update.status === "replace" && update.content).toBe(
-    [
-      "{",
-      '  "version": 1,',
-      '  "cwd": "/fixture",',
-      '  "entries": [',
-      "    {",
-      `      "id": "${retainedId}",`,
-      '      "text": "exact\\ttext",',
-      `      "recordedAt": "${recordedAt}",`,
-      `      "metadata": "${metadata}"`,
-      "    }",
-      "  ],",
-      '  "__proto__": {',
-      '    "preserved": true',
-      "  },",
-      '  "extra": {',
-      '    "preserved": true',
-      "  }",
-      "}",
-      ""
-    ].join("\n")
+    JSON.stringify({ ...stored, entries: [retained] }, null, 2) + "\n"
   );
 
   for (const padding of [0, 2 * 1024 * 1024]) {
-    const retained = nonFinite(padding);
-    expect(await readCollectionAsync({ ...options, raw: retained })).toMatchObject({
+    const readOnly = nonFinite(padding);
+    expect(await readCollectionAsync({ ...options, raw: readOnly })).toMatchObject({
       access: "read-only"
     });
     await expect(
       updateCollectionAsync({
         ...options,
-        raw: retained,
+        raw: readOnly,
         operation: { kind: "add", text: "new", recordedAt }
       })
     ).rejects.toThrow("read-only");

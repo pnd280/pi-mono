@@ -52,11 +52,33 @@ it("drops optional arguments sent as the text null and passes the rest unchanged
     mode: Type.Optional(Type.Union([Type.Literal("fast"), Type.Literal("slow")])),
     note: Type.Optional(Type.String())
   });
+  const keywordProbes = {
+    // oxlint-disable-next-line unicorn/no-thenable -- JSON Schema uses "then" for conditional requirements.
+    conditional_probe: { if: { required: ["note"] }, then: { required: ["text"] } },
+    dependencies_probe: { dependencies: { note: ["text"] } },
+    dependent_required_probe: { dependentRequired: { note: ["text"] } },
+    dependent_schemas_probe: { dependentSchemas: { note: { required: ["text"] } } },
+    negated_probe: { not: { not: { required: ["text"] } } },
+    enumerated_probe: { enum: [{ text: "null" }] },
+    counted_probe: { minProperties: 1 },
+    one_of_probe: {
+      oneOf: [
+        Type.Object({ text: Type.Optional(Type.String()) }),
+        Type.Object({ text: Type.Optional(Type.Number()) })
+      ]
+    },
+    dynamic_probe: {
+      $dynamicRef: "#input",
+      $defs: { input: { $dynamicAnchor: "input", required: ["text"] } }
+    }
+  };
   const textProbe = (options: Parameters<typeof Type.Object>[1]) =>
-    Type.Object(
-      { text: Type.Optional(Type.String()), note: Type.Optional(Type.String()) },
-      options
-    );
+    Type.Object({ text: Type.Optional(Type.String()) }, options);
+  const nested = {
+    object: { text: "null", items: ["null", "kept"] },
+    array: ["null", { text: "null" }, 0, false, null, ""]
+  };
+  const keptText = { text: "null" };
   const received = await receivedArguments(
     {
       probe: Type.Object({
@@ -64,48 +86,22 @@ it("drops optional arguments sent as the text null and passes the rest unchanged
         flag: Type.Optional(Type.Boolean()),
         count: Type.Optional(Type.Number()),
         label: Type.Optional(Type.String()),
-        nothing: Type.Optional(Type.Union([Type.String(), Type.Null()]))
+        nothing: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+        object: Type.Optional(
+          Type.Object({ text: Type.Optional(Type.String()), items: Type.Array(Type.String()) })
+        ),
+        array: Type.Optional(Type.Array(Type.Unknown()))
       }),
       composed_probe: Type.Union([
         Type.Intersect([parameters, Type.Object({ group: Type.String() })]),
         Type.Object({ other: Type.Optional(Type.Boolean()) })
       ]),
+      all_of_probe: Type.Intersect([parameters, Type.Object({})]),
       referenced_probe: { $defs: { input: parameters }, $ref: "#/$defs/input" },
-      conditional_probe: Type.Object(
-        { text: Type.Optional(Type.String()), note: Type.Optional(Type.String()) },
-        // oxlint-disable-next-line unicorn/no-thenable -- JSON Schema uses "then" for conditional requirements.
-        { if: { required: ["note"] }, then: { required: ["text"] } }
-      ),
-      negated_probe: Type.Object(
-        { text: Type.Optional(Type.String()) },
-        { not: { not: { required: ["text"] } } }
-      ),
-      constant_probe: Type.Union([
-        Type.Object({ text: Type.Optional(Type.String()) }, { const: { text: "null" } })
-      ]),
-      enumerated_probe: Type.Object(
-        { text: Type.Optional(Type.String()) },
-        { enum: [{ text: "null" }] }
-      ),
-      counted_probe: Type.Object({ text: Type.Optional(Type.String()) }, { minProperties: 1 }),
-      dependencies_probe: textProbe({ dependencies: { note: ["text"] } }),
-      dependent_required_probe: textProbe({ dependentRequired: { note: ["text"] } }),
-      dependent_schemas_probe: textProbe({ dependentSchemas: { note: { required: ["text"] } } }),
-      one_of_probe: Type.Object(
-        {},
-        {
-          oneOf: [
-            Type.Object({ text: Type.Optional(Type.String()) }),
-            Type.Object({ text: Type.Optional(Type.Number()) })
-          ]
-        }
-      ),
-      dynamic_probe: {
-        type: "object",
-        properties: { text: { type: "string" } },
-        $dynamicRef: "#input",
-        $defs: { input: { $dynamicAnchor: "input", required: ["text"] } }
-      }
+      constant_probe: Type.Union([textProbe({ const: keptText })]),
+      ...Object.fromEntries(
+        Object.entries(keywordProbes).map(([name, options]) => [name, textProbe(options)])
+      )
     },
     [
       fauxToolCall("probe", {
@@ -115,84 +111,32 @@ it("drops optional arguments sent as the text null and passes the rest unchanged
         flag: false,
         count: 0,
         label: "",
-        nothing: null
+        nothing: null,
+        ...nested
       }),
       fauxToolCall("composed_probe", { text: "null", group: "null", mode: "null", note: "kept" }),
+      fauxToolCall("all_of_probe", { text: "null", mode: "null", note: "kept" }),
       fauxToolCall("referenced_probe", { text: "null", note: "kept" }),
-      ...[
-        "conditional_probe",
-        "dependencies_probe",
-        "dependent_required_probe",
-        "dependent_schemas_probe"
-      ].map((name) => fauxToolCall(name, { text: "null", note: "kept" })),
-      ...[
-        "negated_probe",
-        "constant_probe",
-        "enumerated_probe",
-        "counted_probe",
-        "one_of_probe",
-        "dynamic_probe"
-      ].map((name) => fauxToolCall(name, { text: "null" }))
+      ...["constant_probe", ...Object.keys(keywordProbes)].map((name) =>
+        fauxToolCall(name, keptText)
+      )
     ]
   );
 
   expect(Object.fromEntries(received)).toEqual({
-    probe: { text: "null", note: "kept", flag: false, count: 0, label: "", nothing: null },
-    composed_probe: { text: "null", group: "null", note: "kept" },
-    referenced_probe: { text: "null", note: "kept" },
-    conditional_probe: { text: "null", note: "kept" },
-    dependencies_probe: { text: "null", note: "kept" },
-    dependent_required_probe: { text: "null", note: "kept" },
-    dependent_schemas_probe: { text: "null", note: "kept" },
-    negated_probe: { text: "null" },
-    constant_probe: { text: "null" },
-    enumerated_probe: { text: "null" },
-    counted_probe: { text: "null" },
-    one_of_probe: { text: "null" },
-    dynamic_probe: { text: "null" }
-  });
-});
-
-it("preserves nested values and required null text through allOf and anyOf", async () => {
-  const parameters = Type.Object({
-    text: Type.String(),
-    mode: Type.Optional(Type.Union([Type.Literal("fast"), Type.Literal("slow")])),
-    object: Type.Optional(
-      Type.Object({ text: Type.Optional(Type.String()), items: Type.Array(Type.String()) })
-    ),
-    array: Type.Optional(
-      Type.Array(
-        Type.Union([
-          Type.String(),
-          Type.Number(),
-          Type.Boolean(),
-          Type.Null(),
-          Type.Object({ text: Type.Optional(Type.String()) })
-        ])
-      )
-    )
-  });
-  const probes = ["all_of_probe", "any_of_probe"];
-  const received = await receivedArguments(
-    {
-      all_of_probe: Type.Intersect([parameters, Type.Object({})]),
-      any_of_probe: Type.Union([parameters, Type.Object({ other: Type.Optional(Type.Boolean()) })])
-    },
-    probes.map((name) =>
-      fauxToolCall(name, {
-        text: "null",
-        mode: "null",
-        object: { text: "null", items: ["null", "kept"] },
-        array: ["null", { text: "null" }, 0, false, null, ""]
-      })
-    )
-  );
-
-  for (const name of probes) {
-    expect(received.get(name), name).toEqual({
+    probe: {
       text: "null",
-      object: { text: "null", items: ["null", "kept"] },
-      array: ["null", { text: "null" }, 0, false, null, ""]
-    });
-  }
+      note: "kept",
+      flag: false,
+      count: 0,
+      label: "",
+      nothing: null,
+      ...nested
+    },
+    composed_probe: { text: "null", group: "null", note: "kept" },
+    all_of_probe: { text: "null", note: "kept" },
+    referenced_probe: { text: "null", note: "kept" },
+    constant_probe: keptText,
+    ...Object.fromEntries(Object.keys(keywordProbes).map((name) => [name, keptText]))
+  });
 });

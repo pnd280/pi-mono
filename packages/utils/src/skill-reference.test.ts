@@ -1,48 +1,21 @@
-import { describe, expect, it } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
-import { expandSkillReferences, type SkillReferenceCatalog } from "./skill-reference.ts";
+import { expandSkillReferences } from "./skill-reference.ts";
 
-const catalog = (skills: Record<string, string>): SkillReferenceCatalog => ({
-  skills: new Map(Object.entries(skills)),
-  templates: new Set()
-});
-const commandToken = (token: string) => token;
+const review = { "/skill:review": "/skills/review/SKILL.md" };
+const chained = { "/skill:review": "/skill:plan", "/skill:plan": "/skills/plan.md" };
+const reference = "/skill:review (/skills/review/SKILL.md)";
 
-describe("native skill-insertion guard", () => {
-  const review = catalog({ "/skill:review": "/skills/review/SKILL.md" });
-
-  it("guards existing command-leading references without padding them twice", () => {
-    const format = "{command} ({path})";
-    const reference = "/skill:review (/skills/review/SKILL.md)";
-    expect(
-      expandSkillReferences(reference, { catalog: review, format, resolve: commandToken })
-    ).toBe(` ${reference}`);
-    expect(
-      expandSkillReferences(` ${reference}`, { catalog: review, format, resolve: commandToken })
-    ).toBe(` ${reference}`);
-  });
-
-  it("guards a registered leading command produced by substitution without rescanning it", () => {
-    const chained = catalog({
-      "/skill:review": "/skill:plan",
-      "/skill:plan": "/skills/plan.md"
-    });
-    expect(
-      expandSkillReferences("/skill:review", {
-        catalog: chained,
-        format: "{path}",
-        resolve: commandToken
-      })
-    ).toBe(" /skill:plan");
-  });
-
-  it("leaves an ordinary leading skill command unchanged", () => {
-    expect(
-      expandSkillReferences("/skill:review rest", {
-        catalog: review,
-        format: "{command} ({path})",
-        resolve: () => undefined
-      })
-    ).toBe("/skill:review rest");
-  });
-});
+it.each([
+  [reference, review, "{command} ({path})", true, ` ${reference}`],
+  [` ${reference}`, review, "{command} ({path})", true, ` ${reference}`],
+  ["/skill:review", chained, "{path}", true, " /skill:plan"],
+  ["/skill:review rest", review, "{command} ({path})", false, "/skill:review rest"]
+] as const)(
+  "pads %j only when a leading reference would start a skill command",
+  (text, skills, format, resolves, expected) => {
+    const catalog = { skills: new Map(Object.entries(skills)), templates: new Set<string>() };
+    const resolve = (token: string) => (resolves ? token : undefined);
+    expect(expandSkillReferences(text, { catalog, format, resolve })).toBe(expected);
+  }
+);

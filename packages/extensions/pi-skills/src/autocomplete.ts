@@ -92,8 +92,6 @@ export function createSkillAutocompleteProvider(
     if (isCommandLine(lines, cursorLine, cursorCol)) {
       const native = await current.getSuggestions(lines, cursorLine, cursorCol, options);
       if (native || !query?.startsWith("/")) return native;
-
-      return suggestSkills(query, options);
     }
 
     if (query?.startsWith("/")) return suggestSkills(query, options);

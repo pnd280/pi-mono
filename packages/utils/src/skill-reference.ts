@@ -56,11 +56,9 @@ export function expandSkillReferences(
     const reference = formatSkillReference(format, command, path).trimStart();
     const firstToken = reference.match(/^\S+/u)?.[0];
     if (firstToken === undefined) continue;
-
-    const candidates = references.get(firstToken) ?? [];
-
-    candidates.push(reference);
-    references.set(firstToken, candidates);
+    const candidates = references.get(firstToken);
+    if (candidates) candidates.push(reference);
+    else references.set(firstToken, [reference]);
   }
 
   for (const candidates of references.values())

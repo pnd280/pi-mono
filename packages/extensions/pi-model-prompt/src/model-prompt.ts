@@ -7,8 +7,6 @@ import { z } from "zod";
 
 const SETTINGS_KEY = "ext.pi-model-prompt";
 
-const SEPARATOR = "\n\n";
-
 const MAX_RULES = 100;
 const MAX_PATTERN_LENGTH = 512;
 const MAX_FILES_PER_RULE = 32;
@@ -28,23 +26,15 @@ type ModelRule = {
   append: readonly string[] | undefined;
 };
 
-type ModelPromptConfig = {
-  rules: ModelRule[];
-  warnings: string[];
-};
-
-export type ModelPromptSnapshot = {
-  readonly warnings: readonly string[];
-  appendTextFor(modelKey: string): string | undefined;
-};
-
-export function loadModelPromptSnapshot(agentDir: string): ModelPromptSnapshot {
+export function loadModelPromptSnapshot(agentDir: string) {
   const { rules, warnings } = loadModelPromptConfig(agentDir);
   const files = new Map<string, string>();
 
   for (const path of new Set(rules.flatMap((rule) => rule.append ?? []))) {
     try {
-      files.set(path, readPrompt(path));
+      const text = readSettingsFile(path);
+      if (text === undefined) throw new Error();
+      files.set(path, text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
     } catch {
       warnings.push(
         `${path} must be a readable regular UTF-8 file up to 1 MiB; rules listing it add nothing until /reload`
@@ -54,8 +44,10 @@ export function loadModelPromptSnapshot(agentDir: string): ModelPromptSnapshot {
 
   return {
     warnings,
-    appendTextFor(modelKey) {
-      const paths = selectAppendFiles(rules, modelKey);
+    appendTextFor(modelKey: string): string | undefined {
+      const paths = rules.find(
+        (rule) => rule.append !== undefined && rule.pattern.test(modelKey)
+      )?.append;
       if (paths === undefined) return undefined;
       const added: string[] = [];
 
@@ -65,14 +57,12 @@ export function loadModelPromptSnapshot(agentDir: string): ModelPromptSnapshot {
         if (text !== "") added.push(text);
       }
 
-      if (added.length === 0) return undefined;
-
-      return added.join(SEPARATOR);
+      return added.join("\n\n") || undefined;
     }
   };
 }
 
-function loadModelPromptConfig(agentDir: string): ModelPromptConfig {
+function loadModelPromptConfig(agentDir: string): { rules: ModelRule[]; warnings: string[] } {
   const warnings: string[] = [];
   let record: Record<string, unknown>;
 
@@ -126,22 +116,4 @@ function loadModelPromptConfig(agentDir: string): ModelPromptConfig {
   }
 
   return { rules, warnings };
-}
-
-function selectAppendFiles(
-  rules: readonly ModelRule[],
-  modelKey: string
-): readonly string[] | undefined {
-  for (const rule of rules) {
-    if (rule.append !== undefined && rule.pattern.test(modelKey)) return rule.append;
-  }
-
-  return undefined;
-}
-
-function readPrompt(path: string): string {
-  const text = readSettingsFile(path);
-  if (text === undefined) throw new Error();
-
-  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }

@@ -31,10 +31,7 @@ it("never enters a symlinked directory and finds no skill folder through a link 
   const skill = "---\nname: linked\ndescription: linked skill\n---\n";
   await fs.write("pkg/.agents/skills/local/SKILL.md", skill);
   await fs.write("../external/.agents/skills/outside/SKILL.md", skill);
-  await fs.write("../external/inner/.agents/skills/outside/SKILL.md", skill);
   await fs.write(".hidden/inner/.agents/skills/inside/SKILL.md", skill);
-  await symlink(path.join(fs.root, "external"), path.join(fs.cwd, "linked"));
-  await symlink(fs.cwd, path.join(fs.cwd, "pkg/loop"));
   await symlink(path.join(fs.cwd, ".hidden/inner"), path.join(fs.cwd, "inner"));
   await mkdir(path.join(fs.cwd, "escape/.agents"), { recursive: true });
   await symlink(

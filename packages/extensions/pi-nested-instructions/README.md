@@ -15,9 +15,7 @@ For example, when the model reads `packages/api/src/server.ts`, the instructions
 
 ## Usage
 
-Use the native `read`, `ls`, `grep`, `find`, and `bash` tools as usual. After each tool batch, pi-nested-instructions adds what it newly found for the next model request, from the broadest directory to the narrowest. The calls that triggered it aren't interrupted.
-
-Discovery reads only tool inputs. It never runs commands, reads tool results, or lists glob matches.
+Use the native `read`, `ls`, `grep`, `find`, and `bash` tools as usual. After each tool batch, pi-nested-instructions adds what it newly found for the next model request, from the broadest directory to the narrowest. The calls that triggered it aren't interrupted, and it never runs commands.
 
 ### Instructions
 

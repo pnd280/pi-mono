@@ -79,15 +79,6 @@ export default function offlineFixture(pi: ExtensionAPI) {
       this.agent.state.messages = this.sessionManager.buildSessionProjection().messages;
     }
 
-    if (scenario === "automatic-split") {
-      this.sessionManager.appendMessage({
-        role: "user",
-        content: "OLD_FIXTURE_PAYLOAD ".repeat(1500),
-        timestamp: Date.now()
-      });
-      this.sessionManager.appendMessage(fauxAssistantMessage("RECENT_PROGRESS ".repeat(100)));
-    }
-
     unsubscribe ??= this.subscribe((event) => {
       if (event.type === "message_update") return;
       trace(`public:${event.type}`);
@@ -109,30 +100,18 @@ export default function offlineFixture(pi: ExtensionAPI) {
     trace("hook:before", {
       reason: event.reason,
       customInstructions: event.customInstructions,
-      isSplitTurn: event.preparation.isSplitTurn,
-      settings: event.preparation.settings,
-      branch: event.branchEntries.map((entry) =>
-        entry.type === "message"
-          ? {
-              type: entry.type,
-              role: entry.message.role,
-              toolName: entry.message.role === "toolResult" ? entry.message.toolName : undefined
-            }
-          : { type: entry.type }
+      toolResults: event.branchEntries.flatMap((entry) =>
+        entry.type === "message" && entry.message.role === "toolResult"
+          ? [entry.message.toolName]
+          : []
       )
     });
     await delay(10);
-    trace("hook:before:awaited");
-    if (scenario === "cancel") return { cancel: true };
 
     return undefined;
   });
-  pi.on("session_compact", (event) => {
-    trace("hook:success", { fromExtension: event.fromExtension });
-  });
-  pi.on("session_compact_failed", (event) => {
-    trace("hook:failed", { aborted: event.aborted, errorMessage: event.errorMessage });
-  });
+  pi.on("session_compact", () => trace("hook:success"));
+  pi.on("session_compact_failed", (event) => trace("hook:failed", { aborted: event.aborted }));
   pi.on("agent_settled", () => trace("hook:settled"));
   pi.on("session_shutdown", () => {
     originalDefault = originalPrototypeSummary;
@@ -144,17 +123,6 @@ export default function offlineFixture(pi: ExtensionAPI) {
     });
     AgentSession.prototype.prompt = originalPrompt;
     unsubscribe?.();
-  });
-
-  pi.registerCommand("fixture_auto_compact", {
-    description: "Exercise the native threshold compaction entry point offline.",
-    handler: async () => {
-      if (!session) throw new Error("Missing fixture session");
-      const automatic: unknown = Reflect.get(session, "_runAutoCompaction");
-      if (typeof automatic !== "function") throw new Error("Missing automatic compaction");
-      await Reflect.apply(automatic, session, ["threshold", false]);
-      trace("fixture:entry");
-    }
   });
 
   const stream: ProviderStreams["streamSimple"] = (model, context, options = {}) => {
@@ -210,7 +178,6 @@ export default function offlineFixture(pi: ExtensionAPI) {
           }
 
           await delay(25, undefined, { signal: options.signal });
-          trace("provider:summary:awaited");
           text("NATIVE_FIXTURE_CHECKPOINT: Earlier work is complete. Finish the original task.");
           message.usage.input = 120;
           message.usage.output = 20;

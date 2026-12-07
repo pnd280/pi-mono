@@ -13,10 +13,8 @@ const sectionSchema = z
   .strictObject({ titleModel: partialSchema.optional(), autoTitle: z.boolean().optional() })
   .optional();
 
-export type TitleConfig = z.output<typeof configSchema>;
-
 export type TitleSettings = { autoTitle: boolean } & (
-  | { config: TitleConfig }
+  | { config: z.output<typeof configSchema> }
   | { problem: string }
 );
 

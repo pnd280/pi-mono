@@ -6,7 +6,7 @@ import {
 import { noticeEntry } from "pi-nested-instructions/notices";
 import { expect, it } from "vite-plus/test";
 
-import { keybindingHints, plainTheme } from "../test-fixture.ts";
+import { plainTheme, renderContext } from "../test-fixture.ts";
 import { createNoticeRenderer } from "./notice.ts";
 import { createSubagentResultRenderer } from "./subagent-result.ts";
 
@@ -67,7 +67,7 @@ it("preserves borrowed instruction notices through expansion, clicks, and redraw
   const before = structuredClone(message);
 
   for (const expanded of [false, true, false]) {
-    const component = render(message, { expanded, outputPad: 1, ...keybindingHints }, plainTheme);
+    const component = render(message, renderContext({ expanded }), plainTheme);
 
     for (const width of [80, 10]) {
       component.render(width);

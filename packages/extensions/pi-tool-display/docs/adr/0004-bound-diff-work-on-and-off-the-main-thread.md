@@ -12,14 +12,9 @@ Large or pathological sources can stall Pi's terminal. Independently loaded exte
 
 ### Shared patch worker
 
-These rules govern [processor.ts](../../src/bounded-diff/processor.ts).
-
-- `PatchProcessor` serialises bounded patch work across all consumers, including independently loaded extensions, by storing one shared instance on `globalThis` under `Symbol.for("pi-mono.bounded-diff")` in `processPatch`.
+- `PatchProcessor` in [processor.ts](../../src/bounded-diff/processor.ts) serialises bounded patch work across all consumers, including independently loaded extensions, by storing one shared instance on `globalThis` under `Symbol.for("pi-mono.bounded-diff")` in `processPatch`.
 
 ### Inline comparison in diff panels
 
-These rules govern [diff-view/index.ts](../../src/rendering/diff-view/index.ts).
-
-- `INLINE_DIFF_WORK_LIMIT` budgets 250,000 estimated work units for inline comparisons in a panel.
-- Before calling `fast-diff` for a pair, the renderer estimates its comparison cost and skips the pair if its estimate exceeds the remaining budget.
+- Before calling `fast-diff` for a pair, the renderer in [diff-view/index.ts](../../src/rendering/diff-view/index.ts) estimates its comparison cost and skips the pair if the estimate exceeds what remains of the panel's `INLINE_DIFF_WORK_LIMIT` of 250,000 estimated work units, because panels render again on every terminal width change and unbounded synchronous comparison can stall the terminal.
 - Before calling `fast-diff`, `lineChanges` uses `.toWellFormed()` to replace each lone surrogate with `\uFFFD`, because `fast-diff` recurses without end on lone surrogates and a single UTF-16 replacement code unit preserves all character offsets.

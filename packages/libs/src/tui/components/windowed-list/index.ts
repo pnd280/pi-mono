@@ -1,9 +1,9 @@
+import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
   SelectList,
   truncateToWidth,
   type SelectItem,
-  type SelectListLayoutOptions,
-  type SelectListTheme
+  type SelectListLayoutOptions
 } from "@earendil-works/pi-tui";
 
 export type WindowedListOptions<Item> = {
@@ -11,7 +11,8 @@ export type WindowedListOptions<Item> = {
   selectedIndex: number;
   maxRows: number;
   width: number;
-  theme: SelectListTheme;
+  theme: Pick<Theme, "fg">;
+  chrome: "dim" | "muted";
   format(
     this: void,
     items: readonly Item[]
@@ -23,13 +24,20 @@ export function renderWindowedList<Item>(options: WindowedListOptions<Item>): {
   start: number;
   count: number;
 } {
-  const { items, selectedIndex, maxRows, width, theme, format } = options;
+  const { items, selectedIndex, maxRows, width, theme, chrome, format } = options;
   const count = Math.min(items.length, maxRows);
   if (!count || width < 1) return { lines: [], start: 0, count: 0 };
   const selected = Math.max(0, Math.min(items.length - 1, selectedIndex));
   const start = Math.max(0, Math.min(selected - Math.floor(count / 2), items.length - count));
   const formatted = format(items.slice(start, start + count));
-  const list = new SelectList(formatted.items, count, theme, {
+  const listTheme = {
+    selectedPrefix: (text: string) => theme.fg("accent", text),
+    selectedText: (text: string) => theme.fg("accent", text),
+    description: (text: string) => theme.fg("muted", text),
+    scrollInfo: (text: string) => theme.fg(chrome, text),
+    noMatch: (text: string) => theme.fg(chrome, text)
+  };
+  const list = new SelectList(formatted.items, count, listTheme, {
     truncatePrimary: ({ text, maxWidth }) => truncateToWidth(text, maxWidth),
     ...formatted.layout
   });

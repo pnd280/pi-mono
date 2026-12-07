@@ -40,17 +40,10 @@ process.exitCode = await runTerminalLauncher({
     return createPiLaunch({
       directory,
       args: [
-        "--offline",
-        "--no-extensions",
-        "--no-skills",
-        "--no-context-files",
-        "--no-themes",
-        "--approve",
-        "--no-session",
-        "--provider",
-        "working-message-fixture",
-        "--model",
-        "offline",
+        ..."--offline --no-extensions --no-skills --no-context-files --no-themes --approve".split(
+          " "
+        ),
+        ..."--no-session --provider working-message-fixture --model offline".split(" "),
         "--no-builtin-tools",
         "-e",
         fileURLToPath(new URL("../index.ts", import.meta.url)),

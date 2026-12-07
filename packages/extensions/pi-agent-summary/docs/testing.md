@@ -6,11 +6,9 @@ This package tests what saved [run summaries](../GLOSSARY.md) contain, when they
 
 ## Must not regress
 
-The e2e [lifecycle scenario](../src/lifecycle.test.ts) drives retried runs, reloads, and shutdown through a real offline host. In Pi 1.5.2 to 1.8.0, reload and session replacement shut down the old extension instance and start a new one, so the scenario resets the session with reload. A second e2e scenario in the same file saves a summary from an SDK session bound in RPC mode.
+The e2e [lifecycle scenario](../src/lifecycle.test.ts) drives retried runs, reloads, and shutdown through a real offline host. In Pi 1.5.2 to 1.8.0, reload and session replacement shut down the old extension instance and start a new one, so the scenario resets the session with reload. Following Pi's [lifecycle contracts](pi-compatibility.md#lifecycle), it reloads only after a run settles, and its last step disposes the [shared host fixture](../../../libs/src/validation/interactive-host/index.ts) during a run, as a quit does. Another scenario in the same file saves a summary from a session bound in RPC mode.
 
-Following Pi's [lifecycle contracts](pi-compatibility.md#lifecycle), the scenario reloads only after a run settles, and its last step disposes the [shared host fixture](../../../libs/src/validation/interactive-host/index.ts) during a run, as a quit does.
-
-The [lifecycle fixture](../src/test-fixture.ts) delivers synthetic reset and shutdown events during an active run to cover cases that the [host lifecycle](pi-compatibility.md#lifecycle) prevents the end-to-end scenario from producing on demand. These two cases are an exception to the e2e layer: only they cover the session-reset clause of run isolation and the session-reset and shutdown clauses of stopping the timer.
+The [host lifecycle](pi-compatibility.md#lifecycle) prevents a session reset or shutdown during an active run on demand, so the last scenario in that file emits these events through the host's extension runner. Only it covers the session-reset clause of run isolation and the session-reset and shutdown clauses of stopping the timer.
 
 - **High, e2e:** Appending a summary with `appendEntry` leaves the model's session context unchanged.
 - **High, e2e:** A started run appends exactly one summary at `agent_settled`.

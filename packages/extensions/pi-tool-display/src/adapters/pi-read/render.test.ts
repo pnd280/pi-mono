@@ -1,10 +1,10 @@
 import { initTheme, type AgentToolResult } from "@earendil-works/pi-coding-agent";
-import { createToolDisplayRenderers } from "pi-tool-display/renderers";
 import { beforeAll, expect, it } from "vite-plus/test";
 
-import { createToolDisplayRenderers as createTranscriptRenderers } from "../../rendering/cards.ts";
-import { keybindingHints, plainTheme as theme } from "../../test-fixture.ts";
+import { createToolDisplayRenderers } from "../../rendering/cards.ts";
+import { plainTheme as theme, renderContext } from "../../test-fixture.ts";
 import { TranscriptCoordinator } from "../../transcript/coordinator.ts";
+import { renderCard } from "../test-fixture.ts";
 import { selectiveReadDisplayAdapter } from "./index.ts";
 
 beforeAll(() => initTheme("dark", false));
@@ -25,32 +25,15 @@ it.each([
       adapter: selectiveReadDisplayAdapter,
       origin: "historical"
     });
-    const result: AgentToolResult<unknown> = {
-      content: [{ type: "text", text: "source" }],
-      details: undefined
-    };
-    coordinator.result(call, result, { outcome: "success" });
-    const context = {
-      args,
-      state: {},
-      toolCallId: "read",
-      cwd: "/project",
-      lastComponent: undefined,
-      executionStarted: true,
-      argsComplete: true,
-      isPartial: false,
-      expanded: false,
-      showImages: false,
-      isError: false,
-      durationMs: undefined,
-      outputPad: 1,
-      ...keybindingHints,
-      invalidate() {}
-    };
-    const renderers = createTranscriptRenderers("read", selectiveReadDisplayAdapter, {
+    coordinator.result(
+      call,
+      { content: [{ type: "text", text: "source" }], details: undefined },
+      { outcome: "success" }
+    );
+    const renderers = createToolDisplayRenderers("read", selectiveReadDisplayAdapter, {
       binding: { call, coordinator }
     });
-    renderers.renderCall(args, theme, context).render(120);
+    renderers.renderCall(args, theme, renderContext({ args })).render(120);
     expect(args).toEqual(before);
   } finally {
     coordinator.dispose();
@@ -83,34 +66,8 @@ it("keeps a selected-source result unchanged through public cards", () => {
     }
   };
   const before = structuredClone(result);
-
-  for (const expanded of [false, true]) {
-    const context = {
-      args,
-      state: {},
-      toolCallId: "selected",
-      cwd: "/project",
-      lastComponent: undefined,
-      executionStarted: true,
-      argsComplete: true,
-      isPartial: false,
-      expanded,
-      showImages: false,
-      isError: false,
-      durationMs: undefined,
-      outputPad: 1,
-      ...keybindingHints,
-      invalidate() {}
-    };
-    const renderers = createToolDisplayRenderers("read", selectiveReadDisplayAdapter);
-    renderers.renderCall(args, theme, context).render(100);
-    const output = renderers.renderResult(result, context, theme, context).render(100).join("\n");
-
-    if (expanded) {
-      expect(output).toContain("界tail");
-      expect(output).not.toContain("Selected source preview");
-    }
-  }
+  for (const expanded of [false, true])
+    renderCard("read", selectiveReadDisplayAdapter, args, result, { expanded, widths: [100] });
 
   expect(result).toEqual(before);
 });

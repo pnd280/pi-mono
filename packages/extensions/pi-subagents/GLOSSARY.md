@@ -34,11 +34,9 @@ _Avoid_: subtask, grandchild for any depth
 
 **Task tree**:
 A supervisor's direct tasks and their descendants, each below the task whose child launched it. See [runs and entries](docs/history.md#runs-and-entries) for where the tree comes from.
-_Avoid_: task list, hierarchy
 
 **Capacity slot**:
 One place in the whole live task tree. See [configuration](README.md#configuration), and [immediate stop](docs/shutdown.md#immediate-stop) for when a run releases its slot.
-_Avoid_: permit, token
 
 **Job**:
 A shell command that a supervisor runs in the background with the `job` tool. A job has no child and no capacity slot. See [background jobs](docs/jobs.md).
@@ -46,7 +44,6 @@ _Avoid_: background bash, background task
 
 **Promotion**:
 Moving foreground work to the background, so that its call returns while the run continues. See [commands](docs/commands.md).
-_Avoid_: backgrounding, detach
 
 **Session binding**:
 A supervisor's tasks, jobs, result delivery, and views for one session and selected ancestry. See [branch changes](docs/history.md#branch-changes) for what a session change stops.
@@ -60,11 +57,9 @@ _Avoid_: checkpoint, child session copy
 
 **Marker**:
 The entry that a child writes at the start of each run in the child file. A run's entries are the entries under its marker. See [side effects](README.md#side-effects).
-_Avoid_: run header
 
 **Selected ancestry**:
 The supervisor's path from its session root to its current leaf. See [runs and entries](docs/history.md#runs-and-entries).
-_Avoid_: branch history, timeline
 
 **Writer lease**:
 The claim that lets only one process write a child file. See [writer lease](docs/history.md#writer-lease).
@@ -78,7 +73,6 @@ _Avoid_: completion, notification
 
 **Result source**:
 The part of the task or job registry that gives its background results to delivery. It also tells whether its unfinished work holds the supervisor's run. See [ADR 0001](docs/adr/0001-hold-run-for-background-results.md).
-_Avoid_: result emitter, completion events
 
 **Run usage**:
 The measured usage of one run, which the supervisor adds to its session totals when the run ends. See [usage accounting](docs/background-results.md#usage-accounting).

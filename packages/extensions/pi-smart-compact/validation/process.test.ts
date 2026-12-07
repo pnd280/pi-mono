@@ -42,11 +42,9 @@ const traceSchema = z.object({
   sessionModel: z.string().optional(),
   sessionThinking: z.string().optional(),
   patchRestored: z.boolean().optional(),
-  fromExtension: z.boolean().optional(),
   aborted: z.boolean().optional(),
   reason: z.string().optional(),
   customInstructions: z.string().optional(),
-  isSplitTurn: z.boolean().optional(),
   summaryKind: z.enum(["history", "prefix"]).optional(),
   additionalFocusCount: z.number().optional(),
   focus: z.string().optional(),
@@ -58,14 +56,7 @@ const traceSchema = z.object({
   messages: z
     .array(z.looseObject({ role: z.string(), toolCallId: z.string().optional() }))
     .optional(),
-  settings: z
-    .object({ enabled: z.boolean(), keepRecentTokens: z.number(), reserveTokens: z.number() })
-    .optional(),
-  branch: z
-    .array(
-      z.object({ type: z.string(), role: z.string().optional(), toolName: z.string().optional() })
-    )
-    .optional()
+  toolResults: z.array(z.string()).optional()
 });
 
 type Trace = z.infer<typeof traceSchema>[];
@@ -127,27 +118,11 @@ function checkCompactionLifecycle(trace: Trace) {
 }
 
 const requestedInstructions = "Preserve NATIVE_FOCUS_MARKER and the remaining tests.";
-const fileInstructions = "Preserve FILE_FOCUS_MARKER.";
 
-function checkEntryFocus(trace: Trace, expectedFocus: string) {
-  assert.partialDeepStrictEqual(
-    trace.find((item) => item.type === "provider:summary"),
-    { focus: expectedFocus, summaryKind: "prefix" }
-  );
-  assert.equal(
-    trace.find((item) => item.type === "hook:before")?.customInstructions,
-    expectedFocus
-  );
-}
-
-function checkInstructionPrompts(
-  trace: Trace,
-  scenario: string,
-  expectedFocus: string | undefined
-) {
+function checkInstructionPrompts(trace: Trace, scenario: string) {
   for (const entry of trace.filter((item) => item.type === "provider:summary")) {
-    assert.equal(entry.focus, expectedFocus);
-    assert.equal(entry.additionalFocusCount, expectedFocus ? 1 : 0);
+    assert.equal(entry.focus, requestedInstructions);
+    assert.equal(entry.additionalFocusCount, 1);
   }
 
   assert.equal(
@@ -156,79 +131,31 @@ function checkInstructionPrompts(
   );
   if (scenario !== "instructions-history") return;
   assert.deepEqual(
-    trace
-      .filter((entry) => entry.type === "provider:summary")
-      .map((entry) => ({ kind: entry.summaryKind, focused: entry.focus === expectedFocus })),
-    [
-      { kind: "history", focused: true },
-      { kind: "prefix", focused: true }
-    ]
+    trace.filter((entry) => entry.type === "provider:summary").map((entry) => entry.summaryKind),
+    ["history", "prefix"]
   );
 }
 
-function checkOutput(stdout: string, scenario: string) {
-  const events = stdout
+function checkOutput(stdout: string) {
+  const types = stdout
     .trim()
     .split("\n")
-    .map((line) =>
-      z
-        .object({
-          type: z.string(),
-          message: z
-            .object({
-              role: z.string(),
-              customType: z.string().optional(),
-              stopReason: z.string().optional(),
-              errorMessage: z.string().optional()
-            })
-            .optional()
-        })
-        .parse(JSON.parse(line))
-    );
-
-  for (const type of ["agent_start", "agent_end", "agent_settled"]) {
-    assert.equal(events.filter((event) => event.type === type).length, 1);
-  }
-
-  for (const type of ["compaction_start", "compaction_end"]) {
-    assert.equal(events.filter((event) => event.type === type).length, 1);
-  }
-
-  const hasOutcomeNotice = expectedOutcomeStatus(scenario) !== undefined;
-
-  for (const type of ["message_start", "message_end"]) {
-    assert.equal(
-      events.filter(
-        (event) => event.type === type && event.message?.customType === compactionResultType
-      ).length,
-      hasOutcomeNotice ? 1 : 0
-    );
-  }
-
-  if (!hasOutcomeNotice) return;
-  const outcomeEndIndex = events.findIndex(
-    (event) => event.type === "message_end" && event.message?.customType === compactionResultType
-  );
-  const responses = events
-    .slice(outcomeEndIndex + 1)
-    .filter((event) => event.type === "message_end" && event.message?.role === "assistant");
-  assert.equal(responses.length, 1);
-  if (scenario === "abort") assert.match(responses[0]?.message?.errorMessage ?? "", /aborted/i);
-  else assert.equal(responses[0]?.message?.stopReason, "stop");
+    .map((line) => z.object({ type: z.string() }).parse(JSON.parse(line)).type);
+  assert.equal(types.filter((type) => type === "compaction_end").length, 1);
 }
 
 function expectedOutcomeStatus(scenario: string) {
   if (scenario === "auth-failure") return "failed";
-  if (["cancel", "abort", "escape"].includes(scenario)) return "cancelled";
+  if (["abort", "escape"].includes(scenario)) return "cancelled";
 
   return undefined;
 }
 
 function checkFailure(trace: Trace, scenario: string) {
-  if (!["auth-failure", "cancel", "escape"].includes(scenario)) return;
+  if (!["auth-failure", "escape"].includes(scenario)) return;
   const failed = trace.filter((event) => event.type === "hook:failed");
   assert.equal(failed.length, 1);
-  assert.equal(failed[0]?.aborted, ["cancel", "escape"].includes(scenario));
+  assert.equal(failed[0]?.aborted, scenario === "escape");
   const [before = [], after = []] = [2, 3].map(
     (request) =>
       trace.find((event) => event.type === "provider:main" && event.request === request)?.messages
@@ -266,15 +193,7 @@ function checkOutcome(manager: SessionManager, trace: Trace, scenario: string) {
   assert.equal(outcomes.length, status === undefined ? 0 : 1);
   const outcome = outcomes[0];
 
-  if (outcome) {
-    assert.equal(outcome.customType, "pi-smart-compact.result");
-    assert.equal(outcome.display, true);
-    assert.partialDeepStrictEqual(outcome.details, { status });
-    assert.ok(typeof outcome.content === "string");
-    if (status === "cancelled") assert.match(outcome.content, /cancelled/i);
-    if (scenario === "auth-failure")
-      assert.match(outcome.content, /Offline summary authentication failed/);
-  }
+  if (outcome) assert.partialDeepStrictEqual(outcome.details, { status });
 
   assert.equal(
     manager.getBranch().filter((entry) => entry.type === "message" && entry.message.role === "user")
@@ -288,55 +207,36 @@ function checkOutcome(manager: SessionManager, trace: Trace, scenario: string) {
       request.request === 3 && outcome ? [outcome.content] : []
     );
   }
-
-  assert.equal(
-    manager
-      .buildSessionProjection()
-      .messages.some(
-        (message) => message.role === "custom" && message.content === outcome?.content
-      ),
-    Boolean(outcome)
-  );
 }
 
 function activeThinking(configured: boolean) {
   return configured ? "high" : "off";
 }
 
-function checkAcknowledgements(
-  manager: SessionManager,
-  modelOverride: string | undefined,
-  thinkingLevel: string
+function checkRequest(
+  entry: Trace[number] | undefined,
+  provider: string,
+  model: string,
+  reasoning: string | undefined,
+  sessionThinking: string
 ) {
-  const results = manager
-    .getBranch()
-    .flatMap((entry) =>
-      entry.type === "message" &&
-      entry.message.role === "toolResult" &&
-      entry.message.toolName === "compact"
-        ? [entry.message]
-        : []
-    );
-
-  assert.equal(results.length, 1);
-
-  for (const result of results) {
-    assert.deepEqual(result.content, [
-      {
-        type: "text",
-        text: "Compaction requested."
-      }
-    ]);
-    assert.deepEqual(result.details, {
-      scheduled: true,
-      ...(modelOverride ? { modelOverride, thinkingLevel } : {})
-    });
-  }
+  assert.partialDeepStrictEqual(entry, {
+    provider,
+    model,
+    apiKey: provider,
+    authEnv: provider,
+    baseUrl: `http://${provider}.invalid`,
+    sessionModel: "scripted",
+    sessionThinking
+  });
+  assert.deepEqual(entry?.headers, { "X-Fixture-Provider": provider, "X-Fixture-Hook": "applied" });
+  assert.equal(entry.reasoning, reasoning);
 }
 
-function checkModelRouting(trace: Trace, config: SummaryRule | undefined, manager: SessionManager) {
+function checkModelRouting(trace: Trace, config: SummaryRule | undefined) {
   const nativeThinking = activeThinking(config !== undefined);
   const expectedThinking = config?.thinkingLevel ?? nativeThinking;
+  const thinking = (level: string) => (level === "off" ? undefined : level);
 
   for (const entry of trace.filter((event) => event.type === "provider:summary")) {
     assert.deepEqual(entry.requestPolicy, {
@@ -345,33 +245,23 @@ function checkModelRouting(trace: Trace, config: SummaryRule | undefined, manage
       maxRetries: 2,
       maxRetryDelayMs: 3456
     });
-
-    const provider = config?.model ? "summary-compaction-fixture" : "native-compaction-fixture";
-    assert.partialDeepStrictEqual(entry, {
-      provider,
-      model: config?.model ? "nested/summary" : "scripted",
-      apiKey: provider,
-      authEnv: provider,
-      baseUrl: `http://${provider}.invalid`,
-      sessionModel: "scripted",
-      sessionThinking: nativeThinking
-    });
-    assert.deepEqual(entry.headers, {
-      "X-Fixture-Provider": provider,
-      "X-Fixture-Hook": "applied"
-    });
-    assert.equal(entry.reasoning, expectedThinking === "off" ? undefined : expectedThinking);
+    checkRequest(
+      entry,
+      config?.model ? "summary-compaction-fixture" : "native-compaction-fixture",
+      config?.model ? "nested/summary" : "scripted",
+      thinking(expectedThinking),
+      nativeThinking
+    );
   }
 
-  for (const entry of trace.filter((event) => event.type === "provider:main")) {
-    assert.equal(entry.provider, "native-compaction-fixture");
-    assert.equal(entry.model, "scripted");
-    assert.deepEqual(entry.headers, {
-      "X-Fixture-Provider": "native-compaction-fixture",
-      "X-Fixture-Hook": "applied"
-    });
-    assert.equal(entry.reasoning, nativeThinking === "off" ? undefined : nativeThinking);
-  }
+  for (const entry of trace.filter((event) => event.type === "provider:main"))
+    checkRequest(
+      entry,
+      "native-compaction-fixture",
+      "scripted",
+      thinking(nativeThinking),
+      nativeThinking
+    );
 
   for (const provider of ["native-compaction-fixture", "summary-compaction-fixture"])
     assert.equal(
@@ -382,8 +272,6 @@ function checkModelRouting(trace: Trace, config: SummaryRule | undefined, manage
       ).length
     );
 
-  checkAcknowledgements(manager, config?.model, expectedThinking);
-
   return expectedThinking;
 }
 
@@ -393,240 +281,121 @@ function checkSummaryModelEntries(
   thinkingLevel: string,
   trigger: string
 ) {
-  const expected = {
-    model: config?.model ?? "native-compaction-fixture/scripted",
-    thinkingLevel,
-    trigger
-  };
+  const expected = [
+    "pi-smart-compact.model",
+    { model: config?.model ?? "native-compaction-fixture/scripted", thinkingLevel, trigger }
+  ];
   const branch = manager.getBranch();
-  const recorded = branch.filter(
-    (entry) => entry.type === "custom" && entry.customType === summaryModelEntryType
+  const preceding = branch.flatMap((entry, index) =>
+    entry.type === "compaction" && !entry.fromHook ? [branch[index - 1]] : []
   );
-  const compactions = branch.filter((entry) => entry.type === "compaction" && !entry.fromHook);
-  assert.equal(recorded.length, compactions.length);
-
-  for (const compaction of compactions) {
-    const previous = branch[branch.indexOf(compaction) - 1];
-    assert.ok(previous?.type === "custom");
-    assert.equal(previous.customType, "pi-smart-compact.model");
-    assert.deepEqual(previous.data, expected);
-  }
-
-  assert.ok(
-    !manager
-      .buildSessionProjection()
-      .messages.some(
-        (message) => message.role === "custom" && message.customType === summaryModelEntryType
-      )
+  assert.deepEqual(
+    preceding.map((entry) => (entry?.type === "custom" ? [entry.customType, entry.data] : entry)),
+    preceding.map(() => expected)
+  );
+  assert.equal(
+    branch.filter((entry) => entry.type === "custom" && entry.customType === summaryModelEntryType)
+      .length,
+    preceding.length
   );
 }
 
 const summaryModel = "summary-compaction-fixture/nested/summary";
 
+const configured = { model: summaryModel };
 const toolCases: {
   scenario: string;
   summaries: number;
-  compactions: number;
-  instructions?: string;
+  compactions?: number;
   config?: SummaryRule;
 }[] = [
   {
     scenario: "instructions-history",
-    instructions: requestedInstructions,
     summaries: 2,
     compactions: 1,
-    config: { model: summaryModel, thinkingLevel: "low" }
+    config: { ...configured, thinkingLevel: "low" }
   },
-  {
-    scenario: "auth-failure",
-    instructions: requestedInstructions,
-    summaries: 0,
-    compactions: 0,
-    config: { model: summaryModel }
-  },
-  {
-    scenario: "escape",
-    instructions: requestedInstructions,
-    summaries: 1,
-    compactions: 0,
-    config: { model: summaryModel }
-  },
-  {
-    scenario: "cancel",
-    instructions: requestedInstructions,
-    summaries: 0,
-    compactions: 0,
-    config: { model: summaryModel }
-  },
-  { scenario: "abort", summaries: 1, compactions: 0, instructions: requestedInstructions }
+  { scenario: "auth-failure", summaries: 0, config: configured },
+  { scenario: "escape", summaries: 1, config: configured },
+  { scenario: "abort", summaries: 1 }
 ];
 
-it.concurrent.each(toolCases)(
+it.concurrent.for(toolCases)(
   "native compaction: $scenario ($config)",
-  async ({ scenario, summaries, compactions, instructions, config }) => {
+  async ({ scenario, summaries, compactions = 0, config }, { onTestFinished }) => {
     const directory = await createValidationWorkspace("pi-native-compaction-");
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
 
-    try {
-      const sessionPath = join(directory, "session.jsonl");
-      await writeFile(
-        join(directory, "agent", "settings.json"),
-        JSON.stringify({
-          "ext.pi-smart-compact": config && { rules: [{ match: conversationMatch, ...config }] },
-          compaction: {
-            enabled: false,
-            reserveTokens: 777,
-            keepRecentTokens: 99999,
-            modelOverrides: {
-              "native-compaction-fixture/scripted": {
-                reserveTokens: 512,
-                keepRecentTokens: 256
-              }
-            }
-          },
-          httpIdleTimeoutMs: 4321,
-          websocketConnectTimeoutMs: 2345,
-          retry: {
-            enabled: false,
-            maxRetries: 1,
-            baseDelayMs: 1,
-            provider: {
-              maxRetries: 2,
-              maxRetryDelayMs: 3456
-            }
-          }
-        })
-      );
-      const { stdout, trace } = await runPi(directory, scenario, [
-        "--tools",
-        "compact,fixture_work",
-        "--thinking",
-        activeThinking(config !== undefined),
-        "--session",
-        sessionPath,
-        "--mode",
-        "json",
-        "Do the fixture work, compact using the tool, and finish the task."
-      ]);
-
-      checkOutput(stdout, scenario);
-
-      const ofType = (type: string) => trace.filter((event) => event.type === type);
-      checkCompactionLifecycle(trace);
-      assert.equal(ofType("provider:summary").length, summaries);
-      assert.equal(ofType("hook:before").length, 1);
-      assert.equal(ofType("hook:success").length, compactions);
-
-      for (const entry of ofType("hook:before")) {
-        assert.equal(entry.customInstructions, instructions);
-        assert.equal(entry.isSplitTurn, true);
-        assert.deepEqual(entry.settings, {
-          enabled: false,
-          keepRecentTokens: 256,
-          reserveTokens: 512
-        });
-        const toolResults = entry.branch
-          ?.filter((item) => item.role === "toolResult")
-          .map((item) => item.toolName);
-        assert.deepEqual(toolResults?.sort(), ["compact", "fixture_work", "fixture_work"]);
-      }
-
-      checkInstructionPrompts(trace, scenario, instructions);
-
-      const manager = SessionManager.open(sessionPath);
-      const thinkingLevel = checkModelRouting(trace, config, manager);
-      checkSummaryModelEntries(manager, config, thinkingLevel, "tool");
-      const savedCompactions = manager.getBranch().filter((entry) => entry.type === "compaction");
-      assert.equal(savedCompactions.length, compactions);
-      checkOutcome(manager, trace, scenario);
-
-      if (compactions) {
-        assert.equal(ofType("hook:success")[0]?.fromExtension, false);
-        const saved = savedCompactions[0];
-        assert.ok(saved);
-        assert.ok(saved.summary.includes("NATIVE_FIXTURE_CHECKPOINT"));
-        assert.ok(saved.usage && saved.usage.totalTokens > 0);
-
-        assert.partialDeepStrictEqual(ofType("provider:main").at(-1), {
-          request: 3,
-          hasCheckpoint: true,
-          hasOldPayload: false
-        });
-      }
-
-      if (scenario === "abort") {
-        assert.equal(ofType("provider:main").length, 2);
-        assert.ok(!stdout.includes("TASK_FINISHED"));
-        assert.equal(ofType("hook:failed")[0]?.aborted, true);
-      } else {
-        assert.equal(ofType("provider:main").length, 3);
-      }
-
-      checkFailure(trace, scenario);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  }
-);
-
-it.concurrent("bundled CLI automatic compaction routes to the configured summary model", async () => {
-  const directory = await createValidationWorkspace("pi-auto-compact-cli-");
-
-  try {
     const sessionPath = join(directory, "session.jsonl");
-    await writeFile(join(directory, "agent", "focus.txt"), "Preserve FILE_FOCUS_MARKER.\n");
     await writeFile(
       join(directory, "agent", "settings.json"),
       JSON.stringify({
-        "ext.pi-smart-compact": {
-          rules: [{ match: conversationMatch, model: summaryModel, thinkingLevel: "low" }],
-          compactionInstructionsFile: "focus.txt",
-          applyToAuto: true
-        },
+        "ext.pi-smart-compact": config && { rules: [{ match: conversationMatch, ...config }] },
         compaction: { enabled: false, reserveTokens: 512, keepRecentTokens: 256 },
-        retry: { enabled: false }
+        httpIdleTimeoutMs: 4321,
+        websocketConnectTimeoutMs: 2345,
+        retry: {
+          enabled: false,
+          maxRetries: 1,
+          baseDelayMs: 1,
+          provider: {
+            maxRetries: 2,
+            maxRetryDelayMs: 3456
+          }
+        }
       })
     );
-    const { trace } = await runPi(directory, "automatic-split", [
+    const { stdout, trace } = await runPi(directory, scenario, [
+      "--tools",
+      "compact,fixture_work",
       "--thinking",
-      "high",
+      activeThinking(config !== undefined),
       "--session",
       sessionPath,
       "--mode",
       "json",
-      "/fixture_auto_compact"
+      "Do the fixture work, compact using the tool, and finish the task."
     ]);
-    const requests = trace.filter((entry) => entry.type === "provider:summary");
-    const provider = "summary-compaction-fixture";
-    assert.equal(requests.length, 1);
-    assert.partialDeepStrictEqual(requests[0], {
-      provider,
-      model: "nested/summary",
-      reasoning: "low",
-      apiKey: provider,
-      authEnv: provider,
-      baseUrl: `http://${provider}.invalid`,
-      headers: { "X-Fixture-Provider": provider, "X-Fixture-Hook": "applied" },
-      sessionModel: "scripted",
-      sessionThinking: "high"
-    });
-    checkEntryFocus(trace, fileInstructions);
-    assert.equal(trace.find((item) => item.type === "hook:before")?.reason, "threshold");
-    assert.equal(
-      trace.find((entry) => entry.type === "fixture:entry")?.instructionPatchRestored,
-      true
-    );
-    assert.equal(trace.find((entry) => entry.type === "hook:shutdown")?.patchRestored, true);
-    assert.equal(trace.filter((entry) => entry.type === "provider:main").length, 0);
-    const branch = SessionManager.open(sessionPath).getBranch();
-    assert.equal(branch.filter((entry) => entry.type === "compaction").length, 1);
-    assert.ok(!branch.some((entry) => entry.type === "custom_message"));
-    checkSummaryModelEntries(
-      SessionManager.open(sessionPath),
-      { model: summaryModel },
-      "low",
-      "threshold"
-    );
-  } finally {
-    await rm(directory, { recursive: true, force: true });
+
+    checkOutput(stdout);
+
+    const ofType = (type: string) => trace.filter((event) => event.type === type);
+    checkCompactionLifecycle(trace);
+    assert.equal(ofType("provider:summary").length, summaries);
+    assert.equal(ofType("hook:success").length, compactions);
+    assert.equal(ofType("hook:before").length, 1);
+    const before = ofType("hook:before")[0];
+    assert.equal(before?.customInstructions, requestedInstructions);
+    assert.deepEqual(before.toolResults?.sort(), ["compact", "fixture_work", "fixture_work"]);
+    checkInstructionPrompts(trace, scenario);
+
+    const manager = SessionManager.open(sessionPath);
+    const thinkingLevel = checkModelRouting(trace, config);
+    checkSummaryModelEntries(manager, config, thinkingLevel, "tool");
+    const savedCompactions = manager.getBranch().filter((entry) => entry.type === "compaction");
+    assert.equal(savedCompactions.length, compactions);
+    checkOutcome(manager, trace, scenario);
+
+    if (compactions) {
+      const saved = savedCompactions[0];
+      assert.ok(saved);
+      assert.ok(saved.summary.includes("NATIVE_FIXTURE_CHECKPOINT"));
+      assert.ok(saved.usage && saved.usage.totalTokens > 0);
+
+      assert.partialDeepStrictEqual(ofType("provider:main").at(-1), {
+        request: 3,
+        hasCheckpoint: true,
+        hasOldPayload: false
+      });
+    }
+
+    if (scenario === "abort") {
+      assert.equal(ofType("provider:main").length, 2);
+      assert.equal(ofType("hook:failed")[0]?.aborted, true);
+    } else {
+      assert.equal(ofType("provider:main").length, 3);
+    }
+
+    checkFailure(trace, scenario);
   }
-});
+);

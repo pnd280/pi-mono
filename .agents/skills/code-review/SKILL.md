@@ -35,27 +35,25 @@ When an audit has no relevant surfaces or files in scope, record why it is not a
 
 ## Audit phase
 
-Run the six audits in order over the frozen scope, keeping probes and notes in disposable copies or `.tmp/`. Read each audit skill and its applicable references, run its audit steps, and record each finding in one shared findings list with its audit, classification, `path:line` references, evidence, and the fields that its skill requires.
+Run the six audits in order over the frozen scope, keeping probes and notes in disposable copies or `.tmp/` so that the working tree still matches the initial Git state. Read each audit skill and its applicable references, run its audit steps, and record each finding in one shared findings list with its audit, classification, `path:line` references, evidence, and the fields that its skill requires.
 
-Then reconcile the findings list:
+Then give every audit a status, and reconcile the findings list:
 
 - Merge findings that share a root cause, and keep the evidence from each audit.
 - Combine conflicting findings on the same code, such as an extraction and a rename, into one planned change.
 - Give each finding a planned action: revise, keep with a reason, decision needed, or unresolved for missing evidence.
 
-The Audit phase is complete when every audit has a status, every finding has a planned action, and the working tree matches the initial Git state. Under audit-only instructions, go to [Finish](#finish).
+Under audit-only instructions, go to [Finish](#finish).
 
 ## Revise phase
 
-Apply the planned revisions in audit order, so that style, test, and documentation revisions apply to the code that earlier revisions produce. Use each audit's revise steps.
+Apply the planned revisions in audit order, so that style, test, and documentation revisions apply to the code that earlier revisions produce. Use each audit's revise steps, and give every finding an outcome: applied, kept with a reason, or unresolved.
 
 - Before each revision, check its finding against the current code. An earlier revision can resolve or change it.
 - Hold code that the revisions add or change to the same audit criteria. Record a new finding for each problem that a revision introduces, and fix it.
-- Run relevant checks after each revision instead of only at the end. Fix regressions that your changes cause, and keep baseline failures explicit.
+- Run relevant checks after each revision instead of only at the end. Fix regressions that your changes cause until the relevant checks pass apart from baseline failures, and keep baseline failures explicit.
 - Change the planned action to keep with a reason when the evidence supports keeping the code.
 - Ask only when a material ambiguity, contract change, architectural redesign, or scope expansion requires a decision. Continue independent authorised work.
-
-The Revise phase is complete when every finding has an outcome (applied, kept with a reason, or unresolved), and the relevant checks pass apart from baseline failures.
 
 ## Finish
 

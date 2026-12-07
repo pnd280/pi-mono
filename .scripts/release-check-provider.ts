@@ -68,9 +68,8 @@ async function probeWorkers(tree: string): Promise<string> {
       });
     })
   ]);
-  const messages = failures.filter((failure) => failure !== undefined);
 
-  return messages.length > 0 ? messages.join("\n") : "ok";
+  return failures.filter((failure) => failure !== undefined).join("\n") || "ok";
 }
 
 export default function releaseCheckProvider(pi: ExtensionAPI) {

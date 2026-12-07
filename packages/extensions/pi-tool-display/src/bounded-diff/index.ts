@@ -31,28 +31,10 @@ export type BoundedPatchResult =
 export async function createBoundedPatch(
   options: BoundedPatchOptions
 ): Promise<BoundedPatchResult> {
-  const {
-    before,
-    after,
-    path,
-    maxSourceBytes,
-    maxPatchBytes,
-    maxEditLength,
-    contextLines,
-    timeoutMs
-  } = options;
+  const { before, after, maxSourceBytes } = options;
   if (Buffer.byteLength(before) > maxSourceBytes || Buffer.byteLength(after) > maxSourceBytes)
     return { status: "source-too-large" };
   if (before.includes("\0") || after.includes("\0")) return { status: "binary" };
 
-  return processPatch({
-    maxSourceBytes,
-    maxPatchBytes,
-    maxEditLength,
-    contextLines,
-    timeoutMs,
-    path,
-    before,
-    after
-  });
+  return processPatch(options);
 }

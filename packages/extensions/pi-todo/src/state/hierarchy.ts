@@ -1,10 +1,6 @@
 import { MAX_TASK_DEPTH } from "./limits.ts";
 import type { Task } from "./model.ts";
 
-const ROOT_PARENT = null;
-
-type ParentKey = number | typeof ROOT_PARENT;
-
 export type TaskHierarchyEntry = {
   task: Task;
   depth: number;
@@ -16,117 +12,46 @@ export type TaskTreeEntry = TaskHierarchyEntry & {
   isLastSibling: boolean;
 };
 
-export type TaskHierarchy = {
-  tasksById: ReadonlyMap<number, Task>;
-  childrenByParentId: ReadonlyMap<ParentKey, readonly Task[]>;
-  entries: readonly TaskHierarchyEntry[];
-  depthById: ReadonlyMap<number, number>;
-};
-
-type TraversalFrame = {
-  task: Task;
-  depth: number;
-  ancestorIds: readonly number[];
-  hasDeletedAncestor: boolean;
-};
-
-export function deriveTaskHierarchy(tasks: readonly Task[]): TaskHierarchy | undefined {
-  const tasksById = indexTasks(tasks);
-  if (!tasksById) return undefined;
-  const childrenByParentId = groupChildrenByParent(tasks, tasksById);
-  if (!childrenByParentId) return undefined;
-  const traversal = traverseForest(tasks.length, childrenByParentId);
-  if (!traversal) return undefined;
-
-  return { tasksById, childrenByParentId, ...traversal };
-}
-
-function indexTasks(tasks: readonly Task[]): Map<number, Task> | undefined {
-  const tasksById = new Map<number, Task>();
+export function deriveTaskHierarchy(tasks: readonly Task[]) {
+  const tasksById = new Map(tasks.map((task) => [task.id, task]));
+  if (tasksById.size !== tasks.length) return undefined;
+  const childrenByParentId = new Map<number | null, Task[]>();
 
   for (const task of tasks) {
-    if (tasksById.has(task.id)) return undefined;
-    tasksById.set(task.id, task);
-  }
-
-  return tasksById;
-}
-
-function groupChildrenByParent(
-  tasks: readonly Task[],
-  tasksById: ReadonlyMap<number, Task>
-): Map<ParentKey, Task[]> | undefined {
-  const childrenByParentId = new Map<ParentKey, Task[]>();
-
-  for (const task of tasks) {
-    const parentId = task.parentId;
-
-    if (parentId !== undefined && (parentId === task.id || !tasksById.has(parentId))) {
+    const { parentId } = task;
+    if (parentId !== undefined && (parentId === task.id || !tasksById.has(parentId)))
       return undefined;
-    }
-
-    const parentKey = parentId ?? ROOT_PARENT;
-    const siblings = childrenByParentId.get(parentKey) ?? [];
+    const siblings = childrenByParentId.get(parentId ?? null) ?? [];
     siblings.push(task);
-    childrenByParentId.set(parentKey, siblings);
+    childrenByParentId.set(parentId ?? null, siblings);
   }
 
-  return childrenByParentId;
-}
-
-function traverseForest(
-  taskCount: number,
-  childrenByParentId: ReadonlyMap<ParentKey, readonly Task[]>
-): Pick<TaskHierarchy, "entries" | "depthById"> | undefined {
   const entries: TaskHierarchyEntry[] = [];
   const depthById = new Map<number, number>();
-  const visited = new Set<number>();
-  const roots = childrenByParentId.get(ROOT_PARENT) ?? [];
-  const stack: TraversalFrame[] = [];
+  const stack: (TaskHierarchyEntry & { hasDeletedAncestor: boolean })[] = (
+    childrenByParentId.get(null) ?? []
+  )
+    .map((task) => ({ task, depth: 1, ancestorIds: [], hasDeletedAncestor: false }))
+    .reverse();
 
-  for (let index = roots.length - 1; index >= 0; index -= 1) {
-    const root = roots[index];
-    if (root) stack.push({ task: root, depth: 1, ancestorIds: [], hasDeletedAncestor: false });
-  }
-
-  while (stack.length > 0) {
-    const frame = stack.pop();
-    if (!frame) continue;
-
-    if (
-      frame.depth > MAX_TASK_DEPTH ||
-      (frame.hasDeletedAncestor && frame.task.status !== "deleted")
-    ) {
+  for (let frame = stack.pop(); frame; frame = stack.pop()) {
+    const { task, depth, ancestorIds, hasDeletedAncestor } = frame;
+    if (depth > MAX_TASK_DEPTH || (hasDeletedAncestor && task.status !== "deleted"))
       return undefined;
-    }
-
-    visited.add(frame.task.id);
-    depthById.set(frame.task.id, frame.depth);
-    entries.push({
-      task: frame.task,
-      depth: frame.depth,
-      ancestorIds: frame.ancestorIds
-    });
-
-    const children = childrenByParentId.get(frame.task.id) ?? [];
-    const childAncestorIds = [...frame.ancestorIds, frame.task.id];
-    const hasDeletedAncestor = frame.hasDeletedAncestor || frame.task.status === "deleted";
-
-    for (let index = children.length - 1; index >= 0; index -= 1) {
-      const child = children[index];
-
-      if (child) {
-        stack.push({
-          task: child,
-          depth: frame.depth + 1,
-          ancestorIds: childAncestorIds,
-          hasDeletedAncestor
-        });
-      }
-    }
+    depthById.set(task.id, depth);
+    entries.push({ task, depth, ancestorIds });
+    const childFrame = {
+      depth: depth + 1,
+      ancestorIds: [...ancestorIds, task.id],
+      hasDeletedAncestor: hasDeletedAncestor || task.status === "deleted"
+    };
+    const children = childrenByParentId.get(task.id) ?? [];
+    for (const child of [...children].reverse()) stack.push({ ...childFrame, task: child });
   }
 
-  return visited.size === taskCount ? { entries, depthById } : undefined;
+  return depthById.size === tasks.length
+    ? { tasksById, childrenByParentId, entries, depthById }
+    : undefined;
 }
 
 export function projectTaskTreeEntries(
@@ -134,11 +59,9 @@ export function projectTaskTreeEntries(
   options: { hasTrailingRoot?: boolean } = {}
 ): readonly TaskTreeEntry[] {
   const tasksById = new Map(entries.map((entry) => [entry.task.id, entry.task]));
-  const lastSiblingIdByParent = new Map<number | null, number>();
-
-  for (const entry of entries) {
-    lastSiblingIdByParent.set(entry.task.parentId ?? null, entry.task.id);
-  }
+  const lastSiblingIdByParent = new Map(
+    entries.map((entry) => [entry.task.parentId ?? null, entry.task.id])
+  );
 
   const hasFollowingSibling = (task: Task): boolean =>
     (task.parentId === undefined && options.hasTrailingRoot === true) ||
@@ -153,19 +76,6 @@ export function projectTaskTreeEntries(
     }),
     isLastSibling: !hasFollowingSibling(entry.task)
   }));
-}
-
-export function subtreeHeight(hierarchy: TaskHierarchy, taskId: number): number {
-  const depth = hierarchy.depthById.get(taskId);
-  if (depth === undefined) return 0;
-
-  let height = 1;
-
-  for (const entry of hierarchy.entries) {
-    if (entry.ancestorIds.includes(taskId)) height = Math.max(height, entry.depth - depth + 1);
-  }
-
-  return height;
 }
 
 export function isTaskId(value: number): boolean {

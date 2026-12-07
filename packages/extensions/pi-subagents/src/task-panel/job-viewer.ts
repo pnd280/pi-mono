@@ -1,53 +1,41 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import {
-  isKeyRelease,
-  ScrollView,
-  type Component,
-  type TUI,
-  type TuiMouseEvent
-} from "@earendil-works/pi-tui";
+import { ScrollView, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { KeybindingSource } from "@pi-mono/libs/tui/keybindings";
-import { compactDisplayText, displayText } from "@pi-mono/libs/tui/terminal-text";
-import { wrapRows } from "@pi-mono/libs/tui/text-budget";
+import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 
 import { LogRewriteError, readLogTail } from "../jobs/log.ts";
 import type { Jobs } from "../jobs/registry.ts";
 import { Wrapped } from "../wrapped-lines.ts";
-import { PanelControls } from "./controls.ts";
-import { jobRows, renderViewer, Spinner, type ViewerBody } from "./viewer-frame.ts";
+import { DetailView, jobRows, renderViewer } from "./viewer-frame.ts";
 
 const LOG_REFRESH_MS = 1000;
 
-export class JobLogView implements Component {
+export class JobLogView extends DetailView {
   private lines: string[] = [];
   private wrapped = new Wrapped([]);
   private command: string[];
-  private working: Spinner | undefined;
   private loaded = false;
   private unavailable = "";
   private rewriting = false;
-  private error = "";
-  private active = true;
   private reading = false;
   private again = false;
-  private scroll = new ScrollView(
+  protected scroll = new ScrollView(
     { render: (width) => this.wrapped.rows(width), invalidate: () => this.invalidate() },
     { follow: "end", scrollbar: "hidden" }
   );
   private timer: ReturnType<typeof setInterval>;
   private unsubscribe: () => void;
-  private controls: PanelControls;
 
   constructor(
     private jobs: Jobs,
     readonly jobId: string,
-    private tui: TUI,
-    private theme: Theme,
+    tui: TUI,
+    theme: Theme,
     keys: KeybindingSource,
-    private close: () => void
+    close: () => void
   ) {
-    this.controls = new PanelControls(keys, "job");
+    super(tui, theme, keys, "job", close);
     this.command = displayText(jobs.owned(jobId).command).split("\n");
     this.unsubscribe = jobs.subscribe(() => {
       this.updateWorking();
@@ -61,14 +49,8 @@ export class JobLogView implements Component {
     void this.read();
   }
 
-  private updateWorking(): void {
-    const working = this.active && this.record()?.state === "active";
-
-    if (working && !this.working) this.working = new Spinner(this.tui);
-    else if (!working && this.working) {
-      this.working.stop();
-      this.working = undefined;
-    }
+  protected isWorking(): boolean {
+    return this.record()?.state === "active";
   }
 
   private record() {
@@ -88,25 +70,14 @@ export class JobLogView implements Component {
     this.reading = true;
 
     try {
-      const text = await readLogTail(record.log_file);
-      const output = displayText(text);
-      this.lines = output ? output.replace(/\n$/, "").split("\n") : [];
-      this.unavailable = "";
-      this.rewriting = false;
-      this.loaded = true;
-      this.wrapped = new Wrapped(this.lines);
+      const output = displayText(await readLogTail(record.log_file));
+      this.show(output ? output.replace(/\n$/, "").split("\n") : [], "");
     } catch (error) {
       if (error instanceof LogRewriteError && this.record()?.state === "active") {
         this.rewriting = true;
         this.unavailable = "";
         this.loaded = this.lines.length > 0;
-      } else {
-        this.rewriting = false;
-        this.lines = [];
-        this.unavailable = `Log file unavailable: ${errorMessage(error)}`;
-        this.loaded = true;
-        this.wrapped = new Wrapped(this.lines);
-      }
+      } else this.show([], `Log file unavailable: ${errorMessage(error)}`);
     } finally {
       this.reading = false;
     }
@@ -119,35 +90,16 @@ export class JobLogView implements Component {
     }
   }
 
-  ownsFullscreenInput(data: string): boolean {
-    return this.active && this.controls.actionFor(data) !== undefined;
+  private show(lines: string[], unavailable: string): void {
+    this.lines = lines;
+    this.unavailable = unavailable;
+    this.rewriting = false;
+    this.loaded = true;
+    this.wrapped = new Wrapped(lines);
   }
 
-  handleInput(data: string): void {
-    if (!this.active || isKeyRelease(data)) return;
-    const action = this.controls.actionFor(data);
-    if (action === "cancel") this.close();
-    else if (action === "abort") void this.abort();
-    else if (action === "up") this.scroll.scrollBy(-1);
-    else if (action === "down") this.scroll.scrollBy(1);
-    else if (action === "pageUp") this.scroll.scrollBy(-Math.max(1, this.scroll.viewportHeight));
-    else if (action === "pageDown") this.scroll.scrollBy(Math.max(1, this.scroll.viewportHeight));
-    else if (action === "first") this.scroll.scrollToStart();
-    else if (action === "last") this.scroll.scrollToEnd();
-    this.tui.requestRender();
-  }
-
-  private async abort(): Promise<void> {
-    if (this.record()?.state !== "active") return;
-    this.error = "";
-
-    try {
-      await this.jobs.abort(this.jobId);
-    } catch (error) {
-      if (this.active) this.error = errorMessage(error);
-    }
-
-    this.tui.requestRender();
+  protected abort(): void {
+    if (this.record()?.state === "active") void this.stop(() => this.jobs.abort(this.jobId));
   }
 
   render(width: number): string[] {
@@ -168,38 +120,25 @@ export class JobLogView implements Component {
       },
       notice: retained ? "Updating log…" : undefined,
       diagnostics: this.error ? [this.error] : [],
-      hints: [
-        this.controls.hint("cancel", "back"),
-        ...(active ? [this.controls.hint("abort", "abort")] : []),
-        ...this.controls.scrollHints()
-      ],
-      body: (height) => this.body(lines, width, height)
+      hints: this.hints(active),
+      body: (height) => {
+        const body = this.viewport(this.scroll, lines, height);
+        body.lines = lines.length
+          ? body.lines.map((row) => this.theme.fg("toolOutput", row))
+          : this.placeholder(
+              this.loaded ? "(no output)" : "Loading log…",
+              width,
+              height,
+              this.unavailable
+            );
+
+        return body;
+      }
     }).rows;
   }
 
-  private body(lines: readonly string[], width: number, height: number): ViewerBody {
-    this.scroll.updateLayout(lines.length, height, () => this.tui.requestRender());
-    const above = this.scroll.scrollTop;
-    let body = lines.slice(above, above + height).map((row) => this.theme.fg("toolOutput", row));
-    const below = Math.max(0, lines.length - above - body.length);
-
-    if (!lines.length)
-      body = (
-        this.unavailable
-          ? wrapRows(compactDisplayText(this.unavailable), width).map((row) =>
-              this.theme.fg("error", row)
-            )
-          : [this.theme.fg("dim", this.loaded ? "(no output)" : "Loading log…")]
-      ).slice(0, height);
-
-    return { lines: body, above, below };
-  }
-
-  handleMouse(event: TuiMouseEvent): ReturnType<NonNullable<Component["handleMouse"]>> {
-    if (!this.active || event.type !== "wheel") return;
-    this.scroll.scrollBy(event.wheelDelta ?? 0);
-
-    return { handled: true };
+  handleMouse(event: TuiMouseEvent) {
+    if (this.active) return this.wheel(this.scroll, event);
   }
 
   invalidate(): void {

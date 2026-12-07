@@ -20,16 +20,7 @@ const markerSchema = z.object({ run_id: z.string().min(1) });
 
 const UNAVAILABLE = "Subagent session history is unavailable";
 
-type Parsed = {
-  size: number;
-  mtimeMs: number;
-  ctimeMs: number;
-  dev: number;
-  ino: number;
-  id: string;
-  cwd: string;
-  entries: SessionEntry[];
-};
+type Parsed = NonNullable<ReturnType<typeof parseSession>> & { size: number; stamp: string };
 
 const cache = new Map<string, Parsed>();
 
@@ -52,7 +43,10 @@ function isMarker(entry: SessionEntry, runId?: string): boolean {
   return runId === undefined || markerSchema.safeParse(entry.data).data?.run_id === runId;
 }
 
-function runLeaf(entries: readonly SessionEntry[], runId: string): string | undefined {
+function runLeaf(
+  entries: readonly SessionEntry[],
+  runId: string
+): { leaf: string; parent: string | null } | undefined {
   const start = entries.findIndex((entry) => isMarker(entry, runId));
   const marker = entries[start];
   if (!marker) return undefined;
@@ -65,7 +59,7 @@ function runLeaf(entries: readonly SessionEntry[], runId: string): string | unde
     leaf = entry.id;
   }
 
-  return leaf;
+  return { leaf, parent: marker.parentId };
 }
 
 function branchTo(entries: readonly SessionEntry[], leafId: string | null): SessionEntry[] {
@@ -97,16 +91,10 @@ export function resumePoint(
   entries: readonly SessionEntry[],
   runId: string
 ): { leafId: string; interrupted: boolean } | undefined {
-  const leaf = runLeaf(entries, runId);
-  if (leaf === undefined) return undefined;
-  const branch = branchTo(entries, leaf);
-  let last = branch.at(-1);
-
-  while (last && unanswered(last)) {
-    branch.pop();
-    last = branch.at(-1);
-  }
-
+  const run = runLeaf(entries, runId);
+  if (!run) return undefined;
+  const branch = branchTo(entries, run.leaf);
+  const last = branch.filter((entry) => !unanswered(entry)).at(-1);
   if (!last) return undefined;
   const pending = new Set<string>();
 
@@ -143,10 +131,6 @@ function parseSession(buffer: Buffer) {
   const header = headerSchema.safeParse(first).data;
   if (!header) throw new Error(UNAVAILABLE);
 
-  return { ...header, entries: linkEntries(entries) };
-}
-
-function linkEntries(entries: readonly unknown[]): SessionEntry[] {
   const ids = new Set<string>();
   const valid: SessionEntry[] = [];
 
@@ -161,7 +145,7 @@ function linkEntries(entries: readonly unknown[]): SessionEntry[] {
     valid.push(entry);
   }
 
-  return valid;
+  return { ...header, entries: valid };
 }
 
 async function readSession(file: string): Promise<Parsed | undefined> {
@@ -176,17 +160,11 @@ async function readSession(file: string): Promise<Parsed | undefined> {
 
   try {
     const stat = await handle.stat();
-    const { size, mtimeMs, ctimeMs, dev, ino } = stat;
+    const { size } = stat;
     if (!stat.isFile() || size > SESSION_MAX_BYTES) throw new Error(UNAVAILABLE);
+    const stamp = [size, stat.mtimeMs, stat.ctimeMs, stat.dev, stat.ino].join();
     const cached = cache.get(file);
-    if (
-      cached?.size === size &&
-      cached.mtimeMs === mtimeMs &&
-      cached.ctimeMs === ctimeMs &&
-      cached.dev === dev &&
-      cached.ino === ino
-    )
-      return cached;
+    if (cached?.stamp === stamp) return cached;
     const buffer = Buffer.alloc(size);
     let offset = 0;
 
@@ -198,7 +176,7 @@ async function readSession(file: string): Promise<Parsed | undefined> {
 
     const session = parseSession(buffer);
     if (!session) return undefined;
-    const parsed = { size, mtimeMs, ctimeMs, dev, ino, ...session };
+    const parsed = { size, stamp, ...session };
     remember(file, parsed);
 
     return parsed;
@@ -239,17 +217,14 @@ export async function readRunFile(
   const session = await readSession(task.session_file);
   if (session && session.id !== task.session_id)
     throw new Error("Subagent session identity does not match its task");
-  const leafId = session && runLeaf(session.entries, runId);
+  const run = session && runLeaf(session.entries, runId);
 
-  if (!session || leafId === undefined) {
+  if (!session || !run) {
     if (task.state === "active") return { runId, cwd: "", entries: [] };
     throw new Error(UNAVAILABLE);
   }
 
-  const end =
-    descendants && task.state === "active"
-      ? (session.entries.find((entry) => isMarker(entry, runId))?.parentId ?? null)
-      : leafId;
+  const end = descendants && task.state === "active" ? run.parent : run.leaf;
 
   return { runId, cwd: session.cwd, entries: branchTo(session.entries, end) };
 }

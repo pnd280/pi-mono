@@ -13,8 +13,6 @@ import type { ResultDelivery } from "./config.ts";
 
 type Pending = Extract<ResultEvent, { kind: "result" }>;
 
-type WaitResult = "closed" | "result" | "none" | "input" | "abort";
-
 const WAITING_MESSAGE = "Waiting for background results";
 
 const INPUT_POLL_MS = 250;
@@ -108,13 +106,11 @@ export class Delivery {
     return pending.map((result) => result.message);
   }
 
-  private async next(signal?: AbortSignal): Promise<WaitResult> {
+  private async next(signal?: AbortSignal): Promise<boolean> {
     for (;;) {
-      if (this.closed) return "closed";
-      if (signal?.aborted) return "abort";
-      if (this.pending.length) return "result";
-      if (!this.holdsRun()) return "none";
-      if (this.ctx.hasPendingMessages()) return "input";
+      if (this.closed || signal?.aborted) return false;
+      if (this.pending.length) return true;
+      if (!this.holdsRun() || this.ctx.hasPendingMessages()) return false;
 
       await new Promise<void>((resolve) => {
         const done = () => {
@@ -135,6 +131,10 @@ export class Delivery {
     if (this.resultDelivery !== "turn_end" || !this.ready() || !isNormalReply(event.message))
       return;
 
+    return this.deliver();
+  }
+
+  private deliver(): TurnEndEventResult {
     for (const message of this.take()) this.pi.sendMessage(message, { triggerTurn: false });
 
     return { continue: true };
@@ -170,11 +170,9 @@ export class Delivery {
     this.waiting = true;
 
     try {
-      if ((await this.next()) !== "result" || !this.ready()) return;
+      if (!(await this.next()) || !this.ready()) return;
 
-      for (const message of this.take()) this.pi.sendMessage(message, { triggerTurn: false });
-
-      return { continue: true };
+      return this.deliver();
     } finally {
       this.waiting = false;
     }

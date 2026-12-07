@@ -18,6 +18,7 @@ This guide is for callers who tune search and action timing, remap browser keys,
 - Details reserve at most half of the rows. The results take the rest, up to 10 rows, and details fill any rows that the results leave. `…` marks detail rows that do not fit.
 - The browser wraps `details` synchronously.
 - `preview` opens a separate scrollable view. Without it, **Ctrl+P** does not open a preview and has no preview hint.
+- Inspection mode needs `preview`. It uses a one-based item index and permits copying, scrolling, and closure, not selection actions.
 
 ## Keys
 
@@ -38,10 +39,6 @@ Configured actions take precedence over the fixed keys below, in this order: `co
 - When a configured action takes a fixed key, the footer shows the fixed action's hint as "<label> unavailable".
 - The browser ignores key release events.
 - The browser component installs no listeners.
-
-### Edge cases
-
-- Inspection mode needs `preview`. It uses a one-based item index and permits copying, scrolling, and closure, not selection actions.
 - Below 40 columns or 10 rows, only cancellation is available.
 
 ## Cancellation

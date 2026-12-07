@@ -17,12 +17,10 @@ Work autonomously from start to report: make each decision yourself and record i
 
    Fan out an audit-only code review, one subagent per chunk. Each subagent runs only the [Audit phase](../code-review/SKILL.md#audit-phase) and returns its findings list with each finding's planned action. Done when every chunk has returned its findings and the working tree is unchanged.
 
-3. Reconcile the findings of all chunks:
+3. Reconcile the findings of all chunks, and give every finding a final planned action:
    - Merge findings that share a root cause across chunks, and combine conflicting findings on the same code into one planned change.
    - Decide each "decision needed" finding yourself, or make it a proposal when repository policy reserves it for user approval.
    - Assign each finding to revise to the chunk that owns its paths, and record each edit that crosses chunks.
-
-   Done when every finding has a final planned action.
 
 4. Fan out the fixes to new subagents, one per chunk with findings to revise. Each subagent gets its brief and its reconciled findings, and has sole edit ownership of its chunk:
    - It runs the [Revise phase](../code-review/SKILL.md#revise-phase) from its reconciled findings, then [Finish](../code-review/SKILL.md#finish).

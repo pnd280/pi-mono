@@ -25,16 +25,10 @@ import {
   type KeybindingsManager,
   type Theme
 } from "@earendil-works/pi-coding-agent";
-import {
-  getKeybindings,
-  TuiMainScreen,
-  type Component,
-  type Terminal,
-  type TUI
-} from "@earendil-works/pi-tui";
+import { getKeybindings, TuiMainScreen, type Component, type TUI } from "@earendil-works/pi-tui";
 import { hasUnsafeTerminalControls } from "@pi-mono/libs/tui/terminal-text";
+import { headlessTerminal } from "@pi-mono/libs/validation/interactive-host";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { hasErrorCode } from "@pi-mono/utils/errors";
 import { expect, test as caseTest, vi } from "vite-plus/test";
 import { z } from "zod";
 
@@ -56,7 +50,7 @@ import subagents from "../src/index.ts";
 import { Jobs } from "../src/jobs/registry.ts";
 import { taskHistory, taskRecordSchema, type TaskRecord } from "../src/tasks/records.ts";
 import { bounded, release as releaseBarrier } from "./fixture.ts";
-import { killFixtureProcesses, processStat, remainingProcesses } from "./processes.ts";
+import { groupAlive, killFixtureProcesses, processStat, remainingProcesses } from "./processes.ts";
 import { CONTROL_TEXT, FIXTURE_MODEL, JOB_COMMANDS } from "./provider.ts";
 import { createFixtureWorkspace, fixtureLaunch } from "./workspace.ts";
 
@@ -86,32 +80,21 @@ vi.mock("../src/child/platform.ts", async (importOriginal) => {
   };
 });
 
-function groupAlive(group: number): boolean {
-  try {
-    process.kill(-group, 0);
-
-    return true;
-  } catch (error) {
-    if (hasErrorCode(error, "ESRCH")) return false;
-    throw error;
-  }
-}
-
-function savedResults(session: AgentSession) {
+function customMessages(session: AgentSession, customType = RESULT_MESSAGE) {
   return session.sessionManager
     .getEntries()
     .flatMap((entry) =>
-      entry.type === "custom_message" && entry.customType === RESULT_MESSAGE ? [entry] : []
+      entry.type === "custom_message" && entry.customType === customType ? [entry] : []
     );
 }
 
-function abortResults(session: AgentSession) {
+function toolResults(session: AgentSession, tool: string) {
   return session.sessionManager
     .getEntries()
     .flatMap((entry) =>
       entry.type === "message" &&
       entry.message.role === "toolResult" &&
-      entry.message.toolName === "subagent_abort"
+      entry.message.toolName === tool
         ? [entry.message]
         : []
     );
@@ -125,16 +108,17 @@ function completionCount(context: TranscriptContext): number {
   ).length;
 }
 
+function toolUse(name: string, args: Parameters<typeof fauxToolCall>[1]) {
+  return fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
+}
+
 function launchCall(prompt: string) {
-  return fauxAssistantMessage(
-    fauxToolCall("subagent", {
-      description: "Abort race fixture",
-      prompt,
-      model: FIXTURE_MODEL,
-      background: true
-    }),
-    { stopReason: "toolUse" }
-  );
+  return toolUse("subagent", {
+    description: "Abort race fixture",
+    prompt,
+    model: FIXTURE_MODEL,
+    background: true
+  });
 }
 
 type SDKFixture = {
@@ -305,6 +289,28 @@ async function fixture(
   }
 }
 
+async function activeAfterAnchor(host: SDKFixture): Promise<{ anchor: string; id: string }> {
+  const { session } = host;
+  host.queue(fauxAssistantMessage("Anchor reply"));
+  await bounded(session.prompt("Anchor"), "anchor prompt");
+  const anchor = session.sessionManager.getLeafId()!;
+  const returned = Promise.withResolvers<void>();
+  host.queue(launchCall("slow"), () => {
+    returned.resolve();
+
+    return fauxAssistantMessage("Waiting for the slow task");
+  });
+  const prompt = session.prompt("Start the slow background task");
+  const run = await bounded(host.started, "child run creation");
+  const id = (await bounded(run.started, "real child launch"))!.taskId;
+  await bounded(returned.promise, "returned background call");
+  await bounded(session.abort(), "turn abort");
+  await bounded(prompt, "prompt settlement");
+  expect(await host.records()).toMatchObject([{ task_id: id, state: "active" }]);
+
+  return { anchor, id };
+}
+
 function holdCompletions() {
   const reached = Promise.withResolvers<Extract<ResultEvent, { kind: "result" }>>();
   const held: (() => void)[] = [];
@@ -392,8 +398,8 @@ test.each(["release then abort", "abort after end", "release after aborted end"]
         if (aborting) await bounded(aborting, "turn abort");
         await bounded(session.waitForIdle(), "automatic continuation settlement");
         expect(host.requests.filter((context) => completionCount(context) > 0)).toHaveLength(1);
-        expect(savedResults(session)).toHaveLength(1);
-        expect(detailsSchema.parse(savedResults(session)[0]!.details).state).toBe("completed");
+        expect(customMessages(session)).toHaveLength(1);
+        expect(detailsSchema.parse(customMessages(session)[0]!.details).state).toBe("completed");
         const requests = host.requests.length;
         host.queue((context) => {
           expect(completionCount(context)).toBe(1);
@@ -402,7 +408,7 @@ test.each(["release then abort", "abort after end", "release after aborted end"]
         });
         await bounded(session.prompt("Later explicit prompt"), "later prompt");
         expect(host.requests).toHaveLength(requests + 1);
-        expect(savedResults(session)).toHaveLength(1);
+        expect(customMessages(session)).toHaveLength(1);
       },
       () => {
         completion.release();
@@ -426,9 +432,7 @@ test("rejects abort after process exit and retains the real failed completion", 
           await bounded(abortReady.promise, "post-exit abort request");
           const start = await (await host.started).started;
 
-          return fauxAssistantMessage(fauxToolCall("subagent_abort", { task_id: start!.taskId }), {
-            stopReason: "toolUse"
-          });
+          return toolUse("subagent_abort", { task_id: start!.taskId });
         },
         (context) => {
           expect(completionCount(context)).toBe(1);
@@ -466,18 +470,18 @@ test("rejects abort after process exit and retains the real failed completion", 
       await bounded(releasing.promise, "held lease release");
       expect(await record()).toMatchObject({ state: "active" });
       abortReady.resolve();
-      await vi.waitFor(() => expect(abortResults(host.session)).toHaveLength(1), {
+      await vi.waitFor(() => expect(toolResults(host.session, "subagent_abort")).toHaveLength(1), {
         timeout: WAIT_MS
       });
-      const result = abortResults(host.session)[0]!;
+      const result = toolResults(host.session, "subagent_abort")[0]!;
       expect(result.isError).toBe(true);
       expect(contentText(result.content)).toContain("Task is inactive");
       await bounded(consumed.promise, "failed background result consumption");
       await bounded(prompt, "post-exit prompt settlement");
       expect(await record()).toMatchObject({ state: "inactive", outcome: "failed" });
-      expect(savedResults(host.session)).toHaveLength(1);
-      expect(detailsSchema.parse(savedResults(host.session)[0]!.details).state).toBe("failed");
-      expect(contentText(savedResults(host.session)[0]!.content)).toContain(exited.text);
+      expect(customMessages(host.session)).toHaveLength(1);
+      expect(detailsSchema.parse(customMessages(host.session)[0]!.details).state).toBe("failed");
+      expect(contentText(customMessages(host.session)[0]!.content)).toContain(exited.text);
     },
     () => {
       releaseLease.resolve();
@@ -501,28 +505,19 @@ test("confirms descendant cancellation and propagates the owner's inactive error
       host.queue(
         launchCall("owner-linger-abort"),
         async () =>
-          fauxAssistantMessage(
-            fauxToolCall("subagent_abort", {
-              task_id: await bounded(abortTarget.promise, "active descendant target")
-            }),
-            { stopReason: "toolUse" }
-          ),
+          toolUse("subagent_abort", {
+            task_id: await bounded(abortTarget.promise, "active descendant target")
+          }),
         async () =>
-          fauxAssistantMessage(
-            fauxToolCall("subagent_abort", {
-              task_id: await bounded(staleTarget.promise, "inactive descendant target")
-            }),
-            { stopReason: "toolUse" }
-          ),
+          toolUse("subagent_abort", {
+            task_id: await bounded(staleTarget.promise, "inactive descendant target")
+          }),
         async () =>
-          fauxAssistantMessage(
-            fauxToolCall("subagent", {
-              description: "Stale descendant input",
-              prompt: "reply",
-              task_id: await bounded(inputTarget.promise, "inactive descendant input target")
-            }),
-            { stopReason: "toolUse" }
-          ),
+          toolUse("subagent", {
+            description: "Stale descendant input",
+            prompt: "reply",
+            task_id: await bounded(inputTarget.promise, "inactive descendant input target")
+          }),
         fauxAssistantMessage("Descendant abort result received"),
         fauxAssistantMessage("Owner completion consumed")
       );
@@ -546,11 +541,11 @@ test("confirms descendant cancellation and propagates the owner's inactive error
       const descendant = await bounded(active.promise, "active descendant relay");
       expect(descendant.parent_task_id).toBe(ownerId);
       abortTarget.resolve(descendant.task_id);
-      await vi.waitFor(() => expect(abortResults(host.session)).toHaveLength(1), {
+      await vi.waitFor(() => expect(toolResults(host.session, "subagent_abort")).toHaveLength(1), {
         timeout: WAIT_MS,
         interval: 10
       });
-      const confirmed = abortResults(host.session)[0]!;
+      const confirmed = toolResults(host.session, "subagent_abort")[0]!;
       expect(confirmed.isError).toBe(false);
       expect(detailsSchema.parse(confirmed.details)).toMatchObject({
         task_id: descendant.task_id,
@@ -574,27 +569,18 @@ test("confirms descendant cancellation and propagates the owner's inactive error
       expect(await record(ownerId)).toMatchObject({ state: "active" });
       expect(owner.connection.process.exitCode).toBeNull();
       staleTarget.resolve(descendant.task_id);
-      await vi.waitFor(() => expect(abortResults(host.session)).toHaveLength(2), {
+      await vi.waitFor(() => expect(toolResults(host.session, "subagent_abort")).toHaveLength(2), {
         timeout: WAIT_MS,
         interval: 10
       });
-      const result = abortResults(host.session)[1]!;
+      const result = toolResults(host.session, "subagent_abort")[1]!;
       expect(result.isError).toBe(true);
       expect(contentText(result.content)).toContain("Task is inactive");
       expect(await history("unchanged descendant in the real owner")).toEqual(before);
       expect(await record(ownerId)).toMatchObject({ state: "active" });
       const saved = await readFile(before!.session_file);
       inputTarget.resolve(descendant.task_id);
-      const inputs = () =>
-        host.session.sessionManager
-          .getEntries()
-          .flatMap((entry) =>
-            entry.type === "message" &&
-            entry.message.role === "toolResult" &&
-            entry.message.toolName === "subagent"
-              ? [entry.message]
-              : []
-          );
+      const inputs = () => toolResults(host.session, "subagent");
       await vi.waitFor(() => expect(inputs()).toHaveLength(2), { timeout: WAIT_MS, interval: 10 });
       expect(inputs()[1]!.isError).toBe(true);
       expect(contentText(inputs()[1]!.content)).toContain("Task is inactive");
@@ -603,8 +589,8 @@ test("confirms descendant cancellation and propagates the owner's inactive error
       expect(await record(ownerId)).toMatchObject({ state: "active" });
       await releaseBarrier(host.directory, "run-release");
       await bounded(prompt, "owner completion settlement");
-      expect(savedResults(host.session)).toHaveLength(1);
-      expect(contentText(savedResults(host.session)[0]!.content)).toContain(
+      expect(customMessages(host.session)).toHaveLength(1);
+      expect(contentText(customMessages(host.session)[0]!.content)).toContain(
         "Cancelled by supervisor"
       );
     },
@@ -620,22 +606,7 @@ test("keeps a late abort command of a replaced binding out of the replacement", 
   await fixture(
     async (host) => {
       const { session } = host;
-      host.queue(fauxAssistantMessage("Anchor reply"));
-      await bounded(session.prompt("Anchor"), "anchor prompt");
-      const anchor = session.sessionManager.getLeafId()!;
-      const returned = Promise.withResolvers<void>();
-      host.queue(launchCall("slow"), () => {
-        returned.resolve();
-
-        return fauxAssistantMessage("Waiting for the slow task");
-      });
-      const prompt = session.prompt("Start the slow background task");
-      const run = await bounded(host.started, "child run creation");
-      const id = (await bounded(run.started, "real child launch"))!.taskId;
-      await bounded(returned.promise, "returned background call");
-      await bounded(session.abort(), "turn abort");
-      await bounded(prompt, "prompt settlement");
-      expect(await host.records()).toMatchObject([{ task_id: id, state: "active" }]);
+      const { anchor, id } = await activeAfterAnchor(host);
       const cancelling = Promise.withResolvers<void>();
       vi.spyOn(ChildRun.prototype, "cancel").mockImplementation(function (this: ChildRun) {
         cancelling.resolve();
@@ -665,22 +636,7 @@ test("fails active-task input of a replaced binding that the child acknowledges 
   await fixture(
     async (host) => {
       const { session } = host;
-      host.queue(fauxAssistantMessage("Anchor reply"));
-      await bounded(session.prompt("Anchor"), "anchor prompt");
-      const anchor = session.sessionManager.getLeafId()!;
-      const returned = Promise.withResolvers<void>();
-      host.queue(launchCall("slow"), () => {
-        returned.resolve();
-
-        return fauxAssistantMessage("Waiting for the slow task");
-      });
-      const prompt = session.prompt("Start the slow background task");
-      const run = await bounded(host.started, "child run creation");
-      const id = (await bounded(run.started, "real child launch"))!.taskId;
-      await bounded(returned.promise, "returned background call");
-      await bounded(session.abort(), "turn abort");
-      await bounded(prompt, "prompt settlement");
-      expect(await host.records()).toMatchObject([{ task_id: id, state: "active" }]);
+      const { anchor, id } = await activeAfterAnchor(host);
       const acknowledged = Promise.withResolvers<void>();
       // oxlint-disable-next-line typescript/unbound-method
       const input = ChildRun.prototype.input;
@@ -718,26 +674,15 @@ test("closes a child dialog that is still open when its run ends", async () => {
     async (host) => {
       const { session } = host;
       host.queue(
-        fauxAssistantMessage(
-          fauxToolCall("subagent", {
-            description: "Open dialog fixture",
-            prompt: "late-dialogs",
-            model: FIXTURE_MODEL
-          }),
-          { stopReason: "toolUse" }
-        ),
+        toolUse("subagent", {
+          description: "Open dialog fixture",
+          prompt: "late-dialogs",
+          model: FIXTURE_MODEL
+        }),
         fauxAssistantMessage("Dialog task finished")
       );
       await bounded(session.prompt("Start the dialog task"), "dialog task");
-      const [result] = session.sessionManager
-        .getEntries()
-        .flatMap((entry) =>
-          entry.type === "message" &&
-          entry.message.role === "toolResult" &&
-          entry.message.toolName === "subagent"
-            ? [entry.message]
-            : []
-        );
+      const [result] = toolResults(session, "subagent");
       expect(detailsSchema.parse(result?.details).state).toBe("completed");
       expect(host.selections).toHaveLength(1);
       expect(host.selections[0]!.aborted).toBe(true);
@@ -747,25 +692,7 @@ test("closes a child dialog that is still open when its run ends", async () => {
 });
 
 test("keeps terminal controls of child and job text out of cards, dialogs, the panel, and its viewers", async () => {
-  const terminal = {
-    columns: 120,
-    rows: 40,
-    kittyProtocolActive: false,
-    async drainInput() {},
-    setProgress() {},
-    setProgramStatus() {},
-    start() {},
-    stop() {},
-    write() {},
-    moveBy() {},
-    hideCursor() {},
-    showCursor() {},
-    clearLine() {},
-    clearFromCursor() {},
-    clearScreen() {},
-    setTitle() {}
-  } satisfies Terminal;
-  const tui = new TuiMainScreen(terminal);
+  const tui = new TuiMainScreen({ ...headlessTerminal(), columns: 120, rows: 40 });
   const dialogs: string[] = [];
   const views: Component[] = [];
   let theme: Theme | undefined;
@@ -931,32 +858,13 @@ test.for([
 
       return done;
     });
-    const toolResults = (session: AgentSession, tool: string) =>
-      session.sessionManager
-        .getEntries()
-        .flatMap((entry) =>
-          entry.type === "message" &&
-          entry.message.role === "toolResult" &&
-          entry.message.toolName === tool
-            ? [entry.message]
-            : []
-        );
-    const jobResults = (session: AgentSession) =>
-      session.sessionManager
-        .getEntries()
-        .flatMap((entry) =>
-          entry.type === "custom_message" && entry.customType === JOB_RESULT_MESSAGE ? [entry] : []
-        );
 
     try {
       await fixture(
         async (host) => {
           const { session } = host;
           host.queue(
-            fauxAssistantMessage(
-              fauxToolCall("job", { description: "Timed job", ...JOB_COMMANDS.get(kind)! }),
-              { stopReason: "toolUse" }
-            ),
+            toolUse("job", { description: "Timed job", ...JOB_COMMANDS.get(kind)! }),
             fauxAssistantMessage("Job started")
           );
           await bounded(session.prompt("Start the timed job"), "job start");
@@ -987,9 +895,7 @@ test.for([
 
           const before = host.requests.length;
           host.queue(
-            fauxAssistantMessage(fauxToolCall("job_abort", { job_id: job.job_id }), {
-              stopReason: "toolUse"
-            }),
+            toolUse("job_abort", { job_id: job.job_id }),
             fauxAssistantMessage("Job result received")
           );
           await bounded(session.prompt("Abort the timed job"), "job abort");
@@ -997,7 +903,7 @@ test.for([
           expect(
             jobDetailsSchema.parse(toolResults(session, "job_abort")[0]?.details)
           ).toMatchObject({ outcome: "failed", error: "timed out after 1 s" });
-          const results = jobResults(session);
+          const results = customMessages(session, JOB_RESULT_MESSAGE);
           expect(results).toHaveLength(1);
           expect(results[0]).toMatchObject({
             details: { state: "inactive", outcome: "failed", exit_code: null }

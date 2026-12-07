@@ -5,7 +5,6 @@ import type { InvocationPart, SummaryCategory, ToolDisplayAdapter } from "../../
 import { invocationParts } from "../../../invocation.ts";
 
 const TOOL_NAME = "tool_search";
-const SOURCE_PATH = "builtin:tool-search";
 
 const argsSchema = z.strictObject({ query: z.string(), limit: z.number().optional() });
 
@@ -67,7 +66,7 @@ export function builtinToolSearchAdapter(
   if (
     tool?.name !== TOOL_NAME ||
     tool.sourceInfo.source !== "builtin" ||
-    tool.sourceInfo.path !== SOURCE_PATH ||
+    tool.sourceInfo.path !== "builtin:tool-search" ||
     !toolSearchParametersSchema.safeParse(tool.parameters).success
   )
     return undefined;

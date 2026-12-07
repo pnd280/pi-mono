@@ -59,53 +59,44 @@ it("preserves listener order and edits, routes repeats once, and leaves retained
   const host = await inputHostFixture();
   const calls: string[] = [];
 
-  const first = (data: string) => {
-    calls.push(`first:${data}`);
+  const record = (name: string) => (data: string) => {
+    calls.push(`${name}:${data}`);
 
     return undefined;
   };
 
-  const second = (data: string) => {
-    calls.push(`second:${data}`);
-
-    return undefined;
-  };
-
+  const [first, second] = [record("first"), record("second")];
   host.tui.addInputListener(first);
   host.tui.addInputListener(second);
   const original = [...listeners(host.tui)];
   const view = await open(host);
   const dispatch = [...listeners(host.tui)][0]!;
 
-  try {
-    expect([...listeners(host.tui)].slice(1)).toEqual(original);
-    host.send("\x1b[6~");
-    host.send("\x1b[6;1:2~");
-    host.send("\x1b[6;1:3~");
-    expect(view.handleInput.mock.calls).toEqual([["\x1b[6~"], ["\x1b[6;1:2~"]]);
-    expect(calls).toEqual([]);
+  expect([...listeners(host.tui)].slice(1)).toEqual(original);
+  host.send("\x1b[6~");
+  host.send("\x1b[6;1:2~");
+  host.send("\x1b[6;1:3~");
+  expect(view.handleInput.mock.calls).toEqual([["\x1b[6~"], ["\x1b[6;1:2~"]]);
+  expect(calls).toEqual([]);
 
-    for (const data of ["x", "\x1b", "\x03", "\x1b[200~paste\x1b[201~", "\x1b[4;480;640t"]) {
-      host.send(data);
-      expect(calls.splice(0)).toEqual([`first:${data}`, `second:${data}`]);
-    }
-
-    host.send("\x1b[<64;1;1M");
-    expect(calls).toEqual([]);
-    host.tui.removeInputListener(first);
-
-    const third = () => undefined;
-
-    host.tui.addInputListener(third);
-    await view.close();
-    expect([...listeners(host.tui)]).toEqual([original[0], second, third]);
-    const delivered = view.handleInput.mock.calls.length;
-    expect(dispatch("\x1b[6~")).toBeUndefined();
-    expect(view.handleInput).toHaveBeenCalledTimes(delivered);
-    expect(view.dispose).toHaveBeenCalledOnce();
-  } finally {
-    await view.close();
+  for (const data of ["x", "\x1b", "\x03", "\x1b[200~paste\x1b[201~", "\x1b[4;480;640t"]) {
+    host.send(data);
+    expect(calls.splice(0)).toEqual([`first:${data}`, `second:${data}`]);
   }
+
+  host.send("\x1b[<64;1;1M");
+  expect(calls).toEqual([]);
+  host.tui.removeInputListener(first);
+
+  const third = () => undefined;
+
+  host.tui.addInputListener(third);
+  await view.close();
+  expect([...listeners(host.tui)]).toEqual([original[0], second, third]);
+  const delivered = view.handleInput.mock.calls.length;
+  expect(dispatch("\x1b[6~")).toBeUndefined();
+  expect(view.handleInput).toHaveBeenCalledTimes(delivered);
+  expect(view.dispose).toHaveBeenCalledOnce();
 });
 
 it("tracks real focus loss, competing inline UI, overlay restoration, and transcript search", async () => {
@@ -115,36 +106,32 @@ it("tracks real focus loss, competing inline UI, overlay restoration, and transc
   const otherInput = vi.fn();
   const other = { render: () => ["other"], invalidate() {}, handleInput: otherInput };
 
-  try {
-    expect(host.tui.getFocusedComponent()).toBe(presentation);
-    const overlay = host.tui.showOverlay(other);
-    host.send("\x1b[6~");
-    expect(otherInput).toHaveBeenCalledOnce();
-    expect(view.handleInput).not.toHaveBeenCalled();
-    host.tui.setFocus(presentation);
-    host.send("\x1b[6~");
-    expect(view.handleInput).not.toHaveBeenCalled();
-    host.send("x");
-    expect(overlay.isFocused()).toBe(true);
-    expect(otherInput).toHaveBeenCalledTimes(2);
-    overlay.hide();
-    host.send("\x1b[6~");
-    expect(view.handleInput).toHaveBeenCalledOnce();
-    host.send("\x1b[102;6u");
-    expect(host.tui.getFocusedComponent()).not.toBe(presentation);
-    host.send("\x1b[6~");
-    expect(view.handleInput).toHaveBeenCalledOnce();
-    host.send("\x1b");
-    expect(host.tui.getFocusedComponent()).toBe(presentation);
-    host.send("\x1b[6~");
-    expect(view.handleInput).toHaveBeenCalledTimes(2);
-    host.dock.addChild(other);
-    host.tui.setFocus(other);
-    host.send("\x1b[6~");
-    expect(view.handleInput).toHaveBeenCalledTimes(2);
-  } finally {
-    await view.close();
-  }
+  expect(host.tui.getFocusedComponent()).toBe(presentation);
+  const overlay = host.tui.showOverlay(other);
+  host.send("\x1b[6~");
+  expect(otherInput).toHaveBeenCalledOnce();
+  expect(view.handleInput).not.toHaveBeenCalled();
+  host.tui.setFocus(presentation);
+  host.send("\x1b[6~");
+  expect(view.handleInput).not.toHaveBeenCalled();
+  host.send("x");
+  expect(overlay.isFocused()).toBe(true);
+  expect(otherInput).toHaveBeenCalledTimes(2);
+  overlay.hide();
+  host.send("\x1b[6~");
+  expect(view.handleInput).toHaveBeenCalledOnce();
+  host.send("\x1b[102;6u");
+  expect(host.tui.getFocusedComponent()).not.toBe(presentation);
+  host.send("\x1b[6~");
+  expect(view.handleInput).toHaveBeenCalledOnce();
+  host.send("\x1b");
+  expect(host.tui.getFocusedComponent()).toBe(presentation);
+  host.send("\x1b[6~");
+  expect(view.handleInput).toHaveBeenCalledTimes(2);
+  host.dock.addChild(other);
+  host.tui.setFocus(other);
+  host.send("\x1b[6~");
+  expect(view.handleInput).toHaveBeenCalledTimes(2);
 });
 
 it("lets temporary inline UI block an existing overlay and restores that overlay on closure", async () => {
@@ -155,18 +142,14 @@ it("lets temporary inline UI block an existing overlay and restores that overlay
     invalidate() {},
     handleInput: otherInput
   });
+  onTestFinished(() => overlay.hide());
   const view = await open(host);
 
-  try {
-    host.send("\x1b[6~");
-    expect(view.handleInput).toHaveBeenCalledOnce();
-    expect(otherInput).not.toHaveBeenCalled();
-    await view.close();
-    expect(overlay.isFocused()).toBe(true);
-  } finally {
-    await view.close();
-    overlay.hide();
-  }
+  host.send("\x1b[6~");
+  expect(view.handleInput).toHaveBeenCalledOnce();
+  expect(otherInput).not.toHaveBeenCalled();
+  await view.close();
+  expect(overlay.isFocused()).toBe(true);
 });
 
 it("defers installation requested synchronously during listener traversal", async () => {
@@ -189,18 +172,15 @@ it("defers installation requested synchronously during listener traversal", asyn
   });
   host.tui.addInputListener(listener);
 
-  try {
-    host.send("x");
-    expect(listener).toHaveBeenCalledOnce();
-    expect([...listeners(host.tui)]).toEqual([...before, listener]);
-    await Promise.resolve();
-    handleInput.mockClear();
-    host.send("\x1b[6~");
-    expect(handleInput).toHaveBeenCalledOnce();
-    expect(listener).toHaveBeenCalledOnce();
-  } finally {
-    routing.dispose();
-  }
+  onTestFinished(() => routing.dispose());
+  host.send("x");
+  expect(listener).toHaveBeenCalledOnce();
+  expect([...listeners(host.tui)]).toEqual([...before, listener]);
+  await Promise.resolve();
+  handleInput.mockClear();
+  host.send("\x1b[6~");
+  expect(handleInput).toHaveBeenCalledOnce();
+  expect(listener).toHaveBeenCalledOnce();
 });
 
 it.each(["remove", "reorder", "copy"] as const)(
@@ -211,27 +191,23 @@ it.each(["remove", "reorder", "copy"] as const)(
     const collection = listeners(host.tui);
     const dispatch = collection.values().next().value!;
 
-    try {
-      if (change === "copy") Reflect.set(host.tui, "inputListeners", new Set(collection));
-      else {
-        collection.delete(dispatch);
-        if (change === "reorder") collection.add(dispatch);
-      }
-
-      host.presentation?.render(80);
-      await Promise.resolve();
-      expect(view.unavailable).toHaveBeenCalledOnce();
-      host.render();
-      host.transcript.scrollTo(40);
-      host.render();
-      host.send("\x1b[6~");
-      expect(view.handleInput).not.toHaveBeenCalled();
-      expect(host.transcript.scrollTop).toBeGreaterThan(40);
-      expect(dispatch("\x1b[6~")).toBeUndefined();
-      expect(view.unavailable).toHaveBeenCalledOnce();
-    } finally {
-      await view.close();
+    if (change === "copy") Reflect.set(host.tui, "inputListeners", new Set(collection));
+    else {
+      collection.delete(dispatch);
+      if (change === "reorder") collection.add(dispatch);
     }
+
+    host.presentation?.render(80);
+    await Promise.resolve();
+    expect(view.unavailable).toHaveBeenCalledOnce();
+    host.render();
+    host.transcript.scrollTo(40);
+    host.render();
+    host.send("\x1b[6~");
+    expect(view.handleInput).not.toHaveBeenCalled();
+    expect(host.transcript.scrollTop).toBeGreaterThan(40);
+    expect(dispatch("\x1b[6~")).toBeUndefined();
+    expect(view.unavailable).toHaveBeenCalledOnce();
   }
 );
 
@@ -274,37 +250,36 @@ it("shares one dispatcher and rebinds a stable reference without activating old-
     presentation: { ...presentation, focused: false }
   });
 
-  try {
-    oldHost.tui.setFocus(presentation);
-    first.reconcile();
-    second.reconcile();
-    await Promise.resolve();
-    const oldDispatcher = listeners(oldHost.tui).values().next().value!;
-    expect(added(oldHost.tui)).toBe(1);
-    oldHost.send("\x1b[6~");
-    expect(input).toHaveBeenCalledOnce();
-    second.dispose();
-    expect(added(oldHost.tui)).toBe(1);
-    current = newHost.tui;
-    current.setFocus(presentation);
-    first.reconcile();
-    expect(oldDispatcher("\x1b[6~")).toBeUndefined();
-    await Promise.resolve();
-    expect(added(oldHost.tui)).toBe(0);
-    newHost.send("\x1b[6~");
-    expect(input).toHaveBeenCalledTimes(2);
-    current = regular.tui;
-    first.reconcile();
-    expect(added(newHost.tui)).toBe(0);
-    expect(added(regular.tui)).toBe(0);
-    current = newHost.tui;
-    first.reconcile();
-    first.dispose();
-    await Promise.resolve();
-    for (const tui of hosts) expect(listeners(tui)).toEqual(baseline.get(tui));
-    expect(unavailable).not.toHaveBeenCalled();
-  } finally {
+  onTestFinished(() => {
     first.dispose();
     second.dispose();
-  }
+  });
+  oldHost.tui.setFocus(presentation);
+  first.reconcile();
+  second.reconcile();
+  await Promise.resolve();
+  const oldDispatcher = listeners(oldHost.tui).values().next().value!;
+  expect(added(oldHost.tui)).toBe(1);
+  oldHost.send("\x1b[6~");
+  expect(input).toHaveBeenCalledOnce();
+  second.dispose();
+  expect(added(oldHost.tui)).toBe(1);
+  current = newHost.tui;
+  current.setFocus(presentation);
+  first.reconcile();
+  expect(oldDispatcher("\x1b[6~")).toBeUndefined();
+  await Promise.resolve();
+  expect(added(oldHost.tui)).toBe(0);
+  newHost.send("\x1b[6~");
+  expect(input).toHaveBeenCalledTimes(2);
+  current = regular.tui;
+  first.reconcile();
+  expect(added(newHost.tui)).toBe(0);
+  expect(added(regular.tui)).toBe(0);
+  current = newHost.tui;
+  first.reconcile();
+  first.dispose();
+  await Promise.resolve();
+  for (const tui of hosts) expect(listeners(tui)).toEqual(baseline.get(tui));
+  expect(unavailable).not.toHaveBeenCalled();
 });

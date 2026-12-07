@@ -3,9 +3,14 @@ import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
 
 import { counterSchema, maxCounters } from "./counters.ts";
-import { maxMilestones, milestoneSchema } from "./milestones.ts";
 
 export const summaryEntryType = "pi-agent-summary.summary";
+
+export const milestoneChannel = "pi-agent-summary:milestone";
+
+export const maxMilestones = 20;
+
+export const milestoneSchema = z.object({ text: z.string().trim().min(1).max(200) });
 
 const countSchema = z.int().nonnegative();
 

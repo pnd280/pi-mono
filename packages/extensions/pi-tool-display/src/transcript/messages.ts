@@ -17,7 +17,7 @@ export function executionOutcome(isError: boolean, signal?: AbortSignal): Outcom
   return signal?.aborted ? "cancelled" : "failure";
 }
 
-export function validDuration(value: unknown): value is number {
+function validDuration(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
@@ -110,17 +110,10 @@ export class TranscriptMessages {
     if (!same) this.source = sources.get(value) ?? {};
     sources.set(value, this.source);
     const start = updatedContentIndex === undefined || !same ? 0 : this.indexedContent;
-    const calls: AssistantCall[] = [];
-
-    if (updatedContentIndex !== undefined && updatedContentIndex < start) {
-      const call = assistantCall(content[updatedContentIndex], updatedContentIndex);
-      if (call) calls.push(call);
-    }
-
-    for (let index = start; index < content.length; index++) {
-      const call = assistantCall(content[index], index);
-      if (call) calls.push(call);
-    }
+    const indexes = Array.from({ length: content.length - start }, (_, offset) => start + offset);
+    if (updatedContentIndex !== undefined && updatedContentIndex < start)
+      indexes.unshift(updatedContentIndex);
+    const calls = indexes.flatMap((index) => assistantCall(content[index], index) ?? []);
 
     this.timestamp = timestamp;
     this.indexedContent = content.length;

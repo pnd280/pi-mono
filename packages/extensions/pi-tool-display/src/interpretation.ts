@@ -18,7 +18,7 @@ import {
 import { resolveInvocationPath } from "./invocation.ts";
 import { fallbackItems } from "./run-summary.ts";
 
-export type CardInterpretationInput = {
+type CardInterpretationInput = {
   readonly args: unknown;
   readonly result: BorrowedToolResult | undefined;
   readonly pending: boolean;
@@ -118,9 +118,7 @@ export class AdapterEvaluator {
 
           return (...args: unknown[]): unknown => {
             try {
-              const result: unknown = Reflect.apply(value, adapter, args);
-
-              return result;
+              return Reflect.apply(value, adapter, args) as unknown;
             } catch (error) {
               const failure = { kind: "adapter", adapter, error } as const;
               this.record(failure, true);
@@ -194,23 +192,17 @@ function groupKey(
   return { scope, title };
 }
 
-function cardMeaning({
-  adapter,
-  args,
-  result,
-  pending,
-  recorded
-}: Omit<CardInterpretationInput, "failed"> & {
-  adapter: ToolDisplayAdapter;
-  recorded: Outcome;
-}): CardInterpretation {
+function cardMeaning(
+  adapter: ToolDisplayAdapter,
+  { args, result, pending }: Omit<CardInterpretationInput, "failed">,
+  recorded: Outcome
+): CardInterpretation {
   const mcp = adapter.mcp?.(args, result);
   const reported = result && !pending ? adapter.outcome?.(result) : undefined;
-  const outcomes = [recorded, reported];
-  let outcome: Outcome = "success";
-  if (outcomes.includes("cancelled")) outcome = "cancelled";
-  else if (outcomes.includes("failure")) outcome = "failure";
-  else if (outcomes.includes("unavailable")) outcome = "unavailable";
+  const outcome =
+    (["cancelled", "failure", "unavailable"] as const).find(
+      (candidate) => candidate === recorded || candidate === reported
+    ) ?? "success";
 
   return { adapter, pending, outcome, mcp };
 }
@@ -220,13 +212,7 @@ export function interpretCard(
   evaluator: AdapterEvaluator
 ): CardInterpretation {
   return evaluator.interpret((adapter) =>
-    cardMeaning({
-      adapter,
-      args: input.args,
-      result: input.result,
-      pending: input.pending,
-      recorded: input.failed ? "failure" : "success"
-    })
+    cardMeaning(adapter, input, input.failed ? "failure" : "success")
   );
 }
 
@@ -243,7 +229,7 @@ export function interpret(
   return evaluator.interpret((candidate): CallInterpretation => {
     const adapter =
       result && candidate.supports?.(args, result) === false ? genericAdapter : candidate;
-    const meaning = cardMeaning({ adapter, args, result, pending, recorded });
+    const meaning = cardMeaning(adapter, { args, result, pending }, recorded);
     const exploration = adapter.exploration?.(args, result) ?? [];
 
     return {

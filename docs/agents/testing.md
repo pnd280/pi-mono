@@ -37,17 +37,11 @@ Layout, wording, colours, glyphs, UI ordering, cosmetic limits, and convenience 
 
 ### Layers
 
-| Layer       | Boundary and observations                                                                                                                                                                                                                                               |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| e2e         | Drives a real Pi host (SDK session or installed CLI) with an offline faux provider, through public inputs such as prompts, tool calls, commands, and reload. Asserts what the user or model observes: provider requests, saved sessions, tool results, rendered output. |
-| integration | Uses a real filesystem, lock, or subprocess, without a Pi host.                                                                                                                                                                                                         |
-| unit        | Tests one module, in process.                                                                                                                                                                                                                                           |
-
 Choose the layer in this order:
 
-1. Use e2e when the invariant spans more than one lifecycle step or crosses a Pi boundary: events, tool execution, session save or reload, provider requests, or settings with trust. This is the default for feature behaviour.
-2. Use integration when the risk sits at a filesystem or process boundary and needs no host.
-3. Use unit only for pure security or data-integrity functions whose edge cases e2e cannot reach cheaply, such as path containment, patch parsing, or private-file checks.
+1. Use e2e when the invariant spans more than one lifecycle step or crosses a Pi boundary: events, tool execution, session save or reload, provider requests, or settings with trust. This is the default for feature behaviour. An e2e test drives a real Pi host (SDK session or installed CLI) with an offline faux provider, through public inputs such as prompts, tool calls, commands, and reload. It asserts what the user or model observes: provider requests, saved sessions, tool results, rendered output.
+2. Use integration when the risk sits at a filesystem or process boundary and needs no host. An integration test uses a real filesystem, lock, or subprocess, without a Pi host.
+3. Use unit only for pure security or data-integrity functions whose edge cases e2e cannot reach cheaply, such as path containment, patch parsing, or private-file checks. A unit test tests one module, in process.
 
 ### Budget
 

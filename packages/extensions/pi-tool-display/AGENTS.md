@@ -4,11 +4,7 @@ For diff-panel changes, see [diff view](src/rendering/diff-view/README.md). Befo
 
 ## Constraints
 
-Presentation preserves tool execution and leaves borrowed data unchanged.
-
-### Layers
-
-The transcript owns call state and boundaries. [Display adapters](GLOSSARY.md#interpretation) interpret verified tool contracts, and rendering consumes that interpretation.
+Presentation preserves tool execution and leaves borrowed data unchanged. The transcript owns call state and boundaries. [Display adapters](GLOSSARY.md#interpretation) interpret verified tool contracts, and rendering consumes that interpretation.
 
 ### Pi host access
 

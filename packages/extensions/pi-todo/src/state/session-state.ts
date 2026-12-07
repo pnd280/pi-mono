@@ -19,7 +19,6 @@ import {
   stateFitsCurrentLimits
 } from "./reducer.ts";
 
-const taskStatusSchema = z.enum(TASK_STATUSES);
 const taskIdSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
 const taskSchema = z.object({
@@ -27,7 +26,7 @@ const taskSchema = z.object({
   subject: z.string().max(FIELD_LIMITS.subject.maximum),
   description: z.string().max(FIELD_LIMITS.description.maximum).optional(),
   inProgressLabel: z.string().max(FIELD_LIMITS.inProgressLabel.maximum).optional(),
-  status: taskStatusSchema,
+  status: z.enum(TASK_STATUSES),
   blockedBy: z.array(taskIdSchema).max(FIELD_LIMITS.blockedBy.maximum).optional(),
   owner: z.string().max(FIELD_LIMITS.owner.maximum).optional(),
   metadata: jsonMetadataSchema.optional(),
@@ -52,7 +51,19 @@ const todoSnapshotEntrySchema = z.object({
 export function todoStateFromBranch<Entry>(entries: readonly Entry[]): TodoState {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
-    const snapshot = parseTodoStateSnapshotEntry(entry);
+    const message =
+      typeof entry === "object" && entry !== null && "message" in entry ? entry.message : undefined;
+    if (
+      typeof message !== "object" ||
+      message === null ||
+      !("toolName" in message) ||
+      message.toolName !== "todo"
+    )
+      continue;
+    const parsed = todoSnapshotEntrySchema.safeParse(entry);
+    const snapshot = parsed.success
+      ? parseTodoStateSnapshot(parsed.data.message.details)
+      : undefined;
     if (snapshot !== undefined) return snapshot;
   }
 
@@ -73,44 +84,19 @@ export function parseTodoStateSnapshot(value: unknown): TodoState | undefined {
 
   const parsed = snapshotSchema.safeParse(value);
   if (!parsed.success) return undefined;
-  const snapshot = { tasks: parsed.data.tasks, nextId: parsed.data.nextId };
-  if (!serializedValueFitsLimit(snapshot, MAX_SNAPSHOT_BYTES)) return undefined;
+  const { tasks, nextId } = parsed.data;
+  if (!serializedValueFitsLimit({ tasks, nextId }, MAX_SNAPSHOT_BYTES)) return undefined;
+  const state: TodoState = { tasks: tasks.map(cloneTask), nextId };
 
-  const state: TodoState = {
-    tasks: snapshot.tasks.map(cloneTask),
-    nextId: snapshot.nextId
-  };
-
-  if (!stateFitsCurrentLimits(state)) return undefined;
-
-  return isSemanticallyValidSnapshot(state) ? state : undefined;
-}
-
-function parseTodoStateSnapshotEntry<Entry>(entry: Entry): TodoState | undefined {
-  const message =
-    typeof entry === "object" && entry !== null && "message" in entry ? entry.message : undefined;
-  if (
-    typeof message !== "object" ||
-    message === null ||
-    !("toolName" in message) ||
-    message.toolName !== "todo"
-  )
-    return undefined;
-  const parsed = todoSnapshotEntrySchema.safeParse(entry);
-  if (!parsed.success) return undefined;
-
-  return parseTodoStateSnapshot(parsed.data.message.details);
+  return stateFitsCurrentLimits(state) && isSemanticallyValidSnapshot(state) ? state : undefined;
 }
 
 function isSemanticallyValidSnapshot(state: TodoState): boolean {
   const hierarchy = deriveTaskHierarchy(state.tasks);
   if (!hierarchy) return false;
 
-  const highestTaskId = state.tasks.reduce((highest, task) => Math.max(highest, task.id), 0);
-  if (state.nextId <= highestTaskId) return false;
-
   for (const task of state.tasks) {
-    if (!task.subject.trim()) return false;
+    if (task.id >= state.nextId || !task.subject.trim()) return false;
 
     for (const dependency of task.blockedBy ?? []) {
       if (dependency === task.id || !hierarchy.tasksById.has(dependency)) return false;

@@ -6,19 +6,12 @@ import { expect, test } from "vite-plus/test";
 
 import type { RpcRecord } from "../src/child/rpc-records.ts";
 import { withFixture } from "./fixture.ts";
-import type { Supervisor } from "./supervisor.ts";
 
 function notifies(text: string): (record: RpcRecord) => boolean {
   return (record) =>
     record.type === "extension_ui_request" &&
     record.method === "notify" &&
     record.message.includes(text);
-}
-
-async function lastText(host: Supervisor): Promise<string> {
-  const reply = await host.request({ type: "get_last_assistant_text" });
-
-  return reply.command === "get_last_assistant_text" ? (reply.data.text ?? "") : "";
 }
 
 test.skipIf(process.platform !== "linux")(
@@ -31,9 +24,9 @@ test.skipIf(process.platform !== "linux")(
           args: ["--tools", "read,subagent,subagent_abort,job,job_abort"]
         });
         await host.prompt("report-subagent-tools");
-        expect(await lastText(host)).toBe("subagent tools: false false");
+        expect(await host.lastText()).toBe("subagent tools: false false");
         await host.prompt("report-job-tools");
-        expect(await lastText(host)).toBe("job tools: false false");
+        expect(await host.lastText()).toBe("job tools: false false");
         expect(
           host.records.some(notifies("denied active tools: subagent subagent_abort job job_abort"))
         ).toBe(true);

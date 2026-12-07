@@ -39,7 +39,7 @@ export type ToolDisplayRenderers = {
   ): Component;
 };
 
-export type DisplayBinding = {
+type DisplayBinding = {
   call: DisplayCall;
   coordinator: TranscriptView;
 };

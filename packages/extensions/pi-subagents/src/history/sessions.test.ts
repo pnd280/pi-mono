@@ -16,57 +16,43 @@ const marker = {
   data: { run_id: "run" }
 };
 const valid = `${JSON.stringify(header)}\n${JSON.stringify(marker)}\n`;
+const open = `${valid}{"type":"custom","id":"bad","parentId":"marker","data":"`;
+const timestamp = "2026-01-01T00:00:00.000Z";
+const record = (fields: object) =>
+  `${JSON.stringify({ id: "bad", parentId: "marker", ...fields })}\n`;
+const replaced = valid.replace('"recorded"', '"replaced"');
 
-const cases = [
-  {
-    name: "invalid UTF-8 in a complete record",
-    bytes: Buffer.concat([
-      Buffer.from(`${valid}{"type":"custom","id":"bad","parentId":"marker","data":"`),
-      Buffer.from([0xff]),
-      Buffer.from('"}\n')
-    ])
-  },
-  { name: "invalid JSON in a complete record", bytes: Buffer.from(`${valid}{"type":\n`) },
-  {
-    name: "a non-string message role",
-    bytes: Buffer.from(
-      `${valid}${JSON.stringify({ type: "message", id: "bad", parentId: "marker", message: { role: 1 } })}\n`
-    )
-  },
-  {
-    name: "a non-string compaction firstKeptEntryId",
-    bytes: Buffer.from(
-      `${valid}${JSON.stringify({ type: "compaction", id: "bad", parentId: "marker", timestamp: "2026-01-01T00:00:00.000Z", summary: "", firstKeptEntryId: 1, tokensBefore: 0 })}\n`
-    )
-  },
-  {
-    name: "a non-string context edit targetId",
-    bytes: Buffer.from(
-      `${valid}${JSON.stringify({ type: "message", id: "user", parentId: "marker", timestamp: "2026-01-01T00:00:00.000Z", message: { role: "user", content: "hello", timestamp: 0 } })}\n${JSON.stringify({ type: "context_edit", id: "bad", parentId: "user", timestamp: "2026-01-01T00:00:00.000Z", targetId: 1, replacement: null })}\n`
-    )
-  },
-  { name: "duplicate entry IDs", bytes: Buffer.from(`${valid}${JSON.stringify(marker)}\n`) },
-  {
-    name: "a broken parent link",
-    bytes: Buffer.from(
-      `${valid}${JSON.stringify({ ...marker, id: "orphan", parentId: "missing" })}\n`
-    )
-  },
-  {
-    name: "a replaced inode with the cached size and modification time",
-    bytes: Buffer.from(valid.replace('"recorded"', '"replaced"')),
-    replace: true
-  },
+const malformed = {
+  "invalid UTF-8 in a complete record": Buffer.concat([
+    Buffer.from(open),
+    Buffer.from([0xff]),
+    Buffer.from('"}\n')
+  ]),
+  "invalid JSON in a complete record": `${valid}{"type":\n`,
+  "a non-string message role": valid + record({ type: "message", message: { role: 1 } }),
+  "a non-string compaction firstKeptEntryId":
+    valid +
+    record({ type: "compaction", timestamp, summary: "", firstKeptEntryId: 1, tokensBefore: 0 }),
+  "a non-string context edit targetId":
+    valid +
+    record({ type: "message", id: "user", timestamp, message: { role: "user", content: "" } }) +
+    record({ type: "context_edit", parentId: "user", timestamp, targetId: 1, replacement: null }),
+  "duplicate entry IDs": `${valid}${JSON.stringify(marker)}\n`,
+  "a broken parent link": valid + record({ ...marker, id: "orphan", parentId: "missing" })
+};
+const cases: { name: string; bytes?: string | Buffer; replace?: boolean }[] = [
+  ...Object.entries(malformed).map(([name, bytes]) => ({ name, bytes })),
+  { name: "a replaced inode with the cached size and modification time", replace: true },
   {
     name: "changed bytes on the cached inode with the cached size and modification time",
-    bytes: Buffer.from(valid.replace('"recorded"', '"replaced"')),
     replace: false
   }
 ];
 
 test.for(cases)(
   "rejects $name without changing the child file",
-  async ({ bytes, replace }, context) => {
+  async ({ bytes: data = replaced, replace }, context) => {
+    const bytes = Buffer.from(data);
     const directory = await createValidationWorkspace("pi-subagents-history-");
     context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const file = join(directory, "work", "child.jsonl");
@@ -107,10 +93,7 @@ test("reads a file whose unfinished final record ends inside a UTF-8 character w
   const directory = await createValidationWorkspace("pi-subagents-history-");
   context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, "work", "child.jsonl");
-  const bytes = Buffer.concat([
-    Buffer.from(`${valid}{"type":"custom","id":"partial","parentId":"marker","data":"`),
-    Buffer.from([0xc3])
-  ]);
+  const bytes = Buffer.concat([Buffer.from(open), Buffer.from([0xc3])]);
   await writeFile(file, bytes);
 
   await expect(

@@ -1,14 +1,13 @@
 import type { MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { renderTreeContinuation } from "@pi-mono/libs/tui/components/tree";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { wrapHangingRows, wrapRows } from "@pi-mono/libs/tui/text-budget";
 
 import { profileNoticeText } from "../adapters/pi-profiles/index.ts";
 import { contextStatusText } from "../adapters/pi-smart-compact/index.ts";
+import { continuation } from "./format.ts";
 
-const LABEL_INDENT = 2;
-const CONTINUATION_PREFIX = LABEL_INDENT + 2;
+const CONTINUATION_PREFIX = 4;
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -20,7 +19,7 @@ function maxGraphemeWidth(text: string): number {
   return widest;
 }
 
-export function createStatusRowRenderer(
+function createStatusRowRenderer(
   label: string,
   format: (details: unknown) => string | undefined
 ): MessageRenderer {
@@ -36,14 +35,7 @@ export function createStatusRowRenderer(
         const [first, ...wrapped] = wrapHangingRows(row, width, width - CONTINUATION_PREFIX);
         if (first === undefined) return [];
 
-        return [
-          first,
-          ...renderTreeContinuation(wrapped, {
-            width,
-            indent: LABEL_INDENT,
-            style: (line) => theme.fg("dim", line)
-          })
-        ];
+        return [first, ...continuation(wrapped, { width, theme }, false)];
       },
       invalidate() {}
     };

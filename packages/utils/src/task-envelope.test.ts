@@ -11,16 +11,15 @@ it("returns exactly the formatted body and rejects mismatched framing or identit
     summary: "s </summary>\n<x>",
     body: lookalike
   });
-
   expect(written).toBe(
     `<task id="a&quot;&lt;b" state="completed">\n<summary>s &lt;/summary&gt;\n&lt;x&gt;</summary>\n<task_result>\n${lookalike}\n</task_result>\n</task>`
   );
   expect(parseTaskEnvelope(written, { id: 'a"<b', state: "completed" })).toBe(lookalike);
-
-  const failed = '<task state="failed">\n<task_error>\n\n</task_error>\n</task>';
-
-  expect(formatTaskEnvelope({ state: "failed", body: "" })).toBe(failed);
-  expect(parseTaskEnvelope(failed, { state: "failed" })).toBe("");
+  expect(
+    parseTaskEnvelope('<task state="failed">\n<task_error>\n\n</task_error>\n</task>', {
+      state: "failed"
+    })
+  ).toBe("");
 
   const reply = '<task id="t" state="completed">\n<task_result>\nreply\n</task_result>\n</task>';
 

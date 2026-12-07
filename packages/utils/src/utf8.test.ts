@@ -29,28 +29,15 @@ it("clips every UTF-8 boundary without introducing replacement characters", () =
   }
 });
 
-it("replaces interior invalid bytes", () => {
-  expect(decodeUtf8Window(Buffer.from([0x61, 0xff, 0x62]))).toEqual({
-    text: "a�b",
-    omittedBytes: 0
-  });
-});
-
-it("counts clipped source bytes independently of invalid-byte replacement decoding", () => {
-  expect(decodeUtf8Window(Buffer.from([0xff, 0xe7, 0x95]), "head")).toEqual({
-    text: "�",
-    omittedBytes: 2
-  });
-  expect(decodeUtf8Window(Buffer.from([0x95, 0x8c, 0xff]), "tail")).toEqual({
-    text: "�",
-    omittedBytes: 2
-  });
-  expect(decodeUtf8Window(Buffer.from([0xff, 0x80]), "head")).toEqual({
-    text: "��",
-    omittedBytes: 0
-  });
-  expect(decodeUtf8Window(Buffer.from([0x80, 0x80, 0x80, 0x80, 0x61]), "tail")).toEqual({
-    text: "�a",
-    omittedBytes: 3
-  });
-});
+it.each([
+  [[0x61, 0xff, 0x62], undefined, "a�b", 0],
+  [[0xff, 0xe7, 0x95], "head", "�", 2],
+  [[0x95, 0x8c, 0xff], "tail", "�", 2],
+  [[0xff, 0x80], "head", "��", 0],
+  [[0x80, 0x80, 0x80, 0x80, 0x61], "tail", "�a", 3]
+] as const)(
+  "replaces invalid bytes in %j and counts only discarded source bytes",
+  (bytes, edge, text, omittedBytes) => {
+    expect(decodeUtf8Window(Buffer.from(bytes), edge)).toEqual({ text, omittedBytes });
+  }
+);

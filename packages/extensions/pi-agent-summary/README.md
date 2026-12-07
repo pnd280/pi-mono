@@ -18,8 +18,6 @@ When the agent finishes, the transcript shows a summary such as:
 
 ## Usage
 
-pi-agent-summary saves summaries in the session but never sends them to the model.
-
 A _run_ lasts from the prompt or extension message that starts the agent, such as a pi-subagents background result, until the agent settles, including retries, follow-ups, and time spent waiting for your input. Cancelled and failed runs get summaries too, so a summary doesn't mean the run succeeded.
 
 - Saved summaries show again when you resume a session with the extension loaded.

@@ -52,10 +52,6 @@ export const canonicalKeySchema = z
     return z.NEVER;
   });
 
-function canonicalKey(value: string): KeyId | undefined {
-  return canonicalKeySchema.safeParse(value).data;
-}
-
 function formatKeyLabel(key: string): string {
   if (/^[a-z]$/.test(key)) return key;
 
@@ -68,19 +64,6 @@ function formatKeyLabel(key: string): string {
       return part.charAt(0).toUpperCase() + part.slice(1);
     })
     .join("+");
-}
-
-function navigationHints(
-  up: string | undefined,
-  down: string | undefined,
-  label: string
-): string[] {
-  if (up && down) return [`${arrowPair(up, down) ?? `${up}/${down}`} ${label}`];
-
-  return [
-    up ? `${up} ${label} up` : `${label} up unavailable`,
-    down ? `${down} ${label} down` : `${label} down unavailable`
-  ];
 }
 
 function arrowPair(up: string, down: string): string | undefined {
@@ -147,7 +130,7 @@ export function resolveKeybindings<Action extends string>(
 
   for (const candidate of candidates) {
     for (const value of candidate.keys) {
-      const key = canonicalKey(value);
+      const key = canonicalKeySchema.safeParse(value).data;
       if (!key || occupied.some((other) => keysOverlap(other, key)) || candidate.exclude?.(key))
         continue;
       occupied.push(key);
@@ -215,7 +198,13 @@ export class KeyControls<Action extends string> {
     return key ? `${key} ${label}` : `${label} unavailable`;
   }
 
-  navigationHints(up: Action, down: Action, label: string): string[] {
-    return navigationHints(this.label(up), this.label(down), label);
+  navigationHints(upAction: Action, downAction: Action, label: string): string[] {
+    const [up, down] = [this.label(upAction), this.label(downAction)];
+    if (up && down) return [`${arrowPair(up, down) ?? `${up}/${down}`} ${label}`];
+
+    return [
+      up ? `${up} ${label} up` : `${label} up unavailable`,
+      down ? `${down} ${label} down` : `${label} down unavailable`
+    ];
   }
 }

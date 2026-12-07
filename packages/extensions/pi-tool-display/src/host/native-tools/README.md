@@ -8,15 +8,10 @@ The display collectors and [file mutation observation](../../file-mutations/READ
 
 Observation excludes SDK overrides, custom tools, and changed definitions. It preserves active tool selection.
 
-### Wrappers and disposal
-
 - Each tool gets at most one wrapper, from the first eligible subscriber that lists its name.
-- Subscriptions have independent lifetimes.
-- Disposal restores only replacements that this module still owns.
+- Subscriptions have independent lifetimes. Disposal restores only replacements that this module still owns.
 - After their subscriber is disposed, retained wrappers call the original tool.
 - A callback that disposes another subscriber prevents later callbacks to that subscriber in the same dispatch.
-
-### Failures
 
 If Pi's construction contract is not recognised, or `eligible()`, `wrap()`, or `refreshed()` throws, tools keep their original execution and subscribers receive `warning()`. Errors thrown by the `execute()` of a wrapped definition reach Pi.
 
@@ -25,7 +20,6 @@ If Pi's construction contract is not recognised, or `eligible()`, `wrap()`, or `
 ```ts
 import { observeNativeTools } from "./native-tools/index.ts";
 
-// During extension loading, before Pi builds the runtime.
 const native = observeNativeTools({
   names: ["bash"],
   eligible: (session) => session.sessionManager === manager,
@@ -61,7 +55,3 @@ pi.on("session_shutdown", () => native.dispose());
 
 - Use `isNative(session, name, tool)` with the name's `ToolInfo` to check whether the current definition is verified, including shared replacements.
 - Keep policy, warnings, and persistence in the consumer.
-
-## Validation
-
-The display [API](../install.test.ts) and [installed-CLI](../install-cli.test.ts) suites exercise integration.

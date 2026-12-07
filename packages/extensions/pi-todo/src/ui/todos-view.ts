@@ -18,7 +18,7 @@ import {
   type TaskTreeEntry
 } from "../state/hierarchy.ts";
 import type { Task } from "../state/model.ts";
-import { deriveBlocks } from "../state/reducer.ts";
+import { blockedTaskIds } from "../state/reducer.ts";
 import {
   formatTodosSummary,
   presentCompactTaskText,
@@ -47,39 +47,11 @@ type ListLayout = {
   totalRows: number;
 };
 
-type TodoAction = "cancel" | "confirm" | "up" | "down" | "pageUp" | "pageDown";
+const ACTIONS = ["cancel", "confirm", "up", "down", "pageUp", "pageDown"] as const;
 
-type ViewLayout = {
-  title: boolean;
-  borders: boolean;
-  summary: boolean;
-  capacity: number;
-  footer: string[];
-};
+type TodoAction = (typeof ACTIONS)[number];
 
 const EMPTY_TODOS_MESSAGE = "No todos yet. Ask the agent to add some.";
-
-const configuredActions = [
-  ["cancel", "tui.select.cancel"],
-  ["confirm", "tui.select.confirm"],
-  ["up", "tui.select.up"],
-  ["down", "tui.select.down"],
-  ["pageUp", "tui.select.pageUp"],
-  ["pageDown", "tui.select.pageDown"]
-] as const satisfies readonly [TodoAction, string][];
-
-function firstEntryAtOrBefore(rowStart: readonly number[], row: number): number {
-  let low = 0;
-  let high = rowStart.length;
-
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if ((rowStart[middle] ?? 0) <= row) low = middle + 1;
-    else high = middle;
-  }
-
-  return Math.max(0, low - 1);
-}
 
 function clampScroll(scroll: number, totalRows: number, capacity: number): number {
   return Math.max(0, Math.min(scroll, Math.max(0, totalRows - capacity)));
@@ -100,9 +72,9 @@ export class TodosView implements Component {
   constructor(private readonly options: ViewOptions) {
     this.controls = new KeyControls(
       options.keybindings,
-      configuredActions.map(([action, id]) => ({
+      ACTIONS.map((action) => ({
         action,
-        id,
+        id: `tui.select.${action}` as const,
         ...(action === "cancel" ? { exclude: (key: KeyId) => key === "ctrl+c" } : {})
       }))
     );
@@ -115,7 +87,7 @@ export class TodosView implements Component {
     this.summary = formatTodosSummary(options.tasks);
   }
 
-  private layout(width: number, bodyLength: number): ViewLayout {
+  private layout(width: number, bodyLength: number) {
     const rows = this.options.tui.terminal.rows;
     const reserve = Math.min(4, Math.floor(rows / 4), Math.max(0, rows - 8));
     const budget = rows - reserve;
@@ -151,29 +123,33 @@ export class TodosView implements Component {
   }
 
   render(width: number): string[] {
-    const bodyLength = this.measureBodyLength(width);
-    const layout = this.layout(width, bodyLength);
     const { theme } = this.options;
     const selected = this.entries[this.selected]?.task;
+    const detail = this.detail && selected ? this.detailRowsFor(selected, width) : undefined;
+    const list = detail ? undefined : this.listRows(width);
+    const rows =
+      detail ??
+      (list && list.totalRows > 0 ? this.visibleRows(list, width) : this.emptyRows(width));
+    this.bodyLength = rows.length;
+    const layout = this.layout(width, rows.length);
     this.viewportCapacity = layout.capacity;
-    const body = this.bodyLines(width, layout.capacity);
+    const selectedRow = list?.rowStart[this.selected];
+
+    if (selectedRow !== undefined) {
+      if (selectedRow < this.scroll) this.scroll = selectedRow;
+      else if (selectedRow >= this.scroll + layout.capacity)
+        this.scroll = selectedRow - layout.capacity + 1;
+    }
+
+    this.scroll = clampScroll(this.scroll, rows.length, layout.capacity);
+    const body = rows.slice(this.scroll, this.scroll + layout.capacity);
     const color = (text: string) => theme.fg("border", text);
-    const above = this.scroll;
     const below = Math.max(0, this.bodyLength - this.scroll - layout.capacity);
-    const topBorder = renderOverflowBorder(width, {
-      color,
-      direction: "↑",
-      hidden: above
-    });
-    const bottomBorder = renderOverflowBorder(width, {
-      color,
-      direction: "↓",
-      hidden: below
-    });
-    const summary = this.selectionSummary();
 
     return [
-      ...(layout.borders ? [topBorder] : []),
+      ...(layout.borders
+        ? [renderOverflowBorder(width, { color, direction: "↑", hidden: this.scroll })]
+        : []),
       ...(layout.title
         ? [
             theme.fg(
@@ -183,39 +159,21 @@ export class TodosView implements Component {
             ""
           ]
         : []),
-      ...(layout.summary ? [theme.fg("dim", `${summary} · ${this.summary}`)] : []),
+      ...(layout.summary
+        ? [theme.fg("dim", `(${this.selected + 1}/${this.entries.length}) · ${this.summary}`)]
+        : []),
       ...body,
       ...(layout.footer.length ? ["", ...layout.footer] : []),
-      ...(layout.borders ? [bottomBorder] : [])
+      ...(layout.borders
+        ? [renderOverflowBorder(width, { color, direction: "↓", hidden: below })]
+        : [])
     ].map((line) => truncateToWidth(line, width));
-  }
-
-  private measureBodyLength(width: number): number {
-    const selected = this.entries[this.selected]?.task;
-    if (this.detail && selected) return this.detailRowsFor(selected, width).length;
-
-    const list = this.listRows(width);
-    if (list.totalRows > 0) return list.totalRows;
-
-    return this.emptyRows(width).length;
   }
 
   private emptyRows(width: number): string[] {
     const message = this.options.tasks.length ? this.summary : EMPTY_TODOS_MESSAGE;
 
     return wrapRows(this.options.theme.fg("dim", `  ${message}`), width);
-  }
-
-  private selectionSummary(): string {
-    return this.entries.length ? `(${this.selected + 1}/${this.entries.length})` : "";
-  }
-
-  private bodyLines(width: number, capacity: number): string[] {
-    const selected = this.entries[this.selected]?.task;
-
-    if (this.detail && selected) return this.detailBody(width, capacity, selected);
-
-    return this.listBody(width, capacity);
   }
 
   private detailRowsFor(task: Task, width: number): string[] {
@@ -227,14 +185,6 @@ export class TodosView implements Component {
     }
 
     return cached.rows;
-  }
-
-  private detailBody(width: number, capacity: number, task: Task): string[] {
-    const rows = this.detailRowsFor(task, width);
-    this.bodyLength = rows.length;
-    this.scroll = clampScroll(this.scroll, rows.length, capacity);
-
-    return rows.slice(this.scroll, this.scroll + capacity);
   }
 
   private taskDetailRows(task: Task, width: number): string[] {
@@ -274,7 +224,7 @@ export class TodosView implements Component {
       this.entries.filter((entry) => entry.task.parentId === task.id).map((entry) => entry.task.id)
     );
     references("Blocked by", task.blockedBy ?? []);
-    references("Blocks", deriveBlocks(this.options.tasks).get(task.id) ?? []);
+    references("Blocks", blockedTaskIds(this.options.tasks, task.id));
 
     if (fields.length) {
       rows.push("");
@@ -287,75 +237,22 @@ export class TodosView implements Component {
     return rows;
   }
 
-  private listBody(width: number, capacity: number): string[] {
-    const layout = this.listRows(width);
-    this.bodyLength = layout.totalRows;
-
-    if (layout.totalRows === 0) {
-      this.scroll = 0;
-      const rows = this.emptyRows(width);
-      this.bodyLength = rows.length;
-
-      return rows.slice(0, capacity);
-    }
-
-    const selectedRow = layout.rowStart[this.selected];
-
-    if (selectedRow !== undefined) {
-      if (selectedRow < this.scroll) this.scroll = selectedRow;
-      else if (selectedRow >= this.scroll + capacity) this.scroll = selectedRow - capacity + 1;
-    }
-
-    this.scroll = clampScroll(this.scroll, layout.totalRows, capacity);
-
-    return this.visibleRows(layout, width, capacity);
-  }
-
   private listRows(width: number): ListLayout {
     const cached = this.listLayout;
     if (cached?.width === width) return cached;
-    const rows: string[][] = [];
-    const rowStart: number[] = [];
+    const rows = this.entries.map((_, index) => this.entryRows(index, width, "  "));
     let totalRows = 0;
-
-    for (const index of this.entries.keys()) {
-      const entryRows = this.entryRows(index, width, "  ");
-      rowStart.push(totalRows);
-      rows.push(entryRows);
-      totalRows += entryRows.length;
-    }
-
+    const rowStart = rows.map((entryRows) => (totalRows += entryRows.length) - entryRows.length);
     const layout: ListLayout = { width, rows, rowStart, totalRows };
     this.listLayout = layout;
 
     return layout;
   }
 
-  private visibleRows(layout: ListLayout, width: number, capacity: number): string[] {
-    const start = this.scroll;
-    const end = Math.min(layout.totalRows, start + capacity);
-    const rows: string[] = [];
-    const first = firstEntryAtOrBefore(layout.rowStart, start);
+  private visibleRows(layout: ListLayout, width: number): string[] {
+    const cursor = this.entryRows(this.selected, width, getSettingsListTheme().cursor);
 
-    for (let index = first; index < this.entries.length; index += 1) {
-      const entryStart = layout.rowStart[index];
-      const entry = this.entries[index];
-
-      if (entryStart === undefined || entry === undefined || entryStart >= end) break;
-      const entryRows =
-        index === this.selected
-          ? this.entryRows(index, width, getSettingsListTheme().cursor)
-          : (layout.rows[index] ?? []);
-      const from = Math.max(0, start - entryStart);
-      const to = Math.min(entryRows.length, end - entryStart);
-
-      for (let row = from; row < to; row += 1) {
-        const line = entryRows[row];
-        if (line !== undefined) rows.push(line);
-      }
-    }
-
-    return rows;
+    return layout.rows.flatMap((rows, index) => (index === this.selected ? cursor : rows));
   }
 
   private entryRows(index: number, width: number, marker: string): string[] {
@@ -420,27 +317,17 @@ export class TodosView implements Component {
       this.detail = true;
       this.scroll = 0;
     } else {
-      const delta = this.navigationDelta(action);
+      const page = Math.max(1, this.viewportCapacity - 1);
+      const delta = action
+        ? { up: -1, down: 1, pageUp: -page, pageDown: page, cancel: 0, confirm: 0 }[action]
+        : 0;
       if (!delta) return;
       if (this.detail)
-        this.scroll = Math.max(
-          0,
-          Math.min(this.scroll + delta, this.bodyLength - this.viewportCapacity)
-        );
+        this.scroll = clampScroll(this.scroll + delta, this.bodyLength, this.viewportCapacity);
       else this.selected = Math.max(0, Math.min(this.entries.length - 1, this.selected + delta));
     }
 
     this.options.tui.requestRender();
-  }
-
-  private navigationDelta(action: TodoAction | undefined): number {
-    if (action === "up") return -1;
-    if (action === "down") return 1;
-    const page = Math.max(1, this.viewportCapacity - 1);
-    if (action === "pageUp") return -page;
-    if (action === "pageDown") return page;
-
-    return 0;
   }
 
   invalidate(): void {

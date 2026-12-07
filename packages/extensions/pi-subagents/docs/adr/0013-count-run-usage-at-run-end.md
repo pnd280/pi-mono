@@ -2,11 +2,9 @@
 
 [pi-subagents](../../README.md) · [Usage accounting](../background-results.md#usage-accounting)
 
-This decision supersedes [ADR 0002](0002-count-late-background-usage.md). It replaces the `SessionManager.prototype.appendCustomMessageEntry` wrapper and the split between tool-result usage and late usage with one Pi `usage` entry per run.
-
 ## Problem
 
-A background or promoted call returns before its child finishes. ADR 0002 counted the usage until the return through the tool result, and the rest when Pi persisted the background result, through a private session-manager patch. Usage was therefore lost when the result was never delivered, such as a cancellation after `subagent_abort` or a result pending at shutdown, and the patch depended on a private method's argument order.
+A background or promoted call returns before its child finishes. The package counted the usage until the return through the tool result, and the rest when Pi persisted the background result, through a patch of the private `SessionManager.prototype.appendCustomMessageEntry`. Usage was therefore lost when the result was never delivered, such as a cancellation after `subagent_abort` or a result pending at shutdown, and the patch depended on a private method's argument order. This decision replaces that split with one Pi `usage` entry per run.
 
 Pi 1.8.0 adds `pi.appendUsage()`. Its entries count in `getSessionStats()`, the footer, and the cost breakdown, stay out of model context, and are hidden in chat unless their kind is `cache_warm`. It writes when called, not when Pi persists a message, and throws once the extension's `pi` object is stale.
 
@@ -31,21 +29,10 @@ Pi 1.8.0 adds `pi.appendUsage()`. Its entries count in `getSessionStats()`, the 
 
 ## Considered options
 
-### Keep the session-manager patch
-
-Rejected. It depends on a private method, and it still loses the usage of results that are never delivered.
-
-### Append late usage when the result is sent
-
-Rejected. It counts usage before delivery, and the `pi` object that sent a result can be stale when Pi delivers the result after a reload.
-
-### Append late usage when the result is persisted
-
-Rejected; not possible without the patch. During a run, the extension `message_end` event fires before Pi persists the message, and the idle and deferred custom-message paths fire none.
-
-### Keep tool-result usage until the call returns
-
-Rejected. It splits one run's usage across two places, and the rest still needs a later write.
+- Keeping the session-manager patch was rejected. It depends on a private method, and it still loses the usage of results that are never delivered. Writing through `ctx.sessionManager` instead is not possible either, because the extension context promises only a read-only session manager.
+- Appending late usage when the result is sent was rejected. It counts usage before delivery, and the `pi` object that sent a result can be stale when Pi delivers the result after a reload.
+- Appending late usage when the result is persisted is not possible without the patch. During a run, the extension `message_end` event fires before Pi persists the message, and the idle and deferred custom-message paths fire none.
+- Keeping tool-result usage until the call returns was rejected. It splits one run's usage across two places, and the rest still needs a later write. Sending the rest in a second tool result after the call has returned would put new content in model context.
 
 ## Consequences
 

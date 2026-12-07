@@ -23,16 +23,12 @@ export type TodoLifecycleContext = WorkingMessageContext & {
   sessionManager: { getBranch(): readonly object[] };
 };
 
-type TodoEventHandlers = {
-  session_start: (event: object, ctx: TodoLifecycleContext) => void;
-  session_compact: (event: object, ctx: TodoLifecycleContext) => void;
-  session_tree: (event: object, ctx: TodoLifecycleContext) => void;
-  session_shutdown: (event: object, ctx: TodoLifecycleContext) => void;
-  tool_execution_end: (
-    event: Pick<ToolExecutionEndEvent, "toolName" | "isError">,
-    ctx: TodoLifecycleContext
-  ) => void;
-};
+type Handler<Event = object> = (event: Event, ctx: TodoLifecycleContext) => void;
+
+type TodoEventHandlers = Record<
+  "session_start" | "session_compact" | "session_tree" | "session_shutdown",
+  Handler
+> & { tool_execution_end: Handler<Pick<ToolExecutionEndEvent, "toolName" | "isError">> };
 
 export type TodoExtensionAPI = Pick<ExtensionAPI, "events"> & {
   registerTool(definition: ReturnType<typeof createTodoTool>): void;
@@ -83,14 +79,14 @@ export default function piTodo(pi: TodoExtensionAPI): void {
     });
     widget.setCollapsed(config.collapseWidgetByDefault);
   });
-  pi.on("session_compact", (_event, ctx) => {
+
+  const replay: Handler = (_event, ctx) => {
     controller.reconstructFromBranch(ctx.sessionManager.getBranch());
     widget.update();
-  });
-  pi.on("session_tree", (_event, ctx) => {
-    controller.reconstructFromBranch(ctx.sessionManager.getBranch());
-    widget.update();
-  });
+  };
+
+  pi.on("session_compact", replay);
+  pi.on("session_tree", replay);
   pi.on("session_shutdown", () => {
     views.shutdown();
     widget.dispose();

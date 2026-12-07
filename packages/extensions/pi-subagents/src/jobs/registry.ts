@@ -21,6 +21,7 @@ import { killGroupSync } from "../child/platform.ts";
 import { forwardStopFailures } from "../child/stop-failures.ts";
 import { JOB_END_ENTRY, JOB_ENTRY } from "../constants.ts";
 import type { JobDetails, JobRecord } from "../details.ts";
+import { Observable } from "../history/observable.ts";
 import { boundedText, firstLine } from "../result.ts";
 import { formatLogTail, JobLog } from "./log.ts";
 import { jobOperations, type JobEnd } from "./process.ts";
@@ -49,6 +50,7 @@ type LiveJob = {
   hold: boolean;
   writeError?: Error;
   end?: JobEnd;
+  closed: Promise<void>;
   done: Promise<JobRecord>;
 };
 
@@ -76,15 +78,7 @@ export function shellOptions(settings: {
 
 const exitSchema = z.object({ exit_code: z.number() });
 
-function writeFailure(live: Omit<LiveJob, "done">, exit_code: number | null): Ended | undefined {
-  return live.writeError
-    ? { outcome: "failed", exit_code, error: `Log file write failed: ${live.writeError.message}` }
-    : undefined;
-}
-
 function exited(live: Omit<LiveJob, "done">, code: number): Ended {
-  const failure = writeFailure(live, code);
-  if (failure) return failure;
   if (code === 0) return { outcome: "completed", exit_code: 0 };
   const signal = live.end?.signal;
 
@@ -94,23 +88,15 @@ function exited(live: Omit<LiveJob, "done">, code: number): Ended {
 }
 
 function thrown(live: Omit<LiveJob, "done">, input: JobInput, text: string): Ended {
-  const failure = writeFailure(live, null);
-  if (failure) return failure;
   const cause = live.end?.cause;
-  if (cause === "timeout")
-    return {
-      outcome: "failed",
-      exit_code: null,
-      error: `timed out after ${input.timeout} s`,
-      stated: true
-    };
   if (cause === "aborted")
     return { outcome: "cancelled", exit_code: null, error: "Cancelled", stated: true };
+  const error = cause === "timeout" ? `timed out after ${input.timeout} s` : firstLine(text);
 
-  return { outcome: "failed", exit_code: null, error: firstLine(text), stated: true };
+  return { outcome: "failed", exit_code: null, error, stated: true };
 }
 
-export class Jobs {
+export class Jobs extends Observable {
   private records: Map<string, JobRecord>;
   private live = new Map<string, LiveJob>();
   private processes = new Set<ChildProcess>();
@@ -122,7 +108,6 @@ export class Jobs {
     }
   };
   private streams = new Set<Promise<void>>();
-  private listeners = new Set<() => void>();
   private closed = false;
   readonly results = new ResultSource(
     () => !this.closed && [...this.live.values()].some((job) => job.hold)
@@ -145,6 +130,7 @@ export class Jobs {
       foreignBash(): boolean;
     }
   ) {
+    super();
     this.bindingId = options.sessionId;
     this.records = jobHistory(entries);
   }
@@ -169,18 +155,8 @@ export class Jobs {
     return { ...record, binding_id: this.bindingId };
   }
 
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-
-  private emit(): void {
-    if (this.closed) return;
-
-    for (const listener of this.listeners) listener();
+  protected override changed(): void {
+    if (!this.closed) super.changed();
   }
 
   async start(input: JobInput, ctx: ExtensionToolContext): Promise<JobDetails> {
@@ -189,19 +165,20 @@ export class Jobs {
     const log_file = join(tmpdir(), `${JOB_LOG_PREFIX}${job_id}.log`);
     const log = new JobLog(log_file);
     const controller = new AbortController();
+    const closed = new Promise<void>((resolve) => log.once("close", resolve));
     const live: Omit<LiveJob, "done"> = {
       controller,
       log,
       drop: false,
       hold: input.hold_run === true,
       output: Buffer.alloc(0),
-      clipped: false
+      clipped: false,
+      closed
     };
     log.on("error", (error) => {
       live.writeError ??= error;
       controller.abort();
     });
-    const closed = new Promise<void>((resolve) => log.once("close", resolve));
     this.streams.add(closed);
     void closed.then(() => this.streams.delete(closed));
 
@@ -235,14 +212,14 @@ export class Jobs {
     } catch (error) {
       this.records.set(job_id, stoppedJob(entry));
       log.end();
-      this.emit();
+      this.changed();
       throw new Error(`Job entry could not be saved: ${errorMessage(error)}`);
     }
 
     this.records.set(job_id, record);
     this.options.started?.();
     this.live.set(job_id, Object.assign(live, { done: this.run(record, live, input, ctx) }));
-    this.emit();
+    this.changed();
 
     return this.details(record);
   }
@@ -316,10 +293,13 @@ export class Jobs {
     }
 
     if (!live.log.destroyed) live.log.end();
-    await new Promise<void>((resolve) =>
-      live.log.closed ? resolve() : live.log.once("close", () => resolve())
-    );
-    ended = writeFailure(live, ended.exit_code) ?? ended;
+    await live.closed;
+    if (live.writeError)
+      ended = {
+        outcome: "failed",
+        exit_code: ended.exit_code,
+        error: `Log file write failed: ${live.writeError.message}`
+      };
     if (live.stopError)
       ended = {
         outcome: "failed",
@@ -368,7 +348,7 @@ export class Jobs {
         message: jobResultMessage(this.details(done), text, ended.stated === true),
         survivesChange: true
       });
-    this.emit();
+    this.changed();
 
     return done;
   }

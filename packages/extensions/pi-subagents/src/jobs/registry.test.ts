@@ -59,20 +59,17 @@ test.skipIf(process.platform !== "linux")(
   async () => {
     await withJobs(async (jobs, ctx, cwd) => {
       let release: (() => void) | undefined;
+      const stalled: { log?: JobLog } = {};
       let pendingAtStop = 0;
       const destruction = vi.spyOn(JobLog.prototype, "_destroy");
-      const write = vi
-        .spyOn(JobLog.prototype, "_write")
-        .mockImplementation((_chunk, _encoding, callback) => {
-          release = () => callback();
-        });
-
-      const writer = () => {
-        const context = write.mock.contexts.at(-1);
-
-        return context instanceof JobLog ? context : undefined;
-      };
-
+      vi.spyOn(JobLog.prototype, "_writev").mockImplementation(function (
+        this: JobLog,
+        _,
+        callback
+      ) {
+        stalled.log = this;
+        release = () => callback();
+      });
       destruction.mockImplementation(function (this: JobLog, error, callback) {
         pendingAtStop = this.writableLength;
         destruction.mockRestore();
@@ -90,14 +87,14 @@ test.skipIf(process.platform !== "linux")(
         await expect
           .poll(
             async () =>
-              writer()?.destroyed ||
+              stalled.log?.destroyed ||
               (await readFile(join(cwd, "produced"), "utf8").catch(() => "")) === "done\n",
             {
               timeout: STEP_TIMEOUT_MS
             }
           )
           .toBe(true);
-        const pending = Math.max(pendingAtStop, writer()?.writableLength ?? 0);
+        const pending = Math.max(pendingAtStop, stalled.log?.writableLength ?? 0);
         expect(pending).toBeGreaterThan(0);
         expect(pending).toBeLessThanOrEqual(16 * 1024 * 1024);
         await expect

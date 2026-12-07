@@ -2,8 +2,6 @@
 
 [pi-profiles](../README.md)
 
-The `ext.pi-profiles` section can be in Pi's global `settings.json`, in a trusted project's `.pi/settings.json`, or in both. Run `/reload` after you edit settings or a prompt file.
-
 ## Where settings apply
 
 - Project settings apply only in a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust). In an untrusted project, pi-profiles ignores project profiles and project MCP presets, including saved ones; see [sessions](sessions.md#restoration).

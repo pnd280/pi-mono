@@ -1,160 +1,113 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  createAgentSession,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-  type AgentSession
-} from "@earendil-works/pi-coding-agent";
+import { SessionManager, type AgentSession } from "@earendil-works/pi-coding-agent";
 import { isolateEnvironment } from "@pi-mono/libs/validation/pi-process";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
+import { offlineSession, reloadDefaultTools } from "../host/test-fixture.ts";
 import { observeFileMutations, type FileMutation, type MutationObserver } from "./index.ts";
 
-async function createSession(directory: string, manager: SessionManager): Promise<AgentSession> {
-  const settingsManager = SettingsManager.create(directory, directory);
-  const resourceLoader = new DefaultResourceLoader({
-    cwd: directory,
-    agentDir: directory,
-    settingsManager,
-    noExtensions: true,
-    noSkills: true,
-    noPromptTemplates: true,
-    noThemes: true,
-    noContextFiles: true
+async function setup(prefix: string) {
+  const directory = await mkdtemp(join(tmpdir(), prefix));
+  const manager = SessionManager.inMemory(directory);
+  const subscriptions: ReturnType<typeof observeFileMutations>[] = [];
+  let session: AgentSession | undefined;
+  onTestFinished(async () => {
+    subscriptions.forEach((subscription) => subscription.dispose());
+    session?.dispose();
+    vi.unstubAllEnvs();
+    await rm(directory, { recursive: true, force: true });
   });
-  await resourceLoader.reload();
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(directory, "auth.json"),
-    modelsPath: null,
-    modelsStorePath: join(directory, "models-store.json"),
-    refreshOnCreate: false,
-    allowModelNetwork: false
-  });
-  const { session } = await createAgentSession({
-    cwd: directory,
-    agentDir: directory,
-    settingsManager,
-    resourceLoader,
-    modelRuntime,
-    sessionManager: manager
+  const recorder = (results: FileMutation[]) => () => ({
+    maxSourceBytes: 1024,
+    completed: (value: FileMutation) => {
+      results.push(value);
+    }
   });
 
-  return session;
+  return {
+    directory,
+    recorder,
+    eligible: (candidate: AgentSession) => candidate.sessionManager === manager,
+    subscribe: (observer: MutationObserver) => {
+      const subscription = observeFileMutations(observer);
+      subscriptions.push(subscription);
+
+      return subscription;
+    },
+    start: async () => {
+      isolateEnvironment(directory);
+      vi.stubEnv("PI_CODING_AGENT_DIR", directory);
+      const current = (session = (
+        await offlineSession({ cwd: directory, agentDir: directory, sessionManager: manager })
+      ).session);
+
+      return {
+        session: current,
+        write: (content: string) => {
+          const tool = current.agent.state.tools.find((tool) => tool.name === "write");
+          if (!tool) throw new Error("Missing write");
+
+          return tool.execute(content, { path: "file", content });
+        }
+      };
+    }
+  };
 }
+
+const after = (changes: FileMutation[]) => changes.map((change) => change.after);
+const readySources = (...texts: string[]) => texts.map((text) => ({ status: "ready", text }));
 
 it.each([0, 1])(
   "keeps surviving subscriptions observed through default-tool reloads and restores writes after subscriber %s is removed last",
   async (last) => {
-    const directory = await mkdtemp(join(tmpdir(), "tool-display-mutation-subscriptions-"));
-    const manager = SessionManager.inMemory(directory);
+    const { directory, recorder, eligible, subscribe, start } = await setup(
+      "tool-display-mutation-subscriptions-"
+    );
     const changes: FileMutation[][] = [[], []];
-    const broken = observeFileMutations({
+    const broken = subscribe({
       eligible: () => {
         throw new Error("observer eligibility");
       },
       begin: () => undefined
     });
-    const observers = changes.map((results) =>
-      observeFileMutations({
-        eligible: (session) => session.sessionManager === manager,
-        begin: () => ({
-          maxSourceBytes: 1024,
-          completed: (value) => {
-            results.push(value);
-          }
-        })
-      })
-    );
+    const observers = changes.map((results) => subscribe({ eligible, begin: recorder(results) }));
     const repeatedChanges: FileMutation[] = [];
-    const repeatedObserver: MutationObserver = {
-      eligible: (candidate: AgentSession) => candidate.sessionManager === manager,
-      begin: () => ({
-        maxSourceBytes: 1024,
-        completed: (value) => {
-          repeatedChanges.push(value);
-        }
-      })
-    };
-    const firstRepeated = observeFileMutations(repeatedObserver);
-    const secondRepeated = observeFileMutations(repeatedObserver);
-    let session: AgentSession | undefined;
-    isolateEnvironment(directory);
-    vi.stubEnv("PI_CODING_AGENT_DIR", directory);
+    const repeatedObserver: MutationObserver = { eligible, begin: recorder(repeatedChanges) };
+    const firstRepeated = subscribe(repeatedObserver);
+    const secondRepeated = subscribe(repeatedObserver);
+    const { session, write } = await start();
 
-    try {
-      session = await createSession(directory, manager);
+    await write("first\n");
+    expect(repeatedChanges).toHaveLength(2);
 
-      const execute = (content: string) => {
-        const tool = session?.agent.state.tools.find((tool) => tool.name === "write");
-        if (!tool) throw new Error("Missing write");
+    await reloadDefaultTools(session, directory);
 
-        return tool.execute(content, { path: "file", content });
-      };
-
-      await execute("first\n");
-      expect(repeatedChanges).toHaveLength(2);
-
-      await session.bindExtensions({});
-
-      for (const defaultTools of [["read", "grep"], ["read"]]) {
-        await writeFile(join(directory, "settings.json"), JSON.stringify({ defaultTools }));
-        await session.reload();
-        expect(session.getActiveToolNames()).toEqual(
-          expect.arrayContaining(["read", "bash", "edit", "write", "grep"])
-        );
-      }
-
-      firstRepeated.dispose();
-      await execute("repeated\n");
-      expect(repeatedChanges).toHaveLength(3);
-      expect(changes.map((observations) => observations.map((change) => change.after))).toEqual([
-        [
-          { status: "ready", text: "first\n" },
-          { status: "ready", text: "repeated\n" }
-        ],
-        [
-          { status: "ready", text: "first\n" },
-          { status: "ready", text: "repeated\n" }
-        ]
-      ]);
-      broken.dispose();
-      observers[1 - last]!.dispose();
-      await execute("second\n");
-      expect(changes[last]!.map((change) => change.after)).toEqual([
-        { status: "ready", text: "first\n" },
-        { status: "ready", text: "repeated\n" },
-        { status: "ready", text: "second\n" }
-      ]);
-      expect(changes[1 - last]).toHaveLength(2);
-      secondRepeated.dispose();
-      observers[last]!.dispose();
-      await execute("unobserved\n");
-      expect(changes[last]).toHaveLength(3);
-    } finally {
-      broken.dispose();
-      firstRepeated.dispose();
-      secondRepeated.dispose();
-      observers.forEach((observer) => observer.dispose());
-      session?.dispose();
-      vi.unstubAllEnvs();
-      await rm(directory, { recursive: true, force: true });
-    }
+    firstRepeated.dispose();
+    await write("repeated\n");
+    expect(repeatedChanges).toHaveLength(3);
+    const expected = readySources("first\n", "repeated\n");
+    expect(changes.map(after)).toEqual([expected, expected]);
+    broken.dispose();
+    observers[1 - last]!.dispose();
+    await write("second\n");
+    expect(after(changes[last]!)).toEqual([...expected, ...readySources("second\n")]);
+    expect(changes[1 - last]).toHaveLength(2);
+    secondRepeated.dispose();
+    observers[last]!.dispose();
+    await write("unobserved\n");
+    expect(changes[last]).toHaveLength(3);
   }
 );
 
 it("deactivates subscriptions disposed by another callback during dispatch", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "tool-display-mutation-disposal-"));
-  const manager = SessionManager.inMemory(directory);
-  const eligible = (candidate: AgentSession) => candidate.sessionManager === manager;
+  const { recorder, eligible, subscribe, start } = await setup("tool-display-mutation-disposal-");
   let retireMutation: (() => void) | undefined;
   let retireStarted: (() => void) | undefined;
   const changes: FileMutation[] = [];
-  const firstMutation = observeFileMutations({
+  subscribe({
     eligible,
     begin() {
       const retire = retireMutation;
@@ -162,45 +115,25 @@ it("deactivates subscriptions disposed by another callback during dispatch", asy
       retire?.();
 
       return {
-        maxSourceBytes: 1024,
+        ...recorder(changes)(),
         started: () => {
           const retire = retireStarted;
           retireStarted = undefined;
           retire?.();
-        },
-        completed: (mutation) => {
-          changes.push(mutation);
         }
       };
     }
   });
   const retiredBegin = vi.fn(() => ({ maxSourceBytes: 1024, completed: vi.fn() }));
-  const retiredMutation = observeFileMutations({ eligible, begin: retiredBegin });
+  const retiredMutation = subscribe({ eligible, begin: retiredBegin });
   const capturedSink = { maxSourceBytes: 1024, started: vi.fn(), completed: vi.fn() };
-  const capturedMutation = observeFileMutations({ eligible, begin: () => capturedSink });
-  let session: AgentSession | undefined;
-  isolateEnvironment(directory);
-  vi.stubEnv("PI_CODING_AGENT_DIR", directory);
-
-  try {
-    session = await createSession(directory, manager);
-    retireMutation = () => retiredMutation.dispose();
-    retireStarted = () => capturedMutation.dispose();
-    const write = session.agent.state.tools.find((tool) => tool.name === "write");
-    if (!write) throw new Error("Missing native write");
-    await write.execute("write", { path: "file", content: "written\n" });
-    expect(retiredBegin.mock.calls.length).toBe(0);
-    expect(capturedSink.started).not.toHaveBeenCalled();
-    expect(capturedSink.completed).not.toHaveBeenCalled();
-    expect(changes.map((mutation) => mutation.after)).toEqual([
-      { status: "ready", text: "written\n" }
-    ]);
-  } finally {
-    firstMutation.dispose();
-    retiredMutation.dispose();
-    capturedMutation.dispose();
-    session?.dispose();
-    vi.unstubAllEnvs();
-    await rm(directory, { recursive: true, force: true });
-  }
+  const capturedMutation = subscribe({ eligible, begin: () => capturedSink });
+  const { write } = await start();
+  retireMutation = () => retiredMutation.dispose();
+  retireStarted = () => capturedMutation.dispose();
+  await write("written\n");
+  expect(retiredBegin.mock.calls.length).toBe(0);
+  expect(capturedSink.started).not.toHaveBeenCalled();
+  expect(capturedSink.completed).not.toHaveBeenCalled();
+  expect(after(changes)).toEqual(readySources("written\n"));
 });

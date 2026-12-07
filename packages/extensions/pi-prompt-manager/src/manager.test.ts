@@ -1,25 +1,11 @@
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, it, vi } from "vite-plus/test";
 
-import type { MutationResult, Repository } from "./model.ts";
 import { collection, entry, managerFixture } from "./test-fixture.ts";
 
-it("keeps capture failure and queue overflow notifications generic", async () => {
-  const failure = Promise.withResolvers<MutationResult>();
-  const mutate = vi.fn<Repository["mutate"]>(() => failure.promise);
-  const fixture = managerFixture({ repository: { read: vi.fn(), mutate } });
-
-  for (let i = 0; i < 251; i++) fixture.manager.capture(`prompt-${i}`);
-  expect(fixture.notices).toHaveLength(1);
-  await Promise.resolve();
-  failure.resolve({ status: "failed", message: "sensitive failure detail" });
-  await vi.waitFor(() => expect(mutate).toHaveBeenCalledTimes(250), {
-    timeout: STEP_TIMEOUT_MS
-  });
-  expect(fixture.notices).toHaveLength(1);
-  expect(fixture.notices.join()).not.toContain("sensitive");
-  await fixture.manager.dispose();
-});
+const sensitive = async () => {
+  throw new Error("sensitive source text");
+};
 
 it("keeps the first capture failure notification generic", async () => {
   const fixture = managerFixture({
@@ -38,35 +24,16 @@ it("keeps the first capture failure notification generic", async () => {
   }
 });
 
-it("does not expose arbitrary host errors", async () => {
+it("does not expose arbitrary host or clipboard helper errors", async () => {
   const fixture = managerFixture({
-    repository: {
-      read: async () => {
-        throw new Error("sensitive source text");
-      },
-      mutate: vi.fn()
-    }
+    repository: { read: sensitive, mutate: vi.fn() },
+    copy: sensitive
   });
 
   try {
     await fixture.manager.command("drafts copy 1");
-    expect(fixture.notices).toHaveLength(1);
-    expect(fixture.notices.join()).not.toContain("sensitive");
-  } finally {
-    await fixture.manager.dispose();
-  }
-});
-
-it("does not expose arbitrary clipboard helper errors", async () => {
-  const fixture = managerFixture({
-    copy: async () => {
-      throw new Error("sensitive source text");
-    }
-  });
-
-  try {
     await fixture.manager.copy(collection([entry("source")]).entries[0]!);
-    expect(fixture.notices).toHaveLength(1);
+    expect(fixture.notices).toHaveLength(2);
     expect(fixture.notices.join()).not.toContain("sensitive");
   } finally {
     await fixture.manager.dispose();

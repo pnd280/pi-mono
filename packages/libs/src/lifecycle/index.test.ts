@@ -1,42 +1,34 @@
-import type { InlineExtension } from "@earendil-works/pi-coding-agent";
 import { expect, it } from "vite-plus/test";
 
-import { coordinationHost, loadOrders, ranks } from "../coordination/test-fixture.ts";
+import { coordinationHost, loadOrders, named, ranks } from "../coordination/test-fixture.ts";
 import { joinLifecycle } from "./index.ts";
 
 it.each(loadOrders)(
   "commits once per start after every handler in ascending rank, and revokes before any shutdown await when %s loads before %s",
   async (...order) => {
     const log: string[] = [];
-    const late: InlineExtension = {
-      name: "late",
-      factory: (pi) => {
+    const { session, errors, bind } = await coordinationHost([
+      ...named(order, (id, pi) => {
+        const lifecycle = joinLifecycle(pi, { id });
+        lifecycle.onSessionStart((_event, _ctx, arrival) => {
+          log.push(`start:${id}`);
+          arrival.commit(ranks[id], () => {
+            log.push(`commit:${id}`);
+          });
+        });
+        lifecycle.onSessionShutdown(
+          () => log.push(`revoke:${id}`),
+          async () => {
+            log.push(`cleanup:${id}`);
+            await Promise.resolve();
+          }
+        );
+      }),
+      ...named(["late"], (_id, pi) => {
         pi.on("session_start", () => {
           log.push("start:late");
         });
-      }
-    };
-    const { session, errors, bind } = await coordinationHost([
-      ...order.map((id): InlineExtension => ({
-        name: id,
-        factory: (pi) => {
-          const lifecycle = joinLifecycle(pi, { id });
-          lifecycle.onSessionStart((_event, _ctx, arrival) => {
-            log.push(`start:${id}`);
-            arrival.commit(ranks[id], () => {
-              log.push(`commit:${id}`);
-            });
-          });
-          lifecycle.onSessionShutdown(
-            () => log.push(`revoke:${id}`),
-            async () => {
-              log.push(`cleanup:${id}`);
-              await Promise.resolve();
-            }
-          );
-        }
-      })),
-      late
+      })
     ]);
     await bind();
     const emission = [...order.map((id) => `start:${id}`), "start:late", "commit:b", "commit:a"];
@@ -57,15 +49,12 @@ it("registers no overlapping shortcut claim, warns once per conflict, and runs o
   };
   const pressed: string[] = [];
   const { session, notify, errors, bind } = await coordinationHost(
-    (["a", "b"] as const).map((id) => ({
-      name: id,
-      factory: (pi) => {
-        joinLifecycle(pi, { id }).onSessionStart((_event, _ctx, arrival) => {
-          for (const key of claims[id])
-            arrival.claimShortcut(key, { handler: () => void pressed.push(`${id}:${key}`) });
-        });
-      }
-    }))
+    named(["a", "b"] as const, (id, pi) => {
+      joinLifecycle(pi, { id }).onSessionStart((_event, _ctx, arrival) => {
+        for (const key of claims[id])
+          arrival.claimShortcut(key, { handler: () => void pressed.push(`${id}:${key}`) });
+      });
+    })
   );
 
   const registered = Object.fromEntries(

@@ -15,32 +15,32 @@ import modelPrompt from "../index.ts";
 
 const addendum = (text: string) => `<addendum>\n${text}\n</addendum>`;
 const claudeAddendum = addendum("BASE-APPEND\n\nANT-APPEND\n\nSHARED-APPEND");
+const settings = (rules: unknown[]) => JSON.stringify({ "ext.pi-model-prompt": { rules } });
 
-async function host({
-  earlierAppend,
-  projectFiles = {},
-  projectTrusted = false,
-  rules = [{ match: "^faux/claude-", append: ["ant.md", "shared.md"] }]
-}: {
-  earlierAppend?: string;
-  projectFiles?: Record<string, string>;
-  projectTrusted?: boolean;
-  rules?: unknown[];
-} = {}) {
+it("selects each model's first global append rule after other append text and sanitises file warnings", async () => {
   const workspace = await createSdkWorkspace("pi-model-prompt-test-");
   const { cwd, agentDir } = workspace;
   await mkdir(join(cwd, ".pi"));
-
-  for (const [name, text] of Object.entries(projectFiles)) {
-    await writeFile(join(cwd, ".pi", name), text);
-  }
+  await writeFile(join(cwd, ".pi", "ant.md"), "PROJECT-APPEND");
+  await writeFile(
+    join(cwd, ".pi", "settings.json"),
+    settings([{ match: ".", append: ["ant.md"] }])
+  );
 
   const write = (name: string, text: string) => writeFile(join(agentDir, name), text);
   await write("APPEND_SYSTEM.md", "BASE-APPEND");
   await write("ant.md", "\uFEFFANT-APPEND");
   await write("shared.md", "SHARED-APPEND");
   await write("fallback.md", "FALLBACK-APPEND");
-  await write("settings.json", JSON.stringify({ "ext.pi-model-prompt": { rules } }));
+  await write(
+    "settings.json",
+    settings([
+      { match: "^faux/claude-" },
+      { match: "^faux/claude-", append: ["ant.md", "shared.md"] },
+      { match: "^faux/gpt-", append: [] },
+      { match: ".", append: ["fallback.md"] }
+    ])
+  );
 
   const requests: string[] = [];
   const faux = fauxProvider({
@@ -48,7 +48,7 @@ async function host({
     models: [{ id: "claude-test" }, { id: "gpt-test" }]
   });
   faux.setResponses(
-    Array.from({ length: 10 }, (): FauxResponseFactory => (context) => {
+    Array.from({ length: 7 }, (): FauxResponseFactory => (context) => {
       requests.push(getCurrentSystemPrompt(context.messages));
 
       return fauxAssistantMessage("Offline response");
@@ -56,6 +56,7 @@ async function host({
   );
   const [claude, gpt] = faux.models;
   const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
+  let earlierAppend: string | undefined;
   const { session, errors } = await createSdkSession(workspace, {
     extensions: [
       (pi) => {
@@ -68,97 +69,54 @@ async function host({
     ],
     provider: faux.provider,
     model: claude,
-    projectTrusted,
+    projectTrusted: true,
     mode: "rpc",
     ui: { notify }
   });
 
-  return { session, requests, notify, errors, write, agentDir, claude, gpt: gpt! };
-}
+  await session.prompt("claude");
+  expect(requests[0]).toContain(claudeAddendum);
 
-it("selects each model's first append rule from the session snapshot and sanitises file warnings", async () => {
-  const fixture = await host({
-    rules: [
-      { match: "^faux/claude-" },
-      { match: "^faux/claude-", append: ["ant.md", "shared.md"] },
-      { match: "^faux/gpt-", append: [] },
-      { match: ".", append: ["fallback.md"] }
-    ]
-  });
+  earlierAppend = "EXPLICIT-APPEND";
+  await session.prompt("claude after earlier-extension text");
+  expect(requests[1]).toContain(addendum("EXPLICIT-APPEND\n\nANT-APPEND\n\nSHARED-APPEND"));
 
-  await fixture.session.prompt("claude");
-  expect(fixture.requests[0]).toContain(claudeAddendum);
+  earlierAppend = "";
+  await session.prompt("claude after empty append text");
+  expect(requests[2]).toContain(addendum("ANT-APPEND\n\nSHARED-APPEND"));
 
-  await fixture.session.setModel(fixture.gpt);
-  await fixture.session.prompt("gpt");
-  expect(fixture.requests[1]).toContain(addendum("BASE-APPEND"));
+  earlierAppend = undefined;
+  await session.setModel(gpt!);
+  await session.prompt("gpt");
+  expect(requests[3]).toContain(addendum("BASE-APPEND"));
 
-  await fixture.write("ant.md", "ANT-RELOADED");
-  await fixture.write(
+  await write("ant.md", "ANT-RELOADED");
+  await write(
     "settings.json",
-    JSON.stringify({
-      "ext.pi-model-prompt": {
-        rules: [
-          { match: "gpt", append: ["ant.md"] },
-          { match: "unused", append: ["missing\x1b]52;c;Zml4dHVyZQ==\x07.md"] }
-        ]
-      }
-    })
+    settings([
+      { match: "gpt", append: ["ant.md"] },
+      { match: "unused", append: ["missing\x1b]52;c;Zml4dHVyZQ==\x07.md"] }
+    ])
   );
-  await fixture.session.setModel(fixture.claude);
-  await fixture.session.prompt("claude before reload");
-  expect(fixture.requests[2]).toContain(claudeAddendum);
-  expect(fixture.notify).not.toHaveBeenCalled();
+  await session.setModel(claude);
+  await session.prompt("claude before reload");
+  expect(requests[4]).toContain(claudeAddendum);
+  expect(notify).not.toHaveBeenCalled();
 
-  await fixture.session.reload();
-  await fixture.session.prompt("claude after reload");
-  expect(fixture.requests[3]).toContain(addendum("BASE-APPEND"));
+  await session.reload();
+  await session.prompt("claude after reload");
+  expect(requests[5]).toContain(addendum("BASE-APPEND"));
 
-  await fixture.session.setModel(fixture.gpt);
-  await fixture.session.prompt("gpt after reload");
-  expect(fixture.requests[4]).toContain(addendum("BASE-APPEND\n\nANT-RELOADED"));
+  await session.setModel(gpt!);
+  await session.prompt("gpt after reload");
+  expect(requests[6]).toContain(addendum("BASE-APPEND\n\nANT-RELOADED"));
 
-  expect(fixture.notify).toHaveBeenCalledExactlyOnceWith(
-    expect.stringContaining(join(fixture.agentDir, "missing.md")),
+  expect(notify).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining(join(agentDir, "missing.md")),
     "warning"
   );
-  const [warning] = fixture.notify.mock.calls[0]!;
+  const [warning] = notify.mock.calls[0]!;
   expect(warning).not.toContain("\x1b");
   expect(warning).not.toContain("\x07");
-  expect(fixture.errors).toEqual([]);
-});
-
-it.each([
-  [
-    "earlier-extension text",
-    { earlierAppend: "EXPLICIT-APPEND" },
-    "EXPLICIT-APPEND\n\nANT-APPEND\n\nSHARED-APPEND"
-  ],
-  ["empty append text", { earlierAppend: "" }, "ANT-APPEND\n\nSHARED-APPEND"]
-] as const)("adds the selected files after %s", async (_name, options, expected) => {
-  const fixture = await host(options);
-
-  await fixture.session.prompt("first");
-  expect(fixture.requests[0]).toContain(addendum(expected));
-  expect(fixture.errors).toEqual([]);
-});
-
-it("ignores project settings in trusted projects", async () => {
-  const fixture = await host({
-    projectTrusted: true,
-    projectFiles: {
-      "ant.md": "PROJECT-APPEND",
-      "settings.json": JSON.stringify({
-        "ext.pi-model-prompt": { rules: [{ match: ".", append: ["ant.md"] }] }
-      })
-    }
-  });
-
-  await fixture.session.prompt("claude");
-  expect(fixture.requests[0]).toContain(claudeAddendum);
-
-  await fixture.session.setModel(fixture.gpt);
-  await fixture.session.prompt("gpt");
-  expect(fixture.requests[1]).toContain(addendum("BASE-APPEND"));
-  expect(fixture.errors).toEqual([]);
+  expect(errors).toEqual([]);
 });

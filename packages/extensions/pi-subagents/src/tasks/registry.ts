@@ -13,6 +13,7 @@ import {
 import { Relay } from "../coordination/relay.ts";
 import type { ToolDetails } from "../details.ts";
 import type { RunConnection } from "../history/reader.ts";
+import { listen } from "../listen.ts";
 import { boundedText } from "../result.ts";
 import type { TaskRecord } from "./records.ts";
 import { Route, type Cancelled } from "./route.ts";
@@ -29,9 +30,7 @@ import { applyTemplate } from "./templates.ts";
 import { checkLaunchArgs, type ToolInput } from "./tool-schema.ts";
 import { TaskTree } from "./tree.ts";
 
-export type TaskEvent =
-  | { kind: "changed" }
-  | { kind: "run"; record: TaskRecord; run: RunConnection };
+type TaskEvent = { kind: "changed" } | { kind: "run"; record: TaskRecord; run: RunConnection };
 
 export const INTERRUPTED_WARNING =
   "The resumed history ends with an incomplete tool cycle. Old calls are not replayed automatically. Completed effects remain; the model can request the operation again.";
@@ -117,11 +116,7 @@ export class Tasks {
   }
 
   subscribe(listener: (event: TaskEvent) => void): () => void {
-    this.listeners.add(listener);
-
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return listen(this.listeners, listener);
   }
 
   private emit(event: TaskEvent): void {
@@ -192,6 +187,7 @@ export class Tasks {
   }
 
   async control(value: Control): Promise<void> {
+    const base = { kind: "control-reply" as const, request_id: value.request_id };
     let reply: ChildMessage;
 
     try {
@@ -199,21 +195,16 @@ export class Tasks {
 
       if (value.kind === "abort") {
         const { record } = await this.route.cancel(value.task_id, value.reason, { drop: false });
-        reply = { kind: "control-reply", request_id: value.request_id, record };
-      } else if (value.kind === "background") {
-        const record = await this.route.promote(value.task_id);
-        reply = { kind: "control-reply", request_id: value.request_id, record };
-      } else {
+        reply = { ...base, record };
+      } else if (value.kind === "background")
+        reply = { ...base, record: await this.route.promote(value.task_id) };
+      else {
         const details = await this.route.input(value.task_id, value.prompt, value.delivery);
         if (!details) throw new Error("Task is inactive");
-        reply = { kind: "control-reply", request_id: value.request_id, details };
+        reply = { ...base, details };
       }
     } catch (error) {
-      reply = {
-        kind: "control-reply",
-        request_id: value.request_id,
-        error: errorText(error, "Subagent control failed")
-      };
+      reply = { ...base, error: errorText(error, "Subagent control failed") };
     }
 
     this.send(reply);
@@ -243,14 +234,8 @@ export class Tasks {
         this.emit({ kind: "run", record: report.record, run: run.child });
         if (report.interrupted) this.warn(INTERRUPTED_WARNING);
         break;
-      case "changed":
-        this.changed();
-        break;
-      case "event":
-        this.tree.update(report.record, "debounced");
-        break;
-      case "promoted":
-        if (report.record) this.tree.update(report.record, "immediate");
+      case "update":
+        if (report.record) this.tree.update(report.record, report.urgency ?? "immediate");
         else this.changed();
         break;
       case "ended":

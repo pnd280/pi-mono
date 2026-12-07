@@ -16,6 +16,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+type Operation = "run" | "compact" | "failed-compact" | "tree" | "failed-tree";
+
 type Fixture = Awaited<ReturnType<typeof hostFixture>>;
 
 type InputHost = Fixture["host"] & {
@@ -77,9 +79,7 @@ async function fixture(before: ExtensionFactory[] = []) {
     const press = (data = "\u001b") => host.ui.getFocusedComponent()?.handleInput?.(data);
     const hint = () => workingMessage.mock.lastCall?.[0];
 
-    const response = (
-      kind: "run" | "compact" | "failed-compact" | "tree" | "failed-tree" = "run"
-    ) => {
+    const begin = async (kind: Operation = "run") => {
       let entered = false;
       let finish!: () => void;
       const pending = new Promise<void>((resolve) => {
@@ -94,7 +94,7 @@ async function fixture(before: ExtensionFactory[] = []) {
           try {
             await pending;
 
-            return kind === "failed-compact" || kind === "failed-tree"
+            return kind.startsWith("failed")
               ? fauxAssistantMessage("", {
                   stopReason: "error",
                   errorMessage: "Offline summary failure"
@@ -105,32 +105,95 @@ async function fixture(before: ExtensionFactory[] = []) {
           }
         }
       ]);
-      if (kind === "compact" || kind === "failed-compact")
+      if (kind.endsWith("compact"))
         faux.appendResponses([fauxAssistantMessage("Offline turn summary")]);
 
-      return {
-        started: () => vi.waitFor(() => expect(entered).toBe(true), { timeout: STEP_TIMEOUT_MS }),
-        finish
+      const start = (): Promise<unknown> => {
+        if (kind === "run") return result.session.prompt("Keep working");
+        if (kind.endsWith("compact")) return result.session.compact();
+
+        const target = result.session.sessionManager
+          .getEntries()
+          .find((entry) => entry.type === "message" && entry.message.role === "user");
+
+        return result.session.navigateTree(target!.id, { summarize: true });
       };
+
+      const operation = track(start());
+      await vi.waitFor(() => expect(entered).toBe(true), { timeout: STEP_TIMEOUT_MS });
+
+      return { operation, finish };
+    };
+
+    const armDuring = async (kind: Operation) => {
+      const { operation, finish } = await begin(kind);
+      const aborts = abort.mock.calls.length;
+      press();
+      expect(hint()).toBeDefined();
+      expect(abort).toHaveBeenCalledTimes(aborts);
+      finish();
+      if (kind.startsWith("failed"))
+        await expect(operation).rejects.toThrow("Offline summary failure");
+      else await operation;
     };
 
     ready = true;
 
-    return { ...result, dispose, track, host, shortcut, paste, abort, press, hint, response };
+    return {
+      ...result,
+      dispose,
+      track,
+      host,
+      shortcut,
+      paste,
+      abort,
+      press,
+      hint,
+      begin,
+      armDuring
+    };
   } finally {
     if (!ready) await dispose();
   }
 }
 
+const label = "earlier editor";
+
+const earlier: ExtensionFactory = (pi) => {
+  pi.on("session_start", (_event, ctx) => {
+    ctx.ui.setEditorComponent((tui, theme, keybindings) => {
+      const editor = new CustomEditor(tui, theme, keybindings, { embedWorkingStatus: true });
+      const render = editor.render.bind(editor);
+      editor.render = (width) => [label, ...render(width)];
+
+      return editor;
+    });
+  });
+};
+
 it("routes interrupts once and isolates confirmation across operations, reload, and sessions", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   const dispatch = vi.spyOn(CustomEditor.prototype, "handleInput");
-  let current = await fixture();
+  let current = await fixture([earlier]);
+
+  const interruptTwice = async (prompt: Promise<unknown>) => {
+    dispatch.mockClear();
+    current.press();
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith("\u001b");
+    expect(current.hint()).toBeDefined();
+    expect(current.session.isStreaming).toBe(true);
+    expect(current.abort).not.toHaveBeenCalled();
+    dispatch.mockClear();
+    current.press();
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith("\u001b");
+    await prompt;
+    expect(current.abort).toHaveBeenCalledTimes(1);
+    expect(current.session.messages.at(-1)).toMatchObject({ stopReason: "aborted" });
+  };
 
   try {
-    const run = current.response();
-    const prompt = current.track(current.session.prompt("Keep working while input is routed"));
-    await run.started();
+    expect(current.host.editor.render(80)[0]).toBe(label);
+    const { operation: prompt } = await current.begin();
     current.press("\u0011");
     expect(current.shortcut).toHaveBeenCalledTimes(1);
     expect(current.hint()).toBeUndefined();
@@ -156,174 +219,31 @@ it("routes interrupts once and isolates confirmation across operations, reload, 
     expect(await dialog).toBe(false);
     expect(current.hint()).toBeUndefined();
 
-    dispatch.mockClear();
-    current.press();
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith("\u001b");
-    expect(current.hint()).toBeDefined();
-    expect(current.session.isStreaming).toBe(true);
-    expect(current.abort).not.toHaveBeenCalled();
-    dispatch.mockClear();
-    current.press();
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith("\u001b");
-    await prompt;
-    expect(current.abort).toHaveBeenCalledTimes(1);
-    expect(current.session.messages.at(-1)).toMatchObject({ stopReason: "aborted" });
+    await interruptTwice(prompt);
 
-    const completed = current.response();
-    const completedPrompt = current.track(current.session.prompt("Finish naturally"));
-    await completed.started();
-    current.press();
-    completed.finish();
-    await completedPrompt;
-    const later = current.response();
-    const laterPrompt = current.track(current.session.prompt("A later run"));
-    await later.started();
-    current.abort.mockClear();
-    current.press();
-    expect(current.abort).not.toHaveBeenCalled();
-    expect(current.hint()).toBeDefined();
-    later.finish();
-    await laterPrompt;
+    for (const operation of [
+      "run",
+      "failed-compact",
+      "failed-tree",
+      "compact",
+      "failed-tree",
+      "tree",
+      "run",
+      "failed-tree",
+      "run",
+      "failed-tree"
+    ] as const)
+      await current.armDuring(operation);
 
-    for (const operation of ["compact", "failed-compact", "tree", "failed-tree"] as const) {
-      const summary = current.response(operation);
-      const target = current.session.sessionManager
-        .getEntries()
-        .find((entry) => entry.type === "message" && entry.message.role === "user");
-      expect(target).toBeDefined();
-      const pending = current.track<unknown>(
-        operation === "tree" || operation === "failed-tree"
-          ? current.session.navigateTree(target!.id, { summarize: true })
-          : current.session.compact()
-      );
-      await summary.started();
-      current.press();
-      expect(current.hint()).toBeDefined();
-      summary.finish();
-      if (operation === "failed-compact" || operation === "failed-tree")
-        await expect(pending).rejects.toThrow("Offline summary failure");
-      else await pending;
-      const next = current.response();
-      const nextPrompt = current.track(current.session.prompt(`Run after ${operation}`));
-      await next.started();
-      current.abort.mockClear();
-      current.press();
-      expect(current.abort).not.toHaveBeenCalled();
-      expect(current.hint()).toBeDefined();
-      next.finish();
-      await nextPrompt;
-    }
-
-    for (const operation of ["compact", "tree"] as const) {
-      const failed = current.response("failed-tree");
-      const failedTarget = current.session.sessionManager
-        .getEntries()
-        .find((entry) => entry.type === "message" && entry.message.role === "user");
-      const failedNavigation = current.track<unknown>(
-        current.session.navigateTree(failedTarget!.id, { summarize: true })
-      );
-      await failed.started();
-      current.press();
-      expect(current.hint()).toBeDefined();
-      failed.finish();
-      await expect(failedNavigation).rejects.toThrow("Offline summary failure");
-
-      const summary = current.response(operation);
-      const target = current.session.sessionManager
-        .getEntries()
-        .find((entry) => entry.type === "message" && entry.message.role === "user");
-      const pending = current.track<unknown>(
-        operation === "tree"
-          ? current.session.navigateTree(target!.id, { summarize: true })
-          : current.session.compact()
-      );
-      await summary.started();
-      current.press();
-      expect(current.hint()).toBeDefined();
-      summary.finish();
-      await pending;
-    }
-
-    const reloadSummary = current.response("failed-tree");
-    const reloadTarget = current.session.sessionManager
-      .getEntries()
-      .find((entry) => entry.type === "message" && entry.message.role === "user");
-    const navigation = current.track<unknown>(
-      current.session.navigateTree(reloadTarget!.id, { summarize: true })
-    );
-    await reloadSummary.started();
-    current.press();
-    expect(current.hint()).toBeDefined();
-    reloadSummary.finish();
-    await expect(navigation).rejects.toThrow("Offline summary failure");
     await current.session.reload({ beforeSessionStart: () => current.host.resetExtensionUI() });
-    const afterReload = current.response();
-    const reloadedPrompt = current.track(current.session.prompt("Run after reload"));
-    await afterReload.started();
-    current.abort.mockClear();
-    current.press();
-    expect(current.abort).not.toHaveBeenCalled();
-    expect(current.hint()).toBeDefined();
-    afterReload.finish();
-    await reloadedPrompt;
+    await current.armDuring("run");
 
-    const old = current.response();
-    void current.track(current.session.prompt("Leave this session armed"));
-    await old.started();
+    await current.begin();
     current.press();
     expect(current.hint()).toBeDefined();
     await current.dispose();
     current = await fixture();
-    const fresh = current.response();
-    const freshPrompt = current.track(current.session.prompt("Another session"));
-    await fresh.started();
-    current.press();
-    expect(current.abort).not.toHaveBeenCalled();
-    expect(current.hint()).toBeDefined();
-    fresh.finish();
-    await freshPrompt;
-  } finally {
-    await current.dispose();
-  }
-});
-
-it("guards interrupts in an editor that an earlier extension set", async () => {
-  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-  const label = "earlier editor";
-
-  const earlier: ExtensionFactory = (pi) => {
-    pi.on("session_start", (_event, ctx) => {
-      const previous = ctx.ui.getEditorComponent();
-      ctx.ui.setEditorComponent((tui, theme, keybindings) => {
-        const editor =
-          previous?.(tui, theme, keybindings) ??
-          new CustomEditor(tui, theme, keybindings, { embedWorkingStatus: true });
-        const render = editor.render.bind(editor);
-        editor.render = (width) => [label, ...render(width)];
-
-        return editor;
-      });
-    });
-  };
-
-  const dispatch = vi.spyOn(CustomEditor.prototype, "handleInput");
-  const current = await fixture([earlier]);
-
-  try {
-    expect(current.host.editor.render(80)[0]).toBe(label);
-    const run = current.response();
-    const prompt = current.track(current.session.prompt("Keep working in the earlier editor"));
-    await run.started();
-    dispatch.mockClear();
-    current.press();
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith("\u001b");
-    expect(current.hint()).toBeDefined();
-    expect(current.abort).not.toHaveBeenCalled();
-    dispatch.mockClear();
-    current.press();
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith("\u001b");
-    await prompt;
-    expect(current.abort).toHaveBeenCalledTimes(1);
+    await interruptTwice((await current.begin()).operation);
   } finally {
     await current.dispose();
   }

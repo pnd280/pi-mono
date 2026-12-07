@@ -36,16 +36,19 @@ function signalProcess(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
+const taskkill = (pid: number, detached: boolean) =>
+  spawn(
+    join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"),
+    ["/F", "/T", "/PID", String(pid)],
+    { stdio: "ignore", detached, windowsHide: true }
+  );
+
 export function killGroupSync(child: ChildProcess): void {
   const pid = child.pid;
   if (pid === undefined) return;
 
   if (process.platform === "win32") {
-    const killer = spawn(
-      join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"),
-      ["/F", "/T", "/PID", String(pid)],
-      { stdio: "ignore", detached: true, windowsHide: true }
-    );
+    const killer = taskkill(pid, true);
     killer.once("error", () => {});
     killer.unref();
   } else signalProcess(-pid, "SIGKILL");
@@ -114,11 +117,7 @@ export function forceStop(
   if (pid === undefined || !isAlive(child)) return Promise.resolve();
 
   if (process.platform === "win32") {
-    const killer = spawn(
-      join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"),
-      ["/F", "/T", "/PID", String(pid)],
-      { stdio: "ignore", windowsHide: true }
-    );
+    const killer = taskkill(pid, false);
 
     return new Promise((resolve) => {
       killer.once("error", (error) => {
@@ -171,20 +170,21 @@ function signalGroup(pgid: number, signal: NodeJS.Signals | 0): "sent" | "gone" 
 }
 
 async function stopGroup(pgid: number): Promise<void> {
-  let state = signalGroup(pgid, "SIGTERM");
-  const kill = performance.now() + KILL_GRACE_MS;
+  let state: ReturnType<typeof signalGroup> = "gone";
 
-  while (state !== "gone" && performance.now() < kill) {
-    await setTimeout(GROUP_CHECK_MS);
-    state = signalGroup(pgid, 0);
-  }
+  for (const [signal, waitMs] of [
+    ["SIGTERM", KILL_GRACE_MS],
+    ["SIGKILL", KILL_CHECK_MS]
+  ] as const) {
+    state = signalGroup(pgid, signal);
+    const end = performance.now() + waitMs;
 
-  if (state !== "gone") state = signalGroup(pgid, "SIGKILL");
-  const end = performance.now() + KILL_CHECK_MS;
+    while (state !== "gone" && performance.now() < end) {
+      await setTimeout(GROUP_CHECK_MS);
+      state = signalGroup(pgid, 0);
+    }
 
-  while (state !== "gone" && performance.now() < end) {
-    await setTimeout(GROUP_CHECK_MS);
-    state = signalGroup(pgid, 0);
+    if (state === "gone") return;
   }
 
   if (state === "sent") throw new Error(`Process group ${pgid} still has members after SIGKILL`);

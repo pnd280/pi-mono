@@ -4,21 +4,17 @@ import { parseCallRecord } from "./metadata.ts";
 
 const call = { entry: "a1b2c3d4", toolCallId: "toolu_1" };
 
-it("accepts call facts that Pi does not record", () => {
+it("accepts call facts that Pi does not record, including nested script changes", () => {
   const facts = {
     applied: true,
-    change: { kind: "modification", patch: "@@ -1 +1 @@\n-a\n+b\n" }
+    change: { kind: "modification", patch: "@@ -1 +1 @@\n-a\n+b\n" },
+    nested: {
+      "1": { lines: [1, 1] },
+      "2": { created: true },
+      "3/1": { path: "src/big.ts", lines: [120, 80], applied: true }
+    }
   };
   expect(parseCallRecord({ ...call, ...facts })).toEqual({ ...call, ...facts });
-});
-
-it("accepts the nested change facts that replay of a script needs", () => {
-  const nested = {
-    "1": { lines: [1, 1] },
-    "2": { created: true },
-    "3/1": { path: "src/big.ts", lines: [120, 80], applied: true }
-  };
-  expect(parseCallRecord({ ...call, nested })).toEqual({ ...call, nested });
 });
 
 it.each([

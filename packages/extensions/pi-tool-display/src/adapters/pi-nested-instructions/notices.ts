@@ -4,9 +4,9 @@ import { listingSchema, listingType } from "pi-nested-instructions/skill-listing
 import type { SummaryNotice } from "../../contracts.ts";
 import { record } from "../../values.ts";
 
-export type NestedMessage = { summary: SummaryNotice | undefined };
-
-export function nestedMessage(message: unknown): NestedMessage | undefined {
+export function nestedMessage(
+  message: unknown
+): { summary: SummaryNotice | undefined } | undefined {
   const value = record(message);
   if (value.role !== "custom") return undefined;
   if (value.customType === noticeType) return { summary: noticeSummary(value.details) };
@@ -16,23 +16,15 @@ export function nestedMessage(message: unknown): NestedMessage | undefined {
 }
 
 function noticeSummary(details: unknown): SummaryNotice | undefined {
-  const parsed = noticeSchema.safeParse(details);
-  if (!parsed.success) return undefined;
-  const notice = parsed.data;
+  const notice = noticeSchema.safeParse(details).data;
+  if (!notice) return undefined;
   const removed = notice.action === "removed";
+  const one = removed
+    ? "removed instructions from {n} dir"
+    : `${notice.action} {n} instruction file`;
 
   return {
-    category: {
-      id: `pi-nested-instructions:${notice.action}`,
-      count: {
-        one: removed
-          ? "removed instructions from {n} dir"
-          : `${notice.action} {n} instruction file`,
-        other: removed
-          ? "removed instructions from {n} dirs"
-          : `${notice.action} {n} instruction files`
-      }
-    },
+    category: { id: `pi-nested-instructions:${notice.action}`, count: { one, other: `${one}s` } },
     identity: removed ? notice.directory : (notice.path ?? notice.directory)
   };
 }
@@ -44,9 +36,8 @@ const listingCounts = {
 };
 
 function listingSummary(details: unknown): SummaryNotice | undefined {
-  const parsed = listingSchema.safeParse(details);
-  if (!parsed.success) return undefined;
-  const listing = parsed.data;
+  const listing = listingSchema.safeParse(details).data;
+  if (!listing) return undefined;
   const count = listingCounts[listing.action];
 
   return {

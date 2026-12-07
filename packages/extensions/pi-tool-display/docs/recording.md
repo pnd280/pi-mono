@@ -50,12 +50,8 @@ When the display generates a patch, it allows up to 2,000 line edits and 50 ms o
 
 ## Replay
 
-Reopening a session restores matching facts for calls on the selected branch, without rerunning tools or observing source files again. Published results still supply their outcomes and durations. Missing facts are never guessed from output text.
+Reopening a session restores matching facts for calls on the selected branch, without rerunning tools or observing source files again; only the bounded [saved-output previews](presentation.md#saved-output-previews) of expanded shell cards read files. Published results still supply their outcomes and durations. Missing facts are never guessed from output text.
 
 - Durations come from the `durationMs` that Pi saves with each tool result, so forks, copies, and other machines show them too. Pi measures the whole tool execution, including setup and any file observation or patch generation. Results without a duration, such as a call that never ran, show none.
 - Replay rebuilds an operation status only when the call's entry records an observed operation, using Pi's outcome and the saved facts. Pi's duration shows only that the tool ran, so a call that stopped before its operation, such as an edit whose text did not match, shows none.
 - Relative targets resolve against the session cwd, as Pi's own rows do, including for calls that ran in another directory.
-
-### Saved output
-
-For saved-output paths, expansion, reload, and retry, see [saved-output previews](presentation.md#saved-output-previews).

@@ -135,9 +135,12 @@ export class WidgetMenu implements Component {
     if (this.closed) return;
     const scope = this.drafts.scope;
     const value = this.drafts.current.value;
-    this.handleMenuInput(data);
+    const action = this.actionFor(data);
+    const effect = action && this.drafts.navigate(action);
+    if (effect === "save") this.save();
+    else if (effect === "close") this.close();
     const edited =
-      this.actionFor(data) !== "save" &&
+      action !== "save" &&
       scope === this.drafts.scope &&
       !isDeepStrictEqual(value, this.drafts.current.value);
 
@@ -145,14 +148,6 @@ export class WidgetMenu implements Component {
       this.setFeedback(undefined);
     this.showDraft();
     this.options.requestRender();
-  }
-
-  private handleMenuInput(data: string): void {
-    const action = this.actionFor(data);
-    if (!action) return;
-    const effect = this.drafts.navigate(action);
-    if (effect === "save") this.save();
-    else if (effect === "close") this.close();
   }
 
   dispose(): void {

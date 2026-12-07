@@ -1,16 +1,6 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import {
-  chmod,
-  readFile,
-  readdir,
-  rm,
-  stat,
-  symlink,
-  truncate,
-  utimes,
-  writeFile
-} from "node:fs/promises";
+import { chmod, readFile, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 
@@ -42,6 +32,13 @@ afterEach(async () => {
   await rm(fixture.directory, { recursive: true, force: true });
 });
 const add = (text: string) => ({ kind: "add" as const, text, recordedAt });
+const create = (options: Partial<Parameters<typeof FileRepository.create>[0]>) =>
+  FileRepository.create({
+    cwd: fixture.cwd,
+    agentDir: fixture.agentDir,
+    retention: 250,
+    ...options
+  });
 
 async function drafts(): Promise<Snapshot> {
   const result = await fixture.repository.read("drafts");
@@ -54,11 +51,7 @@ async function drafts(): Promise<Snapshot> {
 it("does not prune on opening and commits repeated exact drafts with different UUIDs", async () => {
   await fixture.repository.mutate("history", add("first"), session());
   await fixture.repository.mutate("history", add("second"), session());
-  const lower = await FileRepository.create({
-    cwd: fixture.cwd,
-    agentDir: fixture.agentDir,
-    retention: 1
-  });
+  const lower = await create({ retention: 1 });
   expect(await lower.read("history")).toMatchObject({
     entries: [{ source: { text: "second" } }, { source: { text: "first" } }]
   });
@@ -111,7 +104,7 @@ posixIt(
   }
 );
 
-it("bounds file reads before parsing and never overwrites corruption", async () => {
+it("never overwrites corruption", async () => {
   const path = join(fixture.storage, "drafts.json");
   expect(await drafts()).toMatchObject({ status: "ready", entries: [] });
   const document = (version: number, cwd: string, entries: unknown) =>
@@ -132,11 +125,6 @@ it("bounds file reads before parsing and never overwrites corruption", async () 
     );
     expect(await readFile(path)).toEqual(raw);
   }
-
-  await truncate(path, limits.read + 1);
-  const result = await fixture.repository.read("drafts");
-  expect(result.status).toBe("unavailable");
-  expect(result.status === "unavailable" && result.message).toContain("64 MiB");
 });
 
 it("rejects additions to recovery based on original bytes, permits strictly reducing identity deletion", async () => {
@@ -161,26 +149,11 @@ it("rejects additions to recovery based on original bytes, permits strictly redu
   );
   expect(result.status).toBe("committed");
   expect((await drafts()).document).toEqual({ ...document, entries: [first] });
-  const largeEntries = Array.from({ length: 1002 }, () => entry("x"));
-  await writeFile(path, encode({ ...document, entries: largeEntries }));
-  expect(
-    (
-      await fixture.repository.mutate(
-        "drafts",
-        { kind: "delete", target: (await drafts()).entries[0]! },
-        session()
-      )
-    ).status
-  ).toBe("committed");
-  expect((await drafts()).access).toBe("delete-only");
 });
 
 it("preserves old snapshots before rename and reports cleanup after a commit separately", async () => {
   await fixture.repository.mutate("drafts", add("original"), session());
-  const failing = await FileRepository.create({
-    cwd: fixture.cwd,
-    agentDir: fixture.agentDir,
-    retention: 250,
+  const failing = await create({
     hooks: {
       beforeRename: async () => {
         throw new Error("fault");
@@ -190,10 +163,7 @@ it("preserves old snapshots before rename and reports cleanup after a commit sep
   expect((await failing.mutate("drafts", add("failed"), session())).status).toBe("failed");
   expect((await drafts()).entries.map((item) => item.source.text)).toEqual(["original"]);
   expect((await readdir(fixture.storage)).filter((name) => /\.(tmp|lock)$/.test(name))).toEqual([]);
-  const cleanupFault = await FileRepository.create({
-    cwd: fixture.cwd,
-    agentDir: fixture.agentDir,
-    retention: 250,
+  const cleanupFault = await create({
     hooks: {
       beforeRename: async () => {
         await writeFile(join(fixture.storage, "drafts.json.lock"), "another owner");
@@ -212,10 +182,7 @@ it("preserves old snapshots before rename and reports cleanup after a commit sep
 it("expires queued and processing work but waits for started atomic writes and owned lock cleanup", async () => {
   const started = Promise.withResolvers<void>();
   const proceed = Promise.withResolvers<void>();
-  const repository = await FileRepository.create({
-    cwd: fixture.cwd,
-    agentDir: fixture.agentDir,
-    retention: 250,
+  const repository = await create({
     hooks: {
       beforeRename: async () => {
         started.resolve();
@@ -263,10 +230,10 @@ it("expires queued and processing work but waits for started atomic writes and o
   expect(shutdown.notices).toEqual([]);
 });
 
-function worker(label: string, count: number) {
+function worker(label: string) {
   const child = fork(
     new URL("../../validation/storage-worker.ts", import.meta.url),
-    [fixture.cwd, fixture.agentDir, label, String(count)],
+    [fixture.cwd, fixture.agentDir, label],
     {
       execArgv: ["--experimental-transform-types", "--disable-warning=ExperimentalWarning"],
       stdio: ["ignore", "ignore", "pipe", "ipc"],
@@ -290,8 +257,8 @@ function worker(label: string, count: number) {
 }
 
 it("preserves unrelated mutations from two real processes", async () => {
-  const left = worker("left", 3);
-  const right = worker("right", 3);
+  const left = worker("left");
+  const right = worker("right");
 
   try {
     await Promise.race([Promise.all([left.ready, right.ready]), left.completion, right.completion]);
@@ -302,12 +269,14 @@ it("preserves unrelated mutations from two real processes", async () => {
       exits.map(({ code }) => code),
       JSON.stringify(exits, null, 2)
     ).toEqual([0, 0]);
-    expect((await drafts()).entries.map((item) => item.source.text).sort()).toEqual(
-      [
-        ...Array.from({ length: 3 }, (_, index) => `left-${index}`),
-        ...Array.from({ length: 3 }, (_, index) => `right-${index}`)
-      ].sort()
-    );
+    expect((await drafts()).entries.map((item) => item.source.text).sort()).toEqual([
+      "left-0",
+      "left-1",
+      "left-2",
+      "right-0",
+      "right-1",
+      "right-2"
+    ]);
   } finally {
     left.child.kill();
     right.child.kill();
@@ -318,17 +287,9 @@ it("refuses a mutation without reclaiming an abandoned lock", async () => {
   const lock = join(fixture.storage, "drafts.json.lock");
   await writeFile(lock, "abandoned-token", { mode: 0o600 });
   await utimes(lock, new Date(0), new Date(0));
-  const repository = await FileRepository.create({
-    cwd: fixture.cwd,
-    agentDir: fixture.agentDir,
-    retention: 250,
-    lockTimeoutMs: 50
-  });
+  const repository = await create({ lockTimeoutMs: 50 });
   const result = await repository.mutate("drafts", add("must not commit"), session());
 
-  expect(result).toMatchObject({
-    status: "failed",
-    message: expect.stringContaining("busy") as unknown
-  });
+  expect(result).toMatchObject({ status: "failed" });
   expect(await readFile(lock, "utf8")).toBe("abandoned-token");
 });

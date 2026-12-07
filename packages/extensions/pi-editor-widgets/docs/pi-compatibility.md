@@ -14,15 +14,15 @@ Besides the host checks below, do the [terminal checks](validation.md).
 
 The [host boundary](../src/host.ts) exports `inspectedPiVersion` and applies the [shared provenance and version policy](../../../../.agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints) before the discovery probe. It checks the discovered receiver again before acquiring the coordinator.
 
-Each gate unwraps recorded hook predecessors.
+Each gate unwraps recorded hook predecessors. Pi 1.8.0 has no complete public replacement for these hooks; the last two columns give the parity of Pi's public API and the public API that Pi would need.
 
-| Method                                               | Why it needs a gate                                                                                     |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `setExtensionStatus`                                 | Discovery temporarily replaces it and intercepts the receiver before native status effects.             |
-| `renderWidgets`                                      | The coordinator replaces native region mounting.                                                        |
-| `setExtensionFooter`                                 | The coordinator replaces it to detect ownership changes and calls it to acquire and release the footer. |
-| `switchTuiMode`                                      | The coordinator rebinds renderer hooks and restores regular-mode usage displays after mode changes.     |
-| `TuiMainScreen.doRender` and `TuiAltScreen.doRender` | The coordinator replaces each renderer's frame boundary to invalidate layout measurements.              |
+| Method                                               | Why it needs a gate                                                                                                                                                | Parity                              | Public API that Pi would need                             |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- | --------------------------------------------------------- |
+| `setExtensionStatus`                                 | Discovery temporarily replaces it and intercepts the receiver before native status effects.                                                                        | None                                | A read API for native widget instances and status changes |
+| `renderWidgets`                                      | The coordinator replaces native region mounting.                                                                                                                   | None                                | A widget layout or placement provider                     |
+| `setExtensionFooter`                                 | The coordinator replaces it to detect ownership changes and calls it to acquire and release the footer.                                                            | Partial, through `ctx.ui.setFooter` | A footer-ownership change event                           |
+| `switchTuiMode`                                      | The coordinator rebinds renderer hooks and restores regular-mode usage displays after mode changes.                                                                | None                                | A TUI mode-change event                                   |
+| `TuiMainScreen.doRender` and `TuiAltScreen.doRender` | The coordinator replaces each renderer's frame boundary to invalidate layout measurements. Together with the hook on the public `requestRender`, it has no parity. | None                                | A renderer frame or lifecycle hook                        |
 
 A failed gate leaves the coordinator inactive and reports the existing unsupported-host warning. The coordinator reads the theme from the public `ctx.ui.theme`, which Pi keeps as a live proxy over the current theme, so it needs no private call or gate. Public `requestRender`, container methods, footer-provider methods, and session metrics retain capability checks; they are not private implementation hooks.
 
@@ -120,13 +120,3 @@ The label shows the selected model, and, under a virtual selection, the routed m
 - The shared responsive host does not pass the [`blocked` option](../../../libs/docs/pi-compatibility.md#limitations) of `ctx.ui.custom()`, so `/widgets` does not report Pi as blocked on input.
 - In Pi 1.5.0 to 1.8.0, `tui.select.pageUp` and `tui.select.pageDown` move Pi lists that support paging. The `/widgets` menu has no paging controls and does not set `capturesViewportInput`, so with the default bindings **PageUp** and **PageDown** still scroll the fullscreen transcript while the menu is open inline.
 - Automated fixtures use real Pi renderers and the native fullscreen dock, without startup downloads, process signal handlers, or a physical terminal. They don't establish visual quality for every component or terminal emulator.
-
-Pi 1.8.0 has no complete public replacement for these hooks:
-
-| Private hook                   | Parity                              | Public API that Pi would need                             |
-| ------------------------------ | ----------------------------------- | --------------------------------------------------------- |
-| `setExtensionStatus` probe     | None                                | A read API for native widget instances and status changes |
-| `renderWidgets`                | None                                | A widget layout or placement provider                     |
-| `setExtensionFooter`           | Partial, through `ctx.ui.setFooter` | A footer-ownership change event                           |
-| `switchTuiMode`                | None                                | A TUI mode-change event                                   |
-| `doRender` and `requestRender` | None                                | A renderer frame or lifecycle hook                        |

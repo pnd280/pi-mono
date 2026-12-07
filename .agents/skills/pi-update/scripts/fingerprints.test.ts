@@ -4,17 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, expect, it } from "vite-plus/test";
+import { expect, it, onTestFinished } from "vite-plus/test";
 
 import { STEP_TIMEOUT_MS } from "../../../../packages/libs/src/validation/pi-process/index.ts";
 import { fingerprintProbe } from "./fingerprints.ts";
-
-let workspace: string | undefined;
-
-afterEach(() => {
-  if (workspace) rmSync(workspace, { recursive: true, force: true });
-  workspace = undefined;
-});
 
 it("builds a probe with only its explicit extension and an allow-listed environment", () => {
   const parentEnv = Object.freeze({
@@ -55,7 +48,8 @@ it.each([
   { source: "a link to a directory", target: "folder", error: "EISDIR" },
   { source: "a dangling link", target: "missing.ts", error: "ENOENT" }
 ])("fails the scan when a listed source file is $source", ({ target, error }) => {
-  workspace = mkdtempSync(join(tmpdir(), "pi-fingerprints-scan-"));
+  const workspace = mkdtempSync(join(tmpdir(), "pi-fingerprints-scan-"));
+  onTestFinished(() => rmSync(workspace, { recursive: true, force: true }));
   execFileSync("git", ["init", "--quiet"], { cwd: workspace, timeout: STEP_TIMEOUT_MS });
   mkdirSync(join(workspace, "packages", "folder"), { recursive: true });
   symlinkSync(target, join(workspace, "packages", "unreadable.ts"));

@@ -1,6 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { setTimeout } from "node:timers/promises";
 
 import { contentText } from "@earendil-works/pi-ai";
 import { parseSessionEntries } from "@earendil-works/pi-coding-agent";
@@ -8,19 +7,22 @@ import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, test as caseTest, vi } from "vite-plus/test";
 import { z } from "zod";
 
-import { DEPTH_ENV, RESULT_MESSAGE, RUN_ENTRY, TASK_ID_ENV } from "../src/constants.ts";
+import { DEPTH_ENV, RUN_ENTRY, TASK_ID_ENV } from "../src/constants.ts";
 import { detailsSchema } from "../src/details.ts";
 import { runRecordSchema } from "../src/tasks/records.ts";
 import {
   descendantStarted,
   expectChildUsageOnce,
+  findTask,
   fixture,
   LONG_GRACE_LIMIT,
   taskList,
+  toolDetails,
+  waitForCommand,
   withFixture
 } from "./fixture.ts";
 import { fixtureProcesses, remainingProcesses } from "./processes.ts";
-import { Supervisor } from "./supervisor.ts";
+import { dialog, Supervisor } from "./supervisor.ts";
 
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
 
@@ -104,9 +106,8 @@ test("retains the child depth limit when a child session resumes and reloads", a
   await withFixture(async (_directory, start) => {
     const subagentTools = async (host: Supervisor) => {
       await host.prompt("report-subagent-tools");
-      const response = await host.request({ type: "get_last_assistant_text" });
 
-      return response.command === "get_last_assistant_text" ? response.data.text : "";
+      return host.lastText();
     };
 
     const first = await start({ depth: 1 });
@@ -140,15 +141,8 @@ test.for(["user abort", "turn abort", "shutdown", "SIGKILL", "blocked shutdown"]
         .catch((error: unknown) => error);
       await descendantStarted(host, expect);
 
-      if (action === "blocked shutdown" || action === "turn abort") {
-        for (let index = 0; index < STEP_TIMEOUT_MS / 25; index++) {
-          const processes = await remainingProcesses(directory, 0);
-          if (processes.some((process) => process.command.includes("sleep 600"))) break;
-          if (index === STEP_TIMEOUT_MS / 25 - 1)
-            throw new Error("Stubborn descendant did not start");
-          await setTimeout(25);
-        }
-      }
+      if (action === "blocked shutdown" || action === "turn abort")
+        await waitForCommand(directory, (command) => command.includes("sleep 600"));
 
       if (action === "turn abort") {
         const abort = host.request({ type: "abort" });
@@ -184,17 +178,10 @@ test.for(["user abort", "turn abort", "shutdown", "SIGKILL", "blocked shutdown"]
 test("routes nested dialogs and reconstructs descendant ownership after restart", async () => {
   await fixture(async (host, directory) => {
     const work = host.prompt("nested-dialog");
-    const dialog = await host.wait(
-      (event) => event.type === "extension_ui_request" && event.method === "confirm"
-    );
-    if (dialog.type !== "extension_ui_request" || dialog.method !== "confirm")
-      throw new Error("No nested dialog");
-    expect(dialog.title).toContain(
-      "[subagent: Fixture nested-dialog] [subagent: Fixture dialog task]"
-    );
+    const confirm = await host.wait(dialog("confirm"));
     await host.connection.respond({
       type: "extension_ui_response",
-      id: dialog.id,
+      id: confirm.id,
       confirmed: true
     });
     await work;
@@ -243,14 +230,8 @@ test("settles a child after its grandchild, keeps earlier descendants, and shows
       expect(contentText(result.content)).toContain("background results 1");
       expect(contentText(result.content)).toContain("Fixture reply");
       const supervisorEntries = await host.entries();
-      expect(
-        supervisorEntries.filter(
-          (entry) => entry.type === "custom_message" && entry.customType === RESULT_MESSAGE
-        )
-      ).toHaveLength(0);
-      const delegated = (await taskList(host)).find(
-        (task) => task.task_id === detailsSchema.parse(result.details).task_id
-      )!;
+      expect(await host.messages()).toHaveLength(0);
+      const delegated = (await findTask(host, detailsSchema.parse(result.details).task_id!))!;
       const entries = parseSessionEntries(await readFile(delegated.session_file, "utf8"));
       expectChildUsageOnce(entries, 1);
       expect(result.usage).toBeUndefined();
@@ -369,8 +350,7 @@ test("routes promotion to the owner and frees subtree capacity for queued top-le
       await host.wait(
         (event) =>
           event.type === "tool_execution_update" &&
-          z.object({ details: detailsSchema }).safeParse(event.partialResult).data?.details
-            .state === "queued",
+          toolDetails(event.partialResult)?.state === "queued",
         after
       );
       expect(

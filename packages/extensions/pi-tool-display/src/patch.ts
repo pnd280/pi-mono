@@ -1,13 +1,3 @@
-import { z } from "zod";
-
-const hunkRangeSchema = z
-  .object({
-    start: z.int().nonnegative(),
-    count: z.int().nonnegative(),
-    end: z.int().nonnegative()
-  })
-  .refine(({ start, count }) => count === 0 || start !== 0);
-
 export type PatchLine = {
   kind: "added" | "removed" | "context";
   text: string;
@@ -16,21 +6,10 @@ export type PatchLine = {
   noNewline?: true;
 };
 
-type PatchHunk = {
-  lines: PatchLine[];
-};
-
 export type ParsedPatch = {
-  hunks: PatchHunk[];
+  hunks: { lines: PatchLine[] }[];
   added: number;
   removed: number;
-};
-
-type Hunk = PatchHunk & {
-  oldStart: number;
-  oldCount: number;
-  newStart: number;
-  newCount: number;
 };
 
 const hunkHeader = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
@@ -45,80 +24,62 @@ function headerEnd(lines: readonly string[]): number | undefined {
   return undefined;
 }
 
-function readHunks(lines: readonly string[], start: number): Hunk[] | undefined {
-  const hunks: Hunk[] = [];
-  let index = start;
+function hunkRange(startText: string | undefined, countText = "1", previousEnd: number) {
+  const start = Number(startText),
+    count = Number(countText);
+  if (![start, count, start + count].every(Number.isSafeInteger)) return undefined;
+  if (count !== 0 && start === 0) return undefined;
+  const first = count === 0 ? start : start - 1;
+
+  return first < previousEnd ? undefined : { start, count, end: first + count };
+}
+
+function readHunks(lines: readonly string[], start: number): ParsedPatch | undefined {
+  const parsed: ParsedPatch = { hunks: [], added: 0, removed: 0 };
+  let oldEnd = 0,
+    newEnd = 0,
+    index = start;
 
   while (index < lines.length) {
-    const match = hunkHeader.exec(lines[index] ?? "");
-    if (!match) return undefined;
-    const hunk: Hunk = {
-      oldStart: Number(match[1]),
-      oldCount: Number(match[2] ?? 1),
-      newStart: Number(match[3]),
-      newCount: Number(match[4] ?? 1),
-      lines: []
-    };
-    let oldLine = hunk.oldStart,
-      newLine = hunk.newStart;
+    const match = hunkHeader.exec(lines[index++] ?? "");
+    const old = match && hunkRange(match[1], match[2], oldEnd);
+    const next = match && hunkRange(match[3], match[4], newEnd);
+    if (!old || !next) return undefined;
+    const hunk: PatchLine[] = [];
+    let oldLine = old.start,
+      newLine = next.start,
+      added = 0,
+      removed = 0;
 
-    for (index++; index < lines.length; index++) {
+    for (; index < lines.length; index++) {
       const line = lines[index] ?? "";
       const text = line.slice(1);
 
       if (line.startsWith("\\")) {
-        const previous = hunk.lines.at(-1);
+        const previous = hunk.at(-1);
         if (!previous) return undefined;
         previous.noNewline = true;
-      } else if (line.startsWith("+")) hunk.lines.push({ kind: "added", text, newLine: newLine++ });
-      else if (line.startsWith("-")) hunk.lines.push({ kind: "removed", text, oldLine: oldLine++ });
-      else if (line === "" || line.startsWith(" "))
-        hunk.lines.push({ kind: "context", text, oldLine: oldLine++, newLine: newLine++ });
+      } else if (line.startsWith("+")) {
+        hunk.push({ kind: "added", text, newLine: newLine++ });
+        added++;
+      } else if (line.startsWith("-")) {
+        hunk.push({ kind: "removed", text, oldLine: oldLine++ });
+        removed++;
+      } else if (line === "" || line.startsWith(" "))
+        hunk.push({ kind: "context", text, oldLine: oldLine++, newLine: newLine++ });
       else break;
     }
 
-    if (!hunk.lines.length) return undefined;
-    hunks.push(hunk);
+    if (!added && !removed) return undefined;
+    if (oldLine - old.start !== old.count || newLine - next.start !== next.count) return undefined;
+    parsed.hunks.push({ lines: hunk });
+    parsed.added += added;
+    parsed.removed += removed;
+    oldEnd = old.end;
+    newEnd = next.end;
   }
 
-  return hunks;
-}
-
-function validHunk({ oldStart, oldCount, newStart, newCount, lines }: Hunk): boolean {
-  for (const [start, count] of [
-    [oldStart, oldCount],
-    [newStart, newCount]
-  ] as const) {
-    if (!hunkRangeSchema.safeParse({ start, count, end: start + count }).success) return false;
-  }
-
-  return (
-    lines.some((line) => line.kind !== "context") &&
-    lines.filter((line) => line.kind !== "added").length === oldCount &&
-    lines.filter((line) => line.kind !== "removed").length === newCount
-  );
-}
-
-function hunkRange(start: number, count: number): { start: number; end: number } {
-  const first = count === 0 ? start : start - 1;
-
-  return { start: first, end: first + count };
-}
-
-function validHunks(hunks: readonly Hunk[]): boolean {
-  let oldEnd = 0,
-    newEnd = 0;
-
-  for (const hunk of hunks) {
-    if (!validHunk(hunk)) return false;
-    const oldRange = hunkRange(hunk.oldStart, hunk.oldCount);
-    const newRange = hunkRange(hunk.newStart, hunk.newCount);
-    if (oldRange.start < oldEnd || newRange.start < newEnd) return false;
-    oldEnd = oldRange.end;
-    newEnd = newRange.end;
-  }
-
-  return true;
+  return parsed.hunks.length ? parsed : undefined;
 }
 
 export function parsePatch(patch: string, maxBytes: number): ParsedPatch | undefined {
@@ -129,17 +90,6 @@ export function parsePatch(patch: string, maxBytes: number): ParsedPatch | undef
     return undefined;
   if (/^--- [^\n]*\n\+\+\+ [^\n]*$/.test(normalized)) return { hunks: [], added: 0, removed: 0 };
   const start = normalized.startsWith("@@ ") ? 0 : headerEnd(lines);
-  const hunks = start === undefined ? undefined : readHunks(lines, start);
-  if (hunks === undefined || hunks.length === 0 || !validHunks(hunks)) return undefined;
-  let added = 0,
-    removed = 0;
 
-  for (const { lines } of hunks) {
-    for (const { kind } of lines) {
-      if (kind === "added") added++;
-      if (kind === "removed") removed++;
-    }
-  }
-
-  return { hunks: hunks.map(({ lines }) => ({ lines })), added, removed };
+  return start === undefined ? undefined : readHunks(lines, start);
 }

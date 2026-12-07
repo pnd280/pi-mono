@@ -8,7 +8,7 @@ import type { Run } from "./run.ts";
 
 type Delivery = ToolDetails["delivery"];
 
-export type RouteHost = {
+type RouteHost = {
   bindingId: string;
   lifetime: AbortSignal;
   live: ReadonlyMap<string, Run>;
@@ -23,55 +23,42 @@ export type Cancelled = {
 
 type Answer = Omit<Extract<ChildMessage, { kind: "control-reply" }>, "kind" | "request_id">;
 
-type Target = {
-  run: Run;
-  input(prompt: string, delivery: Delivery): Promise<Answer | undefined>;
-  cancel(reason: string, drop: boolean): Promise<Answer | undefined>;
-  promote(): Promise<Answer | undefined>;
-};
+type Target = { run: Run; remote: boolean };
 
-function local(host: RouteHost, run: Run): Target {
-  return {
-    run,
-    async input(prompt, delivery) {
-      return (await run.input(prompt, delivery))
-        ? { details: { ...run.details, delivery } }
-        : undefined;
-    },
-    async cancel(reason, drop) {
-      const end = await run.cancel(reason, { drop });
-      if (end.outcome !== "cancelled") return undefined;
+function routed(run: Run, request: ControlRequest): Promise<Answer | undefined> {
+  const request_id = randomUUID();
 
-      return {
-        record: host.owned(run.taskId),
-        details: { ...run.details },
-        ...(end.stopError
-          ? { error: `Task cancelled, but owned-process cleanup failed: ${end.stopError}` }
-          : {})
-      };
-    },
-    async promote() {
-      run.promote();
-
-      return { record: host.owned(run.taskId) };
-    }
-  };
+  return run.child.ask("control", { ...request, request_id }, (message) =>
+    message.kind === "control-reply" && message.request_id === request_id ? message : undefined
+  );
 }
 
-function routed(run: Run, taskId: string): Target {
-  const request = (value: ControlRequest): Promise<Answer | undefined> => {
-    const request_id = randomUUID();
+async function local(
+  host: RouteHost,
+  run: Run,
+  request: ControlRequest,
+  drop: boolean
+): Promise<Answer | undefined> {
+  if (request.kind === "input")
+    return (await run.input(request.prompt, request.delivery))
+      ? { details: { ...run.details, delivery: request.delivery } }
+      : undefined;
 
-    return run.child.ask("control", { ...value, request_id }, (message) =>
-      message.kind === "control-reply" && message.request_id === request_id ? message : undefined
-    );
-  };
+  if (request.kind === "background") {
+    run.promote();
+
+    return { record: host.owned(run.taskId) };
+  }
+
+  const end = await run.cancel(request.reason, { drop });
+  if (end.outcome !== "cancelled") return undefined;
 
   return {
-    run,
-    input: (prompt, delivery) => request({ kind: "input", task_id: taskId, prompt, delivery }),
-    cancel: (reason) => request({ kind: "abort", task_id: taskId, reason }),
-    promote: () => request({ kind: "background", task_id: taskId })
+    record: host.owned(run.taskId),
+    details: { ...run.details },
+    ...(end.stopError
+      ? { error: `Task cancelled, but owned-process cleanup failed: ${end.stopError}` }
+      : {})
   };
 }
 
@@ -102,7 +89,7 @@ export class Route {
   ): Promise<ToolDetails | undefined> {
     const target = this.target(taskId);
     if (!target) return undefined;
-    const answer = await this.answer(target.input(prompt, delivery));
+    const answer = await this.ask(target, { kind: "input", task_id: taskId, prompt, delivery });
 
     if (!answer) {
       await target.run.done;
@@ -127,7 +114,7 @@ export class Route {
   async cancel(taskId: string, reason: string, { drop }: { drop: boolean }): Promise<Cancelled> {
     const target = this.target(taskId);
     if (!target) throw new Error("Task is inactive");
-    const answer = await this.answer(target.cancel(reason, drop));
+    const answer = await this.ask(target, { kind: "abort", task_id: taskId, reason }, drop);
     if (!answer) throw new Error("Task is inactive");
     const { record } = answer;
     if (record?.state !== "inactive" || record.outcome !== "cancelled")
@@ -145,7 +132,7 @@ export class Route {
     const target = this.target(taskId);
     if (!target) throw new Error("Task is inactive");
     if (this.host.owned(taskId).background) throw new Error("Task is already in the background");
-    const answer = await this.answer(target.promote());
+    const answer = await this.ask(target, { kind: "background", task_id: taskId });
     if (!answer) throw new Error("Task is inactive");
     if (!answer.record) throw new Error("Invalid subagent background acknowledgement");
 
@@ -156,10 +143,14 @@ export class Route {
     const { host } = this;
     if (host.owned(taskId).state !== "active") return undefined;
     const run = host.live.get(taskId);
-    if (run) return local(host, run);
+    if (run) return { run, remote: false };
     for (const [id, owner] of host.live)
-      if (host.belongsTo(id, taskId)) return routed(owner, taskId);
+      if (host.belongsTo(id, taskId)) return { run: owner, remote: true };
     throw new Error("Task is inactive");
+  }
+
+  private ask({ run, remote }: Target, request: ControlRequest, drop = false) {
+    return this.answer(remote ? routed(run, request) : local(this.host, run, request, drop));
   }
 
   private async answer(pending: Promise<Answer | undefined>): Promise<Answer | undefined> {

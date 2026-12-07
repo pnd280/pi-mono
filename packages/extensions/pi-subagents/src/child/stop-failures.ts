@@ -7,7 +7,9 @@ const STOP_FAILURE_MAX = 4_096;
 
 const FORWARD_MS = 1_000;
 
-function forwardStderr(text: string): Promise<void> {
+export function forwardStopFailures(messages: readonly string[]): Promise<void> {
+  const text = messages.map((message) => `\n${STOP_FAILURE_PREFIX}${message}\n`).join("");
+
   const onError = (error: NodeJS.ErrnoException) => {
     if (error.code !== "EPIPE" && process.stderr.listenerCount("error") === 1) throw error;
   };
@@ -22,10 +24,6 @@ function forwardStderr(text: string): Promise<void> {
       resolve();
     });
   });
-}
-
-export function forwardStopFailures(messages: readonly string[]): Promise<void> {
-  return forwardStderr(messages.map((message) => `\n${STOP_FAILURE_PREFIX}${message}\n`).join(""));
 }
 
 export function observeStopFailures(stream: Readable, receive: (message: string) => void): void {

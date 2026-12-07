@@ -49,7 +49,7 @@ export type JobEntry = z.infer<typeof jobEntrySchema>;
 
 export type JobEndEntry = z.infer<typeof jobEndEntrySchema>;
 
-export function stoppedJob(entry: JobEntry): JobRecord {
+export function stoppedJob(entry: JobEntry): JobRecord & { state: "inactive" } {
   return { ...entry, state: "inactive", outcome: "cancelled", exit_code: null, ended_at: null };
 }
 
@@ -65,7 +65,7 @@ export function hasJobStart(entries: readonly SessionEntry[], jobId: string): bo
 }
 
 export function jobHistory(entries: readonly SessionEntry[]): Map<string, JobRecord> {
-  const jobs = new Map<string, JobRecord>();
+  const jobs = new Map<string, JobRecord & { state: "inactive" }>();
 
   for (const entry of entries) {
     if (entry.type !== "custom") continue;
@@ -75,8 +75,7 @@ export function jobHistory(entries: readonly SessionEntry[]): Map<string, JobRec
     else if (entry.customType === JOB_END_ENTRY && withinRecordLimit(entry.data)) {
       const end = jobEndEntrySchema.safeParse(entry.data).data;
       const job = end && jobs.get(end.job_id);
-
-      if (end && job?.state === "inactive") {
+      if (job)
         jobs.set(end.job_id, {
           ...job,
           outcome: end.outcome,
@@ -84,7 +83,6 @@ export function jobHistory(entries: readonly SessionEntry[]): Map<string, JobRec
           ended_at: end.ended_at,
           ...(end.error ? { error: end.error } : {})
         });
-      }
     }
   }
 

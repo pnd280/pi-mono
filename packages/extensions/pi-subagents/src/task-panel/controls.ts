@@ -8,21 +8,6 @@ import {
 
 type PanelKind = "panel" | "task" | "job";
 
-export type PanelAction =
-  | "cancel"
-  | "confirm"
-  | "up"
-  | "down"
-  | "pageUp"
-  | "pageDown"
-  | "expand"
-  | "first"
-  | "last"
-  | "nextView"
-  | "previousView"
-  | "abort"
-  | "background";
-
 const configured = [
   ["cancel", "tui.select.cancel"],
   ["confirm", "tui.select.confirm"],
@@ -33,24 +18,25 @@ const configured = [
   ["expand", "app.tools.expand"]
 ] as const;
 
+const PANEL_KEYS = [
+  ["nextView", "tab"],
+  ["previousView", "shift+tab"],
+  ["abort", "ctrl+d"],
+  ["background", "ctrl+b"]
+] as const;
+
+const DETAIL_KEYS = [
+  ["abort", "ctrl+d"],
+  ["first", "home"],
+  ["last", "end"]
+] as const;
+
+export type PanelAction = (typeof configured | typeof PANEL_KEYS | typeof DETAIL_KEYS)[number][0];
+
 export class PanelControls {
   private readonly controls: KeyControls<PanelAction>;
 
   constructor(keys: KeybindingSource, kind: PanelKind) {
-    const fixed: [PanelAction, KeyId][] =
-      kind === "panel"
-        ? [
-            ["nextView", "tab"],
-            ["previousView", "shift+tab"],
-            ["abort", "ctrl+d"],
-            ["background", "ctrl+b"]
-          ]
-        : [
-            ["abort", "ctrl+d"],
-            ["first", "home"],
-            ["last", "end"]
-          ];
-
     this.controls = new KeyControls<PanelAction>(keys, [
       ...configured
         .filter(([action]) =>
@@ -61,7 +47,7 @@ export class PanelControls {
           id,
           ...(action === "cancel" ? { exclude: (key: KeyId) => key === "ctrl+c" } : {})
         })),
-      ...fixed.map(([action, key]) => ({ action, key }))
+      ...(kind === "panel" ? PANEL_KEYS : DETAIL_KEYS).map(([action, key]) => ({ action, key }))
     ]);
     requireCancelKey(this.controls.label("cancel"), "Subagents panel");
   }

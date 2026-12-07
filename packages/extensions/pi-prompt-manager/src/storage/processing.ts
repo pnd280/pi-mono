@@ -3,19 +3,9 @@ import { SerialWorkerQueue } from "@pi-mono/libs/worker-queue";
 import { PromptError, type Snapshot } from "../model.ts";
 import { readCollection, updateCollection } from "./collection.ts";
 
-type ReadParameters = Parameters<typeof readCollection>[0];
+type ReadInput = Parameters<typeof readCollection>[0];
 
-type UpdateParameters = Parameters<typeof updateCollection>[0];
-
-type ReadOptions = ReadParameters & { signal?: AbortSignal };
-
-type UpdateOptions = UpdateParameters & { signal?: AbortSignal };
-
-type WorkerInput<Options> = Omit<Options, "raw"> & { raw: Uint8Array | undefined };
-
-type ReadInput = WorkerInput<ReadParameters>;
-
-type UpdateInput = WorkerInput<UpdateParameters>;
+type UpdateInput = Parameters<typeof updateCollection>[0];
 
 type UpdateResult = ReturnType<typeof updateCollection>;
 
@@ -76,7 +66,10 @@ function processRequest(request: CollectionRequest, signal?: AbortSignal) {
   });
 }
 
-export async function readCollectionAsync({ signal, ...options }: ReadOptions): Promise<Snapshot> {
+export async function readCollectionAsync({
+  signal,
+  ...options
+}: ReadInput & { signal?: AbortSignal }): Promise<Snapshot> {
   signal?.throwIfAborted();
   if ((options.raw?.length ?? 0) < workerThreshold) return readCollection(options);
   const result = await processRequest({ kind: "read", options }, signal);
@@ -88,7 +81,7 @@ export async function readCollectionAsync({ signal, ...options }: ReadOptions): 
 export async function updateCollectionAsync({
   signal,
   ...options
-}: UpdateOptions): Promise<UpdateResult> {
+}: UpdateInput & { signal?: AbortSignal }): Promise<UpdateResult> {
   signal?.throwIfAborted();
   if ((options.raw?.length ?? 0) < workerThreshold) return updateCollection(options);
   const result = await processRequest({ kind: "update", options }, signal);

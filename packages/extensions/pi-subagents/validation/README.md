@@ -2,7 +2,7 @@
 
 [Package](../README.md) · [Test coverage](../docs/testing.md) · [Testing policy](../../../../docs/agents/testing.md)
 
-This guide is for maintainers who write or change the e2e tests in this directory. The process scenarios run offline Pi [supervisors](../GLOSSARY.md#tasks-and-processes) in disposable workspaces and answer prompts with scripted models. The abort-race tests bind the supervisor in the Pi SDK so they can hold delivery and job stops and inspect dialog signals. The disposed-view test uses a real RPC child and drives the history reader directly.
+This guide is for maintainers who write or change the e2e tests in this directory. The process scenarios run offline Pi [supervisors](../GLOSSARY.md#tasks-and-processes) in disposable workspaces and answer prompts with scripted models. The abort-race tests bind the supervisor in the Pi SDK so they can hold delivery and job stops and inspect dialog signals.
 
 ## Files
 

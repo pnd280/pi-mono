@@ -10,67 +10,51 @@ import {
 } from "@earendil-works/pi-tui";
 import { renderHintFooter } from "@pi-mono/libs/tui/components/hint-footer";
 import type { KeybindingSource } from "@pi-mono/libs/tui/keybindings";
-import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
-import { wrapRows } from "@pi-mono/libs/tui/text-budget";
 import { errorMessage } from "@pi-mono/utils/errors";
 
 import type { RunReader, TaskView } from "../history/reader.ts";
 import type { Jobs } from "../jobs/registry.ts";
 import type { Tasks } from "../tasks/registry.ts";
 import { createRenderers } from "../tasks/render.ts";
-import { boardEntries, entryId, renderBoard, views, type BoardEntry } from "./board.ts";
+import { boardEntries, entryId, inView, renderBoard, views, type BoardEntry } from "./board.ts";
 import { PanelControls, type PanelAction } from "./controls.ts";
 import { JobLogView } from "./job-viewer.ts";
-import { renderViewer, Spinner, taskRows, type ViewerBody } from "./viewer-frame.ts";
+import { DetailView, errorRows, renderViewer, taskRows, type ViewerBody } from "./viewer-frame.ts";
 import { TranscriptViewer } from "./viewer.ts";
 
 const FRAME_ROWS = 7;
 const PI_CHROME_ROWS = 4;
 
-class TranscriptView implements Component {
-  private source: TaskView | undefined;
-  private sourceUnsubscribe: (() => void) | undefined;
-  private viewer: TranscriptViewer | undefined;
-  private viewing: string | undefined;
-  private scroll: ScrollView | undefined;
-  private working: Spinner | undefined;
+class TranscriptView extends DetailView {
+  private shown:
+    | { id: string; source: TaskView; unsubscribe: () => void; viewer?: TranscriptViewer }
+    | undefined;
+  protected scroll: ScrollView | undefined;
   private expanded = false;
-  private active = true;
   private bodyRows = 0;
   private bodyTop = 1;
   private content = { width: 0, height: 0, top: 0 };
   private scrollbar: { height: number; content: number } | undefined;
   private dragging = false;
-  private error = "";
   private unsubscribe: () => void;
-  private controls: PanelControls;
 
   constructor(
     private tasks: Tasks,
     private reader: RunReader,
-    private tui: TUI,
-    private theme: Theme,
+    tui: TUI,
+    theme: Theme,
     keys: KeybindingSource,
-    private close: () => void
+    close: () => void
   ) {
-    this.controls = new PanelControls(keys, "task");
+    super(tui, theme, keys, "task", close);
     this.unsubscribe = tasks.subscribe(() => {
       this.updateWorking();
       this.tui.requestRender();
     });
   }
 
-  private updateWorking(): void {
-    const working =
-      this.active &&
-      this.viewing !== undefined &&
-      this.tasks.tree.find(this.viewing)?.state === "active";
-
-    if (working && !this.working) this.working = new Spinner(this.tui);
-    else if (!working && this.working) {
-      this.working.stop();
-      this.working = undefined;
-    }
+  protected isWorking(): boolean {
+    return this.shown !== undefined && this.tasks.tree.find(this.shown.id)?.state === "active";
   }
 
   open(id: string): void {
@@ -78,19 +62,17 @@ class TranscriptView implements Component {
     const source = this.reader.observe(id);
     this.closeSource();
     this.error = "";
-    this.viewing = id;
-    this.source = source;
-    this.sourceUnsubscribe = this.source.subscribe(() => this.installViewer());
+    this.shown = { id, source, unsubscribe: source.subscribe(() => this.installViewer()) };
     this.installViewer();
     this.updateWorking();
   }
 
   private installViewer(): void {
     if (!this.active) return;
-    const source = this.source;
-    const transcript = source?.transcript;
+    const shown = this.shown;
+    const transcript = shown?.source.transcript;
 
-    if (!this.viewer && source && transcript) {
+    if (shown && !shown.viewer && transcript) {
       const open = (task_id: string) => {
         if (!this.tasks.find(task_id)) return;
 
@@ -102,74 +84,51 @@ class TranscriptView implements Component {
         }
       };
 
-      this.viewer = new TranscriptViewer(transcript, {
+      const viewer = new TranscriptViewer(transcript, {
         ui: this.tui,
-        cwd: source.cwd,
+        cwd: shown.source.cwd,
         tools: new Map([
           ["subagent", createRenderers(open)],
           ["subagent_abort", createRenderers(open, "subagent_abort")]
         ])
       });
-      this.viewer.setExpanded(this.expanded);
-      this.scroll = new ScrollView(this.viewer, { follow: "end", scrollbar: "hidden" });
+      viewer.setExpanded(this.expanded);
+      shown.viewer = viewer;
+      this.scroll = new ScrollView(viewer, { follow: "end", scrollbar: "hidden" });
     }
 
     this.tui.requestRender();
   }
 
   private closeSource(): void {
-    this.sourceUnsubscribe?.();
-    this.viewer?.dispose();
-    this.source?.dispose();
-    this.sourceUnsubscribe = undefined;
-    this.viewer = undefined;
-    this.source = undefined;
+    this.shown?.unsubscribe();
+    this.shown?.viewer?.dispose();
+    this.shown?.source.dispose();
+    this.shown = undefined;
     this.scroll = undefined;
-    this.viewing = undefined;
     this.expanded = false;
     this.dragging = false;
     this.scrollbar = undefined;
     this.updateWorking();
   }
 
-  ownsFullscreenInput(data: string): boolean {
-    return this.active && this.controls.actionFor(data) !== undefined;
+  protected expand(): void {
+    this.expanded = !this.expanded;
+    this.shown?.viewer?.setExpanded(this.expanded);
   }
 
-  handleInput(data: string): void {
-    if (!this.active || isKeyRelease(data)) return;
-    const action = this.controls.actionFor(data);
-    if (action === "cancel") this.close();
-    else if (action === "abort") void this.abort();
-    else if (action === "expand") {
-      this.expanded = !this.expanded;
-      this.viewer?.setExpanded(this.expanded);
-    } else if (action === "up") this.scroll?.scrollBy(-1);
-    else if (action === "down") this.scroll?.scrollBy(1);
-    else if (action === "pageUp") this.scroll?.scrollBy(-Math.max(1, this.scroll.viewportHeight));
-    else if (action === "pageDown") this.scroll?.scrollBy(Math.max(1, this.scroll.viewportHeight));
-    else if (action === "first") this.scroll?.scrollToStart();
-    else if (action === "last") this.scroll?.scrollToEnd();
-    this.tui.requestRender();
-  }
-
-  private async abort(): Promise<void> {
-    const id = this.viewing;
-    if (!id || !this.working) return;
-    this.error = "";
-
-    try {
-      await this.tasks.abort(id);
-    } catch (error) {
-      if (this.active && this.viewing === id) this.error = errorMessage(error);
-    }
-
-    this.tui.requestRender();
+  protected abort(): void {
+    const id = this.shown?.id;
+    if (id && this.working)
+      void this.stop(
+        () => this.tasks.abort(id),
+        () => this.shown?.id === id
+      );
   }
 
   render(width: number): string[] {
     const { tree } = this.tasks;
-    const record = this.viewing === undefined ? undefined : tree.find(this.viewing);
+    const record = this.shown && tree.find(this.shown.id);
     const parent = record?.parent_task_id ? tree.find(record.parent_task_id) : undefined;
     const { rows, bodyTop } = renderViewer({
       tui: this.tui,
@@ -179,23 +138,24 @@ class TranscriptView implements Component {
       subject: record && {
         description: record.description,
         id: record.task_id,
-        metadata: taskRows(this.theme, {
+        metadata: taskRows(
+          this.theme,
           record,
           parent,
-          compactions: this.source?.transcript?.compactions(),
-          frame: this.working?.frame()
-        })
+          this.shown?.source.transcript?.compactions(),
+          this.working?.frame()
+        )
       },
       diagnostics: [
-        ...(this.viewer && this.source?.unavailable ? [this.source.unavailable] : []),
+        ...(this.shown?.viewer && this.shown.source.unavailable
+          ? [this.shown.source.unavailable]
+          : []),
         ...(this.error ? [this.error] : [])
       ],
-      hints: [
-        this.controls.hint("cancel", "back"),
-        ...(this.working ? [this.controls.hint("abort", "abort")] : []),
-        this.controls.hint("expand", this.expanded ? "collapse" : "expand"),
-        ...this.controls.scrollHints()
-      ],
+      hints: this.hints(
+        this.working !== undefined,
+        this.controls.hint("expand", this.expanded ? "collapse" : "expand")
+      ),
       body: (height) => this.body(width, height)
     });
     this.bodyTop = bodyTop;
@@ -204,36 +164,30 @@ class TranscriptView implements Component {
   }
 
   private body(width: number, height: number): ViewerBody {
-    let body: string[];
-    let above = 0;
-    let below = 0;
+    const unavailable = this.shown?.source.unavailable ?? "";
+    let body: ViewerBody = { lines: [], above: 0, below: 0 };
     this.scrollbar = undefined;
 
-    if (this.viewer && this.scroll) {
+    if (!this.shown?.viewer || !this.scroll)
+      body.lines = this.placeholder("Loading transcript…", width, height, unavailable);
+    else {
       const contentWidth = width > 1 ? width - 1 : width;
       const lines = this.scroll.render(contentWidth);
-      this.scroll.updateLayout(lines.length, height, () => this.tui.requestRender());
-      above = this.scroll.scrollTop;
-      this.content = { width: contentWidth, height: lines.length, top: above };
-      body = lines.slice(above, above + height);
-      below = Math.max(0, lines.length - above - body.length);
-      if (contentWidth < width) body = this.paintScrollbar(body, contentWidth, lines.length);
-      if (!lines.length && !this.source?.unavailable)
-        body = [
-          this.theme.fg("dim", this.working ? "(no transcript yet)" : "(no transcript)")
-        ].slice(0, height);
-    } else
-      body = (
-        this.source?.unavailable
-          ? wrapRows(compactDisplayText(this.source.unavailable), width).map((row) =>
-              this.theme.fg("error", row)
-            )
-          : [this.theme.fg("dim", "Loading transcript…")]
-      ).slice(0, height);
+      body = this.viewport(this.scroll, lines, height);
+      this.content = { width: contentWidth, height: lines.length, top: body.above };
+      if (contentWidth < width)
+        body.lines = this.paintScrollbar(body.lines, contentWidth, lines.length);
+      if (!lines.length && !unavailable)
+        body.lines = this.placeholder(
+          this.working ? "(no transcript yet)" : "(no transcript)",
+          width,
+          height
+        );
+    }
 
-    this.bodyRows = body.length;
+    this.bodyRows = body.lines.length;
 
-    return { lines: body, above, below };
+    return body;
   }
 
   private paintScrollbar(body: string[], contentWidth: number, content: number): string[] {
@@ -270,20 +224,15 @@ class TranscriptView implements Component {
   }
 
   handleMouse(event: TuiMouseEvent): ReturnType<NonNullable<Component["handleMouse"]>> {
-    if (!this.active || !this.viewer || !this.scroll) return;
-
-    if (event.type === "wheel") {
-      this.scroll.scrollBy(event.wheelDelta ?? 0);
-
-      return { handled: true };
-    }
-
+    const viewer = this.shown?.viewer;
+    if (!this.active || !viewer || !this.scroll) return;
+    if (event.type === "wheel") return this.wheel(this.scroll, event);
     const row = event.y - this.bodyTop;
     const scrollbar = this.scrollbarMouse(event, row);
     if (scrollbar) return scrollbar;
     if (row < 0 || row >= this.bodyRows || event.x < 0 || event.x >= this.content.width) return;
 
-    return this.viewer.handleMouse({
+    return viewer.handleMouse({
       ...event,
       y: row + this.content.top,
       width: this.content.width,
@@ -316,7 +265,7 @@ class TranscriptView implements Component {
   }
 
   invalidate(): void {
-    this.viewer?.invalidate();
+    this.shown?.viewer?.invalidate();
   }
 
   dispose(): void {
@@ -331,13 +280,20 @@ export class TaskPanel implements Component {
   private selections = new Map<number, string>();
   private selected = 0;
   private entries: BoardEntry[] = [];
-  private rowTargets: (number | undefined)[] = [];
-  private renderedEntries: readonly BoardEntry[] = [];
+  private rowTargets: BoardEntry[] = [];
   private renderedTop = 0;
   private drawnSelection: string | undefined;
   private selectionLayout = "";
   private listScroll = new ScrollView(
-    { render: (width) => this.renderRows(width), invalidate: () => {} },
+    {
+      render: (width) => {
+        const board = renderBoard(this.theme, this.tasks, this.entries, this.selected, width);
+        this.rowTargets = board.targets;
+
+        return board.lines;
+      },
+      invalidate: () => {}
+    },
     { scrollbar: "hidden" }
   );
   private bodyRows = 0;
@@ -372,10 +328,10 @@ export class TaskPanel implements Component {
   }
 
   private update(id = this.selectedEntry && entryId(this.selectedEntry)): void {
-    const view = views[this.view] ?? views[0];
+    const match = inView(this.view);
     this.entries = boardEntries(
-      this.tasks.tree.list().filter(view.match),
-      this.jobs.list().filter(view.matchJob)
+      this.tasks.tree.list().filter(match),
+      this.jobs.list().filter(match)
     );
     const index = this.entries.findIndex((entry) => entryId(entry) === id);
     this.selected = Math.max(
@@ -502,20 +458,6 @@ export class TaskPanel implements Component {
     if (this.active) this.update();
   }
 
-  private renderRows(width: number): string[] {
-    const { lines, targets } = renderBoard(
-      this.theme,
-      this.tasks,
-      this.entries,
-      this.selected,
-      width
-    );
-    this.rowTargets = targets;
-    this.renderedEntries = this.entries;
-
-    return lines;
-  }
-
   private actionHints(entry: BoardEntry): string[] {
     if (entry.kind === "job")
       return entry.job.state === "active" ? [this.controls.hint("abort", "abort")] : [];
@@ -532,8 +474,9 @@ export class TaskPanel implements Component {
     const jobs = this.jobs.list();
 
     return views
-      .map(({ label, match, matchJob }, index) => {
-        const tab = `${label} ${tasks.filter(match).length + jobs.filter(matchJob).length}`;
+      .map(({ label }, index) => {
+        const match = inView(index);
+        const tab = `${label} ${tasks.filter(match).length + jobs.filter(match).length}`;
 
         return index === this.view
           ? this.theme.fg("accent", `[${tab}]`)
@@ -577,12 +520,10 @@ export class TaskPanel implements Component {
     const position = this.entries.length
       ? [theme.fg("dim", `  (${this.selected + 1}/${this.entries.length})`)]
       : [];
-    const diagnostics = (this.error ? wrapRows(compactDisplayText(this.error), width) : [])
-      .slice(
-        0,
-        Math.max(0, this.tui.terminal.rows - FRAME_ROWS - 1 - position.length - help.length)
-      )
-      .map((row) => this.theme.fg("error", row));
+    const diagnostics = (this.error ? errorRows(theme, this.error, width) : []).slice(
+      0,
+      Math.max(0, this.tui.terminal.rows - FRAME_ROWS - 1 - position.length - help.length)
+    );
     const height = Math.max(
       1,
       this.tui.terminal.rows -
@@ -594,8 +535,8 @@ export class TaskPanel implements Component {
     );
     const lines = this.listScroll.render(width);
     this.listScroll.updateLayout(lines.length, height, () => this.tui.requestRender());
-    const start = this.rowTargets.indexOf(this.selected);
-    const end = this.rowTargets.lastIndexOf(this.selected) + 1;
+    const start = entry ? this.rowTargets.indexOf(entry) : -1;
+    const end = entry ? this.rowTargets.lastIndexOf(entry) + 1 : 0;
     const layout = `${this.selected}:${start}:${end}:${width}:${height}`;
 
     if (layout !== this.selectionLayout && start >= 0) {
@@ -643,9 +584,7 @@ export class TaskPanel implements Component {
     }
 
     if (event.type === "click" && event.button === "left") {
-      const index = this.rowTargets[this.renderedTop + event.y - 5];
-      if (index === undefined) return;
-      const entry = this.renderedEntries[index];
+      const entry = this.rowTargets[this.renderedTop + event.y - 5];
       if (!entry) return;
       const current = this.entries.findIndex((item) => entryId(item) === entryId(entry));
       if (current < 0) return;
@@ -654,8 +593,6 @@ export class TaskPanel implements Component {
 
       return { handled: true };
     }
-
-    return;
   }
 
   invalidate(): void {

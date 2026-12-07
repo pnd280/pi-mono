@@ -19,7 +19,7 @@ async function host({
   const templatePath = join(directory, "outline.md");
   if (template) await writeFile(templatePath, "OUTLINE TEMPLATE");
   const settingsPath = join(agentDir, "settings.json");
-  const setExpansionFormat = (expansionFormat: string) =>
+  const setExpansionFormat = (expansionFormat?: string) =>
     writeFile(settingsPath, JSON.stringify({ "ext.pi-skills": { expansionFormat } }));
   if (format !== undefined) await setExpansionFormat(format);
   let skillPath = join(directory, "review notes.md");
@@ -76,7 +76,7 @@ function userTexts(session: Awaited<ReturnType<typeof host>>["session"]): string
     });
 }
 
-it("loads formats with skill commands disabled and reloads without native skill injection", async () => {
+it("reloads the format and registered skills without native skill injection", async () => {
   const fixture = await host({ enabled: false, format: "Read {path} for {command}" });
   const first = `Read ${fixture.getSkillPath()} for /skill:review`;
   await fixture.session.prompt("/skill:review");
@@ -88,6 +88,24 @@ it("loads formats with skill commands disabled and reloads without native skill 
   await fixture.session.prompt("/skill:review");
   await fixture.session.prompt(second.trimStart());
   expect(userTexts(fixture.session)).toEqual([first, second, second]);
+
+  await fixture.setExpansionFormat();
+  await fixture.session.reload();
+  const third = `[/skill:review](<${fixture.getSkillPath()}>)`;
+  await fixture.session.prompt("/skill:review");
+  await fixture.changeSkill();
+  fixture.session.settingsManager.setEnableSkillCommands(true);
+  await fixture.session.reload();
+  await fixture.session.prompt("/skill:fresh /skill:review");
+  expect(userTexts(fixture.session).slice(3)).toEqual([
+    third,
+    `[/skill:fresh](<${fixture.getSkillPath()}>) /skill:review`
+  ]);
+  expect(
+    await fixture.addAutocompleteProvider.mock.calls
+      .at(-1)![0](new CombinedAutocompleteProvider(fixture.getCommands(), process.cwd()))
+      .getSuggestions(["/skill:"], 0, 7, { signal: new AbortController().signal })
+  ).toMatchObject({ items: [{ value: "skill:fresh" }] });
   expect(fixture.errors).toEqual([]);
 });
 
@@ -104,29 +122,5 @@ it("keeps leading skill references literal while ordinary prompt templates expan
     "OUTLINE TEMPLATE",
     "OUTLINE TEMPLATE"
   ]);
-  expect(fixture.errors).toEqual([]);
-});
-
-it("expands and completes only the currently registered skills after reload", async () => {
-  const fixture = await host();
-  const completion = () =>
-    fixture.addAutocompleteProvider.mock.calls.at(-1)![0](
-      new CombinedAutocompleteProvider(fixture.getCommands(), process.cwd())
-    );
-  const options = { signal: new AbortController().signal };
-  await fixture.session.prompt("/skill:review");
-  const first = `[/skill:review](<${fixture.getSkillPath()}>)`;
-  expect(userTexts(fixture.session)).toEqual([first]);
-
-  await fixture.changeSkill();
-  await fixture.session.reload();
-  await fixture.session.prompt("/skill:fresh /skill:review");
-  expect(userTexts(fixture.session)).toEqual([
-    first,
-    `[/skill:fresh](<${fixture.getSkillPath()}>) /skill:review`
-  ]);
-  expect(await completion().getSuggestions(["/skill:"], 0, 7, options)).toMatchObject({
-    items: [{ value: "skill:fresh" }]
-  });
   expect(fixture.errors).toEqual([]);
 });

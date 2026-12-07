@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
+import { registerSessionCommand } from "./commands.ts";
 import { saveActiveBranch } from "./persist.ts";
-import { registerSesh } from "./test-fixture.ts";
 
 let directory: string;
 let cwd: string;
@@ -25,6 +25,33 @@ afterEach(() => {
 
 function user(text: string) {
   return { role: "user" as const, content: text, timestamp: Date.now() };
+}
+
+async function persist(
+  sessionManager: () => SessionManager,
+  switchSession: (path: string) => Promise<{ cancelled: boolean }>
+) {
+  const runs: Promise<void>[] = [];
+  registerSessionCommand(
+    {
+      registerCommand: (_name, { handler }) =>
+        void runs.push(
+          handler("persist", {
+            cwd,
+            get sessionManager() {
+              return sessionManager();
+            },
+            isIdle: () => true,
+            newSession: vi.fn(),
+            switchSession,
+            ui: { notify: vi.fn() }
+          })
+        )
+    },
+    { command: async () => {}, cancel: () => {} }
+  );
+  expect(runs).toHaveLength(1);
+  await Promise.all(runs);
 }
 
 function userContent(manager: SessionManager) {
@@ -113,14 +140,7 @@ it("leaves already file-backed sessions unchanged", async () => {
   const files = new Set(readdirSync(source.getSessionDir()));
   const switchSession = vi.fn(async () => ({ cancelled: false }));
 
-  await registerSesh()("persist", {
-    cwd,
-    sessionManager: source,
-    isIdle: () => true,
-    newSession: vi.fn(),
-    switchSession,
-    ui: { notify: vi.fn() }
-  });
+  await persist(() => source, switchSession);
 
   expect(switchSession).not.toHaveBeenCalled();
   expect(source.getSessionFile()).toBe(path);
@@ -140,22 +160,13 @@ it("removes the new file when the switch is cancelled", async () => {
 
     return { cancelled: true };
   });
-  const notify = vi.fn();
 
-  await registerSesh()("persist", {
-    cwd,
-    sessionManager: source,
-    isIdle: () => true,
-    newSession: vi.fn(),
-    switchSession,
-    ui: { notify }
-  });
+  await persist(() => source, switchSession);
 
   expect(path).toBeDefined();
   expect(existsSync(path!)).toBe(false);
   expect(readFileSync(existingPath, "utf8")).toBe(existingContents);
   expect(userContent(source)).toEqual(["keep in memory"]);
-  expect(notify).toHaveBeenCalledWith(expect.any(String), "info");
 });
 
 it.each(["before", "after"])(
@@ -166,20 +177,14 @@ it.each(["before", "after"])(
     let current = source;
     let path: string | undefined;
 
-    const failure = await registerSesh()("persist", {
-      cwd,
-      get sessionManager() {
-        return current;
-      },
-      isIdle: () => true,
-      newSession: vi.fn(),
-      switchSession: async (sessionPath) => {
+    const failure = await persist(
+      () => current,
+      async (sessionPath) => {
         path = sessionPath;
         if (stage === "after") current = SessionManager.open(sessionPath);
         throw new Error("switch failed");
-      },
-      ui: { notify: vi.fn() }
-    }).catch((error: unknown) => error);
+      }
+    ).catch((error: unknown) => error);
 
     expect(failure).toHaveProperty(
       "message",

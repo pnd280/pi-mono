@@ -23,7 +23,7 @@ export const noticeSchema = z.strictObject({
   messageDigest: z.string().length(64)
 });
 
-export type Notice = z.infer<typeof noticeSchema>;
+type Notice = z.infer<typeof noticeSchema>;
 
 type NoticeMessage = Pick<CustomMessageEntryDraft, "content" | "details">;
 

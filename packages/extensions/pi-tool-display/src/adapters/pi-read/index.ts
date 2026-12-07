@@ -68,21 +68,21 @@ const parametersSchema = z.object({
   })
 });
 
-function supports(args: unknown, result: BorrowedToolResult): boolean {
+function interpret(args: unknown, result: BorrowedToolResult) {
   const input = parseArgs(args);
-  if (!input || !toolResultSchema.safeParse(result).success) return false;
+  if (!input || !toolResultSchema.safeParse(result).success) return undefined;
   const interpreted = interpretReadResult(result, input);
 
-  return interpreted.valid && (interpreted.preview.kind === "valid" || input.selectionValid);
+  return interpreted.valid && (interpreted.preview.kind === "valid" || input.selectionValid)
+    ? interpreted
+    : undefined;
 }
 
 function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[] {
   const input = parseArgs(args);
   const parts = nativeInvocationParts("read", input ?? args, "read");
-  const selection =
-    input && result && supports(args, result)
-      ? interpretReadResult(result, input).selection
-      : input?.selection;
+  const interpreted = result && interpret(args, result);
+  const selection = interpreted ? interpreted.selection : input?.selection;
   if (selection)
     parts.push({ kind: "annotation", text: ` · selection ${selectionLabel(selection)}` });
 
@@ -92,7 +92,7 @@ function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[
 export const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-read:read",
   family: "read",
-  supports,
+  supports: (args, result) => interpret(args, result) !== undefined,
   invocation,
   summaryItems(args, { cwd }) {
     const path = argsSchema.safeParse(args).data?.path;
@@ -112,13 +112,8 @@ export const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
   },
   imageCaptionMimeType: readImageCaptionMimeType,
   textParts(text, args, context): ResultTextPart[] {
-    const input = parseArgs(args);
-    if (!input || !toolResultSchema.safeParse(context.result).success)
-      return [{ kind: context.isError ? "error" : "output", text }];
-    const interpreted = interpretReadResult(context.result, input);
-    if (!interpreted.valid || (interpreted.preview.kind !== "valid" && !input.selectionValid))
-      return [{ kind: context.isError ? "error" : "output", text }];
-
+    const interpreted = interpret(args, context.result);
+    if (!interpreted) return [{ kind: context.isError ? "error" : "output", text }];
     if (
       interpreted.preview.kind === "valid" &&
       context.contentIndex === interpreted.preview.contentIndex

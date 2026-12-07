@@ -102,7 +102,7 @@ export class TranscriptRows {
 
   insert<T>(run: () => T, message?: unknown): T {
     const binding = this.binding;
-    binding?.prepareInsertion();
+    binding?.indexChildren();
     const result = run();
     binding?.finishInsertion(message);
 
@@ -123,7 +123,7 @@ export class TranscriptRows {
     const binding = this.binding;
     const streaming = host.streamingComponent;
     const inserts = type === "compaction_end" || type === "agent_settled";
-    if (inserts) binding?.prepareInsertion();
+    if (inserts) binding?.indexChildren();
     await handle();
     if (inserts) this.binding?.finishInsertion();
 
@@ -202,7 +202,7 @@ class RowBinding {
 
     return definition && this.definitions.get(definition)?.call;
   }
-  private indexChildren(): Component[] {
+  indexChildren(): Component[] {
     if (!this.options.active()) return [];
     const children = this.host.chatContainer.children;
     const previous = this.components;
@@ -237,9 +237,6 @@ class RowBinding {
     this.lastChild = children.at(-1);
 
     return added;
-  }
-  prepareInsertion(): void {
-    this.indexChildren();
   }
   finishInsertion(message?: unknown): void {
     const nested = nestedMessage(message);

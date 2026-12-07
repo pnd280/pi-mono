@@ -42,17 +42,12 @@ const argsSchema = z.object({
 const LABEL_WIDTH = 9;
 const COMMAND_LINES = 10;
 
-class Rows implements Component {
-  constructor(private build: (width: number) => string[]) {}
-
-  render(width: number): string[] {
-    return this.build(width);
-  }
-
-  invalidate(): void {}
-}
+const card = (render: (width: number) => string[]): Component => ({ render, invalidate() {} });
 
 const fit = (rows: string[], width: number) => rows.map((row) => truncateToWidth(row, width, ""));
+
+const line = (theme: Theme, width: number, label: string, value: string) =>
+  field(theme, label, value, { width, labelWidth: LABEL_WIDTH });
 
 function status(kind: Kind, details: JobDetails): { text: string; color: "accent" | "success" } {
   if (kind === "job" || details.state === "active")
@@ -91,12 +86,7 @@ function callRows(
       width
     );
     if (shown[0] !== undefined)
-      rows.push(
-        ...field(theme, "command", theme.fg("toolOutput", shown[0]), {
-          width,
-          labelWidth: LABEL_WIDTH
-        })
-      );
+      rows.push(...line(theme, width, "command", theme.fg("toolOutput", shown[0])));
     rows.push(
       ...rest
         .rows(Math.max(1, width - labelWidth))
@@ -108,44 +98,35 @@ function callRows(
   };
 }
 
-function resultRows({
-  kind,
-  result,
-  details,
-  expanded,
-  error,
-  theme
-}: {
-  kind: Kind;
-  result: Result;
-  details: JobDetails | undefined;
-  expanded: boolean;
-  error: boolean;
-  theme: Theme;
-}): (width: number) => string[] {
+function resultRows(
+  kind: Kind,
+  result: Result,
+  details: JobDetails | undefined,
+  expanded: boolean,
+  error: boolean,
+  theme: Theme
+): (width: number) => string[] {
   const text = result.content
     .flatMap((block) => (block.type === "text" && block.text !== undefined ? [block.text] : []))
     .join("\n");
 
   if (!details) {
-    const reason = error ? displayLine(text.split("\n")[0] ?? "") : undefined;
+    if (!error) return () => [];
+    const reason = displayLine(text.split("\n")[0] ?? "");
 
     return (width) =>
-      reason === undefined
-        ? []
-        : fit(
-            [
-              ...field(theme, "status", theme.fg("error", `${TUI_GLYPHS.outcome.failure} failed`), {
-                width,
-                labelWidth: LABEL_WIDTH
-              }),
-              ...field(theme, "error", theme.fg("error", reason), {
-                width,
-                labelWidth: LABEL_WIDTH
-              })
-            ],
-            width
-          );
+      fit(
+        [
+          ...line(
+            theme,
+            width,
+            "status",
+            theme.fg("error", `${TUI_GLYPHS.outcome.failure} failed`)
+          ),
+          ...line(theme, width, "error", theme.fg("error", reason))
+        ],
+        width
+      );
   }
 
   const { text: label, color } = status(kind, details);
@@ -157,12 +138,7 @@ function resultRows({
         parseJobEnvelope(
           text,
           details.state === "inactive"
-            ? {
-                id: details.job_id,
-                state: details.state,
-                outcome: details.outcome,
-                exit_code: details.exit_code
-              }
+            ? { ...details, id: details.job_id }
             : { id: details.job_id, state: details.state }
         ) ?? text
       ).trim()
@@ -171,11 +147,10 @@ function resultRows({
 
   return (width) => {
     const rows = [
-      ...field(theme, "status", theme.fg(color, label), { width, labelWidth: LABEL_WIDTH }),
-      ...field(theme, "job", theme.fg("muted", shownId), { width, labelWidth: LABEL_WIDTH })
+      ...line(theme, width, "status", theme.fg(color, label)),
+      ...line(theme, width, "job", theme.fg("muted", shownId))
     ];
-    if (expanded)
-      rows.push(...field(theme, "log", theme.fg("muted", log), { width, labelWidth: LABEL_WIDTH }));
+    if (expanded) rows.push(...line(theme, width, "log", theme.fg("muted", log)));
 
     return body ? [...fit(rows, width), "", ...bodyRows.rows(width)] : fit(rows, width);
   };
@@ -187,11 +162,7 @@ function createJobRenderers(
 ): Renderers {
   return {
     renderCall(args, theme, context) {
-      return clickable(
-        new Rows(callRows(kind, args, context.expanded, theme)),
-        context.state,
-        open
-      );
+      return clickable(card(callRows(kind, args, context.expanded, theme)), context.state, open);
     },
     renderResult(result, options, theme, context) {
       const details = jobDetailsSchema.safeParse(result.details).data;
@@ -199,43 +170,12 @@ function createJobRenderers(
       context.state.bindingId = details?.binding_id;
 
       return clickable(
-        new Rows(
-          resultRows({
-            kind,
-            result,
-            details,
-            expanded: options.expanded,
-            error: context.isError,
-            theme
-          })
-        ),
+        card(resultRows(kind, result, details, options.expanded, context.isError, theme)),
         context.state,
         open
       );
     }
   };
-}
-
-function jobDelivery(delivers: boolean): string {
-  return delivers
-    ? "The result arrives automatically when the command exits."
-    : "Jobs without hold_run stop when your final reply ends this run, so use them only for processes that you need during the run, such as a server that you test.";
-}
-
-function jobStarted(logFile: string, delivers: boolean, hold: boolean): string {
-  const log = `Log file: ${logFile}`;
-
-  return delivers || hold
-    ? `${log}\n\nThe result arrives automatically when the command exits; do not sleep or poll.`
-    : log;
-}
-
-function jobGuidance(delivers: boolean): string {
-  return [
-    "Run a shell command in the background, such as a build, a test run, a server, or a watcher. Returns at once with the job_id and the path of a log file that receives the command's output.",
-    jobDelivery(delivers),
-    "Read the log file to check output while it runs. Stop a job with job_abort. Keep each process in the foreground of its command: a process that detaches from it is not stopped."
-  ].join(" ");
 }
 
 export function createJobTool(
@@ -248,7 +188,13 @@ export function createJobTool(
     label: "Job",
     exposure: "model-only",
     executionMode: "parallel",
-    description: jobGuidance(delivers),
+    description: [
+      "Run a shell command in the background, such as a build, a test run, a server, or a watcher. Returns at once with the job_id and the path of a log file that receives the command's output.",
+      delivers
+        ? "The result arrives automatically when the command exits."
+        : "Jobs without hold_run stop when your final reply ends this run, so use them only for processes that you need during the run, such as a server that you test.",
+      "Read the log file to check output while it runs. Stop a job with job_abort. Keep each process in the foreground of its command: a process that detaches from it is not stopped."
+    ].join(" "),
     parameters: jobParameters,
     ...createJobRenderers(open),
     async execute(
@@ -265,17 +211,15 @@ export function createJobTool(
         );
       const jobs = await current();
       const details = await jobs.start(parsed.data, ctx);
+      const log = `Log file: ${details.log_file}`;
+      const body =
+        delivers || parsed.data.hold_run === true
+          ? `${log}\n\nThe result arrives automatically when the command exits; do not sleep or poll.`
+          : log;
 
       return {
         content: [
-          {
-            type: "text" as const,
-            text: jobText(
-              details,
-              jobStarted(details.log_file, delivers, parsed.data.hold_run === true),
-              "Background job started"
-            )
-          }
+          { type: "text" as const, text: jobText(details, body, "Background job started") }
         ],
         details
       };

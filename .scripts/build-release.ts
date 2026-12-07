@@ -20,11 +20,7 @@ const output = join(root, ".tmp/release");
 
 rmSync(output, { recursive: true, force: true });
 
-const sources = workspacePackages().map(({ area, name, directory }) => ({
-  directory,
-  target: posix.join(area === "extension" ? "extensions" : "lib", name),
-  extension: area === "extension"
-}));
+const sources = workspacePackages();
 
 function readObject(path: string): object {
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));
@@ -45,12 +41,10 @@ function prune(directory: string): void {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
 
-    if (entry.isDirectory()) {
-      if (entry.name === developmentDirectory) rmSync(path, { recursive: true });
-      else prune(path);
-    } else if (developmentFile.test(entry.name)) {
-      rmSync(path);
-    }
+    if (entry.isDirectory() && entry.name === developmentDirectory)
+      rmSync(path, { recursive: true });
+    else if (entry.isDirectory()) prune(path);
+    else if (developmentFile.test(entry.name)) rmSync(path);
   }
 }
 
@@ -68,7 +62,9 @@ const extensionEntries: string[] = [];
 const tarballs = mkdtempSync(join(tmpdir(), "pi-mono-release-"));
 
 try {
-  for (const { directory, target, extension } of sources) {
+  for (const { area, name, directory } of sources) {
+    const extension = area === "extension";
+    const target = posix.join(extension ? "extensions" : "lib", name);
     const packed = execFileSync("pnpm", ["pack", "--json", "--pack-destination", tarballs], {
       cwd: directory,
       encoding: "utf8"

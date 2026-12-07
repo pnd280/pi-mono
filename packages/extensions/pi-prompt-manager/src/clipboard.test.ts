@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -8,87 +7,65 @@ import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, it, vi } from "vite-plus/test";
 
 import { copyNative } from "./clipboard.ts";
+import { temporaryDirectory } from "./test-fixture.ts";
 
 const signal = () => new AbortController().signal;
+const node = (script: string, ...args: string[]) => ({
+  command: process.execPath,
+  args: ["-e", script, ...args]
+});
 
 it("writes complete Unicode/control/large payloads through stdin without shell interpretation", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "prompt-clipboard-"));
+  const directory = await temporaryDirectory("prompt-clipboard-");
   const path = join(directory, "captured");
   const text = " \r\n\t\x1b]52;c;literal\x07 $HOME `echo nope` 界😀".repeat(20000);
 
-  try {
-    await copyNative(text, signal(), {
-      timeoutMs: STEP_TIMEOUT_MS,
-      helpers: [
-        {
-          command: process.execPath,
-          args: [
-            "-e",
-            "const fs=require('node:fs'); const b=[];process.stdin.on('data',x=>b.push(x));process.stdin.on('end',()=>fs.writeFileSync(process.argv[1],Buffer.concat(b)));",
-            path
-          ]
-        }
-      ]
-    });
-    expect(await readFile(path, "utf8")).toBe(text);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  await copyNative(text, signal(), {
+    timeoutMs: STEP_TIMEOUT_MS,
+    helpers: [
+      node(
+        "const fs=require('node:fs'); const b=[];process.stdin.on('data',x=>b.push(x));process.stdin.on('end',()=>fs.writeFileSync(process.argv[1],Buffer.concat(b)));",
+        path
+      )
+    ]
+  });
+  expect(await readFile(path, "utf8")).toBe(text);
 });
 
 it.runIf(process.platform !== "win32")(
   "runs helpers in their own process group, so suspending Pi does not stop a clipboard owner",
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), "prompt-clipboard-group-"));
+    const directory = await temporaryDirectory("prompt-clipboard-group-");
     const path = join(directory, "group");
 
-    try {
-      await copyNative("payload", signal(), {
-        timeoutMs: STEP_TIMEOUT_MS,
-        helpers: [
-          {
-            command: process.execPath,
-            args: [
-              "-e",
-              "process.stdin.resume();process.stdin.on('end',()=>{let own=true;try{process.kill(-process.pid,0)}catch{own=false}require('node:fs').writeFileSync(process.argv[1],String(own))});",
-              path
-            ]
-          }
-        ]
-      });
-      expect(await readFile(path, "utf8")).toBe("true");
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
+    await copyNative("payload", signal(), {
+      timeoutMs: STEP_TIMEOUT_MS,
+      helpers: [
+        node(
+          "process.stdin.resume();process.stdin.on('end',()=>{let own=true;try{process.kill(-process.pid,0)}catch{own=false}require('node:fs').writeFileSync(process.argv[1],String(own))});",
+          path
+        )
+      ]
+    });
+    expect(await readFile(path, "utf8")).toBe("true");
   }
 );
 
 it("has a five-second deadline and cancellation prevents later helper fallback", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "prompt-clipboard-cancel-"));
+  const directory = await temporaryDirectory("prompt-clipboard-cancel-");
   const path = join(directory, "must-not-exist");
   const release = join(directory, "release");
   const started = join(directory, "started");
   const helpers = [
-    {
-      command: process.execPath,
-      args: [
-        "-e",
-        "process.stdin.resume();setInterval(()=>{if(require('node:fs').existsSync(process.argv[1]))process.exit(1)},10)",
-        release
-      ]
-    },
-    {
-      command: process.execPath,
-      args: [
-        "-e",
-        "process.stdin.resume();require('node:fs').writeFileSync(process.argv[1],'');setInterval(()=>{},1000)",
-        started
-      ]
-    },
-    {
-      command: process.execPath,
-      args: ["-e", "require('node:fs').writeFileSync(process.argv[1],'ran')", path]
-    }
+    node(
+      "process.stdin.resume();setInterval(()=>{if(require('node:fs').existsSync(process.argv[1]))process.exit(1)},10)",
+      release
+    ),
+    node(
+      "process.stdin.resume();require('node:fs').writeFileSync(process.argv[1],'');setInterval(()=>{},1000)",
+      started
+    ),
+    node("require('node:fs').writeFileSync(process.argv[1],'ran')", path)
   ];
   const ready = AbortSignal.timeout(STEP_TIMEOUT_MS);
   const timedCaller = new AbortController();
@@ -134,6 +111,5 @@ it("has a five-second deadline and cancellation prevents later helper fallback",
     await timedOutcome;
     vi.useRealTimers();
     vi.restoreAllMocks();
-    await rm(directory, { recursive: true, force: true });
   }
 });

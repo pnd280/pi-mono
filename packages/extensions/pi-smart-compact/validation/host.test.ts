@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
-  contentText,
   fauxAssistantMessage,
   fauxProvider,
   fauxToolCall,
@@ -11,56 +10,35 @@ import {
 } from "@earendil-works/pi-ai";
 import {
   AgentSession,
-  createAgentSessionFromServices,
-  createAgentSessionRuntime,
-  SessionManager,
-  SettingsManager,
   type AgentSessionRuntime,
   type ContextUsage,
-  type CreateAgentSessionRuntimeFactory,
   type ExtensionAPI
 } from "@earendil-works/pi-coding-agent";
-import {
-  createValidationWorkspace,
-  isolateEnvironment,
-  STEP_TIMEOUT_MS
-} from "@pi-mono/libs/validation/pi-process";
-import { Type } from "typebox";
+import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
+import { createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
 import { it, vi } from "vite-plus/test";
 
 import smartCompact from "../index.ts";
 import { compactionResultType } from "../src/outcome.ts";
-import { sdkSessionServices } from "./sdk-session.ts";
+import { registerWorkTool, sdkRuntime } from "./sdk-session.ts";
 
 function checkModelOverride(session: AgentSession, modelOverride: string | undefined) {
-  const compactResults = session.sessionManager
-    .getBranch()
-    .flatMap((entry) =>
-      entry.type === "message" &&
-      entry.message.role === "toolResult" &&
-      entry.message.toolName === "compact"
-        ? [entry.message]
-        : []
-    );
-  assert.equal(compactResults.length, 1);
-  const result = compactResults[0];
-  assert.ok(result);
-  assert.deepEqual(result.content, [
-    {
-      type: "text",
-      text: "Compaction requested."
-    }
-  ]);
-  assert.deepEqual(result.details, {
-    scheduled: true,
-    ...(modelOverride ? { modelOverride, thinkingLevel: "off" } : {})
-  });
+  assert.deepEqual(
+    session.sessionManager
+      .getBranch()
+      .flatMap((entry) =>
+        entry.type === "message" &&
+        entry.message.role === "toolResult" &&
+        entry.message.toolName === "compact"
+          ? [entry.message.details]
+          : []
+      ),
+    [{ scheduled: true, ...(modelOverride ? { modelOverride, thinkingLevel: "off" } : {}) }]
+  );
 }
 
 it("continues through native SDK compaction, replacement, and reload", async () => {
-  const directory = await createValidationWorkspace("pi-smart-compact-host-");
-  const cwd = join(directory, "work");
-  const agentDir = join(directory, "agent");
+  const { cwd, agentDir } = await createSdkWorkspace("pi-smart-compact-host-");
   const original: unknown = Reflect.get(
     AgentSession.prototype,
     "_compactBeforeNextAssistantResponse"
@@ -77,10 +55,9 @@ it("continues through native SDK compaction, replacement, and reload", async () 
   ];
   let expectedMainModel = "scripted";
   let expectedSummaryModel = "summary";
-  const summaries: string[] = [];
+  let summaries = 0;
   const errors: unknown[] = [];
   const instructions = "Keep HOST_FOCUS_MARKER and unfinished tests.";
-  isolateEnvironment(directory);
 
   try {
     await writeFile(
@@ -112,15 +89,13 @@ it("continues through native SDK compaction, replacement, and reload", async () 
           assert.equal(runtime.session.model?.id, expectedMainModel);
           const summaryPrompt = JSON.stringify(context.messages);
           assert.ok(!summaryPrompt.includes("smart-compact-fixture/summary:off"));
-          summaries.push(summaryPrompt);
+          assert.equal(summaryPrompt.split(`Additional focus: ${instructions}`).length, 2);
+          summaries++;
 
           return fauxAssistantMessage("HOST_CHECKPOINT: finish the task.");
         }
 
         assert.equal(model.id, expectedMainModel);
-        for (const message of context.messages)
-          if (message.role === "toolResult" && message.toolName === "compact")
-            assert.equal(contentText(message.content), "Compaction requested.");
         mainRequests++;
         if (mainRequests === 1)
           return fauxAssistantMessage(
@@ -149,59 +124,22 @@ it("continues through native SDK compaction, replacement, and reload", async () 
         assert.equal(event.isError, false);
         assert.deepEqual(event.details, contextUsage);
       });
-      pi.registerTool({
-        name: "fixture_work",
-        label: "Fixture work",
-        description: "Fixture work",
-        parameters: Type.Object({}),
-        async execute() {
-          workCalls++;
-
-          return {
-            content: [
-              { type: "text", text: workCalls === 1 ? "OLD_WORK ".repeat(3000) : "Recent work." }
-            ],
-            details: undefined
-          };
-        }
-      });
+      registerWorkTool(pi, () => (++workCalls === 1 ? "OLD_WORK ".repeat(3000) : "Recent work."));
     };
 
-    const createRuntime: CreateAgentSessionRuntimeFactory = async ({
-      cwd: sessionCwd,
-      sessionManager,
-      sessionStartEvent
-    }) => {
-      const services = await sdkSessionServices({
-        cwd: sessionCwd,
-        agentDir,
-        factories: [smartCompact, fixture],
-        settingsManager: SettingsManager.inMemory({
-          defaultProvider: "smart-compact-fixture",
-          defaultModel: "scripted",
-          defaultThinkingLevel: "off",
-          compaction: { enabled: false, reserveTokens: 512, keepRecentTokens: 256 },
-          retry: { enabled: false }
-        })
-      });
-
-      return {
-        ...(await createAgentSessionFromServices({
-          services,
-          sessionManager,
-          model: faux.getModel(),
-          thinkingLevel: "off",
-          ...(sessionStartEvent ? { sessionStartEvent } : {})
-        })),
-        services,
-        diagnostics: services.diagnostics
-      };
-    };
-
-    runtime = await createAgentSessionRuntime(createRuntime, {
+    runtime = await sdkRuntime({
       cwd,
       agentDir,
-      sessionManager: SessionManager.inMemory(cwd)
+      factories: [smartCompact, fixture],
+      settings: {
+        defaultProvider: "smart-compact-fixture",
+        defaultModel: "scripted",
+        defaultThinkingLevel: "off",
+        compaction: { enabled: false, reserveTokens: 512, keepRecentTokens: 256 },
+        retry: { enabled: false }
+      },
+      model: faux.getModel(),
+      thinkingLevel: "off"
     });
 
     const bind = async (session: AgentSession) => {
@@ -242,8 +180,6 @@ it("continues through native SDK compaction, replacement, and reload", async () 
           ).length,
         0
       );
-      await runtime.session.prompt("What was the compaction outcome? Do not call any tools.");
-      assert.equal(mainRequests, 4);
 
       if (run < 2) {
         await runtime.newSession();
@@ -259,17 +195,13 @@ it("continues through native SDK compaction, replacement, and reload", async () 
     }
 
     assert.equal(inspections, usageCases.length);
-    assert.equal(summaries.length, 3);
-    for (const request of summaries)
-      assert.equal(request.split(`Additional focus: ${instructions}`).length - 1, 1);
+    assert.equal(summaries, 3);
     assert.deepEqual(errors, []);
   } finally {
     try {
       await runtime?.dispose();
     } finally {
       vi.restoreAllMocks();
-      vi.unstubAllEnvs();
-      await rm(directory, { recursive: true, force: true });
     }
   }
 

@@ -8,13 +8,9 @@ In TUI mode, pi-subagents shows tasks and [jobs](jobs.md) in a task panel, read-
 
 Press the [`shortcut`](../README.md#configuration), **Ctrl+Alt+S** by default, or run `/subagents` to open the task panel in TUI mode. The panel has top and bottom borders, like the other custom views.
 
-The `shortcut` setting does not accept **Esc** with a modifier, such as `ctrl+escape`. It accepts function keys **F1** to **F12** with a modifier, such as `alt+f5`.
+The `shortcut` setting does not accept **Esc** with a modifier, such as `ctrl+escape`. It accepts function keys **F1** to **F12** with a modifier, such as `alt+f5`. If the shortcut overlaps a key claimed by pi-profiles or pi-prompt-manager, neither extension gets its shortcut, and a warning names the conflict. Pi skips a shortcut when it detects a conflict with one of its reserved keys, such as `shift+tab` under the default bindings, and shows a warning. Pi's conflict check does not detect every equivalent key combination. Use `/subagents` instead, or set another `shortcut` and run `/reload`.
 
-If the shortcut overlaps a key claimed by pi-profiles or pi-prompt-manager, neither extension gets its shortcut, and a warning names the conflict.
-
-Pi skips a shortcut when it detects a conflict with one of its reserved keys, such as `shift+tab` under the default bindings, and shows a warning. Pi's conflict check does not detect every equivalent key combination. Use `/subagents` instead, or set another `shortcut` and run `/reload`.
-
-The panel has the same layout as the list browsers of other workspace extensions, such as pi-todo. A `View:` row lists the "all", "running", "background", and "finished" views with their counts of tasks and jobs, and brackets mark the current view, such as `[all 3]`; **Tab** and **Shift+Tab** change the view, and each view keeps its own selection.
+A `View:` row lists the "all", "running", "background", and "finished" views with their counts of tasks and jobs, and brackets mark the current view, such as `[all 3]`; **Tab** and **Shift+Tab** change the view, and each view keeps its own selection.
 
 ### Task rows
 
@@ -62,9 +58,7 @@ The panel keeps the close hint first when space is limited. Below ten terminal r
 
 ### Jobs in the panel
 
-Jobs are root rows. An active job is in the "background" view with the `◐` glyph, and an ended job is in the "finished" view with its outcome glyph. In each group, jobs follow the task trees.
-
-A job row shows the description, the muted word `job` in place of the model, and then the same right-aligned details as a task: `failed` or `cancelled`, the elapsed time or duration, and the exit code such as `exit 2`. **Enter** opens the job's log viewer. **Ctrl+D** aborts an active job. If the abort cancels the job, its `cancelled` result is delivered; see [stopping a job](jobs.md#stop-a-job). **Ctrl+B** does not apply to jobs.
+Jobs are root rows. An active job is in the "background" view with the `◐` glyph, and an ended job is in the "finished" view with its outcome glyph. In each group, jobs follow the task trees. A job row shows the description, the muted word `job` in place of the model, and then the same right-aligned details as a task: `failed` or `cancelled`, the elapsed time or duration, and the exit code such as `exit 2`. **Enter** opens the job's log viewer. **Ctrl+D** aborts an active job. If the abort cancels the job, its `cancelled` result is delivered; see [stopping a job](jobs.md#stop-a-job). **Ctrl+B** does not apply to jobs.
 
 ## Viewers
 
@@ -87,9 +81,7 @@ The read-only viewer follows the selected task's live branch or the history of i
 - `context`: the latest context use in the format of the context widget, such as `48k/200k (24.0%)`. Known use also shows when zero; unknown use shows `?/200k` without a percentage. While a direct child compacts, a spinner and `compacting` replace the context use. Once the viewed branch of the child file holds a compaction, including one from an earlier run, `compacted 3×` counts them, and `last from 186k` gives the context tokens before the latest one.
 - `args`: the [launch arguments](tasks.md#launch-arguments) that the latest run requested, including the template's, as a JSON array such as `["--tools", "read", "--append-system-prompt", "/my prompts/a.md", ""]`. Each argument shows exactly: quotes keep its spaces, `""` is an empty argument, and `\u` escapes show control and text-direction characters. Rows break between arguments; an argument wider than the column wraps on its own rows. This row is last, so long arguments do not push the other rows out of view.
 
-Pi's `app.tools.expand` binding, **Ctrl+O** by default, expands and collapses tool calls and other expandable messages. Use **Up/Down**, **PageUp/PageDown**, **Home**, and **End** to scroll within the viewer's bounded transcript area; its metadata rows and key hints stay in place. In fullscreen mode, the mouse wheel also scrolls, and you can click or drag the scrollbar. **Ctrl+D** aborts an active task.
-
-Active direct children stream live. Deeper children refresh at completed-message boundaries. A missing file gives an active task no saved transcript. An invalid or oversized file, or a missing file for a stopped task, shows an unavailable-history diagnostic. See [history limits](history.md#limits). A transcript with no messages shows "(no transcript yet)" while the task runs and "(no transcript)" after it stops.
+The expansion key expands and collapses tool calls and other expandable messages. The scroll keys move only the bounded transcript area; its metadata rows and key hints stay in place. In fullscreen mode, the mouse wheel also scrolls, and you can click or drag the scrollbar. Active direct children stream live. Deeper children refresh at completed-message boundaries. A missing file gives an active task no saved transcript. An invalid or oversized file, or a missing file for a stopped task, shows an unavailable-history diagnostic. See [history limits](history.md#limits). A transcript with no messages shows "(no transcript yet)" while the task runs and "(no transcript)" after it stops.
 
 The viewer shows the child's messages with Pi's chat components. Pi's built-in tools use their own renderers, `subagent` and `subagent_abort` calls use the [tool cards](#tool-cards), other tools use Pi's generic card, and background results use Pi's default message box. Images are not shown.
 
@@ -106,7 +98,7 @@ The log viewer shows the end of the job's log file: at most 2,000 lines or 50 Ki
 - `log`: the log file path.
 - `command`: each line of the command, after `$ `. This row is last, so a long command does not push the other rows out of view.
 
-Use **Up/Down**, **PageUp/PageDown**, **Home**, and **End** to scroll; in fullscreen mode, the mouse wheel also scrolls. **Ctrl+D** aborts an active job, and **Esc** returns to the list. A missing or unreadable log file shows a diagnostic. While a [compaction](jobs.md#log-files) rewrites an active job's log, the viewer keeps the output and scroll position that it shows, with an `Updating log…` note, until a read succeeds; with no output shown yet, it shows `Loading log…`. The final read replaces the retained output or shows the unavailable diagnostic. An empty log shows "(no output)".
+In fullscreen mode, the mouse wheel also scrolls. A missing or unreadable log file shows a diagnostic. While a [compaction](jobs.md#log-files) rewrites an active job's log, the viewer keeps the output and scroll position that it shows, with an `Updating log…` note, until a read succeeds; with no output shown yet, it shows `Loading log…`. The final read replaces the retained output or shows the unavailable diagnostic. An empty log shows "(no output)".
 
 ## Tool cards
 

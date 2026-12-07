@@ -68,13 +68,9 @@ The one-shot hook is restored before forwarding or throwing.
 - [ ] Registry dispatch caps the extension's 1,024-token title budget to the routed physical model, and a smaller known model limit is kept. Codex sends the cap as `max_output_tokens` (`openai-codex-responses.js` in pi-ai).
 - [ ] For OpenCode models, registry dispatch sends the request's `sessionId`, a new UUIDv7 for each title request, in the `x-opencode-session` header (`getOpenCodeSessionHeaders` in `model-runtime.js`). No conversation data is in this header.
 
-The extension leaves sampling selection to the registry. It keeps its own token budget, disabled cache retention, and no-retry policy.
-
 ### Naming
 
-The [naming lifecycle](../src/auto-title/runtime.ts) and the [naming adapter](../src/auto-title/index.ts) own this behaviour.
-
-The [naming guide](naming.md#cancellation-and-retries) states what users see.
+The [naming lifecycle](../src/auto-title/runtime.ts) and the [naming adapter](../src/auto-title/index.ts) own this behaviour, and the [naming guide](naming.md#cancellation-and-retries) states what users see.
 
 - [ ] Pi's session events let naming make one automatic attempt per load.
 - [ ] Branch changes, session changes, and reloads cancel a generation in progress.

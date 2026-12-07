@@ -2,10 +2,6 @@
 
 [pi-prompt-manager](../README.md)
 
-## Automated checks
-
-Tests cover prompt policy, storage, editor effects, and SDK integration without visuals. They use temporary directories and captured clipboard input, never your settings, collections, or clipboard.
-
 ## Terminal launcher
 
 From the repository root:
@@ -109,7 +105,6 @@ Setup: edit only the fixture's `agent/keybindings.json` and `agent/settings.json
 | Submit steering and follow-up input, then withdraw it.        | The captures remain.                                                                    |
 | Reload several times, then run `/prompts` and both shortcuts. | Nothing is captured twice.                                                              |
 | Run two sessions of one fixture at once.                      | They share collections.                                                                 |
-| Switch collections.                                           | Searches and selections are kept.                                                       |
 
 ### Storage, recovery, or exact text
 

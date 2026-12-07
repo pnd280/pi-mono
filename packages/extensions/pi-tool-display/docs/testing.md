@@ -2,7 +2,7 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage) · [Glossary](../GLOSSARY.md)
 
-This package tests settings trust, delegated execution through its private Pi host access, native tool subscriptions, file mutation capture, patch parsing, bounded patch generation, [saved call facts](../GLOSSARY.md#interpretation), and hook ownership across reload and disposal. Libs and utils own shared budgets and algorithms, and producers own their result contracts, such as [`pi-read/result`](../../pi-read/docs/result.md).
+This package tests the safety of its settings, execution, [saved call facts](../GLOSSARY.md#interpretation), replay, and hooks. Libs and utils own shared budgets and algorithms, and producers own their result contracts, such as [`pi-read/result`](../../pi-read/docs/result.md).
 
 ## Must not regress
 
@@ -67,11 +67,10 @@ This package tests settings trust, delegated execution through its private Pi ho
 - The full presentation matrix is below the severity bar. It includes [call interpretation](../GLOSSARY.md#interpretation), adapter recognition and fallback, [exploration groups and runs](../GLOSSARY.md#transcript-structure), cards, labels, pending markers, diffs and previews, saved-output reads (budgets and file-state checks), preview caching, nested-instruction notice and skill listing cards, context status rows, and profile change rows. Use the [manual checks](#manual-checks) for them. Safety tests make limited assertions about recognition, interpretation, and rendered text.
 - Missing-newline markers, and the line text, coordinates, and counts of a successful patch parse, have no parser test of their own. The [saved facts](#saved-facts) tests cover the comparison of parsed hunks.
 - Live MCP requests are not tested because they need paid or live services.
-- Pi and the producing extensions own upstream tool execution matrices.
-- Pi owns native persistence internals.
+- Pi and the producing extensions own upstream tool execution matrices, and Pi owns native persistence internals.
 - A FIFO source that could block a native write, and a diff worker that misses the parent deadline, are not tested because no observed failure has made either reach a broken session.
 - The [release check](../../../../docs/development.md#release-branch) owns worker loading in the installed `release` tree, where workers get no Pi host packages.
 
 ## Manual checks
 
-The [API](../src/host/install.test.ts) and [installed-CLI](../src/host/install-cli.test.ts) fixtures test host integration. Headless render assertions do not establish terminal behaviour, so use the [terminal checks](validation.md) for terminal image protocols, drag selection, visual themes, platform-specific shell behaviour, and the full visual scenario matrix.
+The [API](../src/host/install.test.ts) and [installed-CLI](../validation/provider.test.ts) fixtures test host integration. Headless render assertions do not establish terminal behaviour, so use the [terminal checks](validation.md) for terminal image protocols, drag selection, visual themes, platform-specific shell behaviour, and the full visual scenario matrix.

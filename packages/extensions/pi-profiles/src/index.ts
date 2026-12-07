@@ -53,6 +53,10 @@ const ID = "pi-profiles";
 const PRESETS_STATUS = "pi-profiles.mcp-presets";
 const PROMPT_RANK = 200;
 const STARTUP_RANK = 200;
+const SWITCH_REFUSAL =
+  "Profiles cannot change while the agent runs or another switch is in progress";
+const PRESETS_REFUSAL =
+  "MCP presets cannot change while the agent runs or a profile switch is in progress";
 
 const loadMenu = lazyImport(() => import("./menu.ts"));
 
@@ -70,6 +74,10 @@ function nameCompletions(
   return choices
     .filter(({ name }) => name.startsWith(typed))
     .map(({ name, description }) => ({ value: name, label: name, description }));
+}
+
+function warn(ctx: ExtensionContext, warnings: readonly string[]): void {
+  for (const warning of warnings) ctx.ui.notify(`pi-profiles: ${warning}`, "warning");
 }
 
 function reportError(ctx: ExtensionContext, message: string): void {
@@ -151,14 +159,12 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     latestSelection(ctx.sessionManager.getBranch());
   const isCurrent = (choice: Profile | undefined, selection: Selection | undefined) =>
     choice ? selectedProfile(selection, [choice]) !== undefined : selection?.name === undefined;
-  const findProfile = (name: string | undefined) =>
-    config?.profiles.find((profile) => profile.name === name);
   const selected = (selection: Selection | undefined) =>
     selectedProfile(selection, config?.profiles ?? []);
 
   const choose = (name: string): { profile: Profile | undefined } | undefined => {
     if (name === CLEAR) return { profile: undefined };
-    const profile = findProfile(name);
+    const profile = config?.profiles.find((candidate) => candidate.name === name);
 
     return profile && { profile };
   };
@@ -212,22 +218,21 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     }
   }
 
+  function canChange(ctx: ExtensionContext, refusal: string): boolean {
+    if (session.signal.aborted) return false;
+    if (ctx.isIdle() && !switching) return true;
+    ctx.ui.notify(refusal, "warning");
+
+    return false;
+  }
+
   async function switchTo(
     profile: Profile | undefined,
     ctx: ExtensionContext,
     source = "",
     presetPolicy = PROFILE_PRESETS
   ): Promise<boolean> {
-    if (session.signal.aborted) return false;
-
-    if (!ctx.isIdle() || switching) {
-      ctx.ui.notify(
-        "Profiles cannot change while the agent runs or another switch is in progress",
-        "warning"
-      );
-
-      return false;
-    }
+    if (!canChange(ctx, SWITCH_REFUSAL)) return false;
 
     let applied = false;
     switching = apply(profile, ctx, source, presetPolicy)
@@ -368,8 +373,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     const replaced =
       flagged !== undefined ||
       (applied && policy.kind === "profile" && target?.profile?.mcpPresets !== undefined);
-    if (!replaced)
-      for (const warning of presetWarnings) ctx.ui.notify(`pi-profiles: ${warning}`, "warning");
+    if (!replaced) warn(ctx, presetWarnings);
 
     if (!applied) selectServers(selected(selection), ctx);
   }
@@ -379,7 +383,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     const loaded = loadProfiles({ cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() });
     config = loaded;
 
-    for (const warning of loaded.warnings) ctx.ui.notify(`pi-profiles: ${warning}`, "warning");
+    warn(ctx, loaded.warnings);
 
     if (loaded.profiles.length > 0) {
       arrival.claimShortcut(loaded.shortcut, {
@@ -405,8 +409,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
   pi.on("session_tree", (_event, ctx) => {
     const selection = restoreTools(ctx, false, treeSelection);
     treeSelection = undefined;
-    for (const warning of restorePresetsOf(ctx))
-      ctx.ui.notify(`pi-profiles: ${warning}`, "warning");
+    warn(ctx, restorePresetsOf(ctx));
     selectServers(selected(selection), ctx);
   });
 
@@ -483,7 +486,6 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
       if (name === "" && ctx.mode === "tui") {
         const { ui } = ctx;
         const { signal } = session;
-
         const { openMenu } = await loadMenu();
         if (signal.aborted) return;
         await openMenu({
@@ -520,24 +522,12 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     }
   });
 
-  function canChangePresets(ctx: ExtensionContext): boolean {
-    if (session.signal.aborted) return false;
-    if (ctx.isIdle() && !switching) return true;
-    ctx.ui.notify(
-      "MCP presets cannot change while the agent runs or a profile switch is in progress",
-      "warning"
-    );
-
-    return false;
-  }
+  const canChangePresets = (ctx: ExtensionContext) => canChange(ctx, PRESETS_REFUSAL);
 
   function changePresets(active: McpPreset[], ctx: ExtensionContext): void {
     savePresets(active, ctx);
     selectServers(selected(currentSelection(ctx)), ctx);
   }
-
-  const activeNames = () =>
-    presets.length > 0 ? presets.map(({ name }) => name).join(", ") : "none";
 
   function toggle(preset: McpPreset, ctx: ExtensionContext): void {
     if (!canChangePresets(ctx)) return;
@@ -558,16 +548,10 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     changePresets(result.active, ctx);
     ctx.ui.notify(
       displayText(
-        `MCP preset ${preset.name} ${result.enabled ? "on" : "off"}; active presets: ${activeNames()}`
+        `MCP preset ${preset.name} ${result.enabled ? "on" : "off"}; active presets: ${presets.map(({ name }) => name).join(", ") || "none"}`
       ),
       "info"
     );
-  }
-
-  function clearPresets(ctx: ExtensionContext): void {
-    if (!canChangePresets(ctx)) return;
-    changePresets([], ctx);
-    ctx.ui.notify("MCP presets cleared", "info");
   }
 
   const presetChoices = () => [
@@ -595,7 +579,6 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
       if (name === "" && ctx.mode === "tui") {
         const { ui } = ctx;
         const { signal } = session;
-
         const { openPresetMenu } = await loadMenu();
         await openPresetMenu({
           ui,
@@ -621,7 +604,9 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
       }
 
       if (name === CLEAR) {
-        clearPresets(ctx);
+        if (!canChangePresets(ctx)) return;
+        changePresets([], ctx);
+        ctx.ui.notify("MCP presets cleared", "info");
 
         return;
       }

@@ -23,10 +23,6 @@ import type { OrderSettingsScope } from "./order-view.ts";
 
 export type { WorkingMessageHandle } from "./coordinator.ts";
 
-type WorkingMessageRegistration = WorkingMessageComponent & {
-  ownerRank: number;
-};
-
 export type WorkingMessageContext = Pick<ExtensionContext, "cwd" | "mode" | "isProjectTrusted"> & {
   ui: Pick<ExtensionUIContext, "setWorkingMessage" | "notify">;
 };
@@ -61,6 +57,8 @@ const orderSchema = z
   .max(1000)
   .transform((ids) => [...new Set(ids)]);
 
+const scopeIds: readonly SettingsScope[] = ["global", "project"];
+
 const probeChannel = "pi-mono:coordinator:probe";
 
 const loadMenuModules = lazyImport(() =>
@@ -73,7 +71,7 @@ const loadMenuModules = lazyImport(() =>
 
 export function registerWorkingMessage(
   pi: WorkingMessageAPI,
-  registration: WorkingMessageRegistration
+  registration: WorkingMessageComponent & { ownerRank: number }
 ): WorkingMessageHandle {
   const { ownerRank, ...component } = registration;
   const rank = ownerRankSchema.parse(ownerRank);
@@ -118,24 +116,15 @@ function installCoordinator(host: Host): Shared {
       const store = settings;
       const preferences = store.load();
       const ids = coordinator.snapshot().map((entry) => entry.id);
-      const scopes: OrderSettingsScope<SettingsScope>[] = [
-        {
-          id: "global",
-          label: "global",
-          destination: store.paths.global,
-          isSet: preferences.global !== undefined,
-          order: completeOrder(preferences.global ?? [], ids)
-        }
-      ];
-      if (store.projectTrusted)
-        scopes.push({
-          id: "project",
-          label: "project",
-          destination: store.paths.project,
-          isSet: preferences.project !== undefined,
-          order: completeOrder(preferences.project ?? [], ids),
-          inheritFrom: "global"
-        });
+      const scopes = (store.projectTrusted ? scopeIds : scopeIds.slice(0, 1)).map(
+        (id): OrderSettingsScope<SettingsScope> => ({
+          id,
+          destination: store.paths[id],
+          isSet: preferences[id] !== undefined,
+          order: completeOrder(preferences[id] ?? [], ids),
+          ...(id === "project" && { inheritFrom: "global" })
+        })
+      );
       const items = () =>
         coordinator.snapshot().map((entry) => ({
           id: entry.id,
@@ -165,7 +154,6 @@ function installCoordinator(host: Host): Shared {
           useOverlay: () => false,
           create: (tui, theme, keys, close) => {
             const view = new OrderSettingsView({
-              title: "Working message",
               items: items(),
               scopes,
               initialScope: preferences.project ? "project" : "global",
@@ -207,16 +195,11 @@ function installCoordinator(host: Host): Shared {
           host.isLive(candidate.participant) ||
           (candidate.participant !== participant && busActive(candidate.participant))
       );
-    const best = candidates.reduce<CommandOwner | undefined>(
-      (found, { owner }) => (found && compareOwners(found, owner) <= 0 ? found : owner),
-      undefined
-    );
 
     return candidates.some(
       (candidate) =>
         candidate.participant === participant &&
-        best !== undefined &&
-        compareOwners(candidate.owner, best) === 0
+        candidates.every(({ owner }) => compareOwners(candidate.owner, owner) <= 0)
     );
   };
 

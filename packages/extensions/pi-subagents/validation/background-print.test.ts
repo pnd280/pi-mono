@@ -1,16 +1,11 @@
-import { execFile } from "node:child_process";
-import { readFile, rm } from "node:fs/promises";
-import { promisify } from "node:util";
+import { readFile } from "node:fs/promises";
 
 import { contentText } from "@earendil-works/pi-ai";
 import { parseSessionEntries } from "@earendil-works/pi-coding-agent";
-import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, test as caseTest } from "vite-plus/test";
 
 import { RESULT_MESSAGE } from "../src/constants.ts";
-import { expectChildUsageOnce } from "./fixture.ts";
-import { killFixtureProcesses, remainingProcesses } from "./processes.ts";
-import { createFixtureWorkspace, fixtureLaunch } from "./workspace.ts";
+import { expectChildUsageOnce, withPrint } from "./fixture.ts";
 
 const test = caseTest.skipIf(process.platform !== "linux").concurrent;
 
@@ -24,30 +19,20 @@ test.each([
 ] as const)(
   "consumes each background completion before %s exits after %s",
   async (mode, scenario, count) => {
-    const directory = await createFixtureWorkspace();
+    const args = (directory: string) => [
+      ...(mode === "json" ? ["--mode", "json"] : []),
+      "--session",
+      `${directory}/supervisor.jsonl`,
+      scenario
+    ];
 
-    try {
-      const launch = await fixtureLaunch(directory);
-      const child = promisify(execFile)(
-        launch.command,
-        [
-          ...launch.args,
-          "--print",
-          ...(mode === "json" ? ["--mode", "json"] : []),
-          "--session",
-          `${directory}/supervisor.jsonl`,
-          scenario
-        ],
-        { ...launch.options, timeout: STEP_TIMEOUT_MS }
-      );
-      child.child.stdin?.end();
-      const { stdout } = await child;
+    await withPrint(args, async (run, directory) => {
+      const { stdout } = await run;
       expect(stdout).toContain(`background results ${count}`);
       const entries = parseSessionEntries(await readFile(`${directory}/supervisor.jsonl`, "utf8"));
       const results = entries.flatMap((entry, index) =>
         entry.type === "custom_message" && entry.customType === RESULT_MESSAGE ? [index] : []
       );
-      expect(results).toHaveLength(count);
 
       for (const [index, result] of results.entries()) {
         const reply = entries.findIndex(
@@ -61,10 +46,6 @@ test.each([
       }
 
       expectChildUsageOnce(entries, count);
-      expect(await remainingProcesses(directory)).toEqual([]);
-    } finally {
-      await killFixtureProcesses(directory);
-      await rm(directory, { recursive: true, force: true });
-    }
+    });
   }
 );

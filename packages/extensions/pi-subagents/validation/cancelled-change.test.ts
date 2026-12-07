@@ -1,14 +1,11 @@
-import { access, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { test as caseTest, type ExpectStatic } from "vite-plus/test";
 import { z } from "zod";
 
-import type { RpcRecord } from "../src/child/rpc-records.ts";
-import { JOB_END_ENTRY } from "../src/constants.ts";
-import { release, replies, taskList, withFixture } from "./fixture.ts";
+import { isJobEnd, release, replies, taskList, waitForFile, withFixture } from "./fixture.ts";
 import { RUN_HELD } from "./provider.ts";
 import type { Supervisor } from "./supervisor.ts";
 
@@ -23,27 +20,6 @@ async function leaf(host: Supervisor): Promise<string | null> {
   return response.data.leafId;
 }
 
-async function notification(host: Supervisor, command: string): Promise<string> {
-  const mark = host.records.length;
-  await host.request({ type: "prompt", message: `/subagents ${command}` });
-
-  return (
-    host.records
-      .slice(mark)
-      .flatMap((record) =>
-        record.type === "extension_ui_request" && record.method === "notify" ? [record] : []
-      )[0]?.message ?? "(no notification)"
-  );
-}
-
-function isJobEnd(record: RpcRecord): boolean {
-  return (
-    record.type === "entry_appended" &&
-    record.entry.type === "custom" &&
-    record.entry.customType === JOB_END_ENTRY
-  );
-}
-
 async function expectTasksWork(
   host: Supervisor,
   expect: ExpectStatic,
@@ -51,7 +27,9 @@ async function expectTasksWork(
   firstCall: string,
   label: string
 ): Promise<void> {
-  expect.soft(await notification(host, "list"), `/subagents list after ${label}`).toContain(taskId);
+  expect
+    .soft((await host.command("list")).message, `/subagents list after ${label}`)
+    .toContain(taskId);
   await host.prompt("delegate-reply");
   const second = (await host.results()).at(-1)!;
   expect(second.toolCallId).not.toBe(firstCall);
@@ -103,7 +81,7 @@ test("keeps tasks and delivers waiting job results once after cancelled navigati
       await host.wait(isJobEnd, navigated);
       const listed = z
         .object({ jobs: z.array(z.object({ outcome: z.string().nullable() })) })
-        .parse(JSON.parse(await notification(host, "jobs")));
+        .parse(JSON.parse((await host.command("jobs")).message));
       expect(listed.jobs).toEqual([{ outcome: "completed" }]);
       expect(await host.jobResults()).toHaveLength(0);
       await host.prompt("reply");
@@ -113,16 +91,7 @@ test("keeps tasks and delivers waiting job results once after cancelled navigati
       const after = host.records.length;
       await host.reply("held-job-barrier");
       expect(host.records.slice(after).some(replies("background results 0"))).toBe(true);
-      await expect
-        .poll(
-          () =>
-            access(join(directory, "work", RUN_HELD)).then(
-              () => true,
-              () => false
-            ),
-          { timeout: STEP_TIMEOUT_MS }
-        )
-        .toBe(true);
+      await waitForFile(join(directory, "work", RUN_HELD));
       expect(host.records.slice(after).some((record) => record.type === "agent_settled")).toBe(
         false
       );

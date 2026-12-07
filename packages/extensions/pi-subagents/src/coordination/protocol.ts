@@ -1,10 +1,9 @@
 import { z } from "zod";
 
 import { PROTOCOL_VERSION, RECORD_MAX_BYTES } from "../constants.ts";
-import { deliverySchema, detailsSchema } from "../details.ts";
+import { deliverySchema, detailsSchema, idSchema as id } from "../details.ts";
 import { taskRecordSchema } from "../tasks/records.ts";
 
-const id = z.string().min(1).max(1024);
 const version = z.literal(PROTOCOL_VERSION);
 const slot = z.object({ request_id: id, owner: id });
 const ERROR_MAX_LENGTH = 4096;

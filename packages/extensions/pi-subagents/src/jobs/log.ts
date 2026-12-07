@@ -126,17 +126,6 @@ export class JobLog extends Writable {
     this.size = header.length;
   }
 
-  override _write(
-    chunk: Buffer,
-    _encoding: BufferEncoding,
-    callback: (error?: Error | null) => void
-  ): void {
-    void this.append(chunk).then(
-      () => callback(),
-      (error: unknown) => callback(asError(error))
-    );
-  }
-
   override _writev(chunks: { chunk: Buffer }[], callback: (error?: Error | null) => void): void {
     void this.append(Buffer.concat(chunks.map(({ chunk }) => chunk))).then(
       () => callback(),

@@ -12,9 +12,7 @@ ADR 0005 rejected a hold for all jobs, because a server or a watcher does not ex
 
 ### The flag
 
-- `job` takes an optional `hold_run` boolean, `false` by default.
-- The model sets `hold_run` for a command that exits by itself and whose result it needs before it finishes.
-- `hold_run` does not require a `timeout`. A hold on a command that does not exit has the same effect as a foreground `bash` call on that command.
+- `job` takes an optional `hold_run` boolean, `false` by default, which the model sets for a command that exits by itself and whose result it needs before it finishes. The [held jobs](../jobs.md#held-jobs) guide gives what the model and the user see. For a held job, and in modes that deliver job results, the start text adds that the result arrives automatically, so the model does not sleep or poll.
 - Only the live job keeps the flag. The job entry and the tool details do not contain it, because jobs never survive a reload or a restart.
 
 ### The hold
@@ -23,13 +21,6 @@ ADR 0005 rejected a hold for all jobs, because a server or a watcher does not ex
 - A job stays live until its process cleanup and log closure end. The registry removes it and publishes its result in the same synchronous step, so the wait cannot end between the two.
 - Nothing holds the run while delivery is suspended for a pending session change. A suspended delivery cannot deliver the result.
 - The suspension check also prevents a deadlock. In Pi 1.4.0, a session switch or a new session emits its pre-event first, then aborts the run and waits for idle. A child or a print or JSON supervisor that waits in `agent_before_settle` has no abort signal, so without the check the change would wait until the held job exits.
-
-### What the model and the user see
-
-- The working message reads "Waiting for background results" for tasks and held jobs.
-- In every mode, the `hold_run` parameter description tells the model to set it when it needs the result before it finishes, and only for a command that exits by itself. In children and in print and JSON modes, the `job` description tells the model that jobs without `hold_run` stop when its final reply ends the run, so it uses them only for processes that it needs during the run.
-- The start text gives the log file. For a held job, and in modes that deliver job results, it adds that the result arrives automatically, so the model does not sleep or poll.
-- The job card and the pi-tool-display card do not show the flag.
 
 ## Considered options
 
@@ -41,10 +32,6 @@ Rejected. A timeout limits a wrong hold in print mode, but the model must guess 
 
 Rejected. A wrong hold can hang a run, while a missing hold only loses or delays a result. A default that depends on the mode is also harder for the model to use correctly.
 
-### Name the parameter `expect_to_end`
-
-Rejected. The name states a guess about the command, not the effect on the run. `hold_run` uses the term of the code and of these ADRs.
-
 ## Consequences
 
 - At the top level, the run stays busy until a held job's result arrives, so commands that need an idle session are blocked during the wait.
@@ -53,4 +40,4 @@ Rejected. The name states a guess about the command, not the effect on the run. 
 
 ## Verification
 
-Two e2e cases cover the decision. In the first, a print run waits for a held job. A spy on the result source releases the job only when delivery asks whether the run is held, and the job's result continues the run. Without the hold, the run ends with no result. In the second, a cancelled fork during a held wait ends the wait while the job runs, and the result arrives once in the next run. Without the suspension check, the second case waits until its timeout. The deadlock of a session switch in a settle wait was found by reading the Pi 1.4.0 source; no case reproduces it.
+Two e2e cases cover the hold and the suspension check. The deadlock of a session switch in a settle wait was found by reading the Pi 1.4.0 source; no case reproduces it.

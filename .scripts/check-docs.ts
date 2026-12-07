@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
-import { type ESTree, parseSync, Visitor } from "vite-plus";
+import { parseSync, Visitor } from "vite-plus";
 import { z } from "zod";
 
 import { workspacePackages } from "./workspace-packages.ts";
@@ -49,10 +49,6 @@ function withoutFences(text: string): string {
   return text.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[`~]*[ \t]*$/gm, (block) =>
     block.replace(/[^\n]/g, "")
   );
-}
-
-function prose(text: string): string {
-  return withoutFences(text).replace(/`[^`\n]*`/g, "");
 }
 
 const anchorCache = new Map<string, Set<string>>();
@@ -106,13 +102,15 @@ function typeScriptFiles(directory: string, pattern: RegExp): string[] {
 function declarationFiles(file: string): string[] {
   const files: string[] = [];
 
-  for (let directory = dirname(file); directory.startsWith(`${root}${sep}`);) {
+  for (
+    let directory = dirname(file);
+    directory.startsWith(`${root}${sep}`);
+    directory = dirname(directory)
+  ) {
     if (existsSync(join(directory, "package.json"))) {
       files.push(...typeScriptFiles(join(directory, "src"), /(?<!\.test)\.ts$/));
       break;
     }
-
-    directory = dirname(directory);
   }
 
   const hosts = resolve(piManifest, "../..");
@@ -124,12 +122,6 @@ function declarationFiles(file: string): string[] {
   return files;
 }
 
-function instanceMemberName(element: ESTree.ClassElement): string[] {
-  if (!("key" in element) || element.static || element.computed) return [];
-
-  return element.key.type === "Identifier" ? [element.key.name] : [];
-}
-
 function classMembers(path: string, text: string, name: string): Set<string> | undefined {
   let members: Set<string> | undefined;
 
@@ -137,7 +129,16 @@ function classMembers(path: string, text: string, name: string): Set<string> | u
     ClassDeclaration(node) {
       if (members || node.id?.name !== name) return;
 
-      members = new Set(node.body.body.flatMap(instanceMemberName));
+      members = new Set(
+        node.body.body.flatMap((element) =>
+          "key" in element &&
+          !element.static &&
+          !element.computed &&
+          element.key.type === "Identifier"
+            ? [element.key.name]
+            : []
+        )
+      );
     }
   }).visit(parseSync(path, text).program);
 
@@ -163,11 +164,9 @@ function findClass(files: string[], name: string): Set<string> | undefined {
   return undefined;
 }
 
-function checkPrototypeNames(file: string, text: string, name: string): string[] {
+function checkPrototypeNames(file: string, scanned: string, name: string): string[] {
   const problems: string[] = [];
   let files: string[] | undefined;
-
-  const scanned = withoutFences(text);
 
   for (const { 0: reference, 1: className = "", 2: member, index } of scanned.matchAll(
     prototypeName
@@ -186,70 +185,52 @@ function checkPrototypeNames(file: string, text: string, name: string): string[]
 const bulletLabel = /^[ \t]*(?:[-*+]|\d+\.)[ \t]+\*\*([^*\n]+?)(?::\*\*|\*\*:)/;
 const severityLabel = /^(Critical|High), (?:e2e|integration|unit)$/;
 
-type RegressScope = {
-  level: number;
-  intro: "pending" | "open" | undefined;
-  seenHigh: boolean;
-};
-
-function trackRegressScope(scope: RegressScope, line: string): string | undefined {
-  const heading = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
-
-  if (heading) {
-    const [, marks = "", title] = heading;
-    const level = marks.length;
-
-    if (title === "Must not regress") scope.level = level;
-    else if (level <= scope.level) scope.level = 0;
-    scope.intro = undefined;
-    scope.seenHigh = false;
-
-    return undefined;
-  }
-
-  if (line.trim() === "") {
-    if (scope.intro === "open") scope.intro = undefined;
-
-    return undefined;
-  }
-
-  if (/^\S/.test(line) && !/^(?:[-*+]|\d+\.)\s/.test(line)) {
-    scope.intro = line.startsWith("Must not regress") ? "pending" : undefined;
-    scope.seenHigh = false;
-
-    return undefined;
-  }
-
-  if (scope.intro === "pending") scope.intro = "open";
-
-  return bulletLabel.exec(line)?.[1];
-}
-
-function labelProblem(scope: RegressScope, label: string): string | undefined {
-  const severity = severityLabel.exec(label)?.[1];
-
-  if (!severity) return `bold bullet label "${label}"; use a heading or a table`;
-
-  if (scope.level === 0 && scope.intro !== "open") {
-    return `severity label "${label}" outside a "Must not regress" list`;
-  }
-
-  if (severity === "High") scope.seenHigh = true;
-  else if (scope.seenHigh)
-    return "Critical invariant after a High one; list Critical invariants first";
-
-  return undefined;
-}
-
 function checkLabels(lines: string[], name: string): string[] {
   const problems: string[] = [];
-  const scope: RegressScope = { level: 0, intro: undefined, seenHigh: false };
+  let level = 0;
+  let intro: "pending" | "open" | undefined;
+  let seenHigh = false;
 
   for (const [index, line] of lines.entries()) {
-    const label = trackRegressScope(scope, line);
-    const problem = label === undefined ? undefined : labelProblem(scope, label);
+    const heading = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
 
-    if (problem) problems.push(`${name}:${index + 1}: ${problem}`);
+    if (heading) {
+      const [, marks = "", title] = heading;
+
+      if (title === "Must not regress") level = marks.length;
+      else if (marks.length <= level) level = 0;
+      intro = undefined;
+      seenHigh = false;
+      continue;
+    }
+
+    if (line.trim() === "") {
+      if (intro === "open") intro = undefined;
+      continue;
+    }
+
+    if (/^\S/.test(line) && !/^(?:[-*+]|\d+\.)\s/.test(line)) {
+      intro = line.startsWith("Must not regress") ? "pending" : undefined;
+      seenHigh = false;
+      continue;
+    }
+
+    if (intro === "pending") intro = "open";
+
+    const label = bulletLabel.exec(line)?.[1];
+
+    if (label === undefined) continue;
+
+    const severity = severityLabel.exec(label)?.[1];
+    const at = `${name}:${index + 1}`;
+
+    if (!severity) problems.push(`${at}: bold bullet label "${label}"; use a heading or a table`);
+    else if (level === 0 && intro !== "open") {
+      problems.push(`${at}: severity label "${label}" outside a "Must not regress" list`);
+    } else if (severity === "High") seenHigh = true;
+    else if (seenHigh) {
+      problems.push(`${at}: Critical invariant after a High one; list Critical invariants first`);
+    }
   }
 
   return problems;
@@ -328,12 +309,12 @@ function checkJsonc(text: string, name: string): string[] {
   }).filter(Boolean);
 }
 
-function checkConventions(text: string, name: string): string[] {
+function checkConventions(text: string, scanned: string, name: string): string[] {
   const path = name.split(sep).join("/");
 
   if (/^\.(?:agents|resources)\//.test(path)) return [];
 
-  const lines = withoutFences(text).split("\n");
+  const lines = scanned.split("\n");
   const problems = checkLabels(lines, name);
 
   if (/^packages\/extensions\/[^/]+\/README\.md$/.test(path))
@@ -353,9 +334,12 @@ function checkConventions(text: string, name: string): string[] {
 function checkFile(file: string): string[] {
   const text = readFileSync(file, "utf8");
   const name = relative(root, file);
-  const problems = [...checkPrototypeNames(file, text, name), ...checkConventions(text, name)];
-
-  const linkText = prose(text);
+  const scanned = withoutFences(text);
+  const problems = [
+    ...checkPrototypeNames(file, scanned, name),
+    ...checkConventions(text, scanned, name)
+  ];
+  const linkText = scanned.replace(/`[^`\n]*`/g, "");
 
   for (const { 1: target = "", index } of linkText.matchAll(
     /\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g

@@ -15,14 +15,7 @@ pi.registerTool({
 
 Rendering defaults to generic, even for `read`, `bash`, or `server.search`; specialisation needs an [explicit contract](#explicit-contracts).
 
-The factory works without the automatic extension or its private Pi hooks. It formats only the data that it is given, and the tool keeps its own execution:
-
-| Feature                                                                                          | Supplied by                                                                  |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `renderShell`, `renderCall`, and `renderResult`                                                  | The factory, which supplies nothing else                                     |
-| Observation, output collection, file reads, patch generation, persistence, and native provenance | The automatic extension                                                      |
-| Grouping and run summaries                                                                       | The automatic CLI integration only, with no public API                       |
-| Images and expansion                                                                             | Pi; see the [image platform limitations](validation.md#platform-limitations) |
+The factory works without the automatic extension or its private Pi hooks. It supplies only `renderShell`, `renderCall`, and `renderResult`, formats only the data that it is given, and leaves execution to the tool. Observation, output collection, file reads, patch generation, persistence, and native provenance need the automatic extension, and grouping and run summaries exist only in the automatic CLI integration, with no public API. Pi owns images and expansion; see the [image platform limitations](validation.md#platform-limitations).
 
 See [tool card presentation](presentation.md) for layout, diff behaviour, and display limits.
 
@@ -142,11 +135,11 @@ Generic rendering never infers missing type information from names or error text
 
 `progress(args, result)` supplies structured task status, identity, non-default expanded fields, and the collapsed result-preview choice to the shared progress card. Omit `status` until the task reports one; the renderer then shows the host call phase and owns colours, elapsed time, and wrapping. A final failure, cancellation, or unavailable outcome overrides a conflicting reported status. Like every callback, it follows the [callback input rules](#callback-inputs).
 
-`action(args, result)` supplies a pure event descriptor; the mounting host owns dispatch and authorisation. Neither callback performs effects. Progress cards also work with standalone adapters. Actions need the automatic host; the standalone factory does not dispatch them.
+`action(args, result)` supplies a pure event descriptor; the mounting host owns dispatch and authorisation. Neither callback performs effects. Progress cards also work with standalone adapters. Actions need the automatic host; the standalone factory does not dispatch them. The [subagent adapter](../src/adapters/pi-subagents/README.md) demonstrates both callbacks.
 
 ## Display budgets
 
-Patch generation runs off the UI thread under [shared worker limits](../src/bounded-diff/README.md#behaviour). Unchanged redraws reuse decorated assistant prose, run summaries, and heading layout. The pending pulse changes only the heading marker. Running progress timers also refresh elapsed time.
+Patch generation runs off the UI thread under [shared worker limits](../src/bounded-diff/README.md#behaviour).
 
 In automatic CLI integration, parameters and generic arguments use the [validated copy of Pi's raw arguments](adapters.md#callback-arguments) when validation against the current tool schema succeeds. Otherwise, they use Pi's raw arguments. This applies to both compact previews and expanded parameters.
 

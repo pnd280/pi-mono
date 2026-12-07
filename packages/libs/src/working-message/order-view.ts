@@ -13,7 +13,6 @@ type OrderSettingsItem = { id: string; label: string; description: string };
 
 export type OrderSettingsScope<Scope extends string> = {
   id: Scope;
-  label: string;
   destination: string;
   isSet: boolean;
   order: readonly string[];
@@ -21,11 +20,10 @@ export type OrderSettingsScope<Scope extends string> = {
 };
 
 type OrderSettingsOptions<Scope extends string> = {
-  title: string;
   items: readonly OrderSettingsItem[];
   scopes: readonly OrderSettingsScope<Scope>[];
   initialScope: Scope;
-  warnings?: readonly string[];
+  warnings: readonly string[];
   theme: Pick<Theme, "fg" | "bold">;
   keys: KeybindingSource;
   rows(): number;
@@ -91,7 +89,7 @@ export class OrderSettingsView<Scope extends string> implements Component {
       0,
       options.scopes.findIndex((scope) => scope.id === options.initialScope)
     );
-    this.warning = settingsLoadFeedback(options.warnings ?? []);
+    this.warning = settingsLoadFeedback(options.warnings);
     this.updateItems(options.items);
   }
 
@@ -166,10 +164,11 @@ export class OrderSettingsView<Scope extends string> implements Component {
       width,
       height: Math.max(1, this.options.rows() - 2),
       theme: this.options.theme,
-      title: this.options.title,
+      title: "Working message",
       scope: draft.scope.id,
       scopes: this.drafts.map((entry) => ({
         ...entry.scope,
+        label: entry.scope.id,
         isSet: entry.isSet,
         dirty: this.isDirty(entry)
       })),

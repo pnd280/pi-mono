@@ -1,6 +1,8 @@
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 import { z } from "zod";
 
+import { record } from "./values.ts";
+
 export const SETTINGS_KEY = "ext.pi-tool-display";
 
 const rendererModeSchema = z.enum(["auto", "generic", "original"]);
@@ -18,33 +20,25 @@ const settingsSchema = z.strictObject({
   collapsedMode: collapsedModeSchema.optional(),
   rendererOverrides: rendererOverridesSchema.optional()
 });
-const sourceSchema = z.object({ [SETTINGS_KEY]: z.unknown().optional() });
-
-export type RendererMode = z.infer<typeof rendererModeSchema>;
-
-export type CollapsedMode = z.infer<typeof collapsedModeSchema>;
 
 export type DisplaySettings = {
   valid: boolean;
   showParameters: boolean;
-  collapsedMode: CollapsedMode;
-  rendererOverrides: ReadonlyMap<string, RendererMode>;
+  collapsedMode: z.infer<typeof collapsedModeSchema>;
+  rendererOverrides: ReadonlyMap<string, z.infer<typeof rendererModeSchema>>;
   warnings: string[];
 };
 
-export type SettingsSource = {
-  path: string;
-  settings: unknown;
-};
-
-export function loadDisplaySettings(sources: readonly SettingsSource[]): DisplaySettings {
-  const rendererOverrides = new Map<string, RendererMode>();
+export function loadDisplaySettings(
+  sources: readonly { path: string; settings: unknown }[]
+): DisplaySettings {
+  const rendererOverrides = new Map<string, z.infer<typeof rendererModeSchema>>();
   const warnings: string[] = [];
   let showParameters = false;
-  let collapsedMode: CollapsedMode = "summary";
+  let collapsedMode: DisplaySettings["collapsedMode"] = "summary";
 
   for (const source of sources) {
-    const section = sourceSchema.safeParse(source.settings).data?.[SETTINGS_KEY];
+    const section = record(source.settings)[SETTINGS_KEY];
     if (section === undefined) continue;
     const parsed = settingsSchema.safeParse(section);
 

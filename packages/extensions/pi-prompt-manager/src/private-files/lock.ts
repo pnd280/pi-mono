@@ -8,7 +8,7 @@ import { hasErrorCode } from "@pi-mono/utils/errors";
 import { LockTimeoutError, PrivateFileError } from "./errors.ts";
 import { checkHandle, privateOpen, sameFile } from "./privacy.ts";
 
-export type OwnedLock = { release(): Promise<void> };
+type OwnedLock = { release(): Promise<void> };
 
 async function release(path: string, handle: FileHandle, token: string): Promise<void> {
   try {

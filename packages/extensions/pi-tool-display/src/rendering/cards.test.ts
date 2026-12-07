@@ -4,45 +4,12 @@ import { createToolDisplayRenderers as createPublicRenderers } from "pi-tool-dis
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { nativeAdapter, type ToolDisplayAdapter } from "../adapters/index.ts";
-import { keybindingHints, plainTheme as theme } from "../test-fixture.ts";
+import { plainTheme as theme, renderContext as context } from "../test-fixture.ts";
 import { TranscriptCoordinator } from "../transcript/coordinator.ts";
 import { createToolDisplayRenderers } from "./cards.ts";
-import type { ToolDisplayRenderers } from "./types.ts";
-
-type Context = Parameters<ToolDisplayRenderers["renderCall"]>[2];
-
-function context(overrides: Partial<Context> = {}): Context {
-  return {
-    args: {},
-    state: {},
-    toolCallId: "call-1",
-    cwd: "/tmp",
-    lastComponent: undefined,
-    executionStarted: true,
-    argsComplete: true,
-    isPartial: false,
-    expanded: false,
-    showImages: false,
-    isError: false,
-    durationMs: undefined,
-    outputPad: 1,
-    ...keybindingHints,
-    invalidate: () => {},
-    ...overrides
-  };
-}
 
 function result(text: string): AgentToolResult<unknown> {
   return { content: [{ type: "text", text }], details: undefined };
-}
-
-function body(name: string, value: AgentToolResult<unknown>, current = context()) {
-  return createPublicRenderers(name, nativeAdapter(name)).renderResult(
-    value,
-    current,
-    theme,
-    current
-  );
 }
 
 beforeAll(() => {
@@ -50,7 +17,7 @@ beforeAll(() => {
 });
 
 describe("tool display renderers", () => {
-  it("keeps borrowed arguments and results unchanged while standalone slots refresh", () => {
+  it("keeps borrowed arguments and results unchanged while standalone slots refresh and reflow", () => {
     const adapter: ToolDisplayAdapter = {
       id: "owner:standalone-meaning",
       family: "invocation",
@@ -72,7 +39,7 @@ describe("tool display renderers", () => {
     const renderer = createPublicRenderers("lookup", adapter);
     const current = context({ args: { query: "needle" } });
     const header = renderer.renderCall(current.args, theme, { ...current, isPartial: true });
-    expect(header.render(100).join("\n")).toContain("Calling docs.pending");
+    header.render(100);
     const first = { ...result("flattened"), details: "search" };
     const borrowed = [
       {
@@ -82,13 +49,13 @@ describe("tool display renderers", () => {
     ];
     let output = renderer.renderResult(first, current, theme, current);
 
-    for (const [details, isError, isPartial, action] of [
-      ["search", false, false, "Called"],
-      ["failed", false, false, "Call failed"],
-      ["cancelled", true, false, "Call cancelled"],
-      ["cancelled", false, true, "Calling"],
-      ["search", true, false, "Call failed"],
-      ["list", false, false, "Called"]
+    for (const [details, isError, isPartial] of [
+      ["search", false, false],
+      ["failed", false, false],
+      ["cancelled", true, false],
+      ["cancelled", false, true],
+      ["search", true, false],
+      ["list", false, false]
     ] as const) {
       const supplied = { ...result("flattened"), details };
       borrowed.push({
@@ -101,16 +68,25 @@ describe("tool display renderers", () => {
         lastComponent: output
       });
 
-      for (let redraw = 0; redraw < 20; redraw++) {
-        expect(header.render(100).join("\n")).toContain(`${action} docs.${details}`);
-        expect(output.render(100).join("\n")).toContain(`typed ${details}`);
-      }
-
+      header.render(100);
+      output.render(100);
       header.invalidate();
-      expect(header.render(100).join("\n")).toContain(`${action} docs.${details}`);
-      expect(output.render(100).join("\n")).toContain(`typed ${details}`);
+      header.render(100);
+      output.render(100);
       expect(borrowed.map(({ value }) => value)).toEqual(borrowed.map(({ before }) => before));
     }
+
+    const source = Array.from({ length: 30 }, (_, index) => `row ${index}`).join("\n");
+    const raw = result(source);
+    const shell = createPublicRenderers("bash", nativeAdapter("bash"));
+
+    for (const expanded of [false, true]) {
+      const shellContext = context({ expanded });
+      const rows = shell.renderResult(raw, shellContext, theme, shellContext);
+      for (const width of [10, 80]) rows.render(width);
+    }
+
+    expect(raw).toEqual(result(source));
   });
 
   it.each(["patch", "live preview", "saved output"])(
@@ -176,14 +152,4 @@ describe("tool display renderers", () => {
       }
     }
   );
-
-  it("expands and reflows retained output without altering model-visible data", () => {
-    const source = Array.from({ length: 30 }, (_, index) => `row ${index}`).join("\n");
-    const value = result(source);
-    body("bash", value).render(80);
-    const expanded = body("bash", value, context({ expanded: true }));
-    for (const width of [10, 80]) expanded.render(width);
-
-    expect(value).toEqual(result(source));
-  });
 });

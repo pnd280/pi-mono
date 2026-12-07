@@ -1,4 +1,4 @@
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
@@ -11,33 +11,15 @@ import {
   SessionManager,
   SettingsManager
 } from "@earendil-works/pi-coding-agent";
-import {
-  createValidationWorkspace,
-  isolateEnvironment,
-  STEP_TIMEOUT_MS
-} from "@pi-mono/libs/validation/pi-process";
+import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
+import { createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import piSessionUtils from "../index.ts";
 
 async function host(settings: string, { fileBacked = false } = {}) {
-  const directory = await createValidationWorkspace("pi-session-utils-host-");
-  const resources: { runtime?: Awaited<ReturnType<typeof createAgentSessionRuntime>> } = {};
-  onTestFinished(async () => {
-    try {
-      await resources.runtime?.dispose();
-    } finally {
-      try {
-        rmSync(directory, { recursive: true, force: true });
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    }
-  });
-  const cwd = join(directory, "work");
-  const agentDir = join(directory, "agent");
+  const { cwd, agentDir } = await createSdkWorkspace("pi-session-utils-host-");
   writeFileSync(join(agentDir, "settings.json"), settings);
-  isolateEnvironment(directory);
   const state = { cancelNew: false };
   const faux = fauxProvider({
     provider: "title-fixture",
@@ -97,7 +79,7 @@ async function host(settings: string, { fileBacked = false } = {}) {
     agentDir,
     sessionManager: fileBacked ? SessionManager.create(cwd) : SessionManager.inMemory(cwd)
   });
-  resources.runtime = runtime;
+  onTestFinished(() => runtime.dispose());
 
   const bind = async (session: AgentSession) => {
     await session.bindExtensions({

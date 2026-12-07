@@ -22,12 +22,9 @@ afterEach(async () => {
 });
 
 const variants = [
+  { rename: vi.mocked(fsp.rename), run: renameWithRetry },
   {
-    rename: () => vi.mocked(fsp.rename),
-    run: (source: string, target: string) => renameWithRetry(source, target)
-  },
-  {
-    rename: () => vi.mocked(fs.renameSync),
+    rename: vi.mocked(fs.renameSync),
     run: async (source: string, target: string) => renameWithRetrySync(source, target)
   }
 ];
@@ -43,13 +40,13 @@ it.each([
   async ({ platform, code, failures, attempts }) => {
     Object.defineProperty(process, "platform", { value: platform });
     const error = Object.assign(new Error(code), { code });
+    const renamed = failures < attempts;
 
-    for (const variant of variants) {
+    for (const { rename, run } of variants) {
       const source = join(directory, "source");
       const target = join(directory, "target");
       await fsp.writeFile(source, "new");
       await fsp.writeFile(target, "old");
-      const rename = variant.rename();
 
       const fail = () => {
         throw error;
@@ -58,16 +55,12 @@ it.each([
       if (failures === Infinity) rename.mockImplementation(fail);
       else for (let index = 0; index < failures; index++) rename.mockImplementationOnce(fail);
 
-      if (failures < attempts) {
-        await variant.run(source, target);
-        expect(await fsp.readFile(target, "utf8")).toBe("new");
-        await expect(fsp.access(source)).rejects.toMatchObject({ code: "ENOENT" });
-      } else {
-        await expect(variant.run(source, target)).rejects.toBe(error);
-        expect(await fsp.readFile(target, "utf8")).toBe("old");
-        expect(await fsp.readFile(source, "utf8")).toBe("new");
-      }
-
+      if (renamed) await run(source, target);
+      else await expect(run(source, target)).rejects.toBe(error);
+      expect(await fsp.readFile(target, "utf8")).toBe(renamed ? "new" : "old");
+      expect(
+        await fsp.readFile(source, "utf8").catch((error: NodeJS.ErrnoException) => error.code)
+      ).toBe(renamed ? "ENOENT" : "new");
       expect(rename).toHaveBeenCalledTimes(attempts);
       rename.mockReset();
     }

@@ -17,7 +17,6 @@ import {
   PrivateFileTransactions,
   ReadLimitError,
   resolveDirectoryScope,
-  type AtomicWriteWarning,
   type DirectoryScope,
   type WriteHooks,
   type WriteScope
@@ -34,48 +33,30 @@ function storageErrorMessage(error: unknown): string {
   return error instanceof PrivateFileError ? error.message : errorMessage(error);
 }
 
-const writeWarnings: Record<AtomicWriteWarning, string> = {
-  close: "Collection committed, but closing its temporary descriptor failed."
+type RepositoryOptions = {
+  cwd: string;
+  agentDir: string;
+  retention: number;
+  hooks?: WriteHooks;
+  lockTimeoutMs?: number;
 };
 
 export class FileRepository implements Repository {
   private readonly transactions = new PrivateFileTransactions();
 
   private constructor(
-    private readonly options: {
-      cwd: string;
-      agentDir: string;
-      hash: string;
-      retention: number;
-      hooks: WriteHooks;
-      lockTimeoutMs: number;
-    }
+    private readonly options: RepositoryOptions,
+    private readonly scope: DirectoryScope
   ) {}
 
-  static async create(options: {
-    cwd: string;
-    agentDir: string;
-    retention: number;
-    hooks?: WriteHooks;
-    lockTimeoutMs?: number;
-  }): Promise<FileRepository> {
-    let scope: DirectoryScope;
-
-    try {
-      scope = await resolveDirectoryScope(options.cwd);
-    } catch {
+  static async create(options: RepositoryOptions): Promise<FileRepository> {
+    const scope = await resolveDirectoryScope(options.cwd).catch(() => {
       throw new PromptError(
         "Cannot resolve the working directory's real path; prompt collections are unavailable."
       );
-    }
-
-    return new FileRepository({
-      ...options,
-      cwd: scope.path,
-      hash: scope.key,
-      hooks: options.hooks ?? {},
-      lockTimeoutMs: options.lockTimeoutMs ?? 2000
     });
+
+    return new FileRepository(options, scope);
   }
 
   private async path(collection: Collection) {
@@ -83,7 +64,7 @@ export class FileRepository implements Repository {
       await privateScopedDirectory({
         root: this.options.agentDir,
         namespace: "pi-prompt-manager",
-        key: this.options.hash
+        key: this.scope.key
       }),
       `${collection}.json`
     );
@@ -96,7 +77,7 @@ export class FileRepository implements Repository {
 
       return await readCollectionAsync({
         collection,
-        cwd: this.options.cwd,
+        cwd: this.scope.path,
         raw: await boundedRead(path, limits.read),
         ...(signal ? { signal } : {})
       });
@@ -114,12 +95,12 @@ export class FileRepository implements Repository {
       path: () => this.path(collection),
       scope: session,
       maxReadBytes: limits.read,
-      timeoutMs: this.options.lockTimeoutMs,
-      hooks: this.options.hooks,
+      timeoutMs: this.options.lockTimeoutMs ?? 2000,
+      hooks: this.options.hooks ?? {},
       update: (raw) =>
         updateCollectionAsync({
           collection,
-          cwd: this.options.cwd,
+          cwd: this.scope.path,
           raw,
           operation,
           retention: this.options.retention,
@@ -133,7 +114,12 @@ export class FileRepository implements Repository {
       return {
         status: "committed",
         snapshot: result.value,
-        warnings: [...result.warnings.map((warning) => writeWarnings[warning]), ...cleanup]
+        warnings: [
+          ...result.warnings.map(
+            () => "Collection committed, but closing its temporary descriptor failed."
+          ),
+          ...cleanup
+        ]
       };
     if (result.status === "failed" || cleanup.length)
       return {

@@ -1,94 +1,59 @@
 import { expect, it } from "vite-plus/test";
 
 import { loadDisplaySettings, SETTINGS_KEY } from "./settings.ts";
-const source = (rendererOverrides: unknown, path = "global/settings.json") => ({
+
+const source = (section: unknown, path = "global/settings.json") => ({
   path,
-  settings: { [SETTINGS_KEY]: { rendererOverrides } }
+  settings: { [SETTINGS_KEY]: section }
 });
-it("rejects invalid parameter visibility despite later replacement", () => {
-  const visibility = (showParameters: unknown, path = "global/settings.json") => ({
-    path,
-    settings: { [SETTINGS_KEY]: { showParameters } }
-  });
 
-  for (const invalid of [null, "true", 0, [], {}]) {
-    const settings = loadDisplaySettings([
-      visibility(invalid),
-      visibility(true, "project/settings.json")
-    ]);
-    expect(settings).toMatchObject({
-      valid: false,
-      showParameters: false,
-      rendererOverrides: new Map()
-    });
-    expect(settings.warnings).toEqual([
-      expect.stringContaining("global/settings.json: invalid ext.pi-tool-display.showParameters")
-    ]);
-  }
-});
-it("rejects invalid collapsed modes despite later replacement", () => {
-  const mode = (collapsedMode: unknown, path = "global/settings.json") => ({
-    path,
-    settings: { [SETTINGS_KEY]: { collapsedMode } }
+it.each([
+  [{ showParameters: "true" }, ".showParameters"],
+  [{ collapsedMode: "verbose" }, ".collapsedMode"],
+  [{ rendererOverrides: [] }, ".rendererOverrides"],
+  [{ rendererOverrides: { read: "special" } }, ".rendererOverrides"],
+  [{ rendererOverrides: { "": "auto" } }, ".rendererOverrides"],
+  [
+    {
+      showParameters: true,
+      rendererOverrides: { read: { toString: "generic" }, write: "generic" }
+    },
+    ".rendererOverrides.read"
+  ],
+  [
+    { rendererOverrides: { read: [{ toString: null }], write: "generic" } },
+    ".rendererOverrides.read"
+  ],
+  [null, ""],
+  [[], ""],
+  [{ other: {} }, ".other"]
+])("rejects the whole display configuration for invalid section %j", (section, field) => {
+  const sources = [
+    source(section),
+    source(
+      { showParameters: true, collapsedMode: "compact", rendererOverrides: { read: "auto" } },
+      "project/settings.json"
+    )
+  ];
+  const supplied = structuredClone(sources);
+  const settings = loadDisplaySettings(sources);
+  expect(settings).toMatchObject({
+    valid: false,
+    showParameters: false,
+    collapsedMode: "summary",
+    rendererOverrides: new Map()
   });
-
-  for (const invalid of ["verbose", "expanded", true, null]) {
-    const settings = loadDisplaySettings([mode(invalid), mode("compact", "project/settings.json")]);
-    expect(settings).toMatchObject({
-      valid: false,
-      collapsedMode: "summary",
-      rendererOverrides: new Map()
-    });
-    expect(settings.warnings).toEqual([
-      expect.stringContaining("global/settings.json: invalid ext.pi-tool-display.collapsedMode")
-    ]);
-  }
+  expect(settings.warnings).toContainEqual(
+    expect.stringContaining(`global/settings.json: invalid ext.pi-tool-display${field}`)
+  );
+  expect(sources).toEqual(supplied);
 });
-it.each([[], null, { read: false }, { read: "special" }, { "": "auto" }])(
-  "rejects invalid override maps as a whole: %j",
-  (value) => {
-    const settings = loadDisplaySettings([
-      source(value),
-      source({ read: "auto" }, "project/settings.json")
-    ]);
-    expect(settings.valid).toBe(false);
-    expect(settings.rendererOverrides).toEqual(new Map());
-    expect(settings.warnings.join()).toContain(
-      "global/settings.json: invalid ext.pi-tool-display.rendererOverrides"
-    );
-  }
-);
-it.each(['{"toString":"generic"}', '[{"toString":null}]'])(
-  "rejects non-string JSON overrides without coercion despite later replacement: %s",
-  (json) => {
-    const sources = [
-      {
-        path: "global/settings.json",
-        settings: JSON.parse(
-          `{"ext.pi-tool-display":{"showParameters":true,"rendererOverrides":{"read":${json},"write":"generic"}}}`
-        ) as unknown
-      },
-      source({ read: "auto" }, "project/settings.json")
-    ];
-    const supplied = structuredClone(sources);
-    const settings = loadDisplaySettings(sources);
-    expect(settings).toEqual({
-      valid: false,
-      showParameters: false,
-      collapsedMode: "summary",
-      rendererOverrides: new Map(),
-      warnings: [
-        "global/settings.json: invalid ext.pi-tool-display.rendererOverrides.read; keeping original rendering and disabling display observation. Fix the setting, then run /reload."
-      ]
-    });
-    expect(sources).toEqual(supplied);
-  }
-);
+
 it("treats prototype-like renderer names as exact keys and validates their values", () => {
   const overrides: unknown = JSON.parse(
     '{"__proto__":"generic","constructor":"original","toString":"auto"}'
   );
-  const settings = loadDisplaySettings([source(overrides)]);
+  const settings = loadDisplaySettings([source({ rendererOverrides: overrides })]);
   expect(settings.valid).toBe(true);
   expect([...settings.rendererOverrides].sort(([a], [b]) => a.localeCompare(b))).toEqual([
     ["__proto__", "generic"],
@@ -96,14 +61,8 @@ it("treats prototype-like renderer names as exact keys and validates their value
     ["toString", "auto"]
   ]);
   const invalid: unknown = JSON.parse('{"__proto__":false}');
-  expect(loadDisplaySettings([source(invalid)])).toMatchObject({
+  expect(loadDisplaySettings([source({ rendererOverrides: invalid })])).toMatchObject({
     valid: false,
     rendererOverrides: new Map()
   });
-});
-
-it.each([null, [], { other: {} }])("rejects invalid sections: %j", (section) => {
-  expect(
-    loadDisplaySettings([{ path: "settings.json", settings: { [SETTINGS_KEY]: section } }]).valid
-  ).toBe(false);
 });

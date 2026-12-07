@@ -1,8 +1,4 @@
-import {
-  CustomEditor,
-  type ExtensionAPI,
-  type SlashCommandInfo
-} from "@earendil-works/pi-coding-agent";
+import { CustomEditor, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { joinInputChain } from "@pi-mono/libs/input-chain";
 import { loadSkillReferenceFormat } from "@pi-mono/libs/skill-reference-settings";
 import {
@@ -16,23 +12,19 @@ import { completeInlineSlash } from "./editor.ts";
 
 const INPUT_RANK = 100;
 
-function expandSkillInput(text: string, commands: SlashCommandInfo[], format: string): string {
-  if (!text.includes("/skill:") && !text.startsWith("/")) return text;
-
-  return expandSkillReferences(text, {
-    catalog: skillReferenceCatalog(commands),
-    format,
-    resolve: (token) => token
-  });
-}
-
 export default function skills(pi: ExtensionAPI): void {
   const input = joinInputChain(pi, { id: "pi-skills" });
   const getCommands = () => pi.getCommands();
   let format = defaultSkillReferenceFormat;
 
   input.transform(INPUT_RANK, (event) => {
-    const text = expandSkillInput(event.text, getCommands(), format);
+    if (!event.text.includes("/skill:") && !event.text.startsWith("/")) return undefined;
+
+    const text = expandSkillReferences(event.text, {
+      catalog: skillReferenceCatalog(getCommands()),
+      format,
+      resolve: (token) => token
+    });
 
     return text === event.text ? undefined : { action: "transform", text };
   });

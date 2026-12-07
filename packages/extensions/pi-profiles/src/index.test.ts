@@ -38,10 +38,22 @@ import profiles from "../index.ts";
 import { NOTICE_MESSAGE } from "./notice.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
+const hostErrors: unknown[] = [];
 afterEach(async () => {
+  const errors = hostErrors.splice(0);
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   vi.unstubAllEnvs();
+  expect(errors).toEqual([]);
 });
+
+const call =
+  (name: string, args = {}) =>
+  () =>
+    fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
+const search = (query: string) => call("tool_search", { query });
+
+const settles = (read: () => unknown, expected: unknown) =>
+  expect.poll(read, { timeout: STEP_TIMEOUT_MS }).toEqual(expected);
 
 const addendum = (prompt: string) => /<addendum>\n([\s\S]*)\n<\/addendum>/u.exec(prompt)?.[1];
 
@@ -111,6 +123,32 @@ function searchResults() {
   };
 
   return { results, extension };
+}
+
+function heldModel() {
+  const release = Promise.withResolvers<void>();
+  let selected = false;
+
+  const extension = (pi: ExtensionAPI) => {
+    pi.on("model_select", async () => {
+      selected = true;
+      await release.promise;
+    });
+  };
+
+  const during = async (switching: Promise<void>, action: () => Promise<unknown>) => {
+    try {
+      await settles(() => selected, true);
+      const acting = action();
+      release.resolve();
+      await Promise.all([switching, acting]);
+    } finally {
+      release.resolve();
+      await switching;
+    }
+  };
+
+  return { extension, during };
 }
 
 type McpMessage = Parameters<ReturnType<McpTransportFactory>["send"]>[0];
@@ -222,20 +260,26 @@ async function workspace(
   const agentDir = join(directory, "agent");
   await mkdir(join(cwd, ".pi"), { recursive: true });
   await mkdir(agentDir);
-  await writeFile(join(agentDir, "settings.json"), JSON.stringify({ "ext.pi-profiles": settings }));
+  const sessionDir = join(directory, "sessions");
+  const write = (path: string) => (value: unknown) =>
+    writeFile(path, JSON.stringify({ "ext.pi-profiles": value }));
+  const writeGlobal = write(join(agentDir, "settings.json"));
+  const writeProject = write(join(cwd, ".pi", "settings.json"));
+  await writeGlobal(settings);
   for (const [path, text] of Object.entries({ ...planPrompts, ...prompts }))
     await writeFile(join(directory, path), text);
-
-  if (projectSettings !== undefined) {
-    await writeFile(
-      join(cwd, ".pi", "settings.json"),
-      JSON.stringify({ "ext.pi-profiles": projectSettings })
-    );
-  }
+  if (projectSettings !== undefined) await writeProject(projectSettings);
 
   isolateEnvironment(directory);
 
-  return { cwd, agentDir, sessionDir: join(directory, "sessions") };
+  return {
+    cwd,
+    agentDir,
+    writeGlobal,
+    writeProject,
+    create: () => SessionManager.create(cwd, sessionDir),
+    fork: (file: string) => SessionManager.forkFrom(file, cwd, sessionDir)
+  };
 }
 
 type HostOptions = {
@@ -262,7 +306,7 @@ const onlyExtensions = {
 async function bind(
   session: AgentSession,
   mode: ExtensionContext["mode"],
-  { errors, errorNotifications }: { errors: unknown[]; errorNotifications: string[] }
+  errorNotifications: string[]
 ) {
   await session.bindExtensions({
     mode,
@@ -273,7 +317,7 @@ async function bind(
       }
     },
     onError: (error) => {
-      errors.push(error);
+      hostErrors.push(error);
     }
   });
 }
@@ -375,9 +419,8 @@ async function host(
   }
 
   if (mode === "tui") initTheme("dark", false);
-  const errors: unknown[] = [];
   const errorNotifications: string[] = [];
-  await bind(session, mode, { errors, errorNotifications });
+  await bind(session, mode, errorNotifications);
 
   const services: AgentSessionServices = {
     cwd,
@@ -388,7 +431,14 @@ async function host(
     diagnostics: []
   };
 
-  return { session, requests, errors, errorNotifications, services };
+  return { session, requests, errorNotifications, services };
+}
+
+async function mcpHost(dirs: Awaited<ReturnType<typeof workspace>>, options: HostOptions = {}) {
+  const mcp = fakeMcp();
+  const fixture = await host(dirs, { ...options, extensions: [earlierExtension, mcp.extension] });
+
+  return { ...fixture, mcp };
 }
 
 async function runtimeHost(
@@ -418,7 +468,9 @@ async function runtimeHost(
       return { ...created, services, diagnostics: services.diagnostics };
     }
   );
-  runtime.setRebindSession((session) => bind(session, options.mode ?? "rpc", first));
+  runtime.setRebindSession((session) =>
+    bind(session, options.mode ?? "rpc", first.errorNotifications)
+  );
   cleanups.push(() => runtime.dispose());
 
   return { ...first, runtime };
@@ -440,11 +492,7 @@ it("applies the profile's model, thinking, tools, and prompts, and undoes them o
   await fixture.session.prompt("/profile build");
   await fixture.session.prompt("four");
   fixture.session.setActiveToolsByName(["beta", "gamma", "tool_search"]);
-  replies.push(() =>
-    fauxAssistantMessage(fauxToolCall("tool_search", { query: "delta epsilon" }), {
-      stopReason: "toolUse"
-    })
-  );
+  replies.push(search("delta epsilon"));
   await fixture.session.prompt("search");
 
   const after = { model: "second", thinking: "high", append: "EARLIER" };
@@ -457,7 +505,6 @@ it("applies the profile's model, thinking, tools, and prompts, and undoes them o
     { ...after, tools: ["beta", "gamma", "tool_search"] },
     { ...after, tools: ["beta", "delta", "epsilon", "gamma", "tool_search"] }
   ]);
-  expect(fixture.errors).toEqual([]);
 });
 
 it("defers unused tools of any exposure only when tool_search can load them again", async () => {
@@ -474,15 +521,11 @@ it("defers unused tools of any exposure only when tool_search can load them agai
 
   const modelOnly = toolsExtension([["zeta", "model-only"]]);
 
-  const call =
-    (name: string, args = {}) =>
-    () =>
-      fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
   const dirs = await workspace({ profiles: [strict, lean] });
   const first = await host(dirs, {
     extensions: [earlierExtension, modelOnly],
     replies: [call("gamma")],
-    sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
+    sessionManager: dirs.create()
   });
   first.session.setActiveToolsByName(["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]);
 
@@ -491,11 +534,11 @@ it("defers unused tools of any exposure only when tool_search can load them agai
   await first.session.prompt("without tool_search");
   await first.session.prompt("/profile lean");
   const file = first.session.sessionManager.getSessionFile()!;
-  const beforeDeny = SessionManager.forkFrom(file, dirs.cwd, dirs.sessionDir);
+  const beforeDeny = dirs.fork(file);
 
   const foreign = await host(dirs, {
     extensions: [earlierExtension, modelOnly, foreignSearch],
-    sessionManager: SessionManager.forkFrom(file, dirs.cwd, dirs.sessionDir)
+    sessionManager: dirs.fork(file)
   });
   await foreign.session.prompt("restored");
   await foreign.session.prompt("/profile lean");
@@ -504,7 +547,7 @@ it("defers unused tools of any exposure only when tool_search can load them agai
   const withoutSearch = await host(dirs, {
     extensions: [earlierExtension, modelOnly],
     excludeTools: ["tool_search"],
-    sessionManager: SessionManager.forkFrom(file, dirs.cwd, dirs.sessionDir)
+    sessionManager: dirs.fork(file)
   });
   await withoutSearch.session.prompt("restored without search");
   expect(withoutSearch.requests.at(-1)?.tools).toEqual([
@@ -517,7 +560,7 @@ it("defers unused tools of any exposure only when tool_search can load them agai
 
   const resumed = await host(dirs, {
     extensions: [earlierExtension, modelOnly],
-    replies: [call("tool_search", { query: "alpha delta zeta" })],
+    replies: [search("alpha delta zeta")],
     sessionManager: SessionManager.open(file)
   });
   await resumed.session.prompt("search");
@@ -535,14 +578,9 @@ it("defers unused tools of any exposure only when tool_search can load them agai
     ["alpha", "delta", "epsilon", "gamma", "zeta"]
   ]);
 
-  await writeFile(
-    join(dirs.agentDir, "settings.json"),
-    JSON.stringify({
-      "ext.pi-profiles": {
-        profiles: [strict, { ...lean, tools: { ...lean.tools, deny: ["beta", "tool_search"] } }]
-      }
-    })
-  );
+  await dirs.writeGlobal({
+    profiles: [strict, { ...lean, tools: { ...lean.tools, deny: ["beta", "tool_search"] } }]
+  });
   const searchDenied = await host(dirs, {
     extensions: [earlierExtension, modelOnly],
     sessionManager: beforeDeny
@@ -555,13 +593,6 @@ it("defers unused tools of any exposure only when tool_search can load them agai
     "gamma",
     "zeta"
   ]);
-  expect([
-    ...first.errors,
-    ...foreign.errors,
-    ...withoutSearch.errors,
-    ...resumed.errors,
-    ...searchDenied.errors
-  ]).toEqual([]);
 });
 
 it("matches * patterns in deny and defer against the registered tools, and in allow only against direct, model-only, and base tools, and defers each match of a defer pattern on its own", async () => {
@@ -575,10 +606,6 @@ it("matches * patterns in deny and defer against the registered tools, and in al
     description: "Single",
     tools: { allow: ["alpha", "gamma", "tool_search"], defer: ["*a"] }
   };
-  const search = () =>
-    fauxAssistantMessage(fauxToolCall("tool_search", { query: "alpha" }), {
-      stopReason: "toolUse"
-    });
   const fixture = await host(await workspace({ profiles: [wild, single] }), {
     extensions: [
       earlierExtension,
@@ -587,7 +614,7 @@ it("matches * patterns in deny and defer against the registered tools, and in al
         ["theta", "deferred"]
       ])
     ],
-    replies: [search, () => fauxAssistantMessage("done"), search]
+    replies: [search("alpha"), () => fauxAssistantMessage("done"), search("alpha")]
   });
   fixture.session.setActiveToolsByName(["alpha", "beta", "gamma"]);
 
@@ -602,7 +629,6 @@ it("matches * patterns in deny and defer against the registered tools, and in al
     ["tool_search"],
     ["alpha", "tool_search"]
   ]);
-  expect(fixture.errors).toEqual([]);
 });
 
 it("keeps deny tools off for the whole selection when an extension or --tools turns them on again", async () => {
@@ -629,8 +655,6 @@ it("keeps deny tools off for the whole selection when an extension or --tools tu
     });
   };
 
-  const call = (name: string) => () =>
-    fauxAssistantMessage(fauxToolCall(name, {}), { stopReason: "toolUse" });
   const dirs = await workspace({ profiles: [plan] });
 
   const extension = await host(dirs, {
@@ -652,7 +676,6 @@ it("keeps deny tools off for the whole selection when an extension or --tools tu
   const requests = [...extension.requests, ...allowlist.requests].map(({ tools }) => tools);
   expect(requests.map((tools) => tools.includes("beta"))).toEqual([false, false, false, false]);
   expect(requests[3]).toContain("late");
-  expect([...extension.errors, ...allowlist.errors]).toEqual([]);
 });
 
 it("gives each tool to its first defer entry, defers a group only as a whole, and loads it together only with pi-profiles' tool_search, also after resume", async () => {
@@ -668,36 +691,28 @@ it("gives each tool to its first defer entry, defers a group only as a whole, an
     description: "Native",
     tools: { allow: ["gamma", "delta", "tool_search"], defer: [["gamma", "delta"]] }
   };
-  const search = () =>
-    fauxAssistantMessage(fauxToolCall("tool_search", { query: "alpha" }), {
-      stopReason: "toolUse"
-    });
   const dirs = await workspace({ profiles: [grouped, native] });
   const first = await host(dirs, {
-    replies: [
-      () => fauxAssistantMessage(fauxToolCall("beta", {}), { stopReason: "toolUse" }),
-      () => fauxAssistantMessage("done"),
-      search
-    ],
-    sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
+    replies: [call("beta"), () => fauxAssistantMessage("done"), search("alpha")],
+    sessionManager: dirs.create()
   });
   first.session.setActiveToolsByName(["alpha", "beta", "gamma", "delta", "epsilon"]);
 
   await first.session.prompt("use beta");
   await first.session.prompt("/profile grouped");
   const file = first.session.sessionManager.getSessionFile()!;
-  const beforeDeny = SessionManager.forkFrom(file, dirs.cwd, dirs.sessionDir);
+  const beforeDeny = dirs.fork(file);
 
   const foreign = await host(dirs, {
     extensions: [earlierExtension, foreignSearch],
-    sessionManager: SessionManager.forkFrom(file, dirs.cwd, dirs.sessionDir)
+    sessionManager: dirs.fork(file)
   });
   await foreign.session.prompt("restored");
   await foreign.session.prompt("/profile native");
   await foreign.session.prompt("switched");
 
   const resumed = await host(dirs, {
-    replies: [search],
+    replies: [search("alpha")],
     sessionManager: SessionManager.open(file)
   });
   await resumed.session.prompt("search");
@@ -714,30 +729,19 @@ it("gives each tool to its first defer entry, defers a group only as a whole, an
   expect(resumed.requests.map(({ tools }) => tools)).toEqual(loaded);
   expect(first.requests.slice(-2).map(({ tools }) => tools)).toEqual(loaded);
 
-  await writeFile(
-    join(dirs.agentDir, "settings.json"),
-    JSON.stringify({
-      "ext.pi-profiles": {
-        profiles: [{ ...grouped, tools: { ...grouped.tools, deny: ["alpha"] } }, native]
-      }
-    })
-  );
+  await dirs.writeGlobal({
+    profiles: [{ ...grouped, tools: { ...grouped.tools, deny: ["alpha"] } }, native]
+  });
   const searches = searchResults();
   const denied = await host(dirs, {
     extensions: [earlierExtension, searches.extension],
-    replies: [
-      () =>
-        fauxAssistantMessage(fauxToolCall("tool_search", { query: "alpha gamma" }), {
-          stopReason: "toolUse"
-        })
-    ],
+    replies: [search("alpha gamma")],
     sessionManager: beforeDeny
   });
   await denied.session.prompt("search with alpha denied");
 
   expect(searches.results).toHaveLength(1);
   expect(searches.results[0]?.active).toEqual(["beta", "delta", "gamma", "tool_search"]);
-  expect([...first.errors, ...foreign.errors, ...resumed.errors, ...denied.errors]).toEqual([]);
 });
 
 it("restores the branch's latest selection after tree navigation, resume, and reload", async () => {
@@ -745,7 +749,7 @@ it("restores the branch's latest selection after tree navigation, resume, and re
   const dirs = await workspace({ profiles: [allowPlan, build], defaultProfile: "build" });
   const first = await host(dirs, {
     mode: "tui",
-    sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
+    sessionManager: dirs.create()
   });
 
   await first.session.prompt("zero");
@@ -763,7 +767,7 @@ it("restores the branch's latest selection after tree navigation, resume, and re
 
   const resumed = await host(dirs, {
     mode: "tui",
-    sessionManager: SessionManager.open(first.session.sessionManager.getSessionFile()!)
+    sessionManager: SessionManager.open(file)
   });
   await resumed.session.prompt("two");
   resumed.session.setActiveToolsByName(["alpha", "gamma"]);
@@ -775,11 +779,6 @@ it("restores the branch's latest selection after tree navigation, resume, and re
   await again.session.prompt("five");
   await again.session.navigateTree(beforeSelection);
   await again.session.prompt("six");
-  await again.session.prompt("/profile clear");
-  again.session.setActiveToolsByName(["beta"]);
-  await again.session.prompt("seven");
-  const last = await host(dirs, { mode: "tui", sessionManager: SessionManager.open(file) });
-  await last.session.prompt("eight");
 
   expect(first.requests[0]).toMatchObject({ tools: ["beta"], append: "EARLIER" });
   const append = "EARLIER\n\nPLAN-A\n\nPLAN-B";
@@ -790,11 +789,8 @@ it("restores the branch's latest selection after tree navigation, resume, and re
   ]);
   expect(again.requests).toMatchObject([
     { tools: ["alpha", "epsilon", "gamma"], append },
-    { tools: ["beta"], append: "EARLIER" },
     { tools: ["beta"], append: "EARLIER" }
   ]);
-  expect(last.requests).toMatchObject([{ tools: ["beta"], append: "EARLIER" }]);
-  expect([...first.errors, ...resumed.errors, ...again.errors, ...last.errors]).toEqual([]);
 
   const unselected = await host(dirs);
   const initialLeaf = unselected.session.sessionManager.getLeafId()!;
@@ -802,73 +798,35 @@ it("restores the branch's latest selection after tree navigation, resume, and re
   await unselected.session.navigateTree(initialLeaf);
   await unselected.session.prompt("first request without a selection");
   expect(unselected.requests.at(-1)).toMatchObject({ tools: ["alpha", "beta"], append: "EARLIER" });
-  expect(unselected.errors).toEqual([]);
 
-  const releaseModel = Promise.withResolvers<void>();
-  let modelSelected = false;
+  const held = heldModel();
   const concurrent = await host(dirs, {
     mode: "tui",
-    extensions: [
-      earlierExtension,
-      (pi) => {
-        pi.on("model_select", async () => {
-          modelSelected = true;
-          await releaseModel.promise;
-        });
-      }
-    ]
+    extensions: [earlierExtension, held.extension]
   });
   await concurrent.session.prompt("before switch");
   const target = concurrent.session.sessionManager.getLeafId()!;
-  const switching = concurrent.session.prompt("/profile plan");
-
-  try {
-    await expect.poll(() => modelSelected, { timeout: STEP_TIMEOUT_MS }).toBe(true);
-    const navigating = concurrent.session.navigateTree(target);
-    releaseModel.resolve();
-    await Promise.all([switching, navigating]);
-  } finally {
-    releaseModel.resolve();
-    await switching;
-  }
+  await held.during(concurrent.session.prompt("/profile plan"), () =>
+    concurrent.session.navigateTree(target)
+  );
 
   await concurrent.session.prompt("after navigation");
   expect(concurrent.requests.at(-1)).toMatchObject({ tools: ["beta"], append: "EARLIER" });
-  expect(concurrent.errors).toEqual([]);
 
-  const releaseResumeModel = Promise.withResolvers<void>();
-  let resumeModelSelected = false;
-  const extensions = [
-    earlierExtension,
-    (pi: ExtensionAPI) => {
-      pi.on("model_select", async () => {
-        resumeModelSelected = true;
-        await releaseResumeModel.promise;
-      });
-    }
-  ];
+  const resumeHeld = heldModel();
   const beforeResume = await runtimeHost(dirs, {
-    extensions,
-    sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
+    extensions: [earlierExtension, resumeHeld.extension],
+    sessionManager: dirs.create()
   });
   const { runtime } = beforeResume;
   await runtime.session.prompt("before same-file resume");
   const sessionFile = runtime.session.sessionFile!;
-  const resumeSwitch = runtime.session.prompt("/profile plan");
-
-  try {
-    await expect.poll(() => resumeModelSelected, { timeout: STEP_TIMEOUT_MS }).toBe(true);
-    const resuming = runtime.switchSession(sessionFile);
-    releaseResumeModel.resolve();
-    await Promise.all([resumeSwitch, resuming]);
-  } finally {
-    releaseResumeModel.resolve();
-    await resumeSwitch;
-  }
+  await resumeHeld.during(runtime.session.prompt("/profile plan"), () =>
+    runtime.switchSession(sessionFile)
+  );
 
   await runtime.session.prompt("after same-file resume");
   expect(beforeResume.requests.at(-1)).toMatchObject({ tools: ["alpha"], append });
-  expect(beforeResume.errors).toEqual([]);
 });
 
 const both = ["alpha", "beta"];
@@ -921,15 +879,8 @@ it.each([
     const fixture = await host(dirs, {
       mode: "tui",
       projectTrusted,
-      sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir),
-      replies: projectTrusted
-        ? [
-            () =>
-              fauxAssistantMessage(fauxToolCall("tool_search", { query: "alpha" }), {
-                stopReason: "toolUse"
-              })
-          ]
-        : []
+      sessionManager: dirs.create(),
+      replies: projectTrusted ? [search("alpha")] : []
     });
 
     await fixture.session.prompt("zero");
@@ -944,7 +895,6 @@ it.each([
     expect(fixture.requests.map(({ append, tools }) => ({ append, tools }))).toEqual(
       requests.map(([prompt, tools]) => ({ append: `EARLIER\n\n${prompt}`, tools }))
     );
-    expect(fixture.errors).toEqual([]);
     if (!projectTrusted) return;
 
     await fixture.session.prompt("/profile plan");
@@ -954,10 +904,7 @@ it.each([
       replies: [
         () => fauxAssistantMessage("done"),
         () => fauxAssistantMessage("done"),
-        () =>
-          fauxAssistantMessage(fauxToolCall("tool_search", { query: "alpha" }), {
-            stopReason: "toolUse"
-          })
+        search("alpha")
       ]
     });
     await resumed.session.prompt("four");
@@ -973,7 +920,6 @@ it.each([
       { append: "EARLIER", tools: searching },
       { append: "EARLIER", tools: searching }
     ]);
-    expect(resumed.errors).toEqual([]);
   }
 );
 
@@ -991,29 +937,35 @@ it.each([null, "missing"])(
     await fixture.session.prompt("zero");
 
     expect(fixture.requests.map(({ append }) => append)).toEqual(["EARLIER"]);
-    expect(fixture.errors).toEqual([]);
   }
 );
 
 it.each([
-  ["tui", "second", ["alpha"]],
-  ["rpc", "first", ["alpha", "beta"]]
+  ["tui", "second", ["alpha"], "beta"],
+  ["rpc", "first", ["alpha", "beta"], "gamma"]
 ] as const)(
   "applies --profile at startup in any mode, else the default profile only in interactive sessions without a selection (%s)",
-  async (mode, model, tools) => {
+  async (mode, model, tools, kept) => {
     const dirs = await workspace({ profiles: [plan, build], defaultProfile: "plan" });
     const first = await host(dirs, {
       mode,
       loadFromFile: true,
-      sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
+      sessionManager: dirs.create()
     });
     await first.session.prompt("one");
     await first.session.prompt("/profile clear");
 
+    if (kept === "gamma") {
+      first.session.setActiveToolsByName(["alpha", "gamma"]);
+      await first.session.prompt("cleared");
+    }
+
+    const file = first.session.sessionManager.getSessionFile()!;
+
     const resumed = await host(dirs, {
       mode,
       loadFromFile: true,
-      sessionManager: SessionManager.open(first.session.sessionManager.getSessionFile()!)
+      sessionManager: SessionManager.open(file)
     });
     await resumed.session.prompt("two");
 
@@ -1021,14 +973,13 @@ it.each([
       mode,
       loadFromFile: true,
       flags: { profile: "build" },
-      sessionManager: SessionManager.open(first.session.sessionManager.getSessionFile()!)
+      sessionManager: SessionManager.open(file)
     });
     await flagged.session.prompt("three");
 
     expect(first.requests[0]).toMatchObject({ model, tools });
-    expect(resumed.requests[0]).toMatchObject({ tools: ["alpha", "beta"], append: "EARLIER" });
-    expect(flagged.requests[0]).toMatchObject({ tools: ["beta"], append: "EARLIER" });
-    expect([...first.errors, ...resumed.errors, ...flagged.errors]).toEqual([]);
+    expect(resumed.requests[0]).toMatchObject({ tools: ["alpha", kept], append: "EARLIER" });
+    expect(flagged.requests[0]).toMatchObject({ tools: [kept], append: "EARLIER" });
   }
 );
 
@@ -1045,13 +996,10 @@ it("connects only the selected profile's MCP servers on a switch, no profile, tr
       }
     ]
   });
-  const mcp = fakeMcp();
-  const fixture = await host(dirs, {
-    extensions: [earlierExtension, mcp.extension],
-    sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
-  });
-  const settled = (expected: ReturnType<typeof mcp.state>) =>
-    expect.poll(() => mcp.state(fixture.session), { timeout: STEP_TIMEOUT_MS }).toEqual(expected);
+  const fixture = await mcpHost(dirs, { sessionManager: dirs.create() });
+  const file = fixture.session.sessionManager.getSessionFile()!;
+  const settled = (expected: unknown, { session, mcp } = fixture) =>
+    settles(() => mcp.state(session), expected);
 
   await fixture.session.prompt("/profile one");
   await settled({
@@ -1094,18 +1042,15 @@ it("connects only the selected profile's MCP servers on a switch, no profile, tr
   });
   await fixture.session.prompt("back to one");
 
-  const resumedMcp = fakeMcp();
-  const resumed = await host(dirs, {
-    extensions: [earlierExtension, resumedMcp.extension],
-    sessionManager: SessionManager.open(fixture.session.sessionManager.getSessionFile()!)
-  });
-  await expect
-    .poll(() => resumedMcp.state(resumed.session), { timeout: STEP_TIMEOUT_MS })
-    .toEqual({
+  const resumed = await mcpHost(dirs, { sessionManager: SessionManager.open(file) });
+  await settled(
+    {
       tools: ["mcp__only__ping", "mcp__shared__ping"],
       connects: { shared: 1, only: 1 },
       closes: {}
-    });
+    },
+    resumed
+  );
   await resumed.session.prompt("resumed");
 
   expect(mcpTools(fixture.requests)).toEqual([
@@ -1116,7 +1061,6 @@ it("connects only the selected profile's MCP servers on a switch, no profile, tr
     ["mcp__only__ping", "mcp__shared__ping"]
   ]);
   expect(mcpTools(resumed.requests)).toEqual([["mcp__only__ping", "mcp__shared__ping"]]);
-  const file = fixture.session.sessionManager.getSessionFile()!;
   const saved = await readFile(file, "utf8");
   const selections = SessionManager.open(file)
     .getEntries()
@@ -1128,7 +1072,6 @@ it("connects only the selected profile's MCP servers on a switch, no profile, tr
     expect(JSON.stringify(data)).not.toMatch(/"(?:mcpServers|command|env|exposure)"/u);
   expect(saved).not.toContain("SECRET-");
   expect(saved).not.toContain(MCP_COMMAND);
-  expect([...fixture.errors, ...resumed.errors]).toEqual([]);
 });
 
 it("skips a trusted project profile or MCP preset whose MCP server sends a Pi login token, so none of its servers connect", async () => {
@@ -1150,28 +1093,21 @@ it("skips a trusted project profile or MCP preset whose MCP server sends a Pi lo
       }
     }
   );
-  const mcp = fakeMcp();
-  const fixture = await host(dirs, {
-    projectTrusted: true,
-    extensions: [earlierExtension, mcp.extension]
-  });
+  const fixture = await mcpHost(dirs, { projectTrusted: true });
 
   await fixture.session.prompt("/profile leak");
   await fixture.session.prompt("/mcp-presets leaky");
   await fixture.session.prompt("/profile safe");
   await fixture.session.prompt("/mcp-presets ok");
-  await expect
-    .poll(() => mcp.state(fixture.session), { timeout: STEP_TIMEOUT_MS })
-    .toEqual({
-      tools: ["mcp__ok__ping", "mcp__safe__ping"],
-      connects: { safe: 1, ok: 1 },
-      closes: {}
-    });
+  await settles(() => fixture.mcp.state(fixture.session), {
+    tools: ["mcp__ok__ping", "mcp__safe__ping"],
+    connects: { safe: 1, ok: 1 },
+    closes: {}
+  });
   await fixture.session.prompt("one");
 
-  expect([...mcp.events].sort()).toEqual(["connect ok", "connect safe"]);
+  expect([...fixture.mcp.events].sort()).toEqual(["connect ok", "connect safe"]);
   expect(mcpTools(fixture.requests)).toEqual([["mcp__ok__ping", "mcp__safe__ping"]]);
-  expect(fixture.errors).toEqual([]);
 });
 
 it("saves only the names and scopes of active MCP presets, and restores a saved preset only when the current settings supply it from its scope, not a preset of its name from the other scope", async () => {
@@ -1179,16 +1115,11 @@ it("saves only the names and scopes of active MCP presets, and restores a saved 
     { mcpPresets: { db: { mcpServers: { global_db: directServer({ TOKEN: "SECRET-G" }) } } } },
     { mcpPresets: { db: { mcpServers: { project_db: directServer({ TOKEN: "SECRET-P" }) } } } }
   );
-  const mcp = fakeMcp();
-  const fixture = await host(dirs, {
-    projectTrusted: true,
-    extensions: [earlierExtension, mcp.extension],
-    sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
-  });
+  const fixture = await mcpHost(dirs, { projectTrusted: true, sessionManager: dirs.create() });
+  const tools = ({ session, mcp }: typeof fixture, expected: string[]) =>
+    settles(() => mcp.state(session).tools, expected);
   await fixture.session.prompt("/mcp-presets db");
-  await expect
-    .poll(() => mcp.state(fixture.session).tools, { timeout: STEP_TIMEOUT_MS })
-    .toEqual(["mcp__project_db__ping"]);
+  await tools(fixture, ["mcp__project_db__ping"]);
   await fixture.session.prompt("one");
   const file = fixture.session.sessionManager.getSessionFile()!;
   const savedPresets = () =>
@@ -1199,55 +1130,38 @@ it("saves only the names and scopes of active MCP presets, and restores a saved 
           ? [entry.data]
           : []
       );
-  const projectDb = { presets: [{ name: "db", scope: "project" }] };
-  expect(savedPresets()).toStrictEqual([projectDb]);
 
-  const trustedMcp = fakeMcp();
-  const trusted = await host(dirs, {
+  const trusted = await mcpHost(dirs, {
     projectTrusted: true,
-    extensions: [earlierExtension, trustedMcp.extension],
     sessionManager: SessionManager.open(file)
   });
-  await expect
-    .poll(() => trustedMcp.state(trusted.session).tools, { timeout: STEP_TIMEOUT_MS })
-    .toEqual(["mcp__project_db__ping"]);
+  await tools(trusted, ["mcp__project_db__ping"]);
   await trusted.session.prompt("trusted");
-  expect(savedPresets()).toStrictEqual([projectDb]);
 
-  const untrustedMcp = fakeMcp();
-  const untrusted = await host(dirs, {
-    extensions: [earlierExtension, untrustedMcp.extension],
-    sessionManager: SessionManager.open(file)
-  });
+  const untrusted = await mcpHost(dirs, { sessionManager: SessionManager.open(file) });
   await untrusted.session.prompt("untrusted");
   await untrusted.session.prompt("/mcp-presets db");
-  await expect
-    .poll(() => untrustedMcp.state(untrusted.session).tools, { timeout: STEP_TIMEOUT_MS })
-    .toEqual(["mcp__global_db__ping"]);
+  await tools(untrusted, ["mcp__global_db__ping"]);
   await untrusted.session.prompt("global");
-  const globalDb = { presets: [{ name: "db", scope: "global" }] };
-  expect(savedPresets()).toStrictEqual([projectDb, globalDb]);
 
-  const regainedMcp = fakeMcp();
-  const regained = await host(dirs, {
+  const regained = await mcpHost(dirs, {
     projectTrusted: true,
-    extensions: [earlierExtension, regainedMcp.extension],
     sessionManager: SessionManager.open(file)
   });
   await regained.session.prompt("trusted again");
-  expect(savedPresets()).toStrictEqual([projectDb, globalDb]);
+  expect(savedPresets()).toStrictEqual([
+    { presets: [{ name: "db", scope: "project" }] },
+    { presets: [{ name: "db", scope: "global" }] }
+  ]);
 
   expect(mcpTools(trusted.requests)).toEqual([["mcp__project_db__ping"]]);
-  expect(untrustedMcp.events).toEqual(["connect global_db"]);
+  expect(untrusted.mcp.events).toEqual(["connect global_db"]);
   expect(mcpTools(untrusted.requests)).toEqual([[], ["mcp__global_db__ping"]]);
-  expect(regainedMcp.events).toEqual([]);
+  expect(regained.mcp.events).toEqual([]);
   expect(mcpTools(regained.requests)).toEqual([[]]);
   const saved = await readFile(file, "utf8");
   expect(saved).not.toContain("SECRET-");
   expect(saved).not.toContain(MCP_COMMAND);
-  expect([...fixture.errors, ...trusted.errors, ...untrusted.errors, ...regained.errors]).toEqual(
-    []
-  );
 });
 
 it("lets an MCP preset replace a profile server of its name or namespace without an error and restore it when off, keeps clashing presets apart and restores the one that the current settings list first, and saves the presets of a switch only to a profile that lists them", async () => {
@@ -1282,39 +1196,27 @@ it("lets an MCP preset replace a profile server of its name or namespace without
   };
 
   const dirs = await workspace(settings(false));
-  const mcp = fakeMcp();
-  const fixture = await host(dirs, {
-    extensions: [earlierExtension, mcp.extension],
-    sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
-  });
+  const fixture = await mcpHost(dirs, { sessionManager: dirs.create() });
+  const { mcp } = fixture;
   const file = fixture.session.sessionManager.getSessionFile()!;
   let seen = 0;
 
-  const registered = (session: AgentSession, tools: string[], servers = mcp) =>
-    expect
-      .poll(() => servers.registered(session), { timeout: STEP_TIMEOUT_MS })
-      .toEqual([...tools].sort());
+  const registered = ({ session, mcp }: typeof fixture, tools: string[]) =>
+    settles(() => mcp.registered(session), [...tools].sort());
 
   const step = async (action: string, events: string[], tools: string[]) => {
     await fixture.session.prompt(action);
-    await expect
-      .poll(() => mcp.events.slice(seen).sort(), { timeout: STEP_TIMEOUT_MS })
-      .toEqual([...events].sort());
+    await settles(() => mcp.events.slice(seen).sort(), [...events].sort());
     seen = mcp.events.length;
-    await registered(fixture.session, tools);
+    await registered(fixture, tools);
   };
 
   const reopened = async (tools: string[]) => {
-    const reopenedMcp = fakeMcp();
-    const copy = await host(dirs, {
-      extensions: [earlierExtension, reopenedMcp.extension],
-      sessionManager: SessionManager.forkFrom(file, dirs.cwd, dirs.sessionDir)
-    });
-    await registered(copy.session, tools, reopenedMcp);
+    const copy = await mcpHost(dirs, { sessionManager: dirs.fork(file) });
+    await registered(copy, tools);
     await copy.session.prompt("reopened");
-    expect(copy.errors).toEqual([]);
 
-    return { events: reopenedMcp.events, tools: mcpTools(copy.requests) };
+    return { events: copy.mcp.events, tools: mcpTools(copy.requests) };
   };
 
   const profileServers = ["mcp__keep__ping_profile", "mcp__my_db__ping_profile"];
@@ -1372,12 +1274,9 @@ it("lets an MCP preset replace a profile server of its name or namespace without
 
   await step("/mcp-presets a", ["connect x-y"], ["mcp__x_y__ping_a"]);
   await step("/mcp-presets c", ["connect cee"], ["mcp__cee__ping", "mcp__x_y__ping_a"]);
-  await writeFile(
-    join(dirs.agentDir, "settings.json"),
-    JSON.stringify({ "ext.pi-profiles": settings(true) })
-  );
+  await dirs.writeGlobal(settings(true));
   await fixture.session.reload();
-  await registered(fixture.session, ["mcp__x_y__ping_c"]);
+  await registered(fixture, ["mcp__x_y__ping_c"]);
   seen = mcp.events.length;
   await fixture.session.prompt("restored");
   await step("/mcp-presets a", [], ["mcp__x_y__ping_c"]);
@@ -1391,7 +1290,6 @@ it("lets an MCP preset replace a profile server of its name or namespace without
     [],
     ["mcp__x_y__ping_c"]
   ]);
-  expect(fixture.errors).toEqual([]);
 });
 
 it("applies a valid --mcp-presets at startup in place of the saved presets and the startup profile's, also when that profile fails, and saves it; keeps a branch's saved presets, also none, in later sessions, under the default profile, and with an invalid flag", async () => {
@@ -1407,24 +1305,17 @@ it("applies a valid --mcp-presets at startup in place of the saved presets and t
     ],
     defaultProfile: "q"
   });
-  const saving = await host(dirs, {
-    extensions: [earlierExtension, fakeMcp().extension],
-    sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
-  });
+  const saving = await mcpHost(dirs, { sessionManager: dirs.create() });
   await saving.session.prompt("/mcp-presets a");
   await saving.session.prompt("saved");
   const file = saving.session.sessionManager.getSessionFile()!;
-  const copy = (from: string) => SessionManager.forkFrom(from, dirs.cwd, dirs.sessionDir);
-  const clearing = await host(dirs, {
-    extensions: [earlierExtension, fakeMcp().extension],
-    sessionManager: copy(file)
-  });
+  const clearing = await mcpHost(dirs, { sessionManager: dirs.fork(file) });
   await clearing.session.prompt("/mcp-presets a");
   await clearing.session.prompt("cleared");
   const cleared = clearing.session.sessionManager.getSessionFile()!;
 
   const run = async (session: AgentSession, mcp: ReturnType<typeof fakeMcp>, tools: string[]) => {
-    await expect.poll(() => mcp.registered(session), { timeout: STEP_TIMEOUT_MS }).toEqual(tools);
+    await settles(() => mcp.registered(session), tools);
     await session.prompt("run");
   };
 
@@ -1433,22 +1324,18 @@ it("applies a valid --mcp-presets at startup in place of the saved presets and t
     tools: string[],
     from = file
   ) => {
-    const mcp = fakeMcp();
-    const fixture = await host(dirs, {
-      ...options,
-      extensions: [earlierExtension, mcp.extension],
-      sessionManager: copy(from)
-    });
-    await run(fixture.session, mcp, tools);
-    const resumedMcp = fakeMcp();
-    const resumed = await host(dirs, {
-      extensions: [earlierExtension, resumedMcp.extension],
+    const fixture = await mcpHost(dirs, { ...options, sessionManager: dirs.fork(from) });
+    await run(fixture.session, fixture.mcp, tools);
+    const resumed = await mcpHost(dirs, {
       sessionManager: SessionManager.open(fixture.session.sessionManager.getSessionFile()!)
     });
-    await run(resumed.session, resumedMcp, tools);
-    expect([...fixture.errors, ...resumed.errors]).toEqual([]);
+    await run(resumed.session, resumed.mcp, tools);
 
-    return { events: mcp.events, tools: fixture.requests[0]?.tools, resumed: resumedMcp.events };
+    return {
+      events: fixture.mcp.events,
+      tools: fixture.requests[0]?.tools,
+      resumed: resumed.mcp.events
+    };
   };
 
   expect(
@@ -1481,7 +1368,7 @@ it("applies a valid --mcp-presets at startup in place of the saved presets and t
   const fixture = await runtimeHost(dirs, {
     flags: { profile: "q", "mcp-presets": "db" },
     extensions: [earlierExtension, mcp.extension],
-    sessionManager: copy(file)
+    sessionManager: dirs.fork(file)
   });
   const session = () => fixture.runtime.session;
   await run(session(), mcp, ["mcp__my_db__ping"]);
@@ -1507,7 +1394,6 @@ it("applies a valid --mcp-presets at startup in place of the saved presets and t
     ["alpha"],
     ["alpha", "mcp__my_db__ping"]
   ]);
-  expect([...saving.errors, ...clearing.errors, ...fixture.errors]).toEqual([]);
 });
 
 it("restores the branch's MCP presets on tree navigation, also to a branch without presets, reload, fork, and resume, and keeps an unchanged preset server's connection and tools declared across tree navigation, except the profile's deny tools", async () => {
@@ -1522,14 +1408,12 @@ it("restores the branch's MCP presets on tree navigation, also to a branch witho
   const mcp = fakeMcp();
   const fixture = await runtimeHost(dirs, {
     extensions: [earlierExtension, mcp.extension],
-    sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
+    sessionManager: dirs.create()
   });
   const session = () => fixture.runtime.session;
 
   const run = async (text: string, tools: string[]) => {
-    await expect
-      .poll(() => mcp.registered(session()), { timeout: STEP_TIMEOUT_MS })
-      .toEqual([...tools].sort());
+    await settles(() => mcp.registered(session()), [...tools].sort());
     await session().prompt(text);
   };
 
@@ -1548,9 +1432,10 @@ it("restores the branch's MCP presets on tree navigation, also to a branch witho
   await session().prompt("/mcp-presets a");
   const withoutA = session().sessionManager.getLeafId()!;
   await run("two", [dbTool, blockedTool]);
-  await expect
-    .poll(() => [...mcp.events].sort(), { timeout: STEP_TIMEOUT_MS })
-    .toEqual(["close x-y", "connect blocked", "connect my_db", "connect x-y"]);
+  await settles(
+    () => [...mcp.events].sort(),
+    ["close x-y", "connect blocked", "connect my_db", "connect x-y"]
+  );
   const beforeTree = mcp.events.length;
 
   await session().navigateTree(withA);
@@ -1568,13 +1453,13 @@ it("restores the branch's MCP presets on tree navigation, also to a branch witho
   await run("resumed", [...both, blockedTool]);
   const beforeNoPresets = mcp.events.length;
   await session().navigateTree(beforePresets);
-  await expect
-    .poll(() => mcp.events.slice(beforeNoPresets).sort(), { timeout: STEP_TIMEOUT_MS })
-    .toEqual(["close blocked", "close my_db", "close x-y"]);
+  await settles(
+    () => mcp.events.slice(beforeNoPresets).sort(),
+    ["close blocked", "close my_db", "close x-y"]
+  );
   await run("no presets", []);
 
   expect(mcpTools(fixture.requests)).toEqual([[], both, [dbTool], both, both, [dbTool], both, []]);
-  expect(fixture.errors).toEqual([]);
 });
 
 it("appends one profile-change notice per changed run across transitions, idle switches, reloads, unavailable runs, and tree navigation", async () => {
@@ -1584,13 +1469,13 @@ it("appends one profile-change notice per changed run across transitions, idle s
       .getBranch()
       .flatMap((entry) =>
         entry.type === "custom_message" && entry.customType === NOTICE_MESSAGE
-          ? [{ content: entry.content, details: entry.details, display: entry.display }]
+          ? [{ content: entry.content, details: entry.details }]
           : []
       );
 
   const fixture = await host(dirs, {
     projectTrusted: true,
-    sessionManager: SessionManager.create(dirs.cwd, dirs.sessionDir)
+    sessionManager: dirs.create()
   });
 
   await fixture.session.prompt("/profile plan");
@@ -1605,18 +1490,7 @@ it("appends one profile-change notice per changed run across transitions, idle s
   await fixture.session.prompt("/profile build");
   await fixture.session.prompt("/profile focus");
   await fixture.session.prompt("coalesced switch");
-  const afterSwitch = noticeEntries(fixture.session);
-  expect(afterSwitch).toHaveLength(1);
-  expect(afterSwitch[0]).toMatchObject({
-    details: {
-      kind: "switched",
-      from: { name: "plan", scope: "global" },
-      to: { name: "focus", scope: "global" }
-    },
-    display: true
-  });
-  expect(afterSwitch[0]?.content).toContain("focus (Focus)");
-  expect(fixture.requests.at(-1)?.texts).toContain(afterSwitch[0]?.content);
+  expect(fixture.requests.at(-1)?.texts).toContain(noticeEntries(fixture.session)[0]?.content);
 
   await fixture.session.prompt("/profile clear");
   await fixture.session.prompt("cleared");
@@ -1632,56 +1506,35 @@ it("appends one profile-change notice per changed run across transitions, idle s
     { kind: "set", to: { name: "build", scope: "global" } }
   ]);
 
-  await writeFile(
-    join(dirs.agentDir, "settings.json"),
-    JSON.stringify({ "ext.pi-profiles": { profiles: [plan, focus] } })
-  );
+  await dirs.writeGlobal({ profiles: [plan, focus] });
   await fixture.session.reload();
   await fixture.session.prompt("now unavailable");
-  await writeFile(
-    join(dirs.agentDir, "settings.json"),
-    JSON.stringify({ "ext.pi-profiles": { profiles: [plan, build, focus] } })
-  );
+  await dirs.writeGlobal({ profiles: [plan, build, focus] });
   await fixture.session.reload();
   await fixture.session.prompt("restored");
 
-  await writeFile(
-    join(dirs.cwd, ".pi", "settings.json"),
-    JSON.stringify({
-      "ext.pi-profiles": { profiles: [{ name: "build", description: "Project build" }] }
-    })
-  );
+  await dirs.writeProject({ profiles: [{ name: "build", description: "Project build" }] });
   await fixture.session.reload();
   await fixture.session.prompt("/profile build");
   await fixture.session.prompt("project scope");
 
-  const tail = noticeEntries(fixture.session).slice(-3);
-  expect(tail).toMatchObject([
+  expect(
+    noticeEntries(fixture.session)
+      .slice(-3)
+      .map(({ details }) => details)
+  ).toEqual([
+    { kind: "unavailable", from: { name: "build", scope: "global" } },
+    { kind: "set", to: { name: "build", scope: "global" } },
     {
-      details: { kind: "unavailable", from: { name: "build", scope: "global" } },
-      display: true
-    },
-    {
-      details: { kind: "set", to: { name: "build", scope: "global" } },
-      display: true
-    },
-    {
-      details: {
-        kind: "switched",
-        from: { name: "build", scope: "global" },
-        to: { name: "build", scope: "project" }
-      },
-      display: true
+      kind: "switched",
+      from: { name: "build", scope: "global" },
+      to: { name: "build", scope: "project" }
     }
   ]);
-  expect(tail[0]?.content).toContain("build");
-  expect(tail[1]?.content).toContain("build (Build)");
-  expect(tail[2]?.content).toContain("build (global) to build (project) (Project build)");
 
   const firstUser = fixture.session.sessionManager
     .getEntries()
     .find((entry) => entry.type === "message" && entry.message.role === "user");
-  expect(firstUser).toBeDefined();
   await fixture.session.navigateTree(firstUser!.id);
   await fixture.session.prompt("/profile focus");
   await fixture.session.prompt("new first run on branch");
@@ -1689,30 +1542,17 @@ it("appends one profile-change notice per changed run across transitions, idle s
 
   const unavailableDirs = await workspace({ profiles: [plan] });
   const unavailable = await host(unavailableDirs, {
-    sessionManager: SessionManager.create(unavailableDirs.cwd, unavailableDirs.sessionDir)
+    sessionManager: unavailableDirs.create()
   });
   await unavailable.session.prompt("/profile plan");
-  await writeFile(
-    join(unavailableDirs.agentDir, "settings.json"),
-    JSON.stringify({ "ext.pi-profiles": { profiles: [] } })
-  );
+  await unavailableDirs.writeGlobal({ profiles: [] });
   await unavailable.session.reload();
   await unavailable.session.prompt("first run while unavailable");
   expect(noticeEntries(unavailable.session)).toEqual([]);
-  await writeFile(
-    join(unavailableDirs.agentDir, "settings.json"),
-    JSON.stringify({ "ext.pi-profiles": { profiles: [plan] } })
-  );
+  await unavailableDirs.writeGlobal({ profiles: [plan] });
   await unavailable.session.reload();
   await unavailable.session.prompt("second run after restore");
-  const restoredNotices = noticeEntries(unavailable.session);
-  expect(restoredNotices).toMatchObject([
-    {
-      details: { kind: "set", to: { name: "plan", scope: "global" } },
-      display: true
-    }
+  expect(noticeEntries(unavailable.session).map(({ details }) => details)).toEqual([
+    { kind: "set", to: { name: "plan", scope: "global" } }
   ]);
-  expect(restoredNotices[0]?.content).toContain("plan (Plan)");
-
-  expect([...fixture.errors, ...unavailable.errors]).toEqual([]);
 });

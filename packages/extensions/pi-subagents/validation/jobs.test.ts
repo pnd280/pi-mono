@@ -1,23 +1,19 @@
-import { execFile } from "node:child_process";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 
 import { contentText } from "@earendil-works/pi-ai";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { hasErrorCode } from "@pi-mono/utils/errors";
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 
 import type { RpcRecord } from "../src/child/rpc-records.ts";
 import { JOB_END_ENTRY, JOB_RESULT_MESSAGE, TASKS_MESSAGE } from "../src/constants.ts";
 import { detailsSchema, jobDetailsSchema } from "../src/details.ts";
-import { release, replies, withFixture } from "./fixture.ts";
-import { killFixtureProcesses, remainingProcesses } from "./processes.ts";
+import { isJobEnd, isMessage, release, replies, withFixture, withPrint } from "./fixture.ts";
+import { groupAlive } from "./processes.ts";
 import type { Supervisor } from "./supervisor.ts";
-import { createFixtureWorkspace, fixtureLaunch } from "./workspace.ts";
 
 const JOBS = { "ext.pi-subagents": { jobs: true } };
 
@@ -41,41 +37,17 @@ async function jobList(host: Supervisor) {
     .parse(JSON.parse((await host.command("jobs")).message)).jobs;
 }
 
-async function toolResults(host: Supervisor, tool: "job" | "job_abort") {
-  return (await host.entries()).flatMap((entry) =>
-    entry.type === "message" &&
-    entry.message.role === "toolResult" &&
-    entry.message.toolName === tool
-      ? [entry.message]
-      : []
-  );
-}
-
 async function startedJob(host: Supervisor) {
-  return jobDetailsSchema.parse((await toolResults(host, "job")).at(-1)?.details);
+  return jobDetailsSchema.parse((await host.results("job")).at(-1)?.details);
 }
 
-function isJobResult(record: RpcRecord): boolean {
-  return (
-    record.type === "message_end" &&
-    record.message.role === "custom" &&
-    record.message.customType === JOB_RESULT_MESSAGE
-  );
-}
+const isJobResult = isMessage(JOB_RESULT_MESSAGE);
 
 function isToolResult(tool: string): (record: RpcRecord) => boolean {
   return (record) =>
     record.type === "message_end" &&
     record.message.role === "toolResult" &&
     record.message.toolName === tool;
-}
-
-function isJobEnd(record: RpcRecord): boolean {
-  return (
-    record.type === "entry_appended" &&
-    record.entry.type === "custom" &&
-    record.entry.customType === JOB_END_ENTRY
-  );
 }
 
 async function settledAfterJobResult(host: Supervisor, after: number) {
@@ -86,26 +58,15 @@ async function settledAfterJobResult(host: Supervisor, after: number) {
 }
 
 async function jobGroup(directory: string): Promise<number> {
-  for (let index = 0; index < STEP_TIMEOUT_MS / 25; index++) {
-    const text = (
-      await readFile(join(directory, "work", "job-group"), "utf8").catch(() => "")
-    ).trim();
-    if (text) return Number(text);
-    await setTimeout(25);
-  }
+  return vi.waitFor(
+    async () => {
+      const text = (await readFile(join(directory, "work", "job-group"), "utf8")).trim();
+      if (!text) throw new Error("The job did not start");
 
-  throw new Error("The job did not start");
-}
-
-function groupAlive(group: number): boolean {
-  try {
-    process.kill(-group, 0);
-
-    return true;
-  } catch (error) {
-    if (hasErrorCode(error, "ESRCH")) return false;
-    throw error;
-  }
+      return Number(text);
+    },
+    { timeout: STEP_TIMEOUT_MS, interval: 25 }
+  );
 }
 
 async function groupGone(group: number): Promise<boolean> {
@@ -137,19 +98,14 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
       expect(contentText(results[0]?.content ?? "")).toContain("Fixture job output");
 
       await host.request({ type: "compact" });
-      const reminder = (await host.entries())
-        .filter((entry) => entry.type === "custom_message" && entry.customType === TASKS_MESSAGE)
-        .at(-1);
-      const element = (
-        reminder?.type === "custom_message" ? contentText(reminder.content) : ""
-      ).match(new RegExp(`<job [^>]*id="${job.job_id}"[^>]*>`))?.[0];
+      const reminder = (await host.messages(TASKS_MESSAGE)).at(-1);
+      const element = contentText(reminder?.content ?? "").match(
+        new RegExp(`<job [^>]*id="${job.job_id}"[^>]*>`)
+      )?.[0];
       expect(element).toContain('state="inactive"');
       expect(element).toContain('outcome="completed"');
       await host.prompt("report-context");
-      const text = await host.request({ type: "get_last_assistant_text" });
-      expect(text.command === "get_last_assistant_text" ? text.data.text : "").toContain(
-        job.job_id
-      );
+      expect(await host.lastText()).toContain(job.job_id);
     });
   });
 
@@ -232,7 +188,7 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
       expect(groupAlive(group)).toBe(true);
 
       await host.prompt(`job-abort-id ${job.job_id}`);
-      const aborted = (await toolResults(host, "job_abort")).at(-1);
+      const aborted = (await host.results("job_abort")).at(-1);
       expect(aborted?.isError).toBe(false);
       expect(jobDetailsSchema.parse(aborted?.details)).toMatchObject({
         job_id: job.job_id,
@@ -244,17 +200,17 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
       expect(await host.jobResults()).toEqual([]);
 
       await host.prompt(`job-abort-id ${job.job_id}`);
-      expect(contentText((await toolResults(host, "job_abort")).at(-1)?.content ?? "")).toContain(
+      expect(contentText((await host.results("job_abort")).at(-1)?.content ?? "")).toContain(
         "Job is inactive"
       );
       await host.prompt("job-abort-id 00000000-0000-0000-0000-000000000000");
-      expect(contentText((await toolResults(host, "job_abort")).at(-1)?.content ?? "")).toContain(
+      expect(contentText((await host.results("job_abort")).at(-1)?.content ?? "")).toContain(
         "Unknown job"
       );
     });
   });
 
-  test("J2: tree, fork, switch, reload, and graceful exit each stop the job's process group without a result", async () => {
+  test("J2: tree, fork, switch, and reload each stop the job's process group without a result", async () => {
     await withJobs(async (directory, start) => {
       const host = await start();
       await host.prompt("reply");
@@ -263,7 +219,7 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
       await host.prompt("reply");
       const anchor = (await host.entries()).at(-1)!.id;
 
-      for (const action of ["tree", "fork", "switch", "reload", "graceful exit"]) {
+      for (const action of ["tree", "fork", "switch", "reload"]) {
         await rm(join(directory, "work", "job-group"), { force: true });
         await host.prompt("job-group");
         const group = await jobGroup(directory);
@@ -274,9 +230,7 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
           await host.request({ type: "prompt", message: `/fixture-parent-fork ${anchor}` });
         else if (action === "switch")
           await host.request({ type: "switch_session", sessionPath: saved });
-        else if (action === "reload")
-          await host.request({ type: "prompt", message: "/fixture-reload" });
-        else expect(await host.stop()).toMatchObject({ code: 0, signal: null });
+        else await host.request({ type: "prompt", message: "/fixture-reload" });
 
         expect(await groupGone(group), action).toBe(true);
         expect(host.records.some(isJobResult), action).toBe(false);
@@ -299,56 +253,34 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
   test.for(["print", "json"] as const)(
     "J2: %s mode stops the job's process group at exit",
     async (mode) => {
-      const directory = await createFixtureWorkspace({ settings: JOBS });
+      const args = () => [...(mode === "json" ? ["--mode", "json"] : []), "job-group-hold"];
 
-      try {
-        const launch = await fixtureLaunch(directory);
-        const child = promisify(execFile)(
-          launch.command,
-          [
-            ...launch.args,
-            "--print",
-            ...(mode === "json" ? ["--mode", "json"] : []),
-            "job-group-hold"
-          ],
-          { ...launch.options, timeout: STEP_TIMEOUT_MS }
-        );
-        child.child.stdin?.end();
-        const group = await jobGroup(directory);
-        await release(directory, "run-release");
-        const { stdout } = await child;
-        expect(stdout).toContain("Background job started");
-        expect(await groupGone(group)).toBe(true);
-        expect(await remainingProcesses(directory)).toEqual([]);
-      } finally {
-        await killFixtureProcesses(directory);
-        await rm(directory, { recursive: true, force: true });
-      }
+      await withPrint(
+        args,
+        async (run, directory) => {
+          const group = await jobGroup(directory);
+          await release(directory, "run-release");
+          expect((await run).stdout).toContain("Background job started");
+          expect(await groupGone(group)).toBe(true);
+        },
+        { settings: JOBS }
+      );
     }
   );
 
   test("J6: a print run waits for a job with hold_run, and its result continues the run", async () => {
-    const directory = await createFixtureWorkspace({ settings: JOBS });
-
-    try {
-      const launch = await fixtureLaunch(directory);
-      const child = promisify(execFile)(
-        launch.command,
-        [...launch.args, "--print", "held-job-waited"],
-        { ...launch.options, timeout: STEP_TIMEOUT_MS }
-      );
-      child.child.stdin?.end();
-      const { stdout } = await child;
-      expect(stdout).toContain("background results 1");
-      expect(stdout).toContain("Fixture job output");
-      expect(await remainingProcesses(directory)).toEqual([]);
-    } finally {
-      await killFixtureProcesses(directory);
-      await rm(directory, { recursive: true, force: true });
-    }
+    await withPrint(
+      () => ["held-job-waited"],
+      async (run) => {
+        const { stdout } = await run;
+        expect(stdout).toContain("background results 1");
+        expect(stdout).toContain("Fixture job output");
+      },
+      { settings: JOBS }
+    );
   });
 
-  test("J3: restores jobs on the selected ancestry, and a job without an end entry as cancelled", async () => {
+  test("J2, J3: graceful exit stops a job without a result; restores jobs on the selected ancestry, and a job without an end entry as cancelled", async () => {
     await withJobs(async (directory, start) => {
       const host = await start();
       await host.prompt("reply");
@@ -375,8 +307,10 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
       const second = await startedJob(host);
       const group = await jobGroup(directory);
       const { sessionId } = await host.state();
-      await host.stop();
+      const results = host.records.filter(isJobResult).length;
+      expect(await host.stop()).toMatchObject({ code: 0, signal: null });
       expect(await groupGone(group)).toBe(true);
+      expect(host.records.filter(isJobResult)).toHaveLength(results);
 
       const restarted = await start({ sessionId });
       expect(await jobList(restarted)).toMatchObject([
@@ -435,10 +369,7 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
             record.message.includes("another extension owns bash")
         );
         await host.prompt("report-job-tools");
-        const text = await host.request({ type: "get_last_assistant_text" });
-        expect(text.command === "get_last_assistant_text" ? text.data.text : "").toBe(
-          "job tools: false false"
-        );
+        expect(await host.lastText()).toBe("job tools: false false");
       },
       { extensions: [fileURLToPath(new URL("./foreign-bash.ts", import.meta.url))] }
     );
@@ -449,7 +380,7 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
       async (directory, start) => {
         const host = await start();
         await host.prompt("job-marker");
-        const [result] = await toolResults(host, "job");
+        const [result] = await host.results("job");
         expect(result?.isError).toBe(true);
         expect(contentText(result?.content ?? "")).toBe(
           "Job not started: another extension owns bash"

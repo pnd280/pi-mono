@@ -2,8 +2,6 @@
 
 [pi-subagents adapter](README.md) · [Adapter development](../../../docs/adapters.md)
 
-Adapter maintainers use this contract when they change subagent or job handling. [Subagent cards](../../../docs/tools.md#subagents) describes what users see.
-
 ## Arguments and results
 
 - `subagent_abort` arguments are exactly `{ task_id }`. Successful calls return details with the same structure as `subagent` details and the aborted task's `cancelled` state. The call itself succeeded, so the adapter reports no `cancelled` outcome.
@@ -19,7 +17,7 @@ Task, abort, and job cards use the shared [progress card](../../../docs/renderer
 
 ### Background results
 
-The adapter also renders the `pi-subagents.result` session message through Pi's public message-renderer API. It validates the message details with the same details schema as tool results. Both task and job details schemas come from the pure [`pi-subagents/details`](../../../../pi-subagents/src/details.ts) contract. Valid results use the [card renderer](../../rendering/subagent-result.ts) with the standalone `subagent` card layout, and a fullscreen click emits the same `pi-subagents:open` action. [Background results](../../../docs/tools.md#background-results) describes what users see.
+The adapter also renders the `pi-subagents.result` session message through Pi's public message-renderer API. It validates the message details with the same details schema as tool results. Valid results use the [card renderer](../../rendering/subagent-result.ts) with the standalone `subagent` card layout, and a fullscreen click emits the same `pi-subagents:open` action. [Background results](../../../docs/tools.md#background-results) describes what users see.
 
 Without pi-tool-display, pi-subagents registers no message renderer, so Pi shows its default message box.
 

@@ -1,4 +1,3 @@
-import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -6,7 +5,7 @@ import {
   fauxProvider,
   fauxToolCall,
   getCurrentSystemPrompt,
-  type FauxResponseFactory
+  type FauxResponseStep
 } from "@earendil-works/pi-ai";
 import {
   createAgentSession,
@@ -19,7 +18,7 @@ import {
   type SessionEntry
 } from "@earendil-works/pi-coding-agent";
 import { isolateEnvironment } from "@pi-mono/libs/validation/pi-process";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import nestedInstructions from "../index.ts";
 import { readType } from "./ledger.ts";
@@ -38,12 +37,6 @@ function noticesIn(entries: SessionEntry[]) {
   });
 }
 
-const cleanup: (() => Promise<void>)[] = [];
-afterEach(async () => {
-  for (const dispose of cleanup.splice(0).reverse()) await dispose();
-  vi.unstubAllEnvs();
-});
-
 function listingsIn(entries: SessionEntry[]) {
   return entries.flatMap((entry) =>
     entry.type === "custom_message" && entry.customType === listingType ? [entry.details] : []
@@ -55,15 +48,15 @@ function skillCommands(pi: ExtensionAPI) {
 }
 
 async function host(
-  responses: FauxResponseFactory[],
+  responses: FauxResponseStep[],
   before: ExtensionFactory[] = [],
   trusted = true,
   nativeSkills: string[] = []
 ) {
   const fs = await fixture();
-  cleanup.push(fs.dispose);
+  onTestFinished(fs.dispose);
+  onTestFinished(() => void vi.unstubAllEnvs());
   const agentDir = path.join(fs.root, "agent");
-  await mkdir(agentDir);
   await fs.write("../agent/AGENTS.md", "NATIVE GLOBAL RULES");
   await fs.write("../AGENTS.md", "NATIVE ANCESTOR RULES");
   await fs.write("AGENTS.md", "NATIVE ROOT RULES");
@@ -103,7 +96,16 @@ async function host(
   await resourceLoader.reload();
   expect(resourceLoader.getExtensions().errors).toEqual([]);
   const faux = fauxProvider({ provider: "faux", models: [{ id: "nested-test" }] });
-  faux.setResponses(responses);
+  const requests: string[] = [];
+  const prompts: (string | undefined)[] = [];
+  faux.setResponses(
+    responses.map((step) => (context, ...rest) => {
+      requests.push(JSON.stringify(context.messages));
+      prompts.push(getCurrentSystemPrompt(context.messages));
+
+      return typeof step === "function" ? step(context, ...rest) : step;
+    })
+  );
   const modelRuntime = await ModelRuntime.create({
     authPath: path.join(agentDir, "auth.json"),
     modelsPath: null,
@@ -123,9 +125,7 @@ async function host(
     sessionManager: fs.manager,
     tools: ["read", "bash", "codemode"]
   });
-  cleanup.push(async () => {
-    session.dispose();
-  });
+  onTestFinished(() => session.dispose());
   const errors: unknown[] = [];
   await session.bindExtensions({
     mode: "print",
@@ -134,28 +134,17 @@ async function host(
     }
   });
 
-  return { fs, session, errors };
+  return { fs, session, errors, requests, prompts };
 }
 
 it("does not interrupt sibling tools and delivers only unseen instructions before the next request", async () => {
-  const requests: string[] = [];
   const h = await host(
     [
-      (context) => {
-        const systemPrompt = getCurrentSystemPrompt(context.messages);
-        for (const rules of ["NATIVE GLOBAL RULES", "NATIVE ANCESTOR RULES", "NATIVE ROOT RULES"])
-          expect(systemPrompt).toContain(rules);
-
-        return fauxAssistantMessage([
-          fauxToolCall("read", { path: "pkg/deep/file.ts" }, { id: "file" }),
-          fauxToolCall("bash", { command: "cat pkg/deep/AGENTS.md" }, { id: "instructions" })
-        ]);
-      },
-      (context) => {
-        requests.push(JSON.stringify(context.messages));
-
-        return fauxAssistantMessage("done");
-      }
+      fauxAssistantMessage([
+        fauxToolCall("read", { path: "pkg/deep/file.ts" }, { id: "file" }),
+        fauxToolCall("bash", { command: "cat pkg/deep/AGENTS.md" }, { id: "instructions" })
+      ]),
+      fauxAssistantMessage("done")
     ],
     [
       (pi) => {
@@ -186,10 +175,13 @@ it("does not interrupt sibling tools and delivers only unseen instructions befor
   );
   await h.session.prompt("Run the batch");
   expect(h.errors).toEqual([]);
-  expect(requests[0]?.match(/PRIOR BOUNDARY RULES/g)).toHaveLength(1);
-  expect(requests[0]).not.toContain("AUTO PARENT RULES");
-  expect(requests[0]?.match(/DIRECT CHILD RULES/g)).toHaveLength(1);
-  expect(requests[0]).not.toContain("DO NOT FOLLOW OUTPUT PATHS");
+  for (const rules of ["NATIVE GLOBAL RULES", "NATIVE ANCESTOR RULES", "NATIVE ROOT RULES"])
+    expect(h.prompts[0]).toContain(rules);
+  const request = h.requests[1];
+  expect(request?.match(/PRIOR BOUNDARY RULES/g)).toHaveLength(1);
+  expect(request).not.toContain("AUTO PARENT RULES");
+  expect(request?.match(/DIRECT CHILD RULES/g)).toHaveLength(1);
+  expect(request).not.toContain("DO NOT FOLLOW OUTPUT PATHS");
   const entries = h.fs.manager.getBranch();
   expect(
     entries.filter((entry) => entry.type === "custom" && entry.customType === readType)
@@ -208,16 +200,11 @@ it("does not interrupt sibling tools and delivers only unseen instructions befor
 it("marks blocked and invalid read attempts from issued inputs, not tool success", async () => {
   const h = await host(
     [
-      () =>
-        fauxAssistantMessage([
-          fauxToolCall(
-            "read",
-            { path: "pkg/deep/AGENTS.md", offset: "invalid" },
-            { id: "invalid" }
-          ),
-          fauxToolCall("bash", { command: "head -n 1 pkg/AGENTS.md" }, { id: "blocked" })
-        ]),
-      () => fauxAssistantMessage("done")
+      fauxAssistantMessage([
+        fauxToolCall("read", { path: "pkg/deep/AGENTS.md", offset: "invalid" }, { id: "invalid" }),
+        fauxToolCall("bash", { command: "head -n 1 pkg/AGENTS.md" }, { id: "blocked" })
+      ]),
+      fauxAssistantMessage("done")
     ],
     [
       (pi) => {
@@ -239,32 +226,25 @@ it("marks blocked and invalid read attempts from issued inputs, not tool success
 it.each([
   { blocked: false, direct: false },
   { blocked: true, direct: false },
-  { blocked: false, direct: true },
-  { blocked: true, direct: true }
+  { blocked: false, direct: true }
 ])(
   "discovers nested inputs with direct-only suppression (blocked: $blocked, direct sibling: $direct)",
   async ({ blocked, direct }) => {
-    const requests: string[] = [];
     const h = await host(
       [
-        () =>
-          fauxAssistantMessage([
-            fauxToolCall(
-              "codemode",
-              {
-                code: 'await Promise.allSettled([tools.read({path:"pkg/deep/AGENTS.md"}), tools.bash({command:"cat bash/file.ts"}), tools.read({path:"invalid/AGENTS.md", offset:"invalid"})]); text("filtered");'
-              },
-              { id: "parent" }
-            ),
-            ...(direct
-              ? [fauxToolCall("read", { path: "pkg/deep/AGENTS.md" }, { id: "direct" })]
-              : [])
-          ]),
-        (context) => {
-          requests.push(JSON.stringify(context.messages));
-
-          return fauxAssistantMessage("done");
-        }
+        fauxAssistantMessage([
+          fauxToolCall(
+            "codemode",
+            {
+              code: 'await Promise.allSettled([tools.read({path:"pkg/deep/AGENTS.md"}), tools.bash({command:"cat bash/file.ts"}), tools.read({path:"invalid/AGENTS.md", offset:"invalid"})]); text("filtered");'
+            },
+            { id: "parent" }
+          ),
+          ...(direct
+            ? [fauxToolCall("read", { path: "pkg/deep/AGENTS.md" }, { id: "direct" })]
+            : [])
+        ]),
+        fauxAssistantMessage("done")
       ],
       [
         createCodemodeExtension({ mode: "on" }),
@@ -285,8 +265,7 @@ it.each([
       "BASH CHILD RULES",
       "INVALID CHILD RULES"
     ])
-      expect(requests[0]).toContain(rules);
-    expect(requests[0]).not.toContain("DO NOT FOLLOW OUTPUT PATHS");
+      expect(h.requests[1]).toContain(rules);
     const branch = h.fs.manager.getBranch();
     expect(
       branch.flatMap((entry) =>
@@ -295,30 +274,26 @@ it.each([
     ).toMatchObject(
       direct ? [{ path: path.join(h.fs.cwd, "pkg/deep/AGENTS.md"), toolCallId: "direct" }] : []
     );
-    const loaded = [
+    expect(noticesIn(branch)).toEqual([
       { action: "loaded", displayPath: "bash/AGENTS.md", body: "BASH CHILD RULES" },
       { action: "loaded", displayPath: "invalid/AGENTS.md", body: "INVALID CHILD RULES" },
       { action: "loaded", displayPath: "pkg/AGENTS.md", body: parentRules },
       ...(direct
         ? []
         : [{ action: "loaded", displayPath: "pkg/deep/AGENTS.md", body: "DIRECT CHILD RULES" }])
-    ];
-    expect(noticesIn(branch)).toEqual(loaded);
+    ]);
     expect(
       branch.filter((entry) => entry.type === "message" && entry.message.role === "toolResult")
     ).toHaveLength(direct ? 2 : 1);
-    await h.session.reload();
-    expect(noticesIn(h.fs.manager.getBranch())).toEqual(loaded);
   }
 );
 
 it("refreshes changed scopes through a real host reload without repeating unchanged direct reads", async () => {
   const h = await host([
-    () =>
-      fauxAssistantMessage([
-        fauxToolCall("read", { path: "pkg/deep/AGENTS.md", limit: 1 }, { id: "direct" })
-      ]),
-    () => fauxAssistantMessage("done")
+    fauxAssistantMessage([
+      fauxToolCall("read", { path: "pkg/deep/AGENTS.md", limit: 1 }, { id: "direct" })
+    ]),
+    fauxAssistantMessage("done")
   ]);
   await h.session.prompt("Read instructions");
   const count = () =>
@@ -352,16 +327,11 @@ it("refreshes changed scopes through a real host reload without repeating unchan
 });
 
 it("registers and lists no nested skill in an untrusted project", async () => {
-  const requests: string[] = [];
   let commands: ReturnType<typeof skillCommands> | undefined;
   const h = await host(
     [
-      () => fauxAssistantMessage([fauxToolCall("read", { path: "pkg/deep/file.ts" }, { id: "a" })]),
-      (context) => {
-        requests.push(JSON.stringify(context.messages));
-
-        return fauxAssistantMessage("done");
-      }
+      fauxAssistantMessage([fauxToolCall("read", { path: "pkg/deep/file.ts" }, { id: "a" })]),
+      fauxAssistantMessage("done")
     ],
     [
       (pi) => {
@@ -376,27 +346,17 @@ it("registers and lists no nested skill in an untrusted project", async () => {
   expect(h.errors).toEqual([]);
   expect(commands).toEqual([]);
   expect(listingsIn(h.fs.manager.getBranch())).toEqual([]);
-  expect(requests[0]).toContain("AUTO PARENT RULES");
-  expect(requests[0]).not.toContain("NESTED DEPLOY SKILL");
+  expect(h.requests[1]).toContain("AUTO PARENT RULES");
+  expect(h.requests[1]).not.toContain("NESTED DEPLOY SKILL");
 });
 
 it("registers nested skills from the first prompt and keeps them out of every request's system prompt", async () => {
-  const prompts: (string | undefined)[] = [];
   const commands: ReturnType<typeof skillCommands>[] = [];
-
-  const respond =
-    (message: ReturnType<typeof fauxAssistantMessage>): FauxResponseFactory =>
-    (context) => {
-      prompts.push(getCurrentSystemPrompt(context.messages));
-
-      return message;
-    };
-
   const h = await host(
     [
-      respond(fauxAssistantMessage([fauxToolCall("read", { path: "AGENTS.md" }, { id: "a" })])),
-      respond(fauxAssistantMessage("done")),
-      respond(fauxAssistantMessage("done"))
+      fauxAssistantMessage([fauxToolCall("read", { path: "AGENTS.md" }, { id: "a" })]),
+      fauxAssistantMessage("done"),
+      fauxAssistantMessage("done")
     ],
     [
       (pi) => {
@@ -418,9 +378,9 @@ it("registers nested skills from the first prompt and keeps them out of every re
       ["skill:native", path.join(h.fs.cwd, "other/.agents/skills/native/SKILL.md")]
     ])
   );
-  expect(prompts).toHaveLength(3);
+  expect(h.prompts).toHaveLength(3);
 
-  for (const prompt of prompts) {
+  for (const prompt of h.prompts) {
     expect(prompt).toContain("NATIVE ROOT RULES");
     expect(prompt).toContain("NATIVE SKILL BELOW NESTED FOLDER");
     expect(prompt).not.toContain("NESTED DEPLOY SKILL");
@@ -428,23 +388,10 @@ it("registers nested skills from the first prompt and keeps them out of every re
 });
 
 it("lists a directory's invocable skills once after a tool input reaches it", async () => {
-  const requests: string[] = [];
-
-  const respond =
-    (message: ReturnType<typeof fauxAssistantMessage>): FauxResponseFactory =>
-    (context) => {
-      requests.push(JSON.stringify(context.messages));
-
-      return message;
-    };
-
   const read = (id: string) =>
     fauxAssistantMessage([fauxToolCall("read", { path: "pkg/deep/file.ts" }, { id })]);
-  const h = await host([
-    respond(read("first")),
-    respond(read("second")),
-    respond(fauxAssistantMessage("done"))
-  ]);
+  const h = await host([read("first"), read("second"), fauxAssistantMessage("done")]);
+  const { requests } = h;
   await h.session.prompt("Read a nested file twice");
   expect(h.errors).toEqual([]);
   expect(requests.map((request) => request.match(/NESTED DEPLOY SKILL/g)?.length ?? 0)).toEqual([

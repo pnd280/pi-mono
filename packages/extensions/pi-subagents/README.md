@@ -33,10 +33,7 @@ The tools are model-only, so codemode scripts cannot invoke them.
 
 Your current Pi session is the supervisor. Each child runs in the same working directory. A new task starts with a fresh conversation, so its prompt must supply the context that the child needs; a resume continues the task's conversation. Keep parallel edits in different files. The child's system prompt tells it that only its final reply returns; see [result instructions](docs/children.md#result-instructions).
 
-- Set `task_id` to continue a task: an inactive task resumes, and an active task receives input. See [send input or resume](docs/tasks.md#send-input-or-resume).
-- Set `model` to `provider/id` to select a model. See [model and thinking](docs/tasks.md#model-and-thinking).
-- Set `launch_args` to give the child more Pi CLI arguments, such as `["--no-extensions", "-e", "path"]`. See [launch arguments](docs/tasks.md#launch-arguments).
-- Set `template` to fill in the values that a launch or resume leaves out from a template in the `templates` setting. The `subagent` description lists the templates. See [templates](docs/tasks.md#templates).
+- The model sets `task_id` to resume an inactive task or send input to an active one, `model` to select a `provider/id` model, `launch_args` to give the child more Pi CLI arguments, and `template` to fill in the values that a call leaves out from a template in the `templates` setting. See [continue and cancel tasks](docs/tasks.md).
 - A turn abort stops running foreground work, and tree navigation, fork, and session switch stop all running work. Restored tasks never restart automatically. See [turn aborts](docs/tasks.md#turn-aborts) and [branch changes](docs/history.md#branch-changes).
 - Top-level launches queue in FIFO order when capacity is full. Nested launches fail immediately with the configured capacity in the error, so a task never waits for capacity that its own ancestors hold.
 
@@ -124,8 +121,7 @@ For key names, see [Pi key syntax](https://pi.dev/docs/latest/keybindings#key-sy
 - [Process shutdown](docs/shutdown.md): how and when child processes stop.
 - [Subagent tool docs](docs/tool-docs.md): adding custom instructions to the `subagent` tool.
 - [Test coverage](docs/testing.md): invariants and test placement.
-- [Terminal fixture](docs/validation.md#launch-the-terminal-fixture): launching the offline terminal fixture.
-- [Terminal checks](docs/validation.md): manual checks for cards, the panel, and viewers.
+- [Terminal checks](docs/validation.md): [launching the offline terminal fixture](docs/validation.md#launch-the-terminal-fixture) and manual checks for cards, the panel, and viewers.
 - [Test fixtures](validation/README.md): writing and changing e2e fixtures.
 - [Maintainer compatibility checklist](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.
 - [README banner](docs/assets/README.md): re-rendering the banner screenshots and the banner layout.

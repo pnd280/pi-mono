@@ -1,7 +1,6 @@
-import type { InlineExtension } from "@earendil-works/pi-coding-agent";
 import { expect, it } from "vite-plus/test";
 
-import { coordinationHost, loadOrders, ranks } from "../coordination/test-fixture.ts";
+import { coordinationHost, loadOrders, named, ranks } from "../coordination/test-fixture.ts";
 import { joinPromptParts } from "./index.ts";
 
 const addendum = "<addendum>\nBASE-APPEND\n\nPART-B\n\nPART-A\n</addendum>";
@@ -11,41 +10,34 @@ it.each(loadOrders)(
   async (...order) => {
     const { promise: released, resolve: release } = Promise.withResolvers<void>();
     let ready = false;
-    const releaser: InlineExtension = {
-      name: "releaser",
-      factory: (pi) => {
-        pi.on("before_agent_start", () => {
-          setTimeout(release, 0);
-        });
-      }
-    };
     const { session, requests, errors } = await coordinationHost(
       [
-        releaser,
-        ...order.map((id): InlineExtension => ({
-          name: id,
-          factory: (pi) => {
-            const parts = joinPromptParts(pi, { id });
+        ...named(["releaser"], (_id, pi) => {
+          pi.on("before_agent_start", () => {
+            setTimeout(release, 0);
+          });
+        }),
+        ...named(order, (id, pi) => {
+          const parts = joinPromptParts(pi, { id });
 
-            if (id === "b") {
-              parts.part(ranks.b, () => "PART-B");
-            } else {
-              parts.hold(
-                released.then(() => {
-                  const failed = Promise.reject(new Error("held failure"));
-                  failed.catch(() => undefined);
-                  parts.hold(failed);
-                  parts.hold(
-                    new Promise((resolve) => setTimeout(resolve, 0)).then(() => {
-                      ready = true;
-                    })
-                  );
-                })
-              );
-              parts.part(ranks.a, () => (ready ? "PART-A" : "PART-A-BEFORE-HOLD"));
-            }
+          if (id === "b") {
+            parts.part(ranks.b, () => "PART-B");
+          } else {
+            parts.hold(
+              released.then(() => {
+                const failed = Promise.reject(new Error("held failure"));
+                failed.catch(() => undefined);
+                parts.hold(failed);
+                parts.hold(
+                  new Promise((resolve) => setTimeout(resolve, 0)).then(() => {
+                    ready = true;
+                  })
+                );
+              })
+            );
+            parts.part(ranks.a, () => (ready ? "PART-A" : "PART-A-BEFORE-HOLD"));
           }
-        }))
+        })
       ],
       { appendSystemPrompt: "BASE-APPEND" }
     );

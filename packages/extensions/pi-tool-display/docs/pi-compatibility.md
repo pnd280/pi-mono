@@ -6,8 +6,6 @@
 
 A _fingerprint_ is a hash of an inspected private Pi method's source. The [host compatibility owner](../src/host/compatibility.ts) exports the inspected Pi version as `inspectedPiVersion`. Host integration follows the [shared provenance and version policy](../../../../.agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints) so recorded wrappers can compose across reload and restoration.
 
-For host integration, a failed gate leaves the affected feature disabled as described in the [README](../README.md#pi-version-fallbacks).
-
 ## Contracts to verify
 
 Check each item in the API build and in the installed CLI build.
@@ -26,13 +24,9 @@ Adapter selection treats the `resolveToolRenderers` chain as the owner's rendere
 
 ### Settings warnings
 
-[Settings warnings](../src/host/configuration.ts) take their file labels from a private field.
-
-- [ ] `SettingsManager.create` stores the global and project settings file paths as strings in `settingsPaths.global` and `settingsPaths.project`.
+- [ ] `SettingsManager.create` stores the global and project settings file paths as strings in `settingsPaths.global` and `settingsPaths.project`, the private field that gives [settings warnings](../src/host/configuration.ts) their file labels.
 
 ### Assistant presentation
-
-[Host binding, thinking, and prose markers](../src/host/assistant.ts) rely on these contracts.
 
 - [ ] `updateContent` creates direct `Markdown` children only for prose.
 - [ ] Those prose children have symmetric `outputPad`.
@@ -45,7 +39,7 @@ Adapter selection treats the `resolveToolRenderers` chain as the owner's rendere
 - [ ] Streaming completion uses event content indices, not shared mutable partials.
 - [ ] Pi rebuilds the row after it records the event.
 
-The `updateContent` [fingerprint](../src/host/assistant.ts) is checked at installation. A mismatch triggers the [assistant presentation fallback](../README.md#pi-version-fallbacks).
+The `updateContent` [fingerprint](../src/host/assistant.ts), which host binding, thinking, and prose markers rely on, is checked at installation. A mismatch triggers the [assistant presentation fallback](../README.md#pi-version-fallbacks).
 
 ### Mode cycling
 
@@ -59,7 +53,7 @@ The two expansion methods and their called-only private dependencies, `getStartu
 
 ### Row chrome
 
-[row-layout.ts](../src/host/row-layout.ts) implements this layout. The [glossary](../GLOSSARY.md#transcript-structure) defines row chrome.
+[Row chrome](../GLOSSARY.md#transcript-structure), which [row-layout.ts](../src/host/row-layout.ts) draws, needs these contracts:
 
 - [ ] `ToolExecutionComponent.render` draws a margin, then `selfRenderHeight` rows, then images.
 - [ ] Self-rendered rows get no `outputPad` padding from Pi.
@@ -73,9 +67,7 @@ On a mismatch of the `render` or `handleMouse` [fingerprints](../src/host/compat
 
 ### Native tools
 
-[Native tools](../src/host/native-tools/README.md) depend on these Pi host contracts:
-
-- [ ] Wrapped native tools keep their provenance.
+- [ ] Wrapped [native tools](../src/host/native-tools/README.md) keep their provenance.
 - [ ] The local Bash and PowerShell backends reject an abort with an `Error` whose message is `aborted`, and a timeout with `timeout:<seconds>`.
 - [ ] Reload activates newly added `defaultTools`.
 - [ ] Reload keeps existing active tools when defaults are removed.
@@ -83,20 +75,16 @@ On a mismatch of the `render` or `handleMouse` [fingerprints](../src/host/compat
 
 ### Native observation
 
-Verify [native observation](../GLOSSARY.md#interpretation) against [native tools](../src/host/native-tools/README.md).
-
 - [ ] `createEditToolDefinition` and `createWriteToolDefinition` call the injected `readFile` and `writeFile` operations of the shared [file mutation](../src/file-mutations/README.md) source capture inside Pi's per-path mutation queue, and keep the queue locked until an in-flight operation settles after an abort.
 - [ ] Pi's native `edit` results still supply one unified patch that [`parsePatch`](../src/patch.ts) accepts.
 - [ ] A nonzero Bash exit resolves an error result with its exit code.
 - [ ] Cancellation and timeout stay distinct.
-- [ ] Session-scoped collection runs in TUI, RPC, print, and JSON modes, independently of row mounting.
+- [ ] Session-scoped collection of [native observation](../GLOSSARY.md#interpretation) runs in TUI, RPC, print, and JSON modes, independently of row mounting.
 
 ### Nested execution
 
 - [ ] Calls of Pi's built-in [codemode](../src/adapters/builtin/codemode/README.md) and [MCP](../src/adapters/builtin/mcp/README.md) tools get their dedicated cards.
-- [ ] Child execution events create no transcript rows.
-- [ ] Child execution events create no orphan [saved call entries](../GLOSSARY.md#interpretation).
-- [ ] Child execution events create no duplicate summaries.
+- [ ] Child execution events create no transcript rows, orphan [saved call entries](../GLOSSARY.md#interpretation), or duplicate summaries.
 - [ ] Only persisted parent calls own replay rows.
 - [ ] MCP tools discovered through codemode keep built-in provenance.
 - [ ] MCP tools discovered through codemode keep their unsanitised identity in details, including normalised namespaces and collision-suffixed names.
@@ -104,8 +92,6 @@ Verify [native observation](../GLOSSARY.md#interpretation) against [native tools
 - [ ] The [built-in MCP fixture](../src/adapters/builtin/mcp/test-fixture.ts) still mirrors Pi's private `createMcpToolDefinition` projection.
 
 ### Transcript
-
-Source: [session.ts](../src/transcript/session.ts) and [saved-calls.ts](../src/transcript/saved-calls.ts).
 
 - [ ] Pi's public `sessionEntryToContextMessages` converts appended custom messages before boundary detection.
 - [ ] Visible notices and boundary custom messages from other owners split groups and runs.
@@ -124,7 +110,7 @@ Source: [session.ts](../src/transcript/session.ts) and [saved-calls.ts](../src/t
 - [ ] A saved `toolResult` keeps that `durationMs`.
 - [ ] `ToolRenderContext.durationMs` supplies the final result's duration and is undefined for partial results.
 
-The [lifecycle](../../../libs/src/lifecycle/coordinator.ts) shutdown revoke stops collection without awaiting. Call facts are [saved only with Pi's final result](recording.md#session-history), so they depend on the quit, session-change, and `reload()` contracts above.
+[session.ts](../src/transcript/session.ts) and [saved-calls.ts](../src/transcript/saved-calls.ts) implement these contracts. The [lifecycle](../../../libs/src/lifecycle/coordinator.ts) shutdown revoke stops collection without awaiting. Call facts are [saved only with Pi's final result](recording.md#session-history), so they depend on the quit, session-change, and `reload()` contracts above.
 
 ### Extension notifications
 
@@ -132,9 +118,7 @@ The [lifecycle](../../../libs/src/lifecycle/coordinator.ts) shutdown revoke stop
 
 ### Nested-instruction messages
 
-See the [adapter](../src/adapters/pi-nested-instructions/README.md).
-
-- [ ] `registerMessageRenderer` supplies the expansion state.
+- [ ] `registerMessageRenderer` supplies the expansion state to the [nested-instruction adapter](../src/adapters/pi-nested-instructions/README.md).
 - [ ] `registerMessageRenderer` keeps the message identity across rebuilds.
 - [ ] In fullscreen, `MouseRegion` receives header-relative clicks.
 - [ ] Pi's global tool-output expansion updates custom messages.
@@ -148,8 +132,7 @@ See the [adapter](../src/adapters/pi-nested-instructions/README.md).
 - [ ] [Adapters](adapters.md#recognise-tool-contracts) still match their tools on provenance and schemas, including for MCP consumers.
 - [ ] Pi tool metadata still supplies the source and path forms that [`registeredBy`](../src/adapters/provenance.ts) recognises.
 - [ ] Adapters still handle cancellation, saved-output references, and image ownership in Pi's results.
-- [ ] `validateToolArguments` is still a public `@earendil-works/pi-ai` export.
-- [ ] `validateToolArguments` still clones its input.
+- [ ] `validateToolArguments` is still a public `@earendil-works/pi-ai` export that clones its input.
 - [ ] `validateToolArguments` still removes optional nulls that the schema rejects, and converts values to the schema.
 - [ ] Pi's execution still validates with `validateToolArguments` after `prepareArguments`.
 - [ ] `tool_call` handlers still receive the validated copy.

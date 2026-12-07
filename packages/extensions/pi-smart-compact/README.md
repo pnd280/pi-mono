@@ -89,8 +89,6 @@ This example shows every field. Remove the comments before you copy it, because 
 
 Create the example's `compaction-instructions.txt` and `context-window.md` beside the settings file. Put the focus that you want in the first, such as `Preserve outstanding decisions and remaining tests.`, and guidance on when to compact in the second.
 
-Invalid settings, or a missing instruction or docs file, make `compact` unavailable until you fix the problem and run `/reload`. A failed summary model never falls back silently to another model.
-
 ## Side effects
 
 - pi-smart-compact sends conversation history to the active or configured summary model through Pi's native summarisation requests, with the usual provider usage and cost.
@@ -102,15 +100,8 @@ Invalid settings, or a missing instruction or docs file, make `compact` unavaila
 
 ## Docs
 
-- [Rules](docs/configuration.md#rules): rule patterns, thinking levels, and routing through virtual models.
-- [Instruction file](docs/configuration.md#instruction-file): instruction file placement, project overrides, and `session_before_compact`.
-- [Docs](docs/configuration.md#docs): telling the model when to check context usage or compact.
-- [Context status](docs/configuration.md#context-status): when context status appears and how model changes affect it.
-- [Where settings live](docs/configuration.md#where-settings-live): combining global and project settings, and turning routing off.
-- [Errors](docs/configuration.md#errors): why `compact` can be unavailable.
-- [Edge cases](docs/configuration.md#edge-cases): summary model selection for overflow recovery and saved metadata.
-- [Compaction requests](docs/requests.md): request sequence, multiple calls in one response, and SDK use.
-- [Failed attempts](docs/requests.md#failed-attempts): behaviour when a summary model or overflow recovery fails.
+- [Configuration reference](docs/configuration.md): rule patterns and virtual models, instruction file placement, docs, when context status appears, combining global and project settings, why `compact` can be unavailable, and edge cases.
+- [Compaction requests](docs/requests.md): request sequence, multiple calls in one response, SDK use, and failed summary models or overflow recovery.
 - [Test coverage](docs/testing.md): invariants and test placement.
 - [Pi compatibility](docs/pi-compatibility.md): supported Pi versions and host contracts to verify on upgrade.
 - [Route summaries without leaking conversation credentials](docs/adr/0001-route-summaries-without-leaking-credentials.md): how a rule identifies the trigger, and how routed requests keep conversation credentials out.

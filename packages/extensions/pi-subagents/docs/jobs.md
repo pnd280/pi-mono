@@ -2,9 +2,7 @@
 
 [pi-subagents](../README.md) · [Glossary](../GLOSSARY.md)
 
-Set [`jobs`](../README.md#configuration) to `true` to give the model the `job` and `job_abort` tools. A [job](../GLOSSARY.md#tasks-and-processes) runs one shell command in the background, for example a build, a test run, a server, or a watcher. A job is not a task: it has no child, no capacity slot, no model, and no usage. There is no limit on the number of jobs.
-
-The design is in [ADR 0005](adr/0005-background-jobs.md) and [ADR 0007](adr/0007-own-job-processes-and-bound-logs.md).
+Set [`jobs`](../README.md#configuration) to `true` to give the model the `job` and `job_abort` tools. A [job](../GLOSSARY.md#tasks-and-processes) runs one shell command in the background, for example a build, a test run, a server, or a watcher. A job is not a task: it has no child, no capacity slot, no model, and no usage. There is no limit on the number of jobs. The design is in [ADR 0005](adr/0005-background-jobs.md) and [ADR 0007](adr/0007-own-job-processes-and-bound-logs.md).
 
 ## Start a job
 
@@ -32,15 +30,12 @@ The signal row applies only when the shell process itself ends by a signal; its 
 
 ### Held jobs
 
-A job started with `hold_run` set to `true` holds the run like a direct background task. After a normal reply, the supervisor stays busy until the job's result arrives, and the result continues the same run; see [waiting for background results](background-results.md#waiting-for-background-results). Thus children and print and JSON supervisors also receive the result before they end.
-
-The model sets `hold_run` only for a command that exits by itself. A held server or watcher keeps the run busy until **Esc**, new input, a timeout, or an abort of the job. The decision is in [ADR 0008](adr/0008-hold-run-for-marked-jobs.md).
+A job started with `hold_run` set to `true` holds the run like a direct background task: after a normal reply, the supervisor stays busy until the job's result arrives, and the result continues the same run, also in children and print and JSON supervisors; see [waiting for background results](background-results.md#waiting-for-background-results). The model sets `hold_run` only for a command that exits by itself: a held server or watcher keeps the run busy until **Esc**, new input, a timeout, or an abort of the job. The decision is in [ADR 0008](adr/0008-hold-run-for-marked-jobs.md).
 
 Edge cases:
 
 - If another extension cancels a session change during a run, held jobs no longer hold that run. Their results wait for the next run.
-- The job card does not show `hold_run`.
-- The job entry does not save `hold_run`, because jobs stop at a reload or restart.
+- The job card does not show `hold_run`, and the job entry does not save it, because jobs stop at a reload or restart.
 
 ## Stop a job
 
@@ -52,7 +47,7 @@ Edge cases:
 | Tree navigation to a different entry, parent-session fork, session switch, `/new`, `/resume`, `/reload`, or exit | All jobs of the session stop, and they deliver no result.                                                            |
 | A print or JSON supervisor or a child ends its run.                                                              | Its remaining jobs stop, and their results are lost. Before it ends, the run waits for [held jobs](#held-jobs).      |
 
-In print and JSON modes and in children, the [`job` description](../src/jobs/tool.ts) tells the model that jobs without `hold_run` stop when its final reply ends the run, so it uses them only for processes that it needs during the run, such as a server that it tests. In every mode, the [`hold_run` parameter description](../src/jobs/records.ts) tells the model to set it when it needs the result before it finishes.
+The [`job` description](../src/jobs/tool.ts) tells the model in print and JSON modes and in children that jobs without `hold_run` stop when its final reply ends the run, so it uses them only for processes it needs during the run. The [`hold_run` parameter description](../src/jobs/records.ts) tells it in every mode to set it when it needs the result before it finishes.
 
 Edge cases:
 
@@ -80,7 +75,7 @@ After a successful compaction, the hidden reminder of direct task IDs also lists
 
 Each job writes its output to `pi-job-<job_id>.log` in the OS temporary directory. The file starts with one JSON header line, `{"type":"pi-subagents.job-log","omitted_bytes":N}`, followed by the output. `N` is the total number of output bytes removed, and `0` until the first compaction. The file holds at most 16 MiB, including its header. When another write would exceed the limit, the file keeps the newest 8 MiB of output with an updated header, then grows again within the limit. There is no line limit on disk.
 
-The [job log viewer](interface.md#job-log-viewer) and [`show`](commands.md#job-pages) read the header and show the output without it. They report a file without a valid header as unavailable. A read fails if the log's header is invalid or changes during the read. This prevents a partial rewrite or an old omission count from appearing with new output. After a compaction, a read shows the current tail once the header is valid and stays unchanged through the read. If a compaction fails after it invalidates the header, the log stays unavailable.
+The [job log viewer](interface.md#job-log-viewer) and [`show`](commands.md#job-pages) read the header and show the output without it. A read fails if the header is invalid or changes during the read, so a partial rewrite or an old omission count never appears with new output: `show` reports the log as unavailable, and the viewer keeps its output while a rewrite is in progress. After a compaction, a read shows the current tail once the header is valid and stays unchanged through the read. A compaction that fails after it invalidates the header leaves the log unavailable.
 
 - On Linux and macOS, only the owner can read and write the file. Windows ignores the file mode, so the file gets the access rules of the temporary directory.
 - Files are not automatically deleted. Many retained job logs can still fill the temporary file system; remove files that you no longer need.

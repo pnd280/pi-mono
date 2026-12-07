@@ -8,13 +8,7 @@ const areas = {
   "packages/extensions": "extension"
 } as const;
 
-export type WorkspacePackage = {
-  area: (typeof areas)[keyof typeof areas];
-  name: string;
-  directory: string;
-};
-
-export function workspacePackages(): WorkspacePackage[] {
+export function workspacePackages() {
   return Object.entries(areas).flatMap(([parent, area]) =>
     readdirSync(join(root, parent), { withFileTypes: true })
       .filter(

@@ -1,9 +1,4 @@
-import type {
-  createReadToolDefinition,
-  KeybindingHints,
-  Theme,
-  ToolDefinition
-} from "@earendil-works/pi-coding-agent";
+import type { createReadToolDefinition, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Container, Text, type Component } from "@earendil-works/pi-tui";
 import { highlightCodeSelection } from "@pi-mono/libs/tui/components/code-highlight";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
@@ -13,11 +8,10 @@ import {
   interpretReadResult,
   retainedSelectionSchema,
   windowArgumentSchema,
-  type ReadDocument,
   type ReadWindow,
   type SelectiveReadDetails
 } from "./result.ts";
-import { selectionLabel, type Selection } from "./selection.ts";
+import { selectionLabel } from "./selection.ts";
 
 type NativeRead = ReturnType<typeof createReadToolDefinition>;
 
@@ -55,51 +49,6 @@ function themedText(content: () => string): Component {
       text = undefined;
     }
   };
-}
-
-function renderDocument({
-  document,
-  path,
-  selection,
-  theme,
-  expanded,
-  hints
-}: {
-  document: ReadDocument;
-  path: string | undefined;
-  selection: Selection | undefined;
-  theme: Theme;
-  expanded: boolean;
-  hints: KeybindingHints;
-}): Component {
-  const ranges = selection ? document.select(selection).ranges : [];
-
-  return themedText(() => {
-    const rows: string[] = [];
-    const styled =
-      expanded || selection !== undefined
-        ? highlightCodeSelection(document.lines.join("\n"), {
-            path: path ?? "",
-            maxBytes: expanded ? 64 * 1024 : 0,
-            maxLines: 2000,
-            maxLineBytes: 4096,
-            ranges,
-            mark: (text) => theme.bg("searchMatchBg", text) + theme.getBgAnsi("toolSuccessBg")
-          })
-        : undefined;
-
-    if (expanded && styled) {
-      rows.push(...styled.text.split("\n").map((line) => theme.fg("toolOutput", line)));
-    } else {
-      rows.push(hints.keyHint("app.tools.expand", "to expand"));
-    }
-
-    if (document.notice) rows.push(theme.fg("warning", displayText(document.notice)));
-    if (selection && !styled?.hasSelection)
-      rows.push(theme.fg("warning", "No selected text is visible in this read window."));
-
-    return rows.join("\n");
-  });
 }
 
 export function createReadRenderers(base: NativeRead): ReadRenderers {
@@ -146,13 +95,35 @@ export function createReadRenderers(base: NativeRead): ReadRenderers {
         );
       }
 
-      return renderDocument({
-        document,
-        path: args.path,
-        selection: interpreted.selection,
-        theme,
-        expanded: options.expanded,
-        hints: context
+      const { selection } = interpreted;
+      const { expanded } = options;
+      const ranges = selection ? document.select(selection).ranges : [];
+
+      return themedText(() => {
+        const rows: string[] = [];
+        const styled =
+          expanded || selection !== undefined
+            ? highlightCodeSelection(document.lines.join("\n"), {
+                path: args.path ?? "",
+                maxBytes: expanded ? 64 * 1024 : 0,
+                maxLines: 2000,
+                maxLineBytes: 4096,
+                ranges,
+                mark: (text) => theme.bg("searchMatchBg", text) + theme.getBgAnsi("toolSuccessBg")
+              })
+            : undefined;
+
+        if (expanded && styled) {
+          rows.push(...styled.text.split("\n").map((line) => theme.fg("toolOutput", line)));
+        } else {
+          rows.push(context.keyHint("app.tools.expand", "to expand"));
+        }
+
+        if (document.notice) rows.push(theme.fg("warning", displayText(document.notice)));
+        if (selection && !styled?.hasSelection)
+          rows.push(theme.fg("warning", "No selected text is visible in this read window."));
+
+        return rows.join("\n");
       });
     }
   };

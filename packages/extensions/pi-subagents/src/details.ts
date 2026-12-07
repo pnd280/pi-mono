@@ -44,12 +44,12 @@ export function launchArgItems(args: readonly string[]): string[] {
   });
 }
 
-const jobId = z.string().min(1).max(1024);
+export const idSchema = z.string().min(1).max(1024);
 
 export const jobOutcomeSchema = z.enum(["completed", "failed", "cancelled"]);
 
 export const jobEntrySchema = z.object({
-  job_id: jobId,
+  job_id: idSchema,
   description: z.string(),
   command: z.string(),
   log_file: z.string().min(1),
@@ -72,10 +72,10 @@ const activeJobSchema = jobEntrySchema.extend({
 
 export type JobRecord = z.infer<typeof activeJobSchema> | z.infer<typeof inactiveJobSchema>;
 
-export const inactiveJobDetailsSchema = inactiveJobSchema.extend({ binding_id: jobId });
+export const inactiveJobDetailsSchema = inactiveJobSchema.extend({ binding_id: idSchema });
 
 export const jobDetailsSchema = z.discriminatedUnion("state", [
-  activeJobSchema.extend({ binding_id: jobId }),
+  activeJobSchema.extend({ binding_id: idSchema }),
   inactiveJobDetailsSchema
 ]);
 

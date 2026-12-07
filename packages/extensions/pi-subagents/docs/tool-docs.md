@@ -2,15 +2,11 @@
 
 [pi-subagents](../README.md) · [Glossary](../GLOSSARY.md)
 
-Use the [`docs`](../README.md#configuration) setting to tell the model how to use the `subagent` tool, for example when to delegate or what each prompt must contain.
+Use the [`docs`](../README.md#configuration) setting to tell the model how to use the `subagent` tool, for example when to delegate or what each prompt must contain. The text goes into the tool's description, so it accompanies the current tool declaration.
 
 The [built-in description](../src/tasks/tool.ts) states how tasks work and how to write a prompt. It sets no rule for when to delegate. The workspace's [delegation file](../../../../.resources/pi-subagents/delegation.md) is an example of such a rule.
 
 The text that a background task start returns, which tells the model not to poll for the task or repeat its work, is adapted from OpenCode's `task.ts` at commit `907b3bc`.
-
-## Where the text appears
-
-The text goes into the tool's description, so it accompanies the current tool declaration:
 
 - When another extension defers the tool and loads it later, the docs arrive with the tool.
 - When the tool is hidden, for example at `maxDepth`, the current tools have no docs.

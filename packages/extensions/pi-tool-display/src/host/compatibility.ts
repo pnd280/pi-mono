@@ -39,7 +39,7 @@ export type Host = {
   toggleToolOutputExpansion?: (this: Host) => void;
   setToolsExpanded?: (this: Host, expanded: boolean) => void;
   showStatus?: (this: Host, message: string) => void;
-  showExtensionNotify?: (this: Host, message: string, type?: "info" | "warning" | "error") => void;
+  showExtensionNotify?: (this: Host, message: unknown, type?: unknown) => void;
   switchTuiMode?: (this: Host, ...args: unknown[]) => boolean;
 };
 
@@ -136,12 +136,9 @@ export const rowContractHashes = {
   ])
 };
 
-export function rowContractCompatible(
-  prototype: object = ToolExecutionComponent.prototype
-): boolean {
-  return (
-    inspectedSource(Reflect.get(prototype, "render"), rowContractHashes.render) &&
-    inspectedSource(Reflect.get(prototype, "handleMouse"), rowContractHashes.handleMouse)
+export function rowContractCompatible(): boolean {
+  return Object.entries(rowContractHashes).every(([name, hashes]) =>
+    inspectedSource(Reflect.get(ToolExecutionComponent.prototype, name), hashes)
   );
 }
 

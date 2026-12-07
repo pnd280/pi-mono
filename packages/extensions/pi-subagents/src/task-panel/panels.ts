@@ -1,5 +1,4 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { OverlayOptions } from "@earendil-works/pi-tui";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
 import { MissingCancelKeyError } from "@pi-mono/libs/tui/keybindings";
 import { openResponsiveCustomUI } from "@pi-mono/libs/tui/responsive-custom-ui";
@@ -10,12 +9,6 @@ import type { Tasks } from "../tasks/registry.ts";
 import type { TaskPanel } from "./panel.ts";
 
 const loadPanel = lazyImport(() => import("./panel.ts"));
-
-const detailOverlay = {
-  anchor: "center",
-  width: "100%",
-  maxHeight: "100%"
-} satisfies OverlayOptions;
 
 export class Panels {
   private controller = new AbortController();
@@ -61,7 +54,7 @@ export class Panels {
           ui: this.ctx.ui,
           signal: this.controller.signal,
           useOverlay: (tui) => tui.mode === "fullscreen" && !!this.panel?.viewingDetail,
-          overlayOptions: detailOverlay,
+          overlayOptions: { anchor: "center", width: "100%", maxHeight: "100%" },
           onInputRoutingUnavailable: () =>
             this.ctx.ui.notify(
               "Subagent panel fullscreen input routing is unavailable on this host. Use regular mode if controls do not respond.",

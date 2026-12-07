@@ -12,13 +12,15 @@ const widgetIdSchema = z
 const defaultHidden = ["builtin:git-changes", "builtin:no-session"];
 const maxHidden = 10000;
 
-const itemSchema = z.union([z.literal("separator"), z.literal("flex"), widgetIdSchema]);
+const rowsSchema = z
+  .array(z.array(z.union([z.literal("separator"), z.literal("flex"), widgetIdSchema])).max(1000))
+  .max(1000);
 
 export const layoutSchema = z
   .object({
-    aboveEditor: z.array(z.array(itemSchema).max(1000)).max(1000),
-    belowEditor: z.array(z.array(itemSchema).max(1000)).max(1000),
-    footer: z.array(z.array(itemSchema).max(1000)).max(1000),
+    aboveEditor: rowsSchema,
+    belowEditor: rowsSchema,
+    footer: rowsSchema,
     hidden: z.array(widgetIdSchema).max(maxHidden + defaultHidden.length)
   })
   .strict()
@@ -51,40 +53,36 @@ export function isWidget(id: string): boolean {
   return id !== "separator" && id !== "flex";
 }
 
-export function defaultLayout(): Layout {
-  return {
-    aboveEditor: [],
-    belowEditor: [],
-    footer: [
-      ["builtin:cwd", "separator", "builtin:git-branch", "separator", "builtin:session-title"],
-      ["builtin:tokens", "separator", "builtin:context", "flex", "builtin:model"]
-    ],
-    hidden: [...defaultHidden]
-  };
-}
+const baseLayout: Layout = {
+  aboveEditor: [],
+  belowEditor: [],
+  footer: [
+    ["builtin:cwd", "separator", "builtin:git-branch", "separator", "builtin:session-title"],
+    ["builtin:tokens", "separator", "builtin:context", "flex", "builtin:model"]
+  ],
+  hidden: defaultHidden
+};
 
-function listedIds(layout: Layout): Set<string> {
-  return new Set([
-    ...layout.hidden,
-    ...regions.flatMap((region) => layout[region].flat().filter(isWidget))
-  ]);
+export const defaultLayout = (): Layout => structuredClone(baseLayout);
+
+export function placedIds(layout: Layout): string[] {
+  return [...new Set(regions.flatMap((region) => layout[region].flat().filter(isWidget)))];
 }
 
 export function resolveLayout(
   saved: Layout | undefined,
   contributions: readonly Placement[]
 ): Layout {
-  const layout = structuredClone(saved ?? defaultLayout());
-  const seen = listedIds(layout);
-  const defaults = defaultLayout();
+  const layout = structuredClone(saved ?? baseLayout);
+  const seen = new Set([...layout.hidden, ...placedIds(layout)]);
 
-  for (const row of defaults.footer) {
+  for (const row of baseLayout.footer) {
     const missing = row.filter((item) => !isWidget(item) || !seen.has(item));
     if (missing.some(isWidget)) layout.footer.push(missing);
     for (const item of row) if (isWidget(item)) seen.add(item);
   }
 
-  for (const id of defaults.hidden) {
+  for (const id of defaultHidden) {
     if (!seen.has(id)) layout.hidden.push(id);
     seen.add(id);
   }

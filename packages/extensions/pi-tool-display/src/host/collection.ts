@@ -86,7 +86,7 @@ export class DisplayCollector {
     this.events.add(event);
 
     try {
-      if (nested(event)) return;
+      if ("parentToolCallId" in event && event.parentToolCallId) return;
 
       const display = this.display;
 
@@ -141,10 +141,6 @@ export class DisplayCollector {
     this.display.dispose();
     this.active = false;
   }
-}
-
-function nested(event: AgentSessionEvent): boolean {
-  return "parentToolCallId" in event && !!event.parentToolCallId;
 }
 
 function validatedArgs(tool: ToolInfo, args: unknown): unknown {

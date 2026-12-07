@@ -73,7 +73,7 @@ The [adapter](../src/index.ts) relies on these contracts.
 - [ ] `pi.unregisterMcpServer()` frees the server's namespace at once, so a server whose name differs only in `-` and `_` can register next.
 - [ ] Server namespaces are `mcp__<server>` with `-` replaced by `_` (`mcpNamespace` in `naming.js` in pi-mcp).
 
-The extension unregisters a profile server before it registers the MCP preset server that replaces it in the same namespace. The [presets](../src/presets.ts) module repeats the namespace rule, because pi-mcp is not a dependency. The [MCP servers](switching.md#mcp-servers), [profile MCP servers](tools.md#profile-mcp-servers), and [MCP presets](tools.md#mcp-presets) sections describe what users see.
+The extension unregisters a profile server before it registers the MCP preset server that replaces it in the same namespace. The [presets](../src/presets.ts) module repeats the namespace rule, because pi-mcp is not a dependency.
 
 ### Prompt and lifecycle coordinators
 
@@ -134,8 +134,6 @@ The [adapter](../src/index.ts) and the [label](../src/editor-label.ts) rely on t
 - [ ] `ctx.ui.setEditorComponent()` calls the factory at once, and copies Pi's handlers, border colour, and padding to the editor that it returns (`setCustomEditorComponent` in `interactive-mode.js`).
 - [ ] Pi's default editor is a `CustomEditor` with `embedWorkingStatus: true`.
 - [ ] The first line of `Editor.render()` is the top border, drawn with `─` and `borderColor`.
-
-A new `CustomEditor` with `embedWorkingStatus: true` draws the working status in its top border as Pi does.
 
 The label replaces `render` on the editor instance and returns a new array with a labelled first line. Public API parity is partial in Pi 1.8.0: a `CustomEditor` subclass can override the protected `renderTopBorder()`, but only when no earlier extension set an editor, so the label would no longer compose with that editor. A public editor border decoration, such as a label slot in `ctx.ui`, would replace the instance hook.
 

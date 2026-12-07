@@ -25,7 +25,7 @@ export function parseRetainedPatch(patch: string) {
   return parsePatch(patch, PATCH_BYTES);
 }
 
-export type PatchCandidate = { patch: string; observed: boolean };
+type PatchCandidate = { patch: string; observed: boolean };
 
 export function patchCandidates(
   published: unknown,
@@ -93,7 +93,7 @@ export function creationPatch(content: string): string | undefined {
   return Buffer.byteLength(patch) > PATCH_BYTES ? undefined : patch;
 }
 
-const changeReasons: Record<ChangeUnavailableReason, string> = {
+export const changeReasons: Record<ChangeUnavailableReason, string> = {
   "source-too-large": `Change exceeds the ${OBSERVATION_MIB} MiB observation budget.`,
   "source-unavailable": `Complete UTF-8 source unavailable within the ${OBSERVATION_MIB} MiB observation budget.`,
   binary: "Binary content.",
@@ -105,10 +105,6 @@ const changeReasons: Record<ChangeUnavailableReason, string> = {
 
 export function isChangeUnavailableReason(value: unknown): value is ChangeUnavailableReason {
   return typeof value === "string" && Object.hasOwn(changeReasons, value);
-}
-
-export function changeReasonText(reason: ChangeUnavailableReason): string {
-  return changeReasons[reason];
 }
 
 export async function mutationChange(mutation: FileMutation): Promise<ChangeFact> {

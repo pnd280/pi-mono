@@ -7,16 +7,12 @@ function field(value: unknown, key: string): unknown {
 }
 
 function olderThan(running: string, minimum: string): boolean {
-  const left = running.split(".").map((part) => Number.parseInt(part, 10));
-  const right = minimum.split(".").map((part) => Number.parseInt(part, 10));
+  const [left = [], right = []] = [running, minimum].map((version) =>
+    version.split(".").map((part) => Number.parseInt(part, 10))
+  );
+  const index = right.findIndex((part, position) => (left[position] ?? 0) - part !== 0);
 
-  for (let index = 0; index < right.length; index++) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0);
-
-    if (difference !== 0) return difference < 0;
-  }
-
-  return false;
+  return (left[index] ?? 0) < (right[index] ?? 0);
 }
 
 export default function nodeEngineNotice(pi: ExtensionAPI): void {

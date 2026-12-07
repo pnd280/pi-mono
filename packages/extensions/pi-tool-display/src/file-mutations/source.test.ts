@@ -1,29 +1,16 @@
-import {
-  appendFile,
-  mkdtemp,
-  open,
-  readFile,
-  rm,
-  stat,
-  symlink,
-  utimes,
-  writeFile
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile, open, readFile, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { observeTextFile } from "./source.ts";
+import { temporaryDirectory } from "./test-fixture.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 
 let directory: string;
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "tool-display-source-"));
-});
-afterEach(async () => {
-  await rm(directory, { recursive: true, force: true });
+  directory = await temporaryDirectory();
 });
 
 it("returns complete source, preserving BOMs and replacement characters without permission repair", async () => {

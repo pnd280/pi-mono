@@ -2,28 +2,7 @@
 
 [pi-editor-widgets](../README.md)
 
-For most layout changes, use `/widgets`. To edit layouts as JSON, add an `ext.pi-editor-widgets` key to one of these files:
-
-| Scope   | File                                                                                                     |
-| ------- | -------------------------------------------------------------------------------------------------------- |
-| Global  | `~/.pi/agent/settings.json`, or `$PI_CODING_AGENT_DIR/settings.json` when set.                           |
-| Project | `.pi/settings.json` in the current directory, in a trusted project. Parent directories are not searched. |
-
-```json
-{
-  "ext.pi-editor-widgets": {
-    "layout": {
-      "aboveEditor": [],
-      "belowEditor": [],
-      "footer": [
-        ["builtin:cwd", "separator", "builtin:git-branch"],
-        ["builtin:tokens", "separator", "builtin:context", "flex", "builtin:model"]
-      ],
-      "hidden": ["builtin:session-title", "builtin:git-changes"]
-    }
-  }
-}
-```
+For most layout changes, use `/widgets`. To edit layouts as JSON, add an `ext.pi-editor-widgets` key to the global or project settings file named in the [configuration example](../README.md#configuration). Parent directories of the project are not searched.
 
 ## Layouts and scope
 

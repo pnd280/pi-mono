@@ -56,12 +56,6 @@ export const CONTROL_TEXT = "\u001b[2J\u001b]0;unsafe title\u0007\u009b2J";
 
 export const PADDED_PROMPT_BYTES = 256 * 1024;
 
-const FIXED_REPLIES = new Map([
-  ["remember", "Fixture seed recorded"],
-  ["padded", "Padded fixture reply"],
-  ["control-text", `Control reply ${CONTROL_TEXT}`]
-]);
-
 const EDITOR_PREFILL = Array.from(
   { length: 2001 },
   (_, index) => `\tLine ${index}\u001b[31m red\u001b[0m`
@@ -161,6 +155,42 @@ function jobPlan(scenario: string): Call[] | undefined {
   );
 }
 
+const RESUMES = new Map<
+  string,
+  { description: string; task_id?: string; prompt: string; template?: string }
+>([
+  [
+    "digest-compact",
+    { description: "Compact child conversation", task_id: "", prompt: "digest-compact" }
+  ],
+  ["extend-id", { description: "Resumed history", task_id: "", prompt: "nested-background" }],
+  ["history-id", { description: "Resumed history", task_id: "", prompt: "history-context" }],
+  ["length-id", { description: "Resumed history", task_id: "", prompt: "length" }],
+  ["command-id", { description: "Resume with a command", task_id: "", prompt: "/subagents list" }],
+  ["stubborn-id", { description: "Resume stubborn", prompt: "ignore-abort" }],
+  [
+    "padded-id",
+    {
+      description: "Resume a large session",
+      task_id: "",
+      prompt: `padded\n${"x".repeat(PADDED_PROMPT_BYTES)}`
+    }
+  ],
+  ["argv-id", { description: "Resume argv task", prompt: "report-argv" }],
+  [
+    "template-resume",
+    { description: "Template resume", prompt: "report-launch", template: "fixture" }
+  ],
+  ["resume-id", { description: "Recall earlier context", prompt: "recall" }]
+]);
+
+function resumePlan(scenario: string): Call[] | undefined {
+  const [, name = "", task_id = ""] = /^(\S+) ([0-9a-f-]{36})$/.exec(scenario) ?? [];
+  const resume = RESUMES.get(name);
+
+  return resume && [{ ...resume, task_id }];
+}
+
 function continuationPlan(scenario: string): Call[] | undefined {
   const abort = /^abort-id ([0-9a-f-]{36})$/.exec(scenario)?.[1];
   if (abort) return [{ tool: "subagent_abort", description: "", prompt: "", task_id: abort }];
@@ -175,51 +205,13 @@ function continuationPlan(scenario: string): Call[] | undefined {
       }
     ];
   const owner = /^owner-resume ([0-9a-f-]{36}) ([0-9a-f-]{36})$/.exec(scenario);
-  if (owner?.[1] && owner[2])
-    return [
-      {
-        description: "Resume through owner",
-        task_id: owner[1],
-        prompt: `update-id ${owner[2]} follow_up`
-      }
-    ];
-  const compact = /^digest-compact ([0-9a-f-]{36})$/.exec(scenario)?.[1];
-  if (compact)
-    return [
-      { description: "Compact child conversation", task_id: compact, prompt: "digest-compact" }
-    ];
-  const history = /^(extend|history|length)-id ([0-9a-f-]{36})$/.exec(scenario);
-  if (history?.[2])
-    return [
-      {
-        description: "Resumed history",
-        task_id: history[2],
-        prompt:
-          new Map([
-            ["extend", "nested-background"],
-            ["length", "length"]
-          ]).get(history[1] ?? "") ?? "history-context"
-      }
-    ];
-  const command = /^command-id ([0-9a-f-]{36})$/.exec(scenario)?.[1];
-  if (command)
-    return [{ description: "Resume with a command", task_id: command, prompt: "/subagents list" }];
-  const resumedStubborn = /^stubborn-id ([0-9a-f-]{36})$/.exec(scenario)?.[1];
 
-  return resumedStubborn
-    ? [{ description: "Resume stubborn", prompt: "ignore-abort", task_id: resumedStubborn }]
-    : undefined;
-}
-
-function paddedPlan(scenario: string): Call[] | undefined {
-  const padded = /^padded-id ([0-9a-f-]{36})$/.exec(scenario)?.[1];
-
-  return padded
+  return owner?.[1] && owner[2]
     ? [
         {
-          description: "Resume a large session",
-          task_id: padded,
-          prompt: `padded\n${"x".repeat(PADDED_PROMPT_BYTES)}`
+          description: "Resume through owner",
+          task_id: owner[1],
+          prompt: `update-id ${owner[2]} follow_up`
         }
       ]
     : undefined;
@@ -286,11 +278,6 @@ function launchArgsPlan(scenario: string): Call[] | undefined {
       prompt: "report-argv",
       launch_args: [...launchArgs, arg]
     }));
-  const resumed = /^argv-id ([0-9a-f-]{36})$/.exec(scenario)?.[1];
-
-  return resumed
-    ? [{ description: "Resume argv task", prompt: "report-argv", task_id: resumed }]
-    : undefined;
 }
 
 export const TEMPLATE_FILE = "templates/fixture.json";
@@ -338,26 +325,12 @@ export const REJECTED_TEMPLATE_CALLS: readonly (readonly [
 export const ORIGIN_TEMPLATES = ["origin", "system-prompt", "append-system-prompt"] as const;
 
 function templatePlan(scenario: string): Call[] | undefined {
+  const call = { prompt: "report-launch", template: "fixture" };
   if (scenario === "delegate-template")
     return [
-      {
-        description: "Template defaults",
-        prompt: "report-launch",
-        template: "fixture",
-        launch_args: [`--${LAUNCH_FLAG}`, "marker"]
-      },
-      {
-        description: "Template call thinking",
-        prompt: "report-launch",
-        template: "fixture",
-        thinking: "low"
-      },
-      {
-        description: "Template call model",
-        prompt: "report-launch",
-        template: "fixture",
-        model: FIXTURE_MODEL
-      }
+      { description: "Template defaults", ...call, launch_args: [`--${LAUNCH_FLAG}`, "marker"] },
+      { description: "Template call thinking", ...call, thinking: "low" },
+      { description: "Template call model", ...call, model: FIXTURE_MODEL }
     ];
   if (scenario === "delegate-project-template")
     return [{ description: "Project template", prompt: "reply", template: "project" }];
@@ -373,24 +346,12 @@ function templatePlan(scenario: string): Call[] | undefined {
       prompt: "report-launch",
       ...call
     }));
-  const resumed = /^template-resume ([0-9a-f-]{36})$/.exec(scenario)?.[1];
-
-  return resumed
-    ? [
-        {
-          description: "Template resume",
-          prompt: "report-launch",
-          template: "fixture",
-          task_id: resumed
-        }
-      ]
-    : undefined;
 }
 
 function supervisorPlan(scenario: string, completed = 0): Call[] | undefined {
   const continuation = [
+    resumePlan,
     continuationPlan,
-    paddedPlan,
     selectionPlan,
     launchArgsPlan,
     templatePlan,
@@ -499,25 +460,15 @@ function supervisorPlan(scenario: string, completed = 0): Call[] | undefined {
         model: "pi-subagents-missing-provider/no-such-model"
       }
     ];
-  if (scenario === "capacity")
-    return [
-      { description: "First capacity task", prompt: "slow" },
-      { description: "Second capacity task", prompt: "reply" },
-      { description: "Third capacity task", prompt: "reply" },
-      { description: "Overflow capacity task", prompt: "reply" }
-    ];
-  if (scenario === "capacity-held")
-    return [
-      { description: "First capacity task", prompt: "capacity-hold-1" },
-      { description: "Second capacity task", prompt: "capacity-hold-2" },
-      { description: "Third capacity task", prompt: "capacity-hold-3" },
-      { description: "Overflow capacity task", prompt: "reply" }
-    ];
-  const resumed = /^resume-id ([0-9a-f-]{36})$/.exec(scenario)?.[1];
+  const capacity = new Map([
+    ["capacity", ["slow", "reply", "reply", "reply"]],
+    ["capacity-held", ["capacity-hold-1", "capacity-hold-2", "capacity-hold-3", "reply"]]
+  ]).get(scenario);
 
-  return resumed
-    ? [{ description: "Recall earlier context", prompt: "recall", task_id: resumed }]
-    : undefined;
+  return capacity?.map((prompt, index) => ({
+    description: `${["First", "Second", "Third", "Overflow"][index]} capacity task`,
+    prompt
+  }));
 }
 
 function planCall(call: Call, id: string) {
@@ -663,60 +614,99 @@ function failFinalReply(scenario: string, completions: number): void {
   }
 }
 
-function abortToolResponse({ message, events, text }: FixtureStreamContext): "toolUse" {
-  text("Fixture text before the tool");
-  const call = fauxToolCall("bash", { command: "sleep 600" }, { id: "fixture-abort-tool" });
+function emitToolCall(
+  { message, events }: FixtureStreamContext,
+  call: ReturnType<typeof fauxToolCall>,
+  delta = false
+): "toolUse" {
   const contentIndex = message.content.length;
   message.content.push(call);
   events.push({ type: "toolcall_start", contentIndex, partial: message });
+  if (delta)
+    events.push({
+      type: "toolcall_delta",
+      contentIndex,
+      delta: JSON.stringify(call.arguments),
+      partial: message
+    });
   events.push({ type: "toolcall_end", contentIndex, toolCall: call, partial: message });
 
   return "toolUse";
 }
 
-function plainResponse(
-  scenario: string,
-  context: Parameters<ProviderStreams["stream"]>[1],
-  answer: boolean | string
-): string {
-  if (scenario === "input-payload")
-    return `Input occurrences: ${context.messages.filter((item) => item.role === "user" && contentText(item.content) === "input-payload").length}; earlier context: ${context.messages.some((item) => item.role === "user" && contentText(item.content).endsWith("-hold"))}`;
-  if (scenario.startsWith("display\n"))
-    return "Wide 界面 é 👩‍💻\n\u001b[2J\u001b]0;unsafe title\u0007Literal child text";
-  const fixed = FIXED_REPLIES.get(scenario);
-  if (fixed !== undefined) return fixed;
-  if (scenario === "history-context")
-    return JSON.stringify(
-      context.messages
-        .filter((item) => item.role === "user")
-        .map((item) => contentText(item.content))
-    );
+type StreamContext = Parameters<ProviderStreams["stream"]>[1];
 
-  if (scenario === "recall") {
-    const remembered = context.messages.some(
-      (item) => item.role === "user" && contentText(item.content).trim() === "remember"
-    );
+const userTexts = (context: StreamContext) =>
+  context.messages.filter((item) => item.role === "user").map((item) => contentText(item.content));
 
-    return remembered ? "Remembered fixture seed" : "No earlier fixture seed";
-  }
+const toolReport = (name: string) => (context: StreamContext) => {
+  const tools = getCurrentTools(context.messages).map((tool) => tool.name);
 
-  if (scenario === "dialog") return answer === true ? "Dialog accepted" : "Dialog declined";
-  if (scenario === "selection")
-    return answer === true ? "Selected second option" : "Selected wrong option";
-  if (scenario === "editor")
-    return answer === true ? "Editor prefill kept" : `Editor answer ${answer}`;
-  if (scenario === "report-trust")
-    return JSON.stringify({
-      approve: process.argv.includes("--approve"),
-      no_approve: process.argv.includes("--no-approve")
-    });
-  if (scenario === "report-argv") return JSON.stringify(process.argv);
-  if (scenario === "report-origins")
-    return `Origins: ${[...new Set(getCurrentSystemPrompt(context.messages).match(/ORIGIN_\w+/g))].sort().join(" ")}`;
-  if (scenario === "report-docs")
-    return (
+  return `${name} tools: ${tools.includes(name)} ${tools.includes(`${name}_abort`)}`;
+};
+
+const REPLIES = new Map<string, (context: StreamContext, answer: boolean | string) => string>([
+  ["remember", () => "Fixture seed recorded"],
+  ["padded", () => "Padded fixture reply"],
+  ["control-text", () => `Control reply ${CONTROL_TEXT}`],
+  [
+    "input-payload",
+    (context) =>
+      `Input occurrences: ${userTexts(context).filter((text) => text === "input-payload").length}; earlier context: ${userTexts(context).some((text) => text.endsWith("-hold"))}`
+  ],
+  ["history-context", (context) => JSON.stringify(userTexts(context))],
+  [
+    "recall",
+    (context) =>
+      userTexts(context).some((text) => text.trim() === "remember")
+        ? "Remembered fixture seed"
+        : "No earlier fixture seed"
+  ],
+  ["dialog", (_, answer) => (answer === true ? "Dialog accepted" : "Dialog declined")],
+  [
+    "selection",
+    (_, answer) => (answer === true ? "Selected second option" : "Selected wrong option")
+  ],
+  ["editor", (_, answer) => (answer === true ? "Editor prefill kept" : `Editor answer ${answer}`)],
+  [
+    "report-trust",
+    () =>
+      JSON.stringify({
+        approve: process.argv.includes("--approve"),
+        no_approve: process.argv.includes("--no-approve")
+      })
+  ],
+  ["report-argv", () => JSON.stringify(process.argv)],
+  [
+    "report-origins",
+    (context) =>
+      `Origins: ${[...new Set(getCurrentSystemPrompt(context.messages).match(/ORIGIN_\w+/g))].sort().join(" ")}`
+  ],
+  [
+    "report-docs",
+    (context) =>
       getCurrentTools(context.messages).find((tool) => tool.name === "subagent")?.description ?? ""
-    );
+  ],
+  [
+    "idle-wake",
+    (context) =>
+      `Idle continuation prepared: ${getCurrentSystemPrompt(context.messages).includes("SUBAGENTS_PREPARED_CONTEXT")}`
+  ],
+  [
+    "report-tools",
+    (context) =>
+      `subagent available: ${getCurrentTools(context.messages).some((tool) => tool.name === "subagent")}`
+  ],
+  ["report-subagent-tools", toolReport("subagent")],
+  ["report-job-tools", toolReport("job")],
+  ["report-context", (context) => userTexts(context).join("\n")]
+]);
+
+function plainResponse(scenario: string, context: StreamContext, answer: boolean | string): string {
+  if (scenario.startsWith("display\n"))
+    return "Wide 界面 e\u0301 👩‍💻\n\u001b[2J\u001b]0;unsafe title\u0007Literal child text";
+  const reply = REPLIES.get(scenario);
+  if (reply) return reply(context, answer);
 
   return [
     "reply",
@@ -752,7 +742,14 @@ function createStream(
       return createFixtureStream({
         model,
         signal,
-        run: async (stream) => abortToolResponse(stream)
+        run: async (stream) => {
+          stream.text("Fixture text before the tool");
+
+          return emitToolCall(
+            stream,
+            fauxToolCall("bash", { command: "sleep 600" }, { id: "fixture-abort-tool" })
+          );
+        }
       });
     if (scenario === "length")
       return createFixtureStream({ model, signal, run: async () => "length" });
@@ -790,7 +787,8 @@ function createStream(
     return createFixtureStream({
       model,
       signal: requestSignal,
-      async run({ message, events, text }) {
+      async run(stream) {
+        const { message, text } = stream;
         message.usage.input = 10;
         message.usage.output = 5;
         message.usage.totalTokens = 15;
@@ -826,23 +824,12 @@ function createStream(
 
           await holdToolTurn(scenario, results.length, signal);
 
-          for (const [index, args] of plan.entries()) {
-            const call = planCall(args, `fixture-subagent-${userIndex}-${results.length}-${index}`);
-            message.content.push(call);
-            events.push({ type: "toolcall_start", contentIndex: index, partial: message });
-            events.push({
-              type: "toolcall_delta",
-              contentIndex: index,
-              delta: JSON.stringify(call.arguments),
-              partial: message
-            });
-            events.push({
-              type: "toolcall_end",
-              contentIndex: index,
-              toolCall: call,
-              partial: message
-            });
-          }
+          for (const [index, args] of plan.entries())
+            emitToolCall(
+              stream,
+              planCall(args, `fixture-subagent-${userIndex}-${results.length}-${index}`),
+              true
+            );
 
           return "toolUse";
         }
@@ -879,56 +866,11 @@ function createStream(
                 );
           if (scenario === "activity-digest")
             message.content.push({ type: "thinking", thinking: "DO_NOT_SHOW_THINKING" });
-          const contentIndex = message.content.length;
-          message.content.push(call);
-          events.push({ type: "toolcall_start", contentIndex, partial: message });
-          events.push({ type: "toolcall_end", contentIndex, toolCall: call, partial: message });
 
-          return "toolUse";
+          return emitToolCall(stream, call);
         }
 
         await holdChildReply(scenario, signal);
-
-        if (scenario === "idle-wake") {
-          text(
-            `Idle continuation prepared: ${getCurrentSystemPrompt(context.messages).includes("SUBAGENTS_PREPARED_CONTEXT")}`
-          );
-
-          return "stop";
-        }
-
-        if (scenario === "report-tools") {
-          text(
-            `subagent available: ${getCurrentTools(context.messages).some((tool) => tool.name === "subagent")}`
-          );
-
-          return "stop";
-        }
-
-        const reported = new Map([
-          ["report-subagent-tools", "subagent"],
-          ["report-job-tools", "job"]
-        ]).get(scenario);
-
-        if (reported) {
-          const names = getCurrentTools(context.messages).map((tool) => tool.name);
-          text(
-            `${reported} tools: ${names.includes(reported)} ${names.includes(`${reported}_abort`)}`
-          );
-
-          return "stop";
-        }
-
-        if (scenario === "report-context") {
-          text(
-            context.messages
-              .filter((item) => item.role === "user")
-              .map((item) => contentText(item.content))
-              .join("\n")
-          );
-
-          return "stop";
-        }
 
         if (scenario === "slow" || scenario === "group-zombie") {
           startGroupZombie(scenario);
@@ -943,29 +885,16 @@ function createStream(
             .slice(userIndex + 1)
             .some((item) => item.role === "toolResult");
 
-          if (!hadTool) {
-            const call = fauxToolCall(
-              "bash",
-              { command: "printf completed > interrupted-effect; sleep 600" },
-              { id: "fixture-sleep" }
+          if (!hadTool)
+            return emitToolCall(
+              stream,
+              fauxToolCall(
+                "bash",
+                { command: "printf completed > interrupted-effect; sleep 600" },
+                { id: "fixture-sleep" }
+              ),
+              true
             );
-            message.content.push(call);
-            events.push({ type: "toolcall_start", contentIndex: 0, partial: message });
-            events.push({
-              type: "toolcall_delta",
-              contentIndex: 0,
-              delta: JSON.stringify(call.arguments),
-              partial: message
-            });
-            events.push({
-              type: "toolcall_end",
-              contentIndex: 0,
-              toolCall: call,
-              partial: message
-            });
-
-            return "toolUse";
-          }
 
           for (;;) await setTimeout(60_000);
         }
@@ -998,23 +927,20 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
       await ctx.fork(id.trim(), { position: "at" });
     }
   });
-  pi.registerCommand("fixture-no-data-entry", {
-    description: "Append a custom entry without data",
-    handler: async () => {
-      pi.appendEntry("pi-subagents-fixture.no-data");
-    }
-  });
   let commandStarted: (() => void) | undefined;
   pi.on("agent_start", () => commandStarted?.());
+
+  const startModelWork = async (prompt: string) => {
+    const started = Promise.withResolvers<void>();
+    commandStarted = () => started.resolve();
+    pi.sendUserMessage(prompt);
+    await started.promise;
+    commandStarted = undefined;
+  };
+
   pi.registerCommand("fixture-run", {
     description: "Start model work from a handled command",
-    handler: async () => {
-      const started = Promise.withResolvers<void>();
-      commandStarted = () => started.resolve();
-      pi.sendUserMessage("finite");
-      await started.promise;
-      commandStarted = undefined;
-    }
+    handler: () => startModelWork("finite")
   });
   pi.registerCommand("fixture-duplicate-slot", {
     description: "Send one slot request twice, then reply",
@@ -1026,11 +952,7 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
       } as const;
       send(ctx.ui, request);
       send(ctx.ui, request);
-      const started = Promise.withResolvers<void>();
-      commandStarted = () => started.resolve();
-      pi.sendUserMessage("reply");
-      await started.promise;
-      commandStarted = undefined;
+      await startModelWork("reply");
     }
   });
   let ignoreShutdown = false;
@@ -1186,32 +1108,23 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
           resolve: async () => ({ auth: { apiKey: "offline-fixture" }, source: "fixture" })
         }
       },
-      models: [
-        {
-          id: "scripted",
-          name: "Offline subagents fixture",
-          api: FIXTURE_PROVIDER,
-          provider: FIXTURE_PROVIDER,
-          baseUrl: "http://localhost.invalid",
-          reasoning: false,
-          input: ["text"],
-          contextWindow: 200000,
-          maxTokens: 4096,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-        },
-        {
-          id: "reasoning",
-          name: "Offline subagents reasoning fixture",
-          api: FIXTURE_PROVIDER,
-          provider: FIXTURE_PROVIDER,
-          baseUrl: "http://localhost.invalid",
-          reasoning: true,
-          input: ["text"],
-          contextWindow: 200000,
-          maxTokens: 4096,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-        }
-      ],
+      models: (
+        [
+          ["scripted", "Offline subagents fixture", false],
+          ["reasoning", "Offline subagents reasoning fixture", true]
+        ] as const
+      ).map(([id, name, reasoning]) => ({
+        id,
+        name,
+        api: FIXTURE_PROVIDER,
+        provider: FIXTURE_PROVIDER,
+        baseUrl: "http://localhost.invalid",
+        reasoning,
+        input: ["text"],
+        contextWindow: 200000,
+        maxTokens: 4096,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+      })),
       api: { stream, streamSimple: stream }
     })
   );

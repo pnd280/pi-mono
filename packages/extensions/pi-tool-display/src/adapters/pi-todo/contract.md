@@ -2,8 +2,6 @@
 
 [pi-todo adapter](README.md) · [Adapter development](../../../docs/adapters.md)
 
-Adapter maintainers use this contract when they change argument or result handling. [Todo cards](../../../docs/tools.md#todo) describes what users see.
-
 ## Arguments and results
 
 Argument and snapshot validation use the action and status vocabularies from `pi-todo/text`, so they track the tool; a new action fails type checking until it has heading verbs. Retained task IDs must be positive safe integers. Argument IDs remain numeric so the tool can return domain errors.

@@ -8,38 +8,29 @@ const owner = { renderCall: () => ({ render: () => [], invalidate() {} }) };
 
 const mcpInfo = builtinMcpToolInfo("docs", "search");
 
+const settingsWith = (display: unknown) =>
+  loadDisplaySettings([{ path: "settings", settings: { "ext.pi-tool-display": display } }]);
+
 it("applies exact-name renderer overrides before native and extension adapters", () => {
   for (const { native, name, info, auto } of [
     { native: true, name: "grep", info: undefined, auto: "pi:grep" },
     { native: false, name: mcpInfo.name, info: mcpInfo, auto: "builtin:mcp" }
   ]) {
     for (const mode of ["auto", "original", "generic"] as const) {
-      const settings = loadDisplaySettings([
-        {
-          path: "settings",
-          settings: { "ext.pi-tool-display": { rendererOverrides: { [name]: mode } } }
-        }
-      ]);
+      const settings = settingsWith({ rendererOverrides: { [name]: mode } });
       const expected = { original: undefined, generic: "generic", auto };
       expect(selectAdapter({ settings, name, original: owner, native, info })?.id).toBe(
         expected[mode]
       );
     }
 
-    const invalid = loadDisplaySettings([
-      { path: "settings", settings: { "ext.pi-tool-display": { showParameters: "invalid" } } }
-    ]);
+    const invalid = settingsWith({ showParameters: "invalid" });
     expect(
       selectAdapter({ settings: invalid, name, original: owner, native, info })
     ).toBeUndefined();
   }
 
-  const overridden = loadDisplaySettings([
-    {
-      path: "settings",
-      settings: { "ext.pi-tool-display": { rendererOverrides: { grep: "generic" } } }
-    }
-  ]);
+  const overridden = settingsWith({ rendererOverrides: { grep: "generic" } });
 
   for (const name of ["toString", "constructor"]) {
     expect(

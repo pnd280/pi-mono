@@ -24,12 +24,9 @@ const contextParametersSchema = z.object({
   required: z.tuple([]).optional(),
   properties: z.strictObject({})
 });
-let numberFormat: Intl.NumberFormat | undefined;
+const formatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 function usageText(usage: ContextUsage): string {
-  const formatter = (numberFormat ??= new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 2
-  }));
   const capacity = formatter.format(usage.contextWindow);
   const tokens =
     usage.tokens === null
@@ -103,9 +100,8 @@ export const contextWindowDisplayAdapter: ToolDisplayAdapter = {
   summary(result, { args, outcome }) {
     if (outcome !== "success" || !contextArgsSchema.safeParse(args).success) return undefined;
     const usage = contextUsageSchema.safeParse(result.details).data;
-    if (!usage) return undefined;
 
-    return { text: usageText(usage) };
+    return usage && { text: usageText(usage) };
   }
 };
 

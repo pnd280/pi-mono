@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { coordinationHost, loadOrders, ranks } from "../coordination/test-fixture.ts";
+import { coordinationHost, loadOrders, named, ranks } from "../coordination/test-fixture.ts";
 import { joinInputChain } from "./index.ts";
 
 it.each(loadOrders)(
@@ -14,24 +14,21 @@ it.each(loadOrders)(
     const observed: Record<"a" | "b", string[]> = { a: [], b: [] };
     const transformed: string[] = [];
     const { session, requests, errors } = await coordinationHost(
-      order.map((id) => ({
-        name: id,
-        factory: (pi) => {
-          const chain = joinInputChain(pi, { id });
-          chain.observe((event) => {
-            observed[id].push(event.text);
-          });
-          chain.transform(ranks[id], (event) => {
-            transformed.push(`${id}: ${event.text}`);
+      named(order, (id, pi) => {
+        const chain = joinInputChain(pi, { id });
+        chain.observe((event) => {
+          observed[id].push(event.text);
+        });
+        chain.transform(ranks[id], (event) => {
+          transformed.push(`${id}: ${event.text}`);
 
-            if (id === "a") return { action: "transform", text: `${event.text} +a` };
+          if (id === "a") return { action: "transform", text: `${event.text} +a` };
 
-            return event.text === "stop"
-              ? { action: "handled" }
-              : { action: "transform", text: `${event.text} +b`, images: [image] };
-          });
-        }
-      }))
+          return event.text === "stop"
+            ? { action: "handled" }
+            : { action: "transform", text: `${event.text} +b`, images: [image] };
+        });
+      })
     );
 
     await session.prompt("hello");

@@ -6,8 +6,13 @@ import { createPiLaunch, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-pro
 import { ChildConnection, type ProcessExit } from "../src/child/connection.ts";
 import { processOptions } from "../src/child/platform.ts";
 import type { RpcRecord } from "../src/child/rpc-records.ts";
-import { DEPTH_ENV, JOB_RESULT_MESSAGE } from "../src/constants.ts";
+import { DEPTH_ENV, JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "../src/constants.ts";
 import { FIXTURE_PROVIDER } from "./provider.ts";
+
+export function dialog<M extends RpcExtensionUIRequest["method"]>(method: M) {
+  return (record: RpcRecord): record is Extract<RpcExtensionUIRequest, { method: M }> =>
+    record.type === "extension_ui_request" && record.method === method;
+}
 
 export class Supervisor {
   readonly records: RpcRecord[] = [];
@@ -108,41 +113,52 @@ export class Supervisor {
     return response.data.entries;
   }
 
-  async results() {
+  async results(tool = "subagent") {
     return (await this.entries()).flatMap((entry) =>
       entry.type === "message" &&
       entry.message.role === "toolResult" &&
-      entry.message.toolName === "subagent"
+      entry.message.toolName === tool
         ? [entry.message]
         : []
     );
   }
 
-  async jobResults() {
+  async messages(customType = RESULT_MESSAGE) {
     return (await this.entries()).flatMap((entry) =>
-      entry.type === "custom_message" && entry.customType === JOB_RESULT_MESSAGE ? [entry] : []
+      entry.type === "custom_message" && entry.customType === customType ? [entry] : []
     );
   }
 
-  async prompt(message: string): Promise<void> {
-    const after = this.records.length;
-    const response = await this.request({ type: "prompt", message, streamingBehavior: "followUp" });
-    if (response.command !== "prompt" || response.data.disposition === "handled") return;
-    await this.wait((record) => record.type === "agent_settled", after);
+  jobResults() {
+    return this.messages(JOB_RESULT_MESSAGE);
   }
 
-  async reply(message: string): Promise<void> {
-    const after = this.records.length;
-    const response = await this.request({ type: "prompt", message, streamingBehavior: "followUp" });
-    if (response.command !== "prompt" || response.data.disposition === "handled") return;
-    await this.wait(
+  async lastText(): Promise<string> {
+    const response = await this.request({ type: "get_last_assistant_text" });
+
+    return response.command === "get_last_assistant_text" ? (response.data.text ?? "") : "";
+  }
+
+  prompt(message: string): Promise<void> {
+    return this.send(message, (record) => record.type === "agent_settled");
+  }
+
+  reply(message: string): Promise<void> {
+    return this.send(
+      message,
       (record) =>
         record.type === "agent_settled" ||
         (record.type === "message_end" &&
           record.message.role === "assistant" &&
-          record.message.stopReason !== "toolUse"),
-      after
+          record.message.stopReason !== "toolUse")
     );
+  }
+
+  private async send(message: string, done: (record: RpcRecord) => boolean): Promise<void> {
+    const after = this.records.length;
+    const response = await this.request({ type: "prompt", message, streamingBehavior: "followUp" });
+    if (response.command !== "prompt" || response.data.disposition === "handled") return;
+    await this.wait(done, after);
   }
 
   async command(command: string): Promise<Extract<RpcExtensionUIRequest, { method: "notify" }>> {
@@ -162,6 +178,11 @@ export class Supervisor {
     return record;
   }
 
+  wait<T extends RpcRecord>(
+    predicate: (record: RpcRecord) => record is T,
+    after?: number
+  ): Promise<T>;
+  wait(predicate: (record: RpcRecord) => boolean, after?: number): Promise<RpcRecord>;
   wait(predicate: (record: RpcRecord) => boolean, after = 0): Promise<RpcRecord> {
     const existing = this.records.slice(after).find(predicate);
     if (existing) return Promise.resolve(existing);

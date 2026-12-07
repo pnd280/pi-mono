@@ -9,6 +9,7 @@ import { OutputBuffer } from "@pi-mono/libs/output-buffer";
 import { outputOmission } from "@pi-mono/utils/output-text";
 
 import { SESSION_MAX_BYTES } from "../constants.ts";
+import { listen } from "../listen.ts";
 import { asError } from "./platform.ts";
 import { isRpcRecord, type RpcRecord } from "./rpc-records.ts";
 
@@ -74,10 +75,9 @@ export class ChildConnection {
     process.stdout.on("data", (chunk: Buffer) => this.ingest(chunk));
     process.stderr.on("data", (chunk: Buffer) => this.stderr.append(chunk));
     process.stderr.on("end", () => this.stderr.finish());
-    process.stdin.on("error", (error: Error) => this.fail(error));
-    process.stdout.on("error", (error: Error) => this.fail(error));
-    process.stderr.on("error", (error: Error) => this.fail(error));
-    process.once("error", (error) => this.fail(error));
+    const fail = (error: Error) => this.fail(error);
+    for (const stream of [process.stdin, process.stdout, process.stderr]) stream.on("error", fail);
+    process.once("error", fail);
     process.once("exit", (code, signal) => {
       this.exit = { code, signal };
       this.exitTimer = setTimeout(
@@ -106,21 +106,15 @@ export class ChildConnection {
   }
 
   subscribe(listener: (record: RpcRecord) => void): () => void {
-    this.listeners.add(listener);
-
-    return () => this.listeners.delete(listener);
+    return listen(this.listeners, listener);
   }
 
   onDrain(listener: () => void): () => void {
-    this.drainListeners.add(listener);
-
-    return () => this.drainListeners.delete(listener);
+    return listen(this.drainListeners, listener);
   }
 
   onError(listener: (error: Error) => void): () => void {
-    this.errorListeners.add(listener);
-
-    return () => this.errorListeners.delete(listener);
+    return listen(this.errorListeners, listener);
   }
 
   request(command: RpcCommand): Promise<RpcResponse> {
@@ -129,14 +123,13 @@ export class ChildConnection {
     }
 
     const id = String(++this.nextId);
-    const response = new Promise<RpcResponse>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-    });
+    const { promise, resolve, reject } = Promise.withResolvers<RpcResponse>();
+    this.pending.set(id, { resolve, reject });
     void this.write({ ...command, id }).catch((error: unknown) => {
       this.fail(asError(error));
     });
 
-    return response;
+    return promise;
   }
 
   respond(response: RpcExtensionUIResponse): Promise<void> {
@@ -171,35 +164,21 @@ export class ChildConnection {
 
     while (!this.failure) {
       const newline = chunk.indexOf(0x0a, start);
-      const appended = this.append(chunk.subarray(start, newline === -1 ? chunk.length : newline));
-      if (!appended || newline === -1) return;
-      start = newline + 1;
-      this.endLine();
-    }
-  }
-
-  private append(bytes: Buffer): boolean {
-    if (this.bufferedBytes + bytes.length <= SESSION_MAX_BYTES) {
+      const bytes = chunk.subarray(start, newline === -1 ? chunk.length : newline);
+      if (this.bufferedBytes + bytes.length > SESSION_MAX_BYTES)
+        return this.fail(new Error(INVALID_RECORD));
       this.buffered.push(bytes);
       this.bufferedBytes += bytes.length;
+      if (newline === -1) return;
+      start = newline + 1;
+      const line = Buffer.concat(this.buffered, this.bufferedBytes);
+      this.clearFraming();
 
-      return true;
-    }
-
-    this.fail(new Error(INVALID_RECORD));
-
-    return false;
-  }
-
-  private endLine(): void {
-    const line = Buffer.concat(this.buffered, this.bufferedBytes);
-    this.buffered = [];
-    this.bufferedBytes = 0;
-
-    try {
-      this.dispatch(decodeRecord(line));
-    } catch (error) {
-      this.fail(asError(error));
+      try {
+        this.dispatch(decodeRecord(line));
+      } catch (error) {
+        this.fail(asError(error));
+      }
     }
   }
 

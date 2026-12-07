@@ -12,9 +12,9 @@ Audit only unless implementation is requested. Paths, staged changes, or a categ
 
 ### 1. Map scope and contracts
 
-Inspect staged, unstaged, and untracked work to preserve unrelated changes. Inventory implementations, consumers, and tests, including utilities, libraries, extensions, UI, fixtures and providers, and handwritten API types. Establish documented contracts and import boundaries.
+Inspect staged, unstaged, and untracked work to preserve unrelated changes. Inventory implementations, consumers, and tests, including utilities, libraries, extensions, UI, fixtures and providers, and handwritten API types. Establish documented contracts and import boundaries for every in-scope area, and record material exclusions.
 
-Read each applicable reference, including overlapping categories:
+Read each applicable reference, including overlapping categories, and record the categories that apply to each area:
 
 | Candidate                                                          | Reference                                                          |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
@@ -22,15 +22,11 @@ Read each applicable reference, including overlapping categories:
 | Local behaviour or types overlapping platform or dependency APIs   | [Public APIs](references/public-apis.md)                           |
 | Helpers, types, fixtures, providers, or TUI overlapping Pi         | [Pi APIs](references/pi-apis.md), in addition to public API checks |
 
-Complete when: every in-scope area has its applicable categories and identified contracts; material exclusions are recorded.
-
 ### 2. Verify candidates
 
-Read local implementations, alternatives, consumers, tests, and documentation. Search by behaviour as well as names, then inspect likely matches in context. Apply the category checks.
+Read local implementations, alternatives, consumers, tests, and documentation. Search by behaviour as well as names, then inspect likely matches in context. Apply the category checks. Give every candidate a consumer map, contract comparison, replacement or extraction location, and evidence, or an explicit missing-evidence entry.
 
 Resolve material uncertainty with focused offline probes using disposable state and no inherited real credentials.
-
-Complete when: every candidate has a consumer map, contract comparison, replacement or extraction location, and evidence, or an explicit missing-evidence entry.
 
 ### 3. Classify findings
 
@@ -42,15 +38,11 @@ Complete when: every candidate has a consumer map, contract comparison, replacem
 | Keep local           | Code already composes shared APIs, adds required behaviour, or lacks a useful replacement or common contract.        |
 | Unresolved           | Evidence is insufficient to confirm the candidate.                                                                   |
 
-Record one finding per cause with category, classification, priority, local and replacement `path:line` locations, symbols and imports, consumers, behavioural differences, maintenance benefit, required decisions, and evidence (distinguishing performed checks from missing checks or uncertainty). For extraction, include sources, proposed contract, and destination.
-
-Complete when: all candidates have evidence-backed classifications. For audit-only work, proceed to reporting.
+Classify every candidate with evidence. Record one finding per cause with category, classification, priority, local and replacement `path:line` locations, symbols and imports, consumers, behavioural differences, maintenance benefit, required decisions, and evidence (distinguishing performed checks from missing checks or uncertainty). For extraction, include sources, proposed contract, and destination. For audit-only work, proceed to reporting.
 
 ### 4. Apply requested changes
 
-Implement the authorised direct substitutions and shared extractions. Leave conditional refactors as decisions.
-
-Complete when: every authorised change and affected consumer is updated. Report blocked changes as incomplete.
+Implement the authorised direct substitutions and shared extractions. Update every affected consumer, and leave conditional refactors as decisions. Report blocked changes as incomplete.
 
 ### 5. Report
 

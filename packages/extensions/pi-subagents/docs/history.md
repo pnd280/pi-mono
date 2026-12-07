@@ -2,7 +2,7 @@
 
 [pi-subagents](../README.md) · [Glossary](../GLOSSARY.md)
 
-Task state belongs to the supervisor's [selected ancestry](../GLOSSARY.md#history), and each task's conversation lives in one child file. The decision is in [ADR 0003](adr/0003-keep-task-history-in-child-sessions.md).
+Task state belongs to the supervisor's [selected ancestry](../GLOSSARY.md#history); the conversation lives in the [child file](#runs-and-entries). The decision is in [ADR 0003](adr/0003-keep-task-history-in-child-sessions.md).
 
 ## Branch changes
 
@@ -36,10 +36,8 @@ While a run is live, a `<session_file>.lease/` directory names its supervisor an
 
 - A crash can leave a `<session_file>.lease/` directory behind. A later resume removes stale entries when all the processes they name are dead. If another process replaces an entry during this check, that resume fails. Thus the check cannot remove a newer entry that names a live child.
 - An unreadable or malformed lease entry prevents resume. Lease entries must be regular files of at most 1 KiB.
-- On Linux, an exited process that its parent has not reaped is not live.
-- A reused process ID can block a resume until that process exits.
+- On Linux, an exited process that its parent has not reaped is not live. A reused process ID can block a resume until that process exits.
 - If the supervisor cannot remove its lease entry when the child exits, its own next resume of the task removes it. A resume from another supervisor fails until this supervisor exits.
-- The supervisor keeps the list of such entries on `process` for the life of the process, because Pi reloads extension modules and a list in a module would be lost.
 - The lease protects only cooperating supervisors; a manual `pi --session` on a child file is not covered.
 
 ## Manual changes

@@ -1,7 +1,6 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { highlightCodeBounded } from "@pi-mono/libs/tui/components/code-highlight";
-import { renderTreeContinuation } from "@pi-mono/libs/tui/components/tree";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import {
   compactDisplayText,
@@ -27,7 +26,15 @@ import {
   serializeParameters
 } from "../invocation.ts";
 import { counts } from "../run-summary.ts";
-import { bodyWidth, expansionHint, codeHighlightLimits, tree, styleParameters } from "./format.ts";
+import {
+  bodyWidth,
+  codeHighlightLimits,
+  continuation,
+  omission,
+  styleParameters,
+  tree,
+  wrap
+} from "./format.ts";
 import { targetRows } from "./target-layout.ts";
 import type { PreparedCard, PreparedGroup } from "./types.ts";
 
@@ -37,8 +44,6 @@ const COMPACT_CODE_ROWS = 10;
 const inlineParameterFamilies: ReadonlySet<ToolFamily> = new Set(["shell", "invocation"]);
 
 type HeadingColor = Parameters<Theme["fg"]>[0];
-
-type ActionTone = "neutral" | "pending" | "error" | "unavailable";
 
 type HeadingDetail = { text: string; truncated: boolean };
 
@@ -79,19 +84,11 @@ function previewRows(
   maximum = COMPACT_HEADING_ROWS
 ): string[] {
   if (p.expanded || (!detail.truncated && rows.length <= maximum + 1)) return rows;
-  const retained = rows.slice(0, maximum);
-  retained.push(
-    truncateToWidth(
-      p.theme.fg(
-        "dim",
-        `… ${detail.truncated ? "more details" : `${rows.length - maximum} more rows`}${expansionHint(p)}`
-      ),
-      bodyWidth(p.width),
-      "…"
-    )
-  );
 
-  return retained;
+  return [
+    ...rows.slice(0, maximum),
+    omission(detail.truncated ? "more details" : `${rows.length - maximum} more rows`, p)
+  ];
 }
 
 function headingContinuation(
@@ -99,14 +96,7 @@ function headingContinuation(
   p: PreparedCard,
   hasChildren?: boolean
 ): string[] {
-  if (!rows.length) return [];
-
-  return renderTreeContinuation(rows, {
-    width: p.width,
-    indent: 2,
-    style: (text) => p.theme.fg("dim", text),
-    hasChildren: hasChildren ?? p.preparedResult.hasBody
-  });
+  return rows.length ? continuation(rows, p, hasChildren ?? p.preparedResult.hasBody) : [];
 }
 
 function titleRows(
@@ -173,60 +163,27 @@ const verbs: Record<ToolFamily, HeadingVerbs> = {
   invocation: { action: "Call", pending: "Calling", complete: "Called" }
 };
 
-function terminalStatus(outcome: Outcome): { suffix: string; color: HeadingColor } | undefined {
-  switch (outcome) {
-    case "failure":
-      return { suffix: "failed", color: "error" };
-    case "cancelled":
-      return { suffix: "cancelled", color: "error" };
-    case "unavailable":
-      return { suffix: "outcome unavailable", color: "muted" };
-    case "success":
-      return undefined;
-  }
-}
+const terminalSuffix: Partial<Record<Outcome, string>> = {
+  failure: "failed",
+  cancelled: "cancelled",
+  unavailable: "outcome unavailable"
+};
 
-function actionTone(outcome: Outcome): ActionTone {
-  switch (outcome) {
-    case "failure":
-    case "cancelled":
-      return "error";
-    case "unavailable":
-      return "unavailable";
-    case "success":
-      return "neutral";
-  }
-}
-
-function actionColor(tone: ActionTone): HeadingColor {
-  switch (tone) {
-    case "pending":
-      return "warning";
-    case "error":
-      return "error";
-    case "unavailable":
-      return "muted";
-    case "neutral":
-      return "accent";
-  }
-}
-
-function callActionTone(call: DisplayCall, group: PreparedGroup): ActionTone {
-  if (isLive(call)) return "pending";
-
-  return actionTone(group.interpret(call).outcome);
-}
+const outcomeColor = {
+  failure: "error",
+  cancelled: "error",
+  unavailable: "muted",
+  success: "accent"
+} as const satisfies Record<Outcome, HeadingColor>;
 
 function groupActionColor(group: PreparedGroup): HeadingColor {
   const first = group.members[0];
   if (!first) return "accent";
-  if (group.members.some(isLive)) return actionColor("pending");
+  if (group.members.some(isLive)) return "warning";
+  const color = (call: DisplayCall) => outcomeColor[group.interpret(call).outcome];
+  const tone = color(first);
 
-  const tone = callActionTone(first, group);
-
-  return group.members.every((call) => callActionTone(call, group) === tone)
-    ? actionColor(tone)
-    : "accent";
+  return group.members.every((call) => color(call) === tone) ? tone : "accent";
 }
 
 function scopeHeading(
@@ -259,7 +216,7 @@ function scopeHeading(
       cwd: p.context.cwd,
       theme: p.theme,
       expanded: p.expanded
-    }) ?? previewRows(wrapRows(genericDetail().text, bodyWidth(p.width)), p, genericDetail());
+    }) ?? previewRows(wrap(genericDetail().text, p), p, genericDetail());
 
   const [titleRow = "", ...wrapped] = wrapHangingRows(title + suffix, p.width, bodyWidth(p.width));
 
@@ -288,20 +245,21 @@ function groupMemberTitle(p: PreparedCard): string {
   const live = p.call !== undefined && isLive(p.call);
   if (live)
     return (
-      p.theme.fg(actionColor("pending"), actionVerbs.pending) +
+      p.theme.fg("warning", actionVerbs.pending) +
       (p.call.lifecycle === "executing" ? p.theme.fg("dim", " (running)") : "") +
       (p.call.lifecycle === "queued" ? p.theme.fg("dim", " (queued)") : "")
     );
-  const terminal = terminalStatus(p.outcome);
-  if (terminal) return p.theme.fg(terminal.color, `${actionVerbs.action} ${terminal.suffix}`);
+  const suffix = terminalSuffix[p.outcome];
 
-  return p.theme.fg(actionColor("neutral"), actionVerbs.complete);
+  return p.theme.fg(
+    outcomeColor[p.outcome],
+    suffix ? `${actionVerbs.action} ${suffix}` : actionVerbs.complete
+  );
 }
 
 function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
   const first = group.members[0] === p.call;
   const active = first && group.members.some(isLive);
-  const marker = TUI_GLYPHS.bullet;
   const rows: string[] = [];
 
   if (first) {
@@ -322,7 +280,7 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
       const badge = summary ? `${p.theme.fg("dim", " · ")}${summary}` : "";
 
       const [titleRow = "", ...wrapped] = wrapHangingRows(
-        `${p.theme.fg(titleColor, phaseMarker(marker, p))} ${p.theme.fg(titleColor, p.theme.bold(compactDisplayText(group.title)))}${badge}`,
+        markedTitle(p, titleColor, TUI_GLYPHS.bullet, compactDisplayText(group.title)) + badge,
         p.width,
         bodyWidth(p.width)
       );
@@ -332,7 +290,12 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
         group.scope.kind === "filter"
           ? { pending: "Filtering", complete: "Filtered" }
           : { pending: "Exploring", complete: "Explored" };
-      const title = `${p.theme.fg(titleColor, phaseMarker(marker, p))} ${p.theme.fg(titleColor, p.theme.bold(active ? scopeVerbs.pending : scopeVerbs.complete))}`;
+      const title = markedTitle(
+        p,
+        titleColor,
+        TUI_GLYPHS.bullet,
+        active ? scopeVerbs.pending : scopeVerbs.complete
+      );
 
       rows.push(...scopeHeading(group, p, title, summary));
     }
@@ -364,7 +327,7 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
         relativeTo
       );
 
-      return previewRows(wrapRows(`${title} ${detail.text}`, bodyWidth(p.width)), p, detail);
+      return previewRows(wrap(`${title} ${detail.text}`, p), p, detail);
     })
   };
   item.rows.push(...p.preparedResult.groupRows.map((row) => `  ${row}`));
@@ -373,33 +336,23 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
   return rows;
 }
 
-function phaseMarker(marker: string, p: PreparedCard): string {
-  return p.markerColor ? p.theme.fg(p.markerColor, marker) : marker;
+function markedTitle(p: PreparedCard, color: HeadingColor, marker: string, label: string): string {
+  const shown = p.markerColor ? p.theme.fg(p.markerColor, marker) : marker;
+
+  return `${p.theme.fg(color, shown)} ${p.theme.fg(color, p.theme.bold(label))}`;
 }
 
-function status(p: PreparedCard): {
-  verb: string;
-  actionColor: HeadingColor;
-} {
-  const pending = p.context.isPartial;
+function statusVerb(p: PreparedCard): string {
   const actionVerbs = p.headingVerbs ?? verbs[p.adapter.family];
-  const color = actionColor(pending ? "pending" : actionTone(p.outcome));
-  if (pending) return { verb: compactDisplayText(actionVerbs.pending), actionColor: color };
-  const terminal = terminalStatus(p.outcome);
-  if (terminal)
-    return {
-      verb: `${compactDisplayText(actionVerbs.action)} ${terminal.suffix}`,
-      actionColor: color
-    };
-  let verb = compactDisplayText(actionVerbs.complete);
-  if (
+  if (p.context.isPartial) return compactDisplayText(actionVerbs.pending);
+  const suffix = terminalSuffix[p.outcome];
+  if (suffix) return `${compactDisplayText(actionVerbs.action)} ${suffix}`;
+  const created =
     p.adapter.family === "write" &&
     p.call?.change?.change === "creation" &&
-    p.call.operation?.outcome === "success"
-  )
-    verb = "Created";
+    p.call.operation?.outcome === "success";
 
-  return { verb, actionColor: color };
+  return created ? "Created" : compactDisplayText(actionVerbs.complete);
 }
 
 function invocation(p: PreparedCard): readonly InvocationPart[] {
@@ -433,28 +386,26 @@ function codeRows(code: DisplayCode, p: PreparedCard): string[] {
     ...codeHighlightLimits,
     language: code.language
   });
-  const rows = highlighted
-    .split("\n")
-    .flatMap((line) => (line ? wrapRows(line, bodyWidth(p.width)) : [""]));
+  const rows = highlighted.split("\n").flatMap((line) => (line ? wrap(line, p) : [""]));
 
   return previewRows(rows, p, detail, COMPACT_CODE_ROWS);
 }
 
 export function heading(p: PreparedCard): string[] {
   if (p.group && !p.expanded) return groupHeading(p.group, p);
-  const state = status(p);
-  const marker = p.expanded ? TUI_GLYPHS.expanded : TUI_GLYPHS.bullet;
-  const title = `${p.theme.fg(state.actionColor, phaseMarker(marker, p))} ${p.theme.fg(state.actionColor, p.theme.bold(state.verb))}`;
+  const title = markedTitle(
+    p,
+    p.context.isPartial ? "warning" : outcomeColor[p.outcome],
+    p.expanded ? TUI_GLYPHS.expanded : TUI_GLYPHS.bullet,
+    statusVerb(p)
+  );
   const parts = invocation(p);
   const rows = targetTitleRows(title, parts, p) ?? titleRows(title, invocationDetail(parts, p), p);
   if (p.code) rows.push(...headingContinuation(codeRows(p.code, p), p));
   if (p.showParameters && p.expanded && !inlineParameterFamilies.has(p.adapter.family))
     rows.push(
       ...headingContinuation(
-        wrapRows(
-          styleParameters(displayText(serializeParameters(p.context.args, 2)), p.theme),
-          bodyWidth(p.width)
-        ),
+        wrap(styleParameters(displayText(serializeParameters(p.context.args, 2)), p.theme), p),
         p
       )
     );

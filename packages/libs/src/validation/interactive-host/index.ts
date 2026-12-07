@@ -204,7 +204,7 @@ export async function hostFixture(
         transcript: ScrollView;
       };
     };
-    const viewport = viewportModule.createChatViewport({
+    const containers = {
       document: host.documentContainer,
       pendingMessages: host.pendingMessagesContainer,
       status: host.statusContainer,
@@ -212,17 +212,10 @@ export async function hostFixture(
       editor: host.editorContainer,
       widgetsBelow: host.widgetContainerBelow,
       footer: host.footerContainer
-    });
+    };
+    const viewport = viewportModule.createChatViewport(containers);
     host.fullscreenLayoutRoot = viewport.root;
-    host.mountInteractiveTui(host.renderer, [
-      host.documentContainer,
-      host.pendingMessagesContainer,
-      host.statusContainer,
-      host.widgetContainerAbove,
-      host.editorContainer,
-      host.widgetContainerBelow,
-      host.footerContainer
-    ]);
+    host.mountInteractiveTui(host.renderer, Object.values(containers));
     const ui = host.createExtensionUIContext();
     ready = true;
 

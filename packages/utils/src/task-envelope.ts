@@ -31,11 +31,11 @@ export function escapeAttribute(text: string): string {
 
 function frame(
   name: "task" | "job",
-  attributes: readonly (readonly [string, string | number | null | undefined])[],
+  attributes: Readonly<Record<string, string | number | null | undefined>>,
   error: boolean
 ): Frame {
   const tag = `${name}_${error ? "error" : "result"}`;
-  const written = attributes
+  const written = Object.entries(attributes)
     .flatMap(([key, value]) =>
       value === undefined || value === null ? [] : [` ${key}="${escapeAttribute(String(value))}"`]
     )
@@ -49,25 +49,13 @@ function frame(
 }
 
 function taskFrame(id: string | undefined, state: TaskState): Frame {
-  return frame(
-    "task",
-    [
-      ["id", id],
-      ["state", state]
-    ],
-    state === "failed" || state === "cancelled"
-  );
+  return frame("task", { id, state }, state === "failed" || state === "cancelled");
 }
 
 function jobFrame({ id, state, outcome, exit_code }: JobAttributes): Frame {
   return frame(
     "job",
-    [
-      ["id", id],
-      ["state", state],
-      ["outcome", outcome],
-      ["exit_code", exit_code]
-    ],
+    { id, state, outcome, exit_code },
     outcome === "failed" || outcome === "cancelled"
   );
 }

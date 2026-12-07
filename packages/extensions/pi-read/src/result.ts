@@ -11,7 +11,6 @@ import {
   selectionPreview,
   selectionSchema,
   selectSource,
-  type SelectedSource,
   type Selection
 } from "./selection.ts";
 
@@ -58,40 +57,11 @@ export type SelectiveReadDetails = ReadToolDetails & {
   selectiveRead?: { sourceBlocks: number; selection: Selection } & ReadWindow;
 };
 
-export type ReadArguments = ReadWindow & { selection?: Selection | undefined };
-
 export type ReadResult = AgentToolResult<SelectiveReadDetails | undefined>;
 
 export type ReadResultView = {
   readonly content: readonly Readonly<TextContent | ImageContent>[];
   readonly details?: unknown;
-};
-
-export type ReadHighlight = {
-  line: number;
-  start: number;
-  end: number;
-};
-
-export type ReadDocument = {
-  lines: string[];
-  notice: string;
-  firstLine: number;
-  select(selection: Selection): SelectedSource & { ranges: ReadHighlight[] };
-};
-
-export type ReadTextWindow = {
-  highlight(text: string, selection: Selection): ReadHighlight[];
-};
-
-export type ReadInterpretation = {
-  valid: boolean;
-  preview: { kind: "absent" } | { kind: "invalid" } | { kind: "valid"; contentIndex: number };
-  sourceContent: ReadResultView["content"];
-  window: ReadWindow;
-  selection: Selection | undefined;
-  document: ReadDocument | undefined;
-  blocks: readonly (ReadTextWindow | undefined)[];
 };
 
 function sourceLines(text: string): string[] {
@@ -114,28 +84,25 @@ function selectReadSource(lines: readonly string[], firstLine: number, selection
   };
 }
 
-function markedPreview(
-  result: ReadResultView,
-  count: number | undefined
-): ReadInterpretation["preview"] {
+function markedPreview(result: ReadResultView, count: number | undefined) {
   const marked =
     typeof result.details === "object" &&
     result.details !== null &&
     "selectiveRead" in result.details &&
     result.details.selectiveRead !== undefined;
-  if (!marked) return { kind: "absent" };
+  if (!marked) return { kind: "absent" } as const;
 
   return count !== undefined &&
     count === result.content.length - 1 &&
     result.content.every((block) => block.type === "text")
-    ? { kind: "valid", contentIndex: count }
-    : { kind: "invalid" };
+    ? ({ kind: "valid", contentIndex: count } as const)
+    : ({ kind: "invalid" } as const);
 }
 
 export function interpretReadResult(
   result: ReadResultView,
-  args: ReadArguments = {}
-): ReadInterpretation {
+  args: ReadWindow & { selection?: Selection | undefined } = {}
+) {
   const parsed = detailsSchema.safeParse(result.details);
   const recorded = parsed.data?.selectiveRead;
   const preview = markedPreview(result, recorded?.sourceBlocks);
@@ -168,7 +135,7 @@ export function interpretReadResult(
     sourceContent,
     window,
     selection,
-    get document(): ReadDocument | undefined {
+    get document() {
       if (!allText) return undefined;
       const text = contentText(sourceContent);
       if (text.startsWith("Read image file [image/")) return undefined;
@@ -179,14 +146,14 @@ export function interpretReadResult(
         lines,
         notice: all.slice(lines.length).join("\n").trim(),
         firstLine,
-        select: (selection) => selectReadSource(lines, firstLine, selection)
+        select: (selection: Selection) => selectReadSource(lines, firstLine, selection)
       };
     },
     get blocks() {
       const returned = sourceLimit();
       let precedingLines = 0;
 
-      return sourceContent.map((block): ReadTextWindow | undefined => {
+      return sourceContent.map((block) => {
         const blockFirstLine = firstLine + precedingLines;
         const remaining = Math.max(0, returned - precedingLines);
         if (block.type === "text") precedingLines += block.text.split("\n").length;
@@ -194,7 +161,7 @@ export function interpretReadResult(
           return undefined;
 
         return {
-          highlight: (source, selection) =>
+          highlight: (source: string, selection: Selection) =>
             selectReadSource(sourceLines(source).slice(0, remaining), blockFirstLine, selection)
               .ranges
         };

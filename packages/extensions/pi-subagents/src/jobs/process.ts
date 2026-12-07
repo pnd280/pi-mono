@@ -63,10 +63,10 @@ export function jobOperations({
       const child = startShell(shellPath, command, cwd, env);
       const release = onSpawn(child);
       let forced: Promise<void> | undefined;
-      const state = { exited: false, closed: false, stuck: false };
+      const state = { exited: false, closed: false };
       let cause: "timeout" | "aborted" | undefined;
       let stopError: Error | undefined;
-      const failedStop = Promise.withResolvers<null>();
+      const failedStop = Promise.withResolvers<undefined>();
 
       const stopFailed = (error: Error) => {
         stopError ??= error;
@@ -80,10 +80,7 @@ export function jobOperations({
           : forceStop(child, stopFailed, { reportTaskkillFailure: true });
         if (forced)
           void forced.then(() => {
-            if (stopError && !state.exited) {
-              state.stuck = true;
-              failedStop.resolve(null);
-            }
+            if (stopError && !state.exited) failedStop.resolve(undefined);
           });
       };
 
@@ -100,7 +97,7 @@ export function jobOperations({
       });
 
       try {
-        let code: number | null;
+        let code: number | null | undefined;
 
         try {
           using _timer =
@@ -112,7 +109,10 @@ export function jobOperations({
           release();
         }
 
-        if (!state.stuck && !(await drainOutput([child.stdout, child.stderr], () => state.closed)))
+        if (
+          code !== undefined &&
+          !(await drainOutput([child.stdout, child.stderr], () => state.closed))
+        )
           onStopError(new Error("Output can be incomplete: job pipes did not reach EOF"));
         if (cause === "aborted") throw new Error("aborted");
         if (cause === "timeout") throw new Error(`timeout:${timeout}`);

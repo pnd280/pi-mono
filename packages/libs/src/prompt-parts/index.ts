@@ -40,7 +40,13 @@ export function joinPromptParts(
   pi: PromptPartsAPI,
   options: { id: string }
 ): PromptPartsParticipant {
-  const shared = rendezvous(pi.events, protocol, install);
+  const shared = rendezvous(pi.events, protocol, (host): Shared => ({
+    host,
+    roster: new Roster(host),
+    emissions: new Emissions(),
+    parts: new Registry(),
+    holds: new Map()
+  }));
   const participant = shared.roster.join(options.id);
   pi.on("session_start", (_event, ctx) => shared.roster.arrive(participant, pi.events, ctx));
   pi.on("before_agent_start", async (event, ctx) => {
@@ -58,16 +64,6 @@ export function joinPromptParts(
       void settled.then(() => shared.holds.delete(settled));
     },
     part: (rank, part) => shared.parts.register(participant, rank, part)
-  };
-}
-
-function install(host: Host): Shared {
-  return {
-    host,
-    roster: new Roster(host),
-    emissions: new Emissions(),
-    parts: new Registry(),
-    holds: new Map()
   };
 }
 
@@ -103,19 +99,11 @@ async function settleHolds(
   holds: Map<Promise<void>, Participant>,
   only: Participant | undefined
 ): Promise<void> {
-  for (
-    let pending = activeHolds(holds, only);
-    pending.length > 0;
-    pending = activeHolds(holds, only)
-  )
+  for (;;) {
+    const pending = [...holds].flatMap(([settled, participant]) =>
+      (only ? participant === only : true) && participant.active() ? [settled] : []
+    );
+    if (pending.length === 0) return;
     await Promise.all(pending);
-}
-
-function activeHolds(
-  holds: Map<Promise<void>, Participant>,
-  only: Participant | undefined
-): Promise<void>[] {
-  return [...holds].flatMap(([settled, participant]) =>
-    (only ? participant === only : true) && participant.active() ? [settled] : []
-  );
+  }
 }
