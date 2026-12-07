@@ -1,0 +1,8 @@
+{
+  "name": "scout",
+  "description": "File/symbol discovery, fact/API lookup, named test/lint/typecheck runs. Read-only.",
+  "model": "home/claude-haiku-5-5",
+  "thinking": "xhigh",
+  "launchArgs": ["--exclude-tools", "edit,write"],
+  "appendSystemPrompts": ["read-only.md"]
+}

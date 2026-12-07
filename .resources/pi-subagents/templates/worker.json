@@ -1,0 +1,7 @@
+{
+  "name": "worker",
+  "description": "Routine code/config/docs edits, tests, refactoring, scoped bug diagnosis or fixes, summaries of large codebases or external docs; fallback for unlisted work.",
+  "model": "home/claude-opus-5-5",
+  "thinking": "medium",
+  "launchArgs": ["--profile", "build", "--exclude-tools", "subagent*"]
+}

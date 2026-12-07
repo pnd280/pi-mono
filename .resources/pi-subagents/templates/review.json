@@ -1,0 +1,6 @@
+{
+  "name": "review",
+  "description": "Mechanical pass/fail checks of code, diffs, plans, or output against a fixed checklist or spec; judgment review of code or plans for unstated bugs, security, correctness, concurrency, or cross-module risk.",
+  "model": "home/gpt-6.2-sol",
+  "thinking": "xhigh"
+}
