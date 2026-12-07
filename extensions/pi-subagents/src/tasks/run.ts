@@ -1,24 +1,25 @@
 import { randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { dirname } from "node:path";
 
-import type { Usage } from "@earendil-works/pi-ai";
 import type {
   JsonAgentSessionEvent,
   RpcExtensionUIRequest,
   RpcExtensionUIResponse,
-  SessionStats
+  SessionStats,
+  UsageRecord
 } from "@earendil-works/pi-coding-agent";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
 
-import { lateUsage, type LateUsage, type ModelIdentity } from "../background-result.ts";
 import type { PiInvocation } from "../child/invocation.ts";
-import type { ChildResult, ChildRun, ChildStart } from "../child/run.ts";
+import type { ChildResult, ChildRun, ChildStart, ModelIdentity } from "../child/run.ts";
 import type { SubagentsConfig } from "../config.ts";
 import { END_ENTRY, KILL_GRACE_MS, RUN_ENTRY, STOP_GRACE_MS } from "../constants.ts";
 import type { ChildMessage } from "../coordination/protocol.ts";
 import type { ToolDetails } from "../details.ts";
 import { WriterLease } from "../history/lease.ts";
 import { checkSession } from "../history/sessions.ts";
-import { boundedText, detailsUsage, usageDifference } from "../result.ts";
+import { boundedText, detailsUsage, runUsage, usageDifference } from "../result.ts";
 import type { Slot } from "./capacity.ts";
 import {
   applyEvent,
@@ -30,12 +31,9 @@ import {
 } from "./records.ts";
 import type { ToolInput } from "./tool-schema.ts";
 
-// Process machinery loads at the first launch, not at startup.
 const loadChild = lazyImport(() => import("../child/run.ts"));
 
-/** The supervisor's current selection and environment, read at each launch. */
 export type LaunchContext = {
-  /** The current model as `provider/id`; without one, a new task must name a model. */
   model: string | undefined;
   thinking: RunRecord["thinking"];
   cwd: string;
@@ -43,7 +41,6 @@ export type LaunchContext = {
   parentSession: string | undefined;
 };
 
-/** A call's model, thinking level, and extra Pi arguments, and the launch context they came from. */
 export type Selection = {
   launch: LaunchContext;
   model: string;
@@ -51,12 +48,10 @@ export type Selection = {
   launchArgs: string[];
 };
 
-/** The details field of a run's launch arguments; empty arguments omit it. */
 function launchArgsDetails(launchArgs: string[]): Pick<ToolDetails, "launch_args"> {
   return launchArgs.length ? { launch_args: launchArgs } : {};
 }
 
-/** Ask the user a child's dialog; no response means that the request needs no answer. */
 type DialogHandler = (
   request: RpcExtensionUIRequest,
   description: string,
@@ -64,95 +59,55 @@ type DialogHandler = (
 ) => Promise<RpcExtensionUIResponse | undefined>;
 
 export type CallHandlers = {
-  /** A turn abort: it ends a wait for capacity and terminates the run until the call returns. */
   signal?: AbortSignal;
-  /** The call's current details, while the call is open. */
-  onChange?(details: ToolDetails): void;
-  /** The dialogs of the started run, also after a background call returns. */
+  onChange(details: ToolDetails): void;
   onUIRequest: DialogHandler;
 };
 
-/**
- * One call that launches a run of a task that the caller claimed. With `request.task_id`, the run resumes that inactive direct task.
- */
 export type RunCall = CallHandlers & { request: ToolInput; selection: Selection };
 
-/** What a launch call returns; the caller formats it. */
 export type RunReturn =
-  /** The task continues in the background; `usage` is its run's usage until the return. */
-  | { kind: "background"; details: ToolDetails; usage: Usage | undefined; interrupted: boolean }
-  /** The run ended, or the call failed with `text` as its error. */
-  | {
-      kind: "result";
-      details: ToolDetails;
-      text: string;
-      usage: Usage | undefined;
-      interrupted: boolean;
-    };
+  | { kind: "background"; details: ToolDetails; interrupted: boolean }
+  | { kind: "result"; details: ToolDetails; text: string; interrupted: boolean };
 
-/** A run's completion: a fixed snapshot of its call and result. */
 export type RunCompletion = {
   details: ToolDetails;
   text: string;
   outcome: ChildResult["outcome"];
-  /** Usage after a background or promoted call returned. */
-  lateUsage?: LateUsage;
-  /** `subagent_abort` cancelled the task, so its result goes to nobody. */
   dropped: boolean;
-  /** The call returned while the run continued; only then is the result a background result. */
   callReturned: boolean;
 };
 
-/** How a run ended; `stopError` names a failed stop of its processes, which can still run. */
 export type RunEnd = RunCompletion & { stopError?: string };
 
-/** The run's own call also reads the child's result. */
 type Ended = RunEnd & { result: ChildResult };
 
-/** What a run reports to its host, in lifecycle order. */
 export type RunReport =
-  /** The child was spawned. */
   | { kind: "spawned" }
-  /** A coordination message from the begun child. */
   | { kind: "message"; message: ChildMessage }
-  /** The run's `run` entry exists, and its child is not yet prompted. */
   | { kind: "began"; record: TaskRecord; interrupted: boolean }
-  /** The run's details changed. */
   | { kind: "changed" }
-  /** A child event changed what observers show; `record` is the run's live record. */
   | { kind: "event"; record: TaskRecord }
-  /** The run moved to the background; `record` is the changed live record. */
   | { kind: "promoted"; record?: TaskRecord }
-  /**
-   * The child and any forced stop of its process group are gone, and a begun run's `end` entry and lease release were attempted; the capacity slot is still held. `record` is a begun run's final record.
-   */
   | { kind: "ended"; record?: TaskRecord }
-  /** The capacity slot is released. */
   | { kind: "completed"; completion: RunCompletion };
 
-/** What every run of one supervisor binding shares. */
 export type RunHost = {
   config: Pick<SubagentsConfig, "maxDepth" | "maxConcurrent">;
-  /** This supervisor's depth; its children run one level below it. */
   depth: number;
   invocation: PiInvocation;
-  /** This process's `subagents` extension entry, when Pi loaded it from a file. */
   extension?: string;
   bindingId: string;
-  /** The parent of this supervisor's direct tasks: its own task ID in a child. */
   parent: string | null;
-  /** Ends with the binding: a launch then fails, and a run stops reporting changes. */
   lifetime: AbortSignal;
-  /** Whole-tree capacity; a run holds one slot. */
   capacity: { acquire(signal?: AbortSignal): Promise<Slot> };
-  /** The current record of a task of this subtree; it throws after the binding ends. */
   owned(taskId: string): TaskRecord;
-  /** Append an entry to the supervisor session. */
   append(type: string, data: unknown): void;
+  appendUsage(record: UsageRecord): void;
+  warn(message: string): void;
   report(run: Run, report: RunReport): void;
 };
 
-/** An inactive direct task whose child file this process now holds the writer lease for. */
 type Resumed = { record: TaskRecord; lease: WriterLease };
 
 function queuedDetails(
@@ -175,20 +130,15 @@ function queuedDetails(
   };
 }
 
-/** A call that failed after it claimed its task; a turn abort cancels it. */
 function failure(details: ToolDetails, error: unknown, aborted: boolean): RunReturn {
   return {
     kind: "result",
     details: { ...details, state: aborted ? "cancelled" : "failed", ended_at: Date.now() },
     text: error instanceof Error ? error.message : "Subagent call failed",
-    usage: undefined,
     interrupted: false
   };
 }
 
-/**
- * Check the child file of a claimed direct task, take its writer lease, then check the file again under the lease. The first check refuses a file of another directory before the lease exists.
- */
 async function resume(
   host: RunHost,
   taskId: string | undefined,
@@ -210,55 +160,25 @@ async function resume(
   return { record, lease };
 }
 
-/**
- * One run of a claimed task, from launch to exit. It keeps the order of the run lifecycle in ADR 0003:
- *
- * 1. reserve a capacity slot;
- * 2. for a resume, check the child file, take the writer lease, then check the file again;
- * 3. spawn the child and begin the run;
- * 4. for a new task, take the writer lease of the reported file; append `run`, then prompt;
- * 5. wait for the child's exit and for any forced stop of its process group;
- * 6. append `end`;
- * 7. release the writer lease;
- * 8. release the capacity slot.
- *
- * A launch that spawns no child releases the lease and the slot that it took.
- */
 export class Run {
-  /** A new task's ID is fixed before its child starts. */
   readonly taskId: string;
-  /** The child process; coordination requests and transcript readers use its connection. */
   readonly child: ChildRun;
-  /** The details of the call that started the run; they change while the run is active. */
   readonly details: ToolDetails;
   private readonly runId = randomUUID();
   private readonly previous: TaskRecord | undefined;
   private lease: WriterLease | undefined;
   private readonly ended: Promise<Ended>;
-  /** The live record while the run is active. */
   private record: TaskRecord | undefined;
-  /** The record from this run's start; its `end` adds to the usage of earlier runs. */
   private started: TaskRecord | undefined;
-  /** Statistics after `begin`; `end` counts this run's usage from here. */
   private usageStart: SessionStats | undefined;
-  /** The child's applied model, as the record's model; late usage needs its parts. */
   private model: ModelIdentity | undefined;
   private starting: Promise<void> = Promise.resolve();
-  /** Resolves when the run is in the background, from launch or after promotion. */
   private promotion = Promise.withResolvers<void>();
   private dialogs = new AbortController();
-  /** Child stats when a background or promoted call returned; its returned usage ends here. */
-  private reported: SessionStats | undefined;
-  /** `subagent_abort` cancelled the run; its cancellation result goes to nobody. */
   private drop = false;
-  /** The call returned while the run continues; set before the run's end can report it. */
   private callReturned = false;
-  /** Only the release of the capacity slot and the completion remain. */
   private finished = false;
 
-  /**
-   * Launch or resume a claimed task for one call. A foreground call returns the run's result; a background or promoted call returns when its run starts. Failures return as a result.
-   */
   static async launch(host: RunHost, call: RunCall): Promise<RunReturn> {
     const { signal } = call;
     let open = true;
@@ -270,15 +190,11 @@ export class Run {
     const change = () => {
       if (!open || host.lifetime.aborted) return;
 
-      // A presentation callback must not throw out of a child event or leak the running process.
       try {
-        call.onChange?.(details);
-      } catch {
-        /* The final result still carries the latest details. */
-      }
+        call.onChange(details);
+      } catch {}
     };
 
-    // A background call also waits until its child starts; until then, the abort ends the run.
     const abort = () => {
       if (run && !run.callReturned) void run.terminate("Cancelled by turn abort");
     };
@@ -305,7 +221,6 @@ export class Run {
       open = false;
       signal?.removeEventListener("abort", abort);
 
-      // A call that started no run returns the lease and capacity it took.
       if (!run) {
         await resumed?.lease.release().catch(() => {});
         reservation?.();
@@ -319,7 +234,6 @@ export class Run {
     private readonly call: RunCall,
     private readonly reservation: Slot,
     resumed: Resumed | undefined,
-    /** Report the call's details while the call is open. */
     private readonly change: () => void
   ) {
     if (host.lifetime.aborted) throw new Error("Subagent session ended");
@@ -363,7 +277,6 @@ export class Run {
       taskId: this.taskId,
       runId: this.runId,
       previousRunId: resumed?.record.run_id ?? null,
-      // A descendant needs its full EOF/TERM/KILL interval before its supervisor can be forced down. Capacity also bounds the number of possible levels.
       shutdownGraceMs:
         STOP_GRACE_MS +
         Math.max(0, Math.min(host.config.maxDepth, host.config.maxConcurrent) - depth) *
@@ -379,7 +292,6 @@ export class Run {
       },
       onUIRequest: (request) => this.dialog(request)
     });
-    // Registered before any record arrives, so the run sees each event right after the child's own state and before later readers.
     this.child.events((event) => this.event(event));
     this.child.listen((message) => host.report(this, { kind: "message", message }));
     this.ended = this.child.done.then((result) => this.end(result));
@@ -387,12 +299,10 @@ export class Run {
     if (this.details.background) this.promotion.resolve();
   }
 
-  /** Resolves after the run released its writer lease and capacity slot. */
   get done(): Promise<RunEnd> {
     return this.ended;
   }
 
-  /** Move the run to the background; a call that waits for its result returns. */
   promote(): void {
     if (this.host.lifetime.aborted || this.details.background || this.finished) return;
     this.details.background = true;
@@ -407,14 +317,10 @@ export class Run {
     this.host.report(this, { kind: "promoted", ...(record ? { record } : {}) });
   }
 
-  /** Send input to the child; false when the child was closing and nothing was sent. */
   async input(prompt: string, delivery: ToolDetails["delivery"]): Promise<boolean> {
     return Boolean(await this.child.input(prompt, delivery === "steer" ? "steer" : "followUp"));
   }
 
-  /**
-   * Dismiss the run's dialogs and request a graceful stop. With `drop`, the cancellation result goes to nobody.
-   */
   cancel(reason: string, { drop = false }: { drop?: boolean } = {}): Promise<RunEnd> {
     if (drop) this.drop = true;
     this.dialogs.abort();
@@ -423,7 +329,6 @@ export class Run {
     return this.done;
   }
 
-  /** Dismiss the run's dialogs and stop the child's owned process tree at once. */
   terminate(reason: string): Promise<RunEnd> {
     this.dialogs.abort();
     void this.child.terminate(reason);
@@ -441,8 +346,6 @@ export class Run {
     if (!ended && started) {
       this.callReturned = true;
       const stats = await this.child.stats();
-      // Without stats the call reports no usage, so all run usage arrives with the result.
-      this.reported = stats ?? started.usageStart;
       const usage = stats ? usageDifference(started.usageStart, stats) : undefined;
 
       return {
@@ -450,13 +353,11 @@ export class Run {
         details: {
           ...this.details,
           state: "running",
-          // The call has returned; a fixed end keeps its card from claiming live progress.
           ended_at: Date.now(),
           returned: "background",
           background: true,
           usage: detailsUsage(usage)
         },
-        usage,
         interrupted
       };
     }
@@ -471,18 +372,20 @@ export class Run {
       kind: "result",
       details: { ...this.details, usage: detailsUsage(usage) },
       text: result.text,
-      usage,
       interrupted
     };
   }
 
-  /** The child acknowledged `begin`: take a new task's lease, then record the run's start. */
   private async begin(start: ChildStart): Promise<void> {
     const { host, details } = this;
     const pid = this.child.connection.process.pid;
     if (pid === undefined) throw new Error("Subagent process has no PID");
-    // Nobody else can know a new task's file before its `run` entry exists.
-    this.lease ??= await WriterLease.acquire(start.sessionFile, [process.pid, pid]);
+
+    if (!this.lease) {
+      await mkdir(dirname(start.sessionFile), { recursive: true });
+      this.lease = await WriterLease.acquire(start.sessionFile, [process.pid, pid]);
+    }
+
     host.lifetime.throwIfAborted();
     this.usageStart = start.usageStart;
     this.model = start.model;
@@ -527,21 +430,20 @@ export class Run {
   }
 
   private event(event: JsonAgentSessionEvent): void {
+    const message = event.type === "message_end" ? event.message : undefined;
+    if (message?.role === "assistant" && message.stopReason !== "error")
+      this.model = { provider: message.provider, model: message.responseModel ?? message.model };
     const { record } = this;
     if (this.host.lifetime.aborted || record?.state !== "active") return;
-    // Only these events change the record or what observers show.
     if (
       event.type !== "message_end" &&
       event.type !== "agent_settled" &&
       event.type !== "thinking_level_changed" &&
-      event.type !== "compaction_end"
+      event.type !== "compaction_end" &&
+      event.type !== "entry_appended"
     )
       return;
     const next = applyEvent(record, event);
-    const message = event.type === "message_end" ? event.message : undefined;
-    // As in `applyEvent`, a failed response can name a virtual model that never ran.
-    if (message?.role === "assistant" && message.stopReason !== "error")
-      this.model = { provider: message.provider, model: message.model };
 
     if (next !== record) {
       this.record = next;
@@ -552,7 +454,6 @@ export class Run {
     this.host.report(this, { kind: "event", record: next });
   }
 
-  /** Send a child's dialog answer to the child. A failed dialog dismisses the request. */
   private dialog(request: RpcExtensionUIRequest): void {
     const { lifetime } = this.host;
     if (lifetime.aborted) return;
@@ -567,7 +468,6 @@ export class Run {
       .then((response) => {
         if (lifetime.aborted || !response) return;
 
-        // A dismissal after the handler's last check still turns its answer into a cancellation.
         return this.child.connection.respond(signal.aborted ? cancelled : response);
       })
       .catch(() => {
@@ -576,7 +476,6 @@ export class Run {
       });
   }
 
-  /** Steps 6 to 8: the child and any forced stop of its process group are gone. */
   private async end(result: ChildResult): Promise<Ended> {
     const { host, details } = this;
     this.dialogs.abort();
@@ -588,6 +487,15 @@ export class Run {
         ? detailsUsage(usageDifference(this.usageStart, result.usageEnd))
         : undefined;
     details.usage = usage ?? detailsUsage();
+    const spent = runUsage(
+      this.usageStart,
+      result.usageEnd,
+      this.model,
+      this.call.request.description
+    );
+
+    if (spent) host.appendUsage(spent);
+
     let finished: TaskRecord | undefined;
 
     if (this.record?.state === "active" && this.started) {
@@ -597,22 +505,21 @@ export class Run {
       try {
         host.append(END_ENTRY, end);
       } catch {
-        /* Without `end`, the branch shows this run as cancelled. */
+        host.warn(
+          `saving the end of task ${this.record.task_id} failed; it may show as cancelled after a restart`
+        );
       }
     }
 
-    // A same-process resume must not find this run's lease after it sees the task inactive.
     await this.lease?.release().catch(() => {});
     if (finished) this.record = finished;
     this.finished = true;
     host.report(this, { kind: "ended", ...(finished ? { record: finished } : {}) });
     this.reservation();
-    const late = lateUsage(this.reported, result.usageEnd, this.model);
     const completion: RunCompletion = {
       details: { ...details },
       text: result.text,
       outcome: result.outcome,
-      ...(late ? { lateUsage: late } : {}),
       dropped: this.drop && result.outcome === "cancelled",
       callReturned: this.callReturned
     };

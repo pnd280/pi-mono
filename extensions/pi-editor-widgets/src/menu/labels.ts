@@ -14,6 +14,7 @@ const builtinLabels: Record<string, string> = {
   "builtin:git-branch": "Git branch",
   "builtin:git-changes": "Git changes",
   "builtin:session-title": "Session title",
+  "builtin:no-session": "No session",
   "builtin:tokens": "Tokens and cost",
   "builtin:context": "Context usage",
   "builtin:model": "Model and thinking",

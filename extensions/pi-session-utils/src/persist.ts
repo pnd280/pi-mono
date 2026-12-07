@@ -1,9 +1,9 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { uuidv7 } from "@earendil-works/pi-ai";
 import { SessionManager, type ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 
-/** Session-wide metadata, before it is linked into the saved branch. */
 type Snapshot =
   | { type: "session_info"; name: string }
   | { type: "label"; targetId: string; label: string | undefined };
@@ -34,7 +34,6 @@ export function saveActiveBranch(
     if (entry.type === "label") branchLabels.set(entry.targetId, entry.label || undefined);
   }
 
-  // Pi names and labels are session-wide, so their latest metadata can be outside the selected branch. Append snapshots only where needed, without changing the copied entries or source.
   const snapshots: Snapshot[] = [];
   const name = source.getSessionName();
   if (name !== branchName) snapshots.push({ type: "session_info", name: name ?? "" });
@@ -50,8 +49,8 @@ export function saveActiveBranch(
     entries.push({ ...snapshot, id: uuidv7(), parentId: entries.at(-1)?.id ?? null, timestamp });
   }
 
-  // The header gets a fresh session ID; the source's entry IDs and parent links remain intact.
   const lines = [header, ...entries].map((entry) => JSON.stringify(entry));
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${lines.join("\n")}\n`, { flag: "wx", mode: 0o600 });
 
   return path;

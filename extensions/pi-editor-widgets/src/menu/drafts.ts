@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { SettingsScope } from "@pi-mono/libs/settings-file";
 
 import {
@@ -44,7 +46,6 @@ function placedIds(layout: Layout): string[] {
   return [...new Set(regions.flatMap((region) => layout[region].flat().filter(isWidget)))];
 }
 
-/** Removing one copy of a duplicated contribution leaves its other placements visible. */
 function hideUnplaced(layout: Layout, ids: readonly string[]): void {
   const placed = new Set(placedIds(layout));
 
@@ -94,7 +95,6 @@ export class WidgetDrafts {
     return this.drafts[this.scope].views.at(-1) ?? { kind: "root", selected: 0 };
   }
 
-  /** The displayed draft before discovery; unset project drafts inherit the saved global layout. */
   source(): Layout {
     const inherited = this.scope === "project" ? this.persistedGlobal : undefined;
 
@@ -166,7 +166,6 @@ export class WidgetDrafts {
     if (changed) this.drafts[this.scope].value = layout;
   }
 
-  /** Hidden contributions first, then visible ones that can be duplicated into another row. */
   private picker(layout: Layout): string[] {
     return ["separator", "flex", ...layout.hidden, ...placedIds(layout)];
   }
@@ -176,7 +175,6 @@ export class WidgetDrafts {
     if (view.kind !== "picker") return;
     const layout = this.layout();
     const row = layout[view.region][view.row];
-    // open() rejects choices already in the row, and navigate() rejects stale input.
     if (!row) return;
     row.push(id);
     layout.hidden = layout.hidden.filter((hidden) => hidden !== id);
@@ -208,7 +206,6 @@ export class WidgetDrafts {
           : row.map((id) => {
               if (isWidget(id)) preceding = id;
 
-              // Discovery can insert separators ahead of the selected contributor.
               return { id, key: id === "separator" ? JSON.stringify([id, preceding]) : id };
             });
     }
@@ -231,7 +228,6 @@ export class WidgetDrafts {
       const anchor = view.rowAnchor;
 
       if (anchor && anchor.length > 0) {
-        // Native placement changes can alter row contents. Prefer the nearest greatest overlap; inherited saves instead use exact row and duplicate-occurrence matching below.
         let row = -1;
         let best = 0;
 
@@ -262,7 +258,6 @@ export class WidgetDrafts {
     }
   }
 
-  /** Refresh discovery and retain selection identity without exposing mutable navigation state. */
   snapshot(): { layout: Layout; view: View; choices: Choice[] } {
     const layout = this.layout();
     this.refreshNativeRows(layout);
@@ -292,7 +287,6 @@ export class WidgetDrafts {
     else if (view.kind === "picker") this.add(choice.id);
   }
 
-  /** Closing is unconditional; stale input cannot edit a newly discovered target or save. */
   navigate(action: Navigation): "save" | "close" | undefined {
     if (action === "close") return action;
     const previous = this.currentView;
@@ -313,7 +307,7 @@ export class WidgetDrafts {
       return undefined;
     }
 
-    const before = JSON.stringify(this.current.value);
+    const before = this.current.value;
     const current = this.currentView;
 
     if (action === "up") current.selected = Math.max(0, current.selected - 1);
@@ -328,8 +322,7 @@ export class WidgetDrafts {
         this.push({ kind: "picker", region: current.region, row: current.row, selected: 0 });
     } else this.open(choices[current.selected]);
 
-    if (before !== JSON.stringify(this.current.value)) {
-      // A locally edited row keeps its parent index, even if another row had the same contents.
+    if (!isDeepStrictEqual(before, this.current.value)) {
       for (const parent of this.drafts[this.scope].views.slice(0, -1)) parent.selection = undefined;
     }
 
@@ -346,17 +339,16 @@ export class WidgetDrafts {
     for (const [index, view] of views.entries()) {
       if (view.kind === "root") continue;
       const previous = view.kind === "rows" ? view.selected : view.row;
-      const key = JSON.stringify(before[view.region][previous]);
+      const target = before[view.region][previous];
       const occurrence = before[view.region]
         .slice(0, previous)
-        .filter((row) => JSON.stringify(row) === key).length;
+        .filter((row) => isDeepStrictEqual(row, target)).length;
       const matches = after[view.region].flatMap((row, rowIndex) =>
-        JSON.stringify(row) === key ? [rowIndex] : []
+        isDeepStrictEqual(row, target) ? [rowIndex] : []
       );
       const next = matches[occurrence];
 
       if (next === undefined) {
-        // A replaced/removed inherited row must not silently retarget a nested edit.
         if (view.kind === "rows") {
           view.selection = undefined;
           view.selected = Math.max(0, Math.min(previous, after[view.region].length - 1));

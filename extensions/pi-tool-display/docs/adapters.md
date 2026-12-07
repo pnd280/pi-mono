@@ -4,11 +4,9 @@
 
 Extension authors define a [display adapter](../GLOSSARY.md#interpretation) to interpret one tool's arguments and results. A resolver in this package selects it automatically for verified tools.
 
-| When you…                                                 | Read                                                   |
-| --------------------------------------------------------- | ------------------------------------------------------ |
-| Add automatic selection for a tool                        | [Add an adapter](#add-an-adapter)                      |
-| Attach an adapter directly to your tool's renderer fields | [Standalone integration](renderers.md#custom-adapters) |
-| Choose action wording                                     | [Action wording](renderers.md#action-wording)          |
+- [Add an adapter](#add-an-adapter): automatic selection for a tool.
+- [Standalone integration](renderers.md#custom-adapters): attaching an adapter directly to a tool's renderer fields.
+- [Action wording](renderers.md#action-wording): choosing action wording.
 
 ## Prohibited actions
 

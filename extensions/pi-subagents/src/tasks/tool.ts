@@ -25,9 +25,6 @@ const PROGRESS_INTERVAL_MS = 1_000;
 
 const ABORT_REASON = "Cancelled by supervisor";
 
-/**
- * The configured templates with the values that they set; empty without templates. Launch arguments and prompt files are left out, because the model does not choose them.
- */
 export function templateGuidance(templates: ReadonlyMap<string, Template>): string {
   if (!templates.size) return "";
 
@@ -47,9 +44,6 @@ export function templateGuidance(templates: ReadonlyMap<string, Template>): stri
   ].join("\n");
 }
 
-/**
- * The built-in guidance states only how tasks work. The template list follows it. Configured `docs` come last and hold the policy, such as when to delegate or which template to use, because docs can add to the guidance but cannot replace it.
- */
 function toolGuidance(docs: string, templates: string): string {
   return [
     "Launch an agent in a separate Pi process. You receive only its final message.",
@@ -61,7 +55,6 @@ function toolGuidance(docs: string, templates: string): string {
   ].join("\n\n");
 }
 
-// Adapted from OpenCode's task.ts at 907b3bc, in plain case.
 const BACKGROUND_STARTED = [
   "The task is working in the background. Its result arrives automatically when it finishes.",
   "Do not sleep, poll, or ask the task for status. Do not repeat its work or work on the files or topics that it uses.",
@@ -71,10 +64,8 @@ const BACKGROUND_STARTED = [
 
 const BACKGROUND_UPDATED = "Additional context sent to the running background task.";
 
-/** Input to a running task uses only `prompt` and `delivery`. */
 const INPUT_IGNORED = ["model", "thinking", "background", "launch_args", "template"] as const;
 
-/** One line that names the parameters the call set but the task did not use. */
 function ignoredWarning(request: ToolInput, result: Submission): string | undefined {
   if (result.kind === "input") {
     const ignored = INPUT_IGNORED.filter((name) => request[name] !== undefined);
@@ -108,19 +99,16 @@ function toolResult(request: ToolInput, result: Submission) {
     ? taskResult({
         details: result.details,
         body: BACKGROUND_STARTED,
-        usage: result.usage,
         summary: "Background task started",
         notice: warning
       })
     : taskResult({
         details: result.details,
         body: result.text,
-        usage: result.usage,
         notice: warning
       });
 }
 
-/** `current` resolves the tasks of the current session binding at each call. */
 export function createSubagentTool({
   current,
   open,
@@ -170,7 +158,6 @@ export function createSubagentTool({
             onChange: (next) => {
               details = next;
 
-              // The first update after queueing means the call started a task run. A running call also shows its elapsed time.
               if (next.state !== "queued" && !timer) {
                 delegated();
                 timer = setInterval(update, PROGRESS_INTERVAL_MS);
@@ -208,7 +195,6 @@ export function createAbortTool(
       if (!parsed.success) throw new Error("Invalid subagent_abort parameters");
       const { task_id } = parsed.data;
       const tasks = await current();
-      // The model gave up this task's result; a task that already finished keeps its result.
       const { details } = await tasks.abort(task_id, { reason: ABORT_REASON, drop: true });
 
       return {

@@ -1,17 +1,4 @@
 <!doctype html>
-<!--
-  README banner for pi-subagents. The PNGs next to this file are screenshots of it. The supervisor session on the right runs the README's example prompt. The two task viewers on the left show the end of each child's transcript. Each subagent card in the supervisor shows the child's last reply row, and a wire joins the two rows.
-  Re-render both from the repository root:
-
-  for theme in dark light; do
-    google-chrome --headless=new --hide-scrollbars --force-device-scale-factor=2 \
-      --window-size=1280,400 --default-background-color=00000000 \
-      --screenshot="packages/extensions/pi-subagents/docs/assets/banner-$theme.png" \
-      "file://$PWD/packages/extensions/pi-subagents/docs/assets/banner.html?theme=$theme"
-  done
-
-  Fonts, colours, and the logo are those of docs/assets/hero.html; the fonts load from docs/assets/fonts/.
--->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -37,7 +24,6 @@
         src: url("../../../../../docs/assets/fonts/DepartureMono-Regular.woff2") format("woff2");
       }
 
-      /* Colours follow pi.dev's dark (:root) and light ([data-theme="light"]) tokens. */
       :root {
         --bg: #161d27;
         --grid: #d5e1f212;
@@ -52,7 +38,6 @@
         --add: #5db87a;
         --del: #e8704f;
         --string: #e1b06e;
-        /* reply rows use the tint of hero.html .change */
         --cross: color-mix(in srgb, transparent, var(--accent) 16%);
       }
       :root[data-theme="light"] {
@@ -69,7 +54,6 @@
         --add: #2e7d4f;
         --del: #b8432e;
         --string: #7a4f10;
-        /* the light accent is low in chroma: it needs a stronger tint to read as blue */
         --cross: color-mix(in srgb, transparent, var(--accent) 24%);
       }
 
@@ -109,7 +93,6 @@
         justify-content: center;
         width: 300px;
       }
-      /* Departure Mono is drawn on an 11 px grid; multiples of 11 px keep its pixels sharp. */
       .intro h1 {
         margin: 28px 0 22px;
         font:
@@ -135,7 +118,6 @@
         white-space: pre;
       }
 
-      /* The supervisor: the hero's session panel. The script sets its height and top padding. */
       .session {
         top: 40px;
         left: 760px;
@@ -147,7 +129,6 @@
         line-height: 22px;
       }
 
-      /* A child: the task viewer, a pi.dev header strip over the end of its transcript. */
       .viewer {
         left: 380px;
         width: 340px;
@@ -186,7 +167,6 @@
         font-size: 13px;
         line-height: 18px;
       }
-      /* Pi's overflow border shows the number of rows above the visible rows. */
       .more {
         display: flex;
         align-items: center;
@@ -201,7 +181,6 @@
         background: var(--panel-line);
       }
 
-      /* Reply rows run the full panel width so the wire meets them at the border. */
       .reply {
         display: block;
         background: var(--cross);
@@ -298,7 +277,6 @@ the trailing comma that the README shows.
       const box = (node) => node.getBoundingClientRect();
       const middle = (node) => box(node).top + box(node).height / 2;
 
-      // The supervisor is as tall as both viewers. Its first card row is level with the first child's reply row, so the first wire is straight.
       const session = document.getElementById("session");
       const pre = session.querySelector("pre");
       const first = document.querySelector(".reply[data-to]");
@@ -307,7 +285,6 @@ the trailing comma that the README shows.
       pre.style.paddingTop = parseFloat(getComputedStyle(pre).paddingTop) + shift + "px";
       session.style.height = box(document.getElementById("docs")).bottom - box(session).top + "px";
 
-      // A wire joins each child's reply row at the viewer's right edge to the matching card row at the supervisor's left edge. When the rows are not level, the wire has a vertical segment in the middle of the gap.
       const gap = (box(first.closest(".viewer")).right + box(session).left) / 2 - banner.left;
       for (const from of document.querySelectorAll(".reply[data-to]")) {
         const to = document.querySelector(`.reply[data-from="${from.dataset.to}"]`);

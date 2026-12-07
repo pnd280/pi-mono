@@ -45,21 +45,20 @@ export type DisplayBinding = {
 };
 
 export type ToolDisplayRendererOptions = {
-  /** Defaults to false. Ignored when the adapter sets `alwaysShowParameters: true`. */
   showParameters?: boolean;
 };
 
 export type CardRendererOptions = ToolDisplayRendererOptions & {
   binding?: DisplayBinding;
-  /** Reports a standalone card failure once; the row continues generically. */
   onFailure?: DisplayFailureHandler;
 };
 
-/** Group-only facts and lookup exist only for a real transcript group. */
 export type PreparedGroup = DisplayGroup & {
   readonly exploration: readonly ExplorationItem[];
   readonly interpret: (call: DisplayCall) => CallInterpretation;
 };
+
+export type MarkerColor = "muted" | "dim";
 
 export type Projection = Readonly<{
   name: string;
@@ -75,15 +74,14 @@ export type Projection = Readonly<{
   mcp: McpFacts | undefined;
   outcome: Outcome;
   summary: ResultSummary | undefined;
+  markerColor: MarkerColor | undefined;
 }>;
 
-/** Lazily prepared, row-owned data. Layout consumers cannot invalidate or replace it. */
 export type PreparedCard = Projection &
   Readonly<{
     invocation: readonly InvocationPart[] | undefined;
     code: DisplayCode | undefined;
     headingVerbs: ReturnType<NonNullable<ToolDisplayAdapter["headingVerbs"]>>;
-    /** Read once for each card revision; `progress` depends only on arguments and result. */
     progress: DisplayProgress | undefined;
     preparedResult: PreparedResult;
   }>;

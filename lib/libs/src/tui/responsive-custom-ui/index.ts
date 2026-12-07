@@ -1,5 +1,10 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Component, Focusable, OverlayOptions } from "@earendil-works/pi-tui";
+import {
+  isFocusable,
+  type Component,
+  type Focusable,
+  type OverlayOptions
+} from "@earendil-works/pi-tui";
 
 import { fullscreenInputRouting } from "./fullscreen-input.ts";
 
@@ -32,7 +37,6 @@ type ResponsiveCustomUIOptions = {
     }
 );
 
-/** Preserve one logical component while replacing only Pi's inline/overlay host adapters. */
 export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions): Promise<void> {
   if (options.signal.aborted) return;
   let closed = false;
@@ -53,7 +57,6 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
 
   const active = () => !closed;
   options.signal.addEventListener("abort", close, { once: true });
-  // The first factory supplies actual terminal dimensions; never guess from process.stdout.
   let overlay = false;
 
   try {
@@ -70,7 +73,6 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
         (tui, theme, keys, done) => {
           const finish = () => {
             routing?.dispose();
-            // Safe before mounting: Pi hides only this overlay's own handle and skips a closed mount.
             if (settled) return;
             settled = true;
             done();
@@ -92,7 +94,6 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
             presentation.remount = true;
             routing?.dispose();
             options.onTransition?.();
-            // Never mutate Pi's component tree during its render traversal.
             queueMicrotask(finish);
           };
 
@@ -129,7 +130,7 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
             },
             set focused(value: boolean) {
               focused = value;
-              if (!settled && !closed && "focused" in currentView) currentView.focused = value;
+              if (!settled && !closed && isFocusable(currentView)) currentView.focused = value;
               routing?.reconcile();
             },
             dispose: () => {

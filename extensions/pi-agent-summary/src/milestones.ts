@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** Public `pi.events` channel. Pi-agent-summary ignores payloads emitted while no run is active. */
 export const milestoneChannel = "pi-agent-summary:milestone";
 
 export const maxMilestones = 20;

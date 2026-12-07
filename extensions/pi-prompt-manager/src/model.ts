@@ -4,7 +4,6 @@ import type { WriteScope } from "./private-files/index.ts";
 
 export type Collection = "history" | "drafts";
 
-/** These schemas validate without normalizing source or rejecting recovery metadata. */
 export const storedEntrySchema = z.looseObject({
   text: z.string().refine((text) => text.trim().length > 0)
 });
@@ -15,7 +14,6 @@ export const documentSchema = z.looseObject({
   entries: z.array(storedEntrySchema)
 });
 
-/** Parsed JSON, including unknown fields, is retained rather than reconstructed. */
 export type StoredEntry = z.infer<typeof storedEntrySchema>;
 
 export type Document = z.infer<typeof documentSchema>;
@@ -23,13 +21,8 @@ export type Document = z.infer<typeof documentSchema>;
 export type Occurrence = {
   source: StoredEntry;
   identity: "valid" | "invalid" | "ambiguous";
-  /** Stable within this snapshot even for missing or duplicated IDs. */
   key: string;
 };
-
-/** A snapshot warning that the browser names before a deletion can drop the records. */
-export const unusableRecordsWarning =
-  "Unusable records were ignored; a successful mutation may omit them.";
 
 export type Snapshot = {
   status: "ready";
@@ -38,6 +31,7 @@ export type Snapshot = {
   entries: Occurrence[];
   bytes: number;
   access: "writable" | "delete-only" | "read-only";
+  unusableRecords: boolean;
   warnings: string[];
 };
 
@@ -86,7 +80,6 @@ export function captureText(source: string): string | undefined {
 
 export class PromptError extends Error {}
 
-/** Never expose arbitrary exception messages: JSON/host errors can include source text. */
 export function errorMessage(error: unknown): string {
   return error instanceof PromptError
     ? error.message

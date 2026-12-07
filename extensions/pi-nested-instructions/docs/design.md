@@ -12,7 +12,7 @@ Based on OpenCode v2 at [`39e1ce55bccb4ab1761c1edee7a5bfbefe6c1a49`](https://git
 - [Session instructions](https://github.com/anomalyco/opencode/blob/39e1ce55bccb4ab1761c1edee7a5bfbefe6c1a49/packages/core/src/session/instructions.ts) records synthetic instruction messages and deduplicates against surviving context.
 - [v2 instructions documentation](https://github.com/anomalyco/opencode/blob/39e1ce55bccb4ab1761c1edee7a5bfbefe6c1a49/services/www/src/docs/content/instructions.mdx) distinguishes ambient instructions from nested [snapshots](../GLOSSARY.md#delivery).
 
-Pi 1.7.0 is the host reference. [Pi's loading rules](loading.md#which-files-load) take precedence over OpenCode's. OpenCode's ambient watcher and startup search are not ported. [Nested skills](#nested-skills) have no OpenCode source.
+The [compatibility checklist](pi-compatibility.md) names the reference Pi version. [Pi's loading rules](loading.md#which-files-load) take precedence over OpenCode's. OpenCode's ambient watcher and startup search are not ported. [Nested skills](#nested-skills) have no OpenCode source.
 
 ## Input adapters
 
@@ -60,13 +60,13 @@ The search matches ignore rules with the `ignore` package, case-insensitively, a
 
 ## Session lifetime
 
-Discovery and refresh query the [ledger](../GLOSSARY.md#delivery); notices and listings encode and decode their own details. The ledger reads branch entries for metadata, and accepts a notice or listing only when the session projection still holds its message.
+Discovery and refresh query the [ledger](../GLOSSARY.md#delivery); notices and listings encode and decode their own details. The ledger reads only the canonical session projection: `turn_end.context.contextEntries` in discovery, and `buildSessionProjection().entries` in refresh. It reads metadata from each projected source entry, and accepts a notice or listing only when the session projection still holds its message.
 
 The ledger accepts a notice only when its complete projected message matches `messageDigest`. It privately retains the selected path and the body decoded from that visible message, using the persisted display spelling rather than the current cwd. Refresh compares the newly selected path and instruction body directly with that snapshot, including empty content and exact whitespace. Notice metadata contains neither a filesystem revision nor a separate body fingerprint.
 
 The loading rules state the [rediscovery and refresh rules](loading.md#compaction-branching-and-reload) that users see. Metadata-only markers do not add instruction content. Refresh uses only scopes that canonical context still represents, and unchanged direct-read revisions suppress content reads.
 
-Refresh sends its notices and listings in a [lifecycle startup commit](../../../libs/src/lifecycle/phases.md#startup-barrier) at rank `100`, which runs after every extension's `session_start` handler. Pi appends them at once because the session is idle, so they precede the startup entries of pi-profiles (rank `200`) in every load order.
+Refresh sends its notices and listings in a [lifecycle startup commit](../../../libs/src/lifecycle/coordinator.ts) at rank `100`, which runs after every extension's `session_start` handler. Pi appends them at once because the session is idle, so they precede the startup entries of pi-profiles (rank `200`) in every load order.
 
 The ledger accepts a listing under the same digest rule, and keeps the skill list of each directory's latest visible listing, empty after a removal. Refresh renders the directory's current skills and compares the result with that list; the [nested skill rules](skills.md#compaction-branching-and-reload) state the resulting actions. The found skill folders live in memory only, and each `session_start` replaces them.
 

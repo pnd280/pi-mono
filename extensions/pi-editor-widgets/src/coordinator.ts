@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import {
   Container,
@@ -20,7 +22,6 @@ type Registered = Placement & { component: Component; available: boolean };
 
 const aboveEditorSpacing = 1;
 
-/** Regions with a native widget map and container; the footer has neither. */
 const nativeRegions = ["aboveEditor", "belowEditor"] as const;
 
 type NativeRegion = (typeof nativeRegions)[number];
@@ -36,10 +37,8 @@ export class WidgetCoordinator {
   private renderer: WidgetHost["renderer"] | undefined;
   private readonly registry = new Map<string, Registered>();
   private readonly components: Record<Region, Component>;
-  /** Unclipped regions from one render pass. */
   private measured: { width: number; rendered: Record<Region, Rendered> } | undefined;
   private cache: { width: number; height: number; rendered: Record<Region, Rendered> } | undefined;
-  /** Geometry of the frame on screen, which stays valid until the next frame replaces it. */
   private frame: Record<Region, Rendered> | undefined;
   private saved: Layout | undefined;
   private draft: Layout | undefined;
@@ -136,19 +135,16 @@ export class WidgetCoordinator {
     this.host.ui.requestRender();
   }
 
-  /** Render an unsaved menu draft in the live regions; `undefined` restores the saved layout. */
   showDraft(layout: Layout | undefined): void {
-    if (JSON.stringify(layout) === JSON.stringify(this.draft)) return;
+    if (isDeepStrictEqual(layout, this.draft)) return;
     this.draft = layout === undefined ? undefined : structuredClone(layout);
     this.host.ui.requestRender();
   }
 
-  /** A tool call can change files long before its result reaches the session. */
   refreshGitChanges(): void {
     this.git.refresh();
   }
 
-  /** Unclipped region height including spacing, without measuring the editor it is sized against. */
   regionHeight(width: number): number {
     if (!this.active) return 0;
     const { rendered } = this.measure(width);
@@ -165,7 +161,6 @@ export class WidgetCoordinator {
   }
 
   available(id: string): boolean {
-    // Menu layout discovery refreshes the registry once before formatting its labels.
     return this.registry.get(id)?.available ?? false;
   }
 
@@ -179,7 +174,6 @@ export class WidgetCoordinator {
       }
     }
 
-    // Pi has no event for the end of a `!` command, but every finished command, tool result, and response adds a session entry.
     const entryCount = this.host.session.sessionManager.getEntryCount();
 
     if (entryCount !== this.entryCount) {
@@ -211,7 +205,6 @@ export class WidgetCoordinator {
           .trim()
       );
 
-    // Remember unavailable identities, not disposed native components or their render state.
     for (const source of this.registry.values())
       if (!source.available) source.component = textComponent("");
   }
@@ -226,7 +219,6 @@ export class WidgetCoordinator {
       const widget = id === "builtin:context" ? "context" : "tokens";
       component = new MouseRegion(component, (event) => {
         if (!this.active || event.button !== "left") return undefined;
-        // Claim the press so Pi delivers a click instead of starting text selection.
         if (event.type === "press") return { handled: true, render: false };
         if (event.type !== "click") return undefined;
         this.verbose[widget] = !this.verbose[widget];
@@ -240,13 +232,11 @@ export class WidgetCoordinator {
   }
 
   private bindRenderer(): void {
-    // host.ui is Pi's forwarding proxy: defining a property there does NOT wrap its methods.
     if (this.renderer === this.host.renderer) return;
     this.rendererHooks.restore();
     this.renderer = this.host.renderer;
     this.invalidateCache();
     const renderer = this.renderer;
-    // Keyboard redraws bypass requestRender; refresh once at the actual frame boundary.
     const target: object = renderer;
 
     if (
@@ -301,7 +291,6 @@ export class WidgetCoordinator {
     if (this.cache?.width === width && this.cache.height === height) return this.cache.rendered;
     const measured = this.measure(width);
     const rendered = { ...measured.rendered };
-    // The /widgets menu sizes itself from regionHeight(), served by the measurement above.
     const editorHeight = Math.max(3, this.host.editorContainer.render(width).length);
     const otherHeight =
       this.host.statusContainer.render(width).length +
@@ -368,7 +357,6 @@ export class WidgetCoordinator {
         event.x >= x && event.x < x + width && event.y >= y && event.y < y + height
     );
     if (!cell) return undefined;
-    // Pi disposes a removed native widget before the next frame replaces this geometry.
     const source = [...this.registry.values()].find(
       ({ component }) => component === cell.component
     );
@@ -383,13 +371,11 @@ export class WidgetCoordinator {
       ...event,
       x: event.x - cell.x,
       y: event.y - cell.y,
-      // Native containers use this width to validate their child mouse layout.
       width: cell.renderWidth,
       height: cell.height
     });
     if (!result) return undefined;
 
-    // For a forwarded focus request, Pi 1.7.0's `dispatchMouseEvent` focuses the delegating component if it handles keyboard input.
     if ("target" in result) {
       if (!result.focus || !cell.component.handleInput) return result;
       const delegated = { ...result, focusTarget: cell.component };
@@ -398,7 +384,6 @@ export class WidgetCoordinator {
     }
 
     if (!result.handled && !result.capture && !result.focus) return result;
-    // Pi 1.7.0's container dispatch contract retains the native target for drag capture and focus.
     const forwarded = {
       ...result,
       handled: true,
@@ -425,7 +410,6 @@ export class WidgetCoordinator {
     if (this.host.customFooter === this.components.footer)
       this.nativeFooter.call(this.host, undefined);
 
-    // Restore borrowed contributions only in slots we still own; keep later owners intact.
     for (const region of nativeRegions) {
       const { container, widgets } = this.native(region);
       const index = container.children.indexOf(this.components[region]);

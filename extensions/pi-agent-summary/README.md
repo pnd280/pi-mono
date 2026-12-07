@@ -10,11 +10,11 @@ When the agent finishes, the transcript shows a summary such as:
 
 ## Controls
 
-| Control            | Effect                                                                                                                                                                                                                                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Click a summary    | In fullscreen mode only, expand or collapse that summary to show its local finish time.                                                                                                                                                                                                               |
-| **Ctrl+O**         | Pi's tool-output shortcut (the default key) also expands or collapses all summaries, in regular and fullscreen modes.                                                                                                                                                                                 |
-| `/working-message` | Reorder the live timer and rate among the other working-message contributions, and save the order. Interactive TUI mode only. This extension or another extension that uses the working message registers the command; see [menu controls](../../libs/src/working-message/ordering.md#settings-menu). |
+| Control            | Effect                                                                                                                                                                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Click a summary    | In fullscreen mode only, expand or collapse that summary to show its local finish time.                                                                                                                                                                                                    |
+| **Ctrl+O**         | Pi's tool-output shortcut (the default key) also expands or collapses all summaries, in regular and fullscreen modes.                                                                                                                                                                      |
+| `/working-message` | Reorder the live timer and rate among the other working-message contributions, and save the order. Interactive TUI mode only. This extension or another extension that uses the working message registers the command; see [menu controls](../../libs/src/working-message/coordinator.ts). |
 
 ## Usage
 
@@ -60,8 +60,6 @@ Other extensions can add to a _counter_, such as delegated tasks, during the act
 • anthropic/claude-opus-5-5:medium (48.2 tok/s) · 1m 23s · ran 4 commands · delegated 3 tasks
 ```
 
-[pi-subagents](../pi-subagents/README.md#usage) counts delegated tasks this way. It also counts [started jobs](../pi-subagents/docs/jobs.md#start-a-job) with the `pi-subagents.jobs` counter, shown as `started N jobs`.
-
 ## Side effects
 
 - Appends one `pi-agent-summary.summary` entry per run, hidden from the model. It stores timing, answering models and throughput when known, milestones, counters, and the command count. Entries don't start turns.
@@ -72,9 +70,7 @@ Other extensions can add to a _counter_, such as delegated tasks, during the act
 
 ## Docs
 
-| When you…                                                                                    | Read                                                                             |
-| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Want to know how each summary value is measured and when it is left out                      | [Summary fields](docs/summary-fields.md)                                         |
-| Emit milestones or counters: the event channels, payload limits, and which run an emit joins | [Milestones and counters for extension authors](docs/milestones-and-counters.md) |
-| Change tests or check TUI changes by hand                                                    | [Test coverage](docs/testing.md)                                                 |
-| Upgrade Pi or change how runs are observed                                                   | [Pi compatibility](docs/pi-compatibility.md)                                     |
+- [Summary fields](docs/summary-fields.md): how each summary value is measured and when it is left out.
+- [Milestones and counters for extension authors](docs/milestones-and-counters.md): event channels, payload limits, and which run an emit joins.
+- [Test coverage](docs/testing.md): invariants, test placement, and manual TUI checks.
+- [Pi compatibility](docs/pi-compatibility.md): run observation contracts to verify when upgrading Pi.

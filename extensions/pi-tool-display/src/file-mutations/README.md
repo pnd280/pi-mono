@@ -13,10 +13,7 @@ Change cards and saved patches need to know what native `edit` and `write` calls
 - Completion callbacks settle before the tool returns. Callback failures do not change tool execution or other subscribers.
 - Separately loaded copies of pi-tool-display subscribe to one registry under `Symbol.for("pi-mono.file-mutations")` on `AgentSession.prototype`, so `edit` and `write` get one wrapper whatever the number of copies.
 
-| When you…                                                     | Read                                                |
-| ------------------------------------------------------------- | --------------------------------------------------- |
-| Interpret a source observation, an outcome, or a patch status | [Capture and patches](capture.md)                   |
-| Wrap an already verified native definition directly           | [Custom definitions](capture.md#custom-definitions) |
+For source observations, outcomes, and patch statuses, see [capture and patches](capture.md); for wrapping an already verified native definition directly, see [custom definitions](capture.md#custom-definitions).
 
 ## Usage
 
@@ -58,4 +55,4 @@ pi.on("session_shutdown", () => mutations.dispose());
 - Source observations require complete, valid UTF-8. Distinguish missing files from unavailable snapshots.
 - Use `sequence`, which is assigned just before each disk write, instead of callback order for net comparisons.
 
-Related: patch limits and statuses come from [bounded patch generation](../bounded-diff/README.md).
+Related: patch limits and statuses come from [bounded patch generation](../bounded-diff/README.md), and the [faithful records decision](../../docs/adr/0003-keep-saved-records-and-patches-faithful-to-disk.md#patches-and-captured-source) records why captured source and patches describe the bytes written.

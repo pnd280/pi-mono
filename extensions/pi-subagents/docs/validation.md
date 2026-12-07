@@ -178,10 +178,10 @@ Run the offline launcher in regular mode, then repeat in fullscreen mode. In a s
 | Do                                                                                      | Expect                                                                                  |
 | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | Run `job-retention`, then open its job log from `/subagents`.                           | The job stays active while output arrives.                                              |
-| Run `wc -c < "$log"` repeatedly while the job writes.                                   | The file never exceeds 16,777,216 bytes, including its marker.                          |
+| Run `wc -c < "$log"` repeatedly while the job writes.                                   | The file never exceeds 16,777,216 bytes, including its header.                          |
 | Keep the viewer open through the compactions.                                           | The newest output becomes visible, ending with `Fixture retention checkpoint 64`.       |
 | Press **Home** after that checkpoint appears.                                           | The first displayed line is `[Earlier output omitted: N bytes]`, with a positive count. |
-| Read the first line with `head -n 1 "$log"`.                                            | Its omitted-byte count matches the viewer.                                              |
+| Read the header with `head -n 1 "$log"`.                                                | Its `omitted_bytes` matches the viewer's count.                                         |
 | List `"$fixture/tmp"` after the output stops.                                           | There is one `pi-job-*.log` file and no `pi-bash-*.log` file.                           |
 | Press **End**, then run `touch "$fixture/work/job-release"`.                            | The viewer adds `Fixture retention complete` and shows `completed` with exit code 0.    |
 | Close and reopen the log, then press **Home**.                                          | The omission marker remains available in the saved log view.                            |

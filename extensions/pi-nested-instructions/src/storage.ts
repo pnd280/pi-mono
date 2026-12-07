@@ -2,7 +2,6 @@ import { constants } from "node:fs";
 import { access, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-/** Pi's native context-file order. Do not use loadProjectContextFiles here: it also reads cwd/ancestors and would reread files covered by direct-read markers. */
 export const instructionNames: readonly string[] = [
   "AGENTS.override.md",
   "AGENTS.md",
@@ -52,9 +51,7 @@ export async function selectInstruction(
       if (suppress(file, stamp)) return { path: file };
 
       return { path: file, content: await files.read(file) };
-    } catch {
-      /* Pi falls back to the next readable regular file. */
-    }
+    } catch {}
   }
 
   return undefined;

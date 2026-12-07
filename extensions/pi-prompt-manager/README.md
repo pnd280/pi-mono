@@ -104,10 +104,8 @@ Requires macOS `pbcopy`, Wayland `wl-copy`, X11 `xclip` or `xsel`, or WSL `power
 
 ## Docs
 
-| When you…                                                             | Read                                           |
-| --------------------------------------------------------------------- | ---------------------------------------------- |
-| Rebind browser keys, or want search, duplicate, and deletion rules    | [Browser and draft commands](docs/controls.md) |
-| Need storage paths, capacities, backup, or repair after a failed read | [Storage and recovery](docs/storage.md)        |
-| Check what the tests protect                                          | [Coverage specification](docs/testing.md)      |
-| Need prerequisites, fixtures, or platform checks                      | [Validation guidance](docs/validation.md)      |
-| Upgrade Pi                                                            | [Pi compatibility](docs/pi-compatibility.md)   |
+- [Browser and draft commands](docs/controls.md): rebinding browser keys, search, duplicate, and deletion rules.
+- [Storage and recovery](docs/storage.md): storage paths, capacities, backups, and repair after a failed read.
+- [Coverage specification](docs/testing.md): invariants and test coverage.
+- [Validation guidance](docs/validation.md): prerequisites, fixtures, and platform checks.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

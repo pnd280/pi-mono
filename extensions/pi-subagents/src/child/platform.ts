@@ -7,21 +7,14 @@ import { hasErrorCode } from "@pi-mono/utils/errors";
 
 import { KILL_GRACE_MS } from "../constants.ts";
 
-/**
- * The interval of process-group checks. Each signal follows a check that found the group; PIDs are allocated in sequence, so its PGID is reused within one interval only after the PID space wraps.
- */
 const GROUP_CHECK_MS = 50;
 
-/** How long a group can remain after SIGKILL, such as zombies that their new parent reaps. */
 const KILL_CHECK_MS = 1_000;
 
-/** The interval of checks for output after a stop; each check follows a poll for input. */
 const OUTPUT_CHECK_MS = 10;
 
-/** Checks without data after which the wait for output pipes that another process holds ends. */
 const OUTPUT_IDLE_CHECKS = 10;
 
-/** How long the wait for output lasts when data keeps arriving. */
 const OUTPUT_DRAIN_MS = 2_000;
 
 export const asError = (error: unknown) =>
@@ -39,12 +32,10 @@ function signalProcess(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(pid, signal);
   } catch (error) {
-    // Exit can race the timer. Other errors must reach the run's diagnostics.
     if (!hasErrorCode(error, "ESRCH")) throw error;
   }
 }
 
-/** Dispatch an immediate group kill without waiting, including from a process exit listener. */
 export function killGroupSync(child: ChildProcess): void {
   const pid = child.pid;
   if (pid === undefined) return;
@@ -60,9 +51,6 @@ export function killGroupSync(child: ChildProcess): void {
   } else signalProcess(-pid, "SIGKILL");
 }
 
-/**
- * Freeze the live owned tree before discovery, including separately detached descendants. On Windows, it returns the pending `taskkill` stop.
- */
 export function terminateTree(
   child: ChildProcess,
   onError: (error: Error) => void
@@ -75,7 +63,6 @@ export function terminateTree(
   const groups = new Set([root]);
 
   try {
-    // A stopped parent cannot spawn another child while its descendants are discovered.
     signalProcess(-root, "SIGSTOP");
     let added: boolean;
 
@@ -104,7 +91,6 @@ export function terminateTree(
   } catch (error) {
     onError(asError(error));
   } finally {
-    // Kill descendants first. All targets came from this live handle, never saved records.
     for (const pid of [...owned].reverse()) {
       try {
         if (groups.has(pid)) signalProcess(-pid, "SIGKILL");
@@ -118,9 +104,6 @@ export function terminateTree(
   return undefined;
 }
 
-/**
- * Begin the platform's forced stop. It resolves when the stop ends: on Linux and macOS, when the child's process group is gone or its failure was reported, also after the child itself exited.
- */
 export function forceStop(
   child: ChildProcess,
   onError: (error: Error) => void,
@@ -150,15 +133,11 @@ export function forceStop(
     });
   }
 
-  // The live child holds its PID, so the first signal reaches its own group.
   return stopGroup(pid).catch((error: unknown) => {
     onError(asError(error));
   });
 }
 
-/**
- * After the child's exit, the forced stop of the members that remain in its process group, such as a process that holds the child's output pipes. It is undefined when the group is gone, and on Windows, where the child has no process group.
- */
 export function stopRemainingGroup(
   child: ChildProcess,
   onError: (error: Error) => void
@@ -167,7 +146,6 @@ export function stopRemainingGroup(
   if (pid === undefined || process.platform === "win32") return undefined;
 
   try {
-    // An answer proves only that a group with this PGID exists. After the child is reaped, only the remaining members keep the number, so a reused PGID can belong to another group.
     if (signalGroup(pid, 0) === "gone") return undefined;
   } catch (error) {
     onError(asError(error));
@@ -180,9 +158,6 @@ export function stopRemainingGroup(
   });
 }
 
-/**
- * Signal a process group. ESRCH means that it has no member left, so its PGID can be reused. macOS also reports EPERM for a group that has only zombies, so EPERM does not prove a stop.
- */
 function signalGroup(pgid: number, signal: NodeJS.Signals | 0): "sent" | "gone" | "denied" {
   try {
     process.kill(-pgid, signal);
@@ -195,20 +170,19 @@ function signalGroup(pgid: number, signal: NodeJS.Signals | 0): "sent" | "gone" 
   }
 }
 
-/** SIGTERM, then SIGKILL after the grace period, until the group is gone. It never signals a gone group. */
 async function stopGroup(pgid: number): Promise<void> {
   let state = signalGroup(pgid, "SIGTERM");
-  const kill = Date.now() + KILL_GRACE_MS;
+  const kill = performance.now() + KILL_GRACE_MS;
 
-  while (state !== "gone" && Date.now() < kill) {
+  while (state !== "gone" && performance.now() < kill) {
     await setTimeout(GROUP_CHECK_MS);
     state = signalGroup(pgid, 0);
   }
 
   if (state !== "gone") state = signalGroup(pgid, "SIGKILL");
-  const end = Date.now() + KILL_CHECK_MS;
+  const end = performance.now() + KILL_CHECK_MS;
 
-  while (state !== "gone" && Date.now() < end) {
+  while (state !== "gone" && performance.now() < end) {
     await setTimeout(GROUP_CHECK_MS);
     state = signalGroup(pgid, 0);
   }
@@ -218,9 +192,6 @@ async function stopGroup(pgid: number): Promise<void> {
     throw new Error(`Process group ${pgid} cannot be checked after SIGKILL (EPERM)`);
 }
 
-/**
- * Wait for the output of an exited process to end. A process that outlived it can hold the output pipes, so the wait also ends once no data arrived from `streams` over several checks, or at the bound. It returns whether `closed` became true. The caller starts the wait and then closes the streams.
- */
 export async function drainOutput(
   streams: readonly Readable[],
   closed: () => boolean
@@ -232,10 +203,10 @@ export async function drainOutput(
   };
 
   for (const stream of streams) stream.on("data", receive);
-  const end = Date.now() + OUTPUT_DRAIN_MS;
+  const end = performance.now() + OUTPUT_DRAIN_MS;
   let idle = 0;
 
-  while (!closed() && idle < OUTPUT_IDLE_CHECKS && Date.now() < end) {
+  while (!closed() && idle < OUTPUT_IDLE_CHECKS && performance.now() < end) {
     const before = chunks;
     await setTimeout(OUTPUT_CHECK_MS);
     idle = chunks === before ? idle + 1 : 0;

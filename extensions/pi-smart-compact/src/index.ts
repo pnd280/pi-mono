@@ -44,7 +44,6 @@ const compactInput = z.object({
 const compactParameters = toToolSchema(compactInput);
 const compactDescription = "Compact the session context";
 
-/** Configured `docs` follow the built-in description. */
 function contextWindowTool(docs: string) {
   return {
     name: "context_window",
@@ -73,7 +72,6 @@ function contextWindowTool(docs: string) {
 export default function smartCompact(pi: ExtensionAPI) {
   pi.registerEntryRenderer(summaryModelEntryType, renderSummaryModel);
   pi.registerMessageRenderer(compactionResultType, renderOutcome);
-  // Registered at load so Pi activates it before session_start handlers, such as profiles, choose the active tools. Without a replacing `--tools` list, the session_start registration only replaces the description. With one, any registration reactivates every listed tool; a profile still wins because lifecycle startup commits run after every session_start handler.
   pi.registerTool(contextWindowTool(""));
   let binding: ReturnType<typeof bindNativeCompaction> | undefined;
   let config: CompactConfig = {};
@@ -111,31 +109,25 @@ export default function smartCompact(pi: ExtensionAPI) {
       unavailable = message.startsWith("pi-smart-compact: ")
         ? message
         : `pi-smart-compact: ${message}`;
-      // Rethrowing makes Pi render the full stack; the prefixed message alone is actionable.
       if (ctx.hasUI) ctx.ui.notify(displayText(unavailable), "error");
     }
 
-    // Settings are read here, after project trust is known; this replaces the description.
     pi.registerTool(contextWindowTool(docs));
   });
-  // The two points where the model's next response can still act on a status: before a run's first request, and after each response.
   pi.on("before_agent_start", (_event, ctx) => {
     const message = status(ctx);
 
     return message && { message };
   });
   pi.on("turn_end", (event, ctx) => {
-    // Usage is read from the saved branch, so it predates a compaction that an earlier handler proposed. A status saved after that compaction would carry the old count and hide the boundaries below it.
     if (event.outcome !== "completed" || event.entries.some((entry) => entry.type === "compaction"))
       return undefined;
     const message = status(ctx);
 
     return message && { entries: [...event.entries, { type: "custom_message", ...message }] };
   });
-  // session_compact fires only after a compaction entry is persisted, so failures never count.
   pi.on("session_compact", (_event, ctx) => updateCompactionStatus(ctx));
   pi.on("session_tree", (_event, ctx) => updateCompactionStatus(ctx));
-  // Boundary-proposed compactions persist without session_compact, after their handlers finish.
   pi.on("turn_start", (_event, ctx) => updateCompactionStatus(ctx));
   pi.on("agent_settled", (_event, ctx) => {
     binding?.clear();

@@ -12,9 +12,6 @@ type ResultCard = (
   message: Pick<Parameters<MessageRenderer>[0], "content" | "details">
 ) => { args: object; result: BorrowedToolResult } | undefined;
 
-/**
- * Background results use a standalone progress card layout. Invalid details keep Pi's default message box. A click emits the result's open action.
- */
 function createResultRenderer(
   name: string,
   adapter: ToolDisplayAdapter,
@@ -27,7 +24,6 @@ function createResultRenderer(
     const { expanded, outputPad } = options;
     const card = resultCard(message);
     if (!card) return undefined;
-    // A delivered result is final and has no live call.
     const context: DisplayContext = {
       args: card.args,
       toolCallId: "",
@@ -43,7 +39,6 @@ function createResultRenderer(
       isError: false,
       durationMs: undefined,
       outputPad,
-      // Pi's configured keys, from the message renderer options.
       keyText: (keybinding) => options.keyText(keybinding),
       keyHint: (keybinding, description) => options.keyHint(keybinding, description)
     };
@@ -64,14 +59,12 @@ function createResultRenderer(
   };
 }
 
-/** `pi-subagents.result` messages use the standalone subagent card layout. */
 export function createSubagentResultRenderer(
   emit: (action: DisplayAction) => void
 ): MessageRenderer {
   return createResultRenderer("subagent", subagentDisplayAdapter, subagentResultCard, emit);
 }
 
-/** `pi-subagents.job-result` messages show the job's outcome, output preview, and log path. */
 export function createJobResultRenderer(emit: (action: DisplayAction) => void): MessageRenderer {
   return createResultRenderer("job", jobResultDisplayAdapter, jobResultCard, emit);
 }

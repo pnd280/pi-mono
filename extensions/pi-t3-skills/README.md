@@ -49,11 +49,10 @@ For file locations, limits, and the rules for leading references, read [expansio
 
 ## Docs
 
-| When you…                                                | Read                                                   |
-| -------------------------------------------------------- | ------------------------------------------------------ |
-| Wonder why a chip didn't change, or type `/skill:<name>` | [Matching](docs/rules.md#matching)                     |
-| Still see skill contents in a prompt                     | [Skill blocks](docs/rules.md#skill-blocks)             |
-| Want to know when the extension is active                | [Activation](docs/rules.md#activation)                 |
-| Use the extension together with pi-skills                | [Use with pi-skills](docs/rules.md#use-with-pi-skills) |
-| Need every format rule, limit, or settings location      | [Expansion format](docs/rules.md#expansion-format)     |
-| Decide where a test belongs                              | [Test coverage](docs/testing.md)                       |
+- [Matching](docs/rules.md#matching): why a chip did or did not change, and `/skill:<name>` interaction.
+- [Skill blocks](docs/rules.md#skill-blocks): why pasted skill contents can remain in a prompt.
+- [Activation](docs/rules.md#activation): when the extension is active.
+- [Use with pi-skills](docs/rules.md#use-with-pi-skills): running alongside pi-skills.
+- [Expansion format](docs/rules.md#expansion-format): format rules, limits, and settings locations.
+- [Test coverage](docs/testing.md): invariants and test placement.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

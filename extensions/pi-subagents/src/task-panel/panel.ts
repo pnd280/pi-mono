@@ -24,16 +24,12 @@ import { JobLogView } from "./job-viewer.ts";
 import { renderViewer, Spinner, taskRows, type ViewerBody } from "./viewer-frame.ts";
 import { TranscriptViewer } from "./viewer.ts";
 
-/** Two border rows, the title, the view row, and three blank rows frame the list. */
 const FRAME_ROWS = 7;
-/** Pi's regular-mode rows around the panel: a blank row and this extension's widget above it, and the footer's path and statistics rows below it. */
 const PI_CHROME_ROWS = 4;
 
-/** A scrollable transcript, inline in regular mode and overlaid in fullscreen mode. */
 class TranscriptView implements Component {
   private source: TaskView | undefined;
   private sourceUnsubscribe: (() => void) | undefined;
-  /** Built once the view shows a run; the view keeps its transcript for each run of the task. */
   private viewer: TranscriptViewer | undefined;
   private viewing: string | undefined;
   private scroll: ScrollView | undefined;
@@ -41,9 +37,7 @@ class TranscriptView implements Component {
   private expanded = false;
   private active = true;
   private bodyRows = 0;
-  /** The first body row, below the title, the metadata, and the top overflow border. */
   private bodyTop = 1;
-  /** The viewer's rendered size, which its mouse layout and row targets use. */
   private content = { width: 0, height: 0, top: 0 };
   private scrollbar: { height: number; content: number } | undefined;
   private dragging = false;
@@ -66,7 +60,6 @@ class TranscriptView implements Component {
     });
   }
 
-  /** Animate the status while the viewed task is active, as Pi does while its session streams. */
   private updateWorking(): void {
     const working =
       this.active &&
@@ -98,16 +91,17 @@ class TranscriptView implements Component {
     const transcript = source?.transcript;
 
     if (!this.viewer && source && transcript) {
-      // Nested cards carry the child session's binding, so accept any task in this tree.
       const open = (task_id: string) => {
+        if (!this.tasks.find(task_id)) return;
+
         try {
           this.open(task_id);
-        } catch {
-          /* Foreign or stale task actions are ignored. */
+        } catch (error) {
+          this.error = errorMessage(error);
+          this.tui.requestRender();
         }
       };
 
-      // Nested calls use the same cards as the main chat.
       this.viewer = new TranscriptViewer(transcript, {
         ui: this.tui,
         cwd: source.cwd,
@@ -174,7 +168,6 @@ class TranscriptView implements Component {
   }
 
   render(width: number): string[] {
-    // Keep the header current with the task's live record.
     const { tree } = this.tasks;
     const record = this.viewing === undefined ? undefined : tree.find(this.viewing);
     const parent = record?.parent_task_id ? tree.find(record.parent_task_id) : undefined;
@@ -210,7 +203,6 @@ class TranscriptView implements Component {
     return rows;
   }
 
-  /** The transcript beside its scrollbar, or the loading or unavailable text. */
   private body(width: number, height: number): ViewerBody {
     let body: string[];
     let above = 0;
@@ -218,7 +210,6 @@ class TranscriptView implements Component {
     this.scrollbar = undefined;
 
     if (this.viewer && this.scroll) {
-      // Reserve the last column for the scrollbar, as Pi's transcript does.
       const contentWidth = width > 1 ? width - 1 : width;
       const lines = this.scroll.render(contentWidth);
       this.scroll.updateLayout(lines.length, height, () => this.tui.requestRender());
@@ -227,6 +218,10 @@ class TranscriptView implements Component {
       body = lines.slice(above, above + height);
       below = Math.max(0, lines.length - above - body.length);
       if (contentWidth < width) body = this.paintScrollbar(body, contentWidth, lines.length);
+      if (!lines.length && !this.source?.unavailable)
+        body = [
+          this.theme.fg("dim", this.working ? "(no transcript yet)" : "(no transcript)")
+        ].slice(0, height);
     } else
       body = (
         this.source?.unavailable
@@ -241,7 +236,6 @@ class TranscriptView implements Component {
     return { lines: body, above, below };
   }
 
-  /** Thumb geometry follows Pi's fullscreen scrollbar. */
   private paintScrollbar(body: string[], contentWidth: number, content: number): string[] {
     const track = body.length;
     if (!track || content <= track) return body;
@@ -266,7 +260,6 @@ class TranscriptView implements Component {
     });
   }
 
-  /** Moves the thumb centre to a track row. */
   private dragScrollbar(row: number): void {
     if (!this.scroll || !this.scrollbar) return;
     const { height, content } = this.scrollbar;
@@ -290,7 +283,6 @@ class TranscriptView implements Component {
     if (scrollbar) return scrollbar;
     if (row < 0 || row >= this.bodyRows || event.x < 0 || event.x >= this.content.width) return;
 
-    // Route in the viewer's own coordinates: an overlay-sized event would miss rows below the first screen and re-measure rows at the scrollbar's extra column.
     return this.viewer.handleMouse({
       ...event,
       y: row + this.content.top,
@@ -314,7 +306,6 @@ class TranscriptView implements Component {
     if (this.scrollbar && event.type === "press" && event.button === "left" && onScrollbar)
       this.dragging = true;
 
-    // A captured drag continues outside the scrollbar column.
     if (this.dragging && (event.type === "press" || event.type === "drag")) {
       this.dragScrollbar(row);
 
@@ -337,15 +328,12 @@ class TranscriptView implements Component {
 
 export class TaskPanel implements Component {
   private view = 0;
-  /** The selected task or job of each view, restored when the view returns. */
   private selections = new Map<number, string>();
   private selected = 0;
   private entries: BoardEntry[] = [];
   private rowTargets: (number | undefined)[] = [];
-  /** Mouse targets belong to the entries last drawn, even if a live update reorders the list. */
   private renderedEntries: readonly BoardEntry[] = [];
   private renderedTop = 0;
-  /** The selected task or job whose cursor row the last frame showed; keyboard actions apply only to it. */
   private drawnSelection: string | undefined;
   private selectionLayout = "";
   private listScroll = new ScrollView(
@@ -374,10 +362,8 @@ export class TaskPanel implements Component {
     this.controls = new PanelControls(keys, "panel");
     this.unsubscribe = tasks.subscribe(() => this.update());
     this.unsubscribeJobs = jobs.subscribe(() => this.update());
-    // Elapsed times advance every second.
     this.timer = setInterval(() => tui.requestRender(), 1000);
     this.update();
-    // The tree reads child files while the panel is open; a read that changes it emits an update.
     this.unobserve = tasks.tree.observe();
   }
 
@@ -403,7 +389,6 @@ export class TaskPanel implements Component {
     return this.entries[this.selected];
   }
 
-  /** The selection while the last frame showed it. A selection that a live update or a cursor move replaced waits for a draw, and a scrolled-out selection takes no action. */
   private get target(): BoardEntry | undefined {
     const entry = this.selectedEntry;
 
@@ -417,8 +402,7 @@ export class TaskPanel implements Component {
   };
 
   open(id: string): void {
-    if (!this.active) return;
-    this.tasks.owned(id);
+    if (!this.active || !this.tasks.find(id)) return;
     this.error = "";
 
     if (!(this.detail instanceof TranscriptView)) {
@@ -500,7 +484,6 @@ export class TaskPanel implements Component {
     else if (action === "pageDown") this.listScroll.scrollBy(this.bodyRows);
     else if (target && action === "confirm") this.openEntry(target);
     else if (task && action === "abort") void this.effect(() => this.tasks.abort(task.task_id));
-    // The user cancelled the job, so its result is still delivered.
     else if (target?.kind === "job" && action === "abort")
       void this.effect(() => this.jobs.abort(target.job.job_id));
     else if (task && action === "background")
@@ -533,7 +516,6 @@ export class TaskPanel implements Component {
     return lines;
   }
 
-  /** Actions that apply to the selected task or job. A job has no foreground. */
   private actionHints(entry: BoardEntry): string[] {
     if (entry.kind === "job")
       return entry.job.state === "active" ? [this.controls.hint("abort", "abort")] : [];
@@ -545,7 +527,6 @@ export class TaskPanel implements Component {
     ];
   }
 
-  /** Each view with its number of tasks and jobs. */
   private tabs(): string {
     const tasks = this.tasks.tree.list();
     const jobs = this.jobs.list();
@@ -577,11 +558,9 @@ export class TaskPanel implements Component {
 
     const tabs = this.tabs();
     const entry = this.selectedEntry;
-    // Target hints show only with a visible selection; the list height leaves room for them.
     const footer = (selection: BoardEntry | undefined) =>
       renderHintFooter({
         width,
-        // The hints leave the position row and one list row.
         maxRows: Math.max(1, this.tui.terminal.rows - FRAME_ROWS - PI_CHROME_ROWS - 2),
         hints: [
           this.controls.hint("cancel", "close"),
@@ -598,7 +577,6 @@ export class TaskPanel implements Component {
     const position = this.entries.length
       ? [theme.fg("dim", `  (${this.selected + 1}/${this.entries.length})`)]
       : [];
-    // Diagnostics take only rows that leave one body row, so the frame stays within the terminal.
     const diagnostics = (this.error ? wrapRows(compactDisplayText(this.error), width) : [])
       .slice(
         0,
@@ -621,7 +599,6 @@ export class TaskPanel implements Component {
     const layout = `${this.selected}:${start}:${end}:${width}:${height}`;
 
     if (layout !== this.selectionLayout && start >= 0) {
-      // Keep the whole selection visible when it fits. Taller items start at their label and remain fully reachable with page keys or the mouse wheel.
       if (start < this.listScroll.scrollTop || end - start > height)
         this.listScroll.scrollTo(start);
       else if (end > this.listScroll.scrollTop + height) this.listScroll.scrollTo(end - height);
@@ -630,14 +607,12 @@ export class TaskPanel implements Component {
     this.selectionLayout = layout;
     const above = this.listScroll.scrollTop;
     this.renderedTop = above;
-    // The cursor row marks the selection, so a selection whose cursor row is out of view takes no action.
     const visible = entry !== undefined && start >= above && start < above + height;
     this.drawnSelection = visible ? entryId(entry) : undefined;
     const body = lines.length
       ? lines.slice(above, above + height)
       : [theme.fg("dim", `  ${(views[this.view] ?? views[0]).empty}`)];
     this.bodyRows = body.length;
-    // The (n/m) line shows the position, so the borders carry no hidden-row counts.
     const border = theme.fg("border", "─".repeat(width));
 
     return [
@@ -659,7 +634,6 @@ export class TaskPanel implements Component {
     if (!this.active) return;
     if (this.detail) return this.detail.handleMouse(event);
 
-    // Rows 0 to 4 are the top border, the title, the view row, and two blank rows.
     if (event.y < 5 || event.y > this.bodyRows + 4) return;
 
     if (event.type === "wheel") {

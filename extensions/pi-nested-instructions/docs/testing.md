@@ -6,7 +6,7 @@ This package tests nested-input delivery, [read-marker](../GLOSSARY.md#discovery
 
 ## Must not regress
 
-E2e checks drive a Pi host and also exercise sibling batching and reload diffing within the invariants below. Integration checks use real instruction and skill files and the installed `SessionManager` without a host.
+E2e checks drive a Pi host. Integration checks use real instruction and skill files and the installed `SessionManager` without a host.
 
 - **Critical, e2e:** In an untrusted project, no nested skill is registered or listed.
 - **Critical, integration:** The startup skill search never enters a symlinked directory and accepts no skill folder that resolves outside cwd.

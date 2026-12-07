@@ -1,24 +1,22 @@
-import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
-
 import { nestedMessage } from "../adapters/pi-nested-instructions/notices.ts";
-import type { Outcome } from "../contracts.ts";
+import { toolResultSchema, type Outcome, type ToolResult } from "../contracts.ts";
 import { record, stringField } from "../values.ts";
 import type { AssistantCall, TranscriptMessage } from "./session.ts";
 
-export function hostToolResult(value: unknown): AgentToolResult<unknown> {
-  // Pi's execution events and persisted toolResult messages carry AgentToolResult media blocks, but its event API erases the payload type. Adapters still validate details.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return value as AgentToolResult<unknown>;
+function isToolResult(value: unknown): value is ToolResult {
+  return toolResultSchema.safeParse(value).success;
 }
 
-/** Pi has no cancellation flag on execution results. An unsuccessful completion after the live run is aborted is cancelled; successes and earlier failures stay unchanged. Persist this observation so replay never needs to guess from prose. */
+export function hostToolResult(value: unknown): ToolResult {
+  return isToolResult(value) ? value : { ...record(value), content: [] };
+}
+
 export function executionOutcome(isError: boolean, signal?: AbortSignal): Outcome {
   if (!isError) return "success";
 
   return signal?.aborted ? "cancelled" : "failure";
 }
 
-/** Pi's tool duration; session files are external data. */
 export function validDuration(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
@@ -37,7 +35,6 @@ function toolResult(value: Record<string, unknown>, input: unknown): TranscriptM
 function assistantCall(block: unknown, index: number): AssistantCall | undefined {
   const content = record(block);
 
-  // Pi renders assistant content before its tool rows, regardless of block order.
   return content.type === "toolCall"
     ? { index, id: String(content.id), name: String(content.name), args: content.arguments }
     : undefined;
@@ -71,10 +68,8 @@ function hasAssistantBoundary(
   });
 }
 
-/** The source of each assistant message object that a read has seen, shared by live collection and transcript reconstruction. Pi saves the finalised message object and replays that object, so a replay reuses the source that its stream started and records the message's predecessor once. Distinct messages are distinct objects, even when their timestamps match. */
 const sources = new WeakMap<object, object>();
 
-/** Normalise messages and discover buffered calls before Pi constructs their rows. Streaming content is append-only; starts, finalisation, and replay scan the full message. Ordinary updates visit only the changed block and newly visible tail. */
 export class TranscriptMessages {
   private timestamp: number | undefined;
   private indexedContent = 0;
@@ -82,17 +77,14 @@ export class TranscriptMessages {
 
   constructor(private readonly ownNotices = false) {}
 
-  /** `continued` marks a stream update or the finalised version of the assistant message that the previous read started. Every other assistant message object is a new message unless a read has already seen it, even when its timestamp matches. */
   read(
     input: unknown,
     updatedContentIndex?: number,
     continued = false
   ): TranscriptMessage | undefined {
     const value = record(input);
-    // System updates are invisible; Pi decides whether usage/custom entries insert rows.
     if (value.role === "system" || value.type === "usage" || value.type === "custom") return;
     if (value.role === "custom" && value.display === false) return;
-    // Actual inserted notice rows supply a group boundary, not a run boundary.
     const nested = this.ownNotices ? nestedMessage(input) : undefined;
     if (nested)
       return {

@@ -2,7 +2,7 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
 
-This package tests session persistence, parent lookup, the startup flag, and naming requests; [OwnedHooks](../../../libs/src/owned-hooks/README.md) owns property restoration, [utils](../../../utils/docs/testing.md) owns shell quoting of suggested commands, and Pi owns session reconstruction, metadata serialisation, later persistence, and provider-specific reasoning mappings.
+This package tests session persistence, parent lookup, the startup flag, and naming requests; [OwnedHooks](../../../libs/src/owned-hooks/index.ts) owns property restoration, [utils](../../../utils/docs/testing.md) owns shell quoting of suggested commands, and Pi owns session reconstruction, metadata serialisation, later persistence, and provider-specific reasoning mappings.
 
 ## Must not regress
 
@@ -16,13 +16,15 @@ This package tests session persistence, parent lookup, the startup flag, and nam
 - **Critical, integration:** An explicitly cancelled persistence switch removes only the newly saved snapshot.
 - **High, e2e:** Completed naming leaves print text and JSON protocol output valid, with title changes only in native session metadata.
 - **High, e2e:** Superseded or cancelled naming results do not change the session name, even when the provider ignores cancellation.
+- **High, e2e:** A stalled provider cannot keep manual naming pending past its deadline, and a timeout leaves the session name unchanged.
+- **High, e2e:** Pi's session stats include reported usage when a naming response arrives before naming shuts down, even if the generation was superseded or cancelled.
 - **High, e2e:** Invalid `--parent-session` startup exits nonzero in a real process before executing the prompt.
 
 ## Not tested
 
 - Busy-agent warnings, the command list and its completion, child creation guidance, notification text, title formatting, and request text limits are below the severity bar.
 - Rejection of incomplete or thinking-only title responses, title token budgets for virtual models, and the retry policy after tree navigation are below the severity bar. The token budget is a [compatibility check](pi-compatibility.md#generation).
-- The [settings-file library](../../../libs/src/settings-file/README.md) owns settings file encoding and the output size limit.
+- The [settings-file library](../../../libs/src/settings-file/index.ts) owns settings file encoding and the output size limit.
 - Pi owns terminal rendering and provider authentication mechanisms.
 - Paid model requests and title quality are not tested because the tests use offline fixture providers.
 - Exporting other branches is not tested because `persist` saves only the active branch.

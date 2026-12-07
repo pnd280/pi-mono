@@ -6,8 +6,6 @@ This reference is for maintainers who place private storage and mutate records. 
 
 ## Filesystem assumptions
 
-Network filesystems and cross-machine coordination are unsupported.
-
 - On Linux, macOS, or WSL, use trusted private parents on local storage with POSIX owner checks and enforced permissions.
 - On native Windows, keep storage inside the user profile and on the profile's volume. The [native Windows rules](#native-windows) explain why.
 
@@ -16,8 +14,6 @@ Final-descriptor checks cannot secure untrusted parents. Create or validate stor
 Use [`boundedRead`](privacy.ts) to read file contents. It returns `undefined` for a missing file and rejects unsafe files or input above the byte limit. Choose the byte limit and validate the contents.
 
 ### Native Windows
-
-Native Windows has no POSIX owner IDs. There, the module trusts the user profile's inherited ACL instead of the owner and permission checks.
 
 - The check compares directory identities, not path text, so a mounted folder or a sibling that differs only in case is outside the profile.
 - `privateScopedDirectory` refuses a directory outside the profile with `PrivateFileError` before it creates it.
@@ -53,4 +49,4 @@ Pass a [`WriteLifetime`](lifetime.ts) as `scope`.
 
 Results distinguish `committed`, `unchanged`, and `failed`. A `committed` result reports descriptor-close warnings, and every result reports lock-cleanup errors, separately from its status, so a `committed` result with warnings or cleanup errors is not a failed write.
 
-Replacement is atomic across process crashes. The module does not fsync the containing directory, so power-loss durability is not guaranteed.
+The module does not fsync the containing directory, so power-loss durability is not guaranteed.

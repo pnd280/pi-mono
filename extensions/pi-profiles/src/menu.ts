@@ -12,22 +12,17 @@ import { overriddenServers, presetConflict, presetSummary } from "./presets.ts";
 import type { ToolReport } from "./selection.ts";
 import type { McpPreset, Profile } from "./settings.ts";
 
-/** A configured profile, or `clear` for no profile. */
 export type ProfileChoice = {
   name: string;
   profile: Profile | undefined;
   current: boolean;
-  /** The tool change that a switch would request now, from the switch's own plan. */
   change: string;
-  /** False when the profile names a model that is unknown or has no credentials. */
   modelAvailable: boolean;
 };
 
 export type MenuData = {
   choices: readonly ProfileChoice[];
-  /** The selected profile; undefined for no profile or a profile that is no longer configured. */
   profile: Profile | undefined;
-  /** Every registered tool, in registration order. */
   tools: readonly ToolReport[];
 };
 
@@ -35,12 +30,10 @@ type ToolStatus = ToolReport["status"];
 
 const STATUSES: readonly ToolStatus[] = ["active", "deferred", "searchable", "off", "hidden"];
 
-/** Details are display-safe text, shown below the list. */
 type MenuItem =
   | { kind: "profile"; choice: ProfileChoice; details: string }
   | { kind: "tool"; tool: ToolInfo; status: ToolStatus; details: string };
 
-/** Why the model can or cannot reach the tool now. */
 function reach({ tool, status, search, group }: ToolReport): string[] {
   if (status === "hidden") return ["Hidden: the model and codemode scripts cannot reach it."];
   if (status === "active")
@@ -49,7 +42,6 @@ function reach({ tool, status, search, group }: ToolReport): string[] {
       "Its exposure and Pi's codemode mode decide whether the model can call it directly."
     ];
 
-  // Codemode scripts call inactive `codemode` and `deferred` tools. Such a tool is off only when the profile denies it, so that pi-profiles' tool_search leaves it out.
   const scripted = tool.exposure === "codemode" || tool.exposure === "deferred";
 
   if (status === "off") {
@@ -80,7 +72,6 @@ const ALLOW_TEXT = {
   pattern: "matches an allow pattern, which turns on only direct and model-only tools"
 } as const;
 
-/** Which of the selected profile's lists name the tool. The state above shows their effect. */
 function profileRule({ lists }: ToolReport, profile: Profile | undefined): string[] {
   if (!lists || !profile) return [];
 
@@ -124,7 +115,6 @@ function toolItems(data: MenuData): ToolItem[] {
     return { kind: "tool" as const, tool, status, details: displayText(details) };
   });
 
-  // Group by status, in registration order within each group.
   return STATUSES.flatMap((status) => items.filter((item) => item.status === status));
 }
 
@@ -195,18 +185,14 @@ export type MenuOptions = {
   ui: ExtensionContext["ui"];
   signal: AbortSignal;
   data: MenuData;
-  /** Runs after the menu closes, when the user chose a profile. */
   onSwitch(this: void, profile: Profile | undefined): Promise<void>;
 };
 
 export type PresetMenuOptions = {
   ui: ExtensionContext["ui"];
   signal: AbortSignal;
-  /** The configured presets, in settings declaration order. */
   presets: readonly McpPreset[];
-  /** The active presets and the selected profile now, read at each render. */
   state(this: void): { active: readonly McpPreset[]; profile: Profile | undefined };
-  /** Turns the preset on or off at once, and leaves the menu open. */
   onToggle(this: void, preset: McpPreset): void;
 };
 
@@ -218,7 +204,6 @@ function presetDetails(
   const conflict = on ? undefined : presetConflict(preset, active);
   const overridden = overriddenServers([preset], profile?.mcpServers);
 
-  // The state lines come first: the details pane cuts the rows that do not fit, such as a long description.
   return [
     `MCP preset: ${preset.name}`,
     `State: ${on ? "on" : "off"}`,
@@ -235,7 +220,6 @@ function presetDetails(
     .join("\n");
 }
 
-/** A browser that turns presets on and off in place; the rows and details show the state after each toggle. */
 export async function openPresetMenu({
   ui,
   signal,
@@ -251,7 +235,6 @@ export async function openPresetMenu({
         load: async () => ({ items: [...presets] }),
         confirm: {
           label: "toggle",
-          // False keeps the browser open; its next render reads the new state.
           run: (preset) => {
             onToggle(preset);
 
@@ -278,7 +261,6 @@ export async function openPresetMenu({
       };
     },
     details: (preset) => displayText(presetDetails(preset, state())),
-    // Ctrl+P shows the details that the pane cuts.
     preview: (preset) => ({ text: displayText(presetDetails(preset, state())) })
   };
 
@@ -295,7 +277,6 @@ export async function openPresetMenu({
   });
 }
 
-/** A browser with the profiles and the current state of every tool, with details below the list. */
 export async function openMenu({ ui, signal, data, onSwitch }: MenuOptions): Promise<void> {
   let chosen: ProfileChoice | undefined;
   const profiles = data.choices.map((choice) => ({
@@ -349,7 +330,6 @@ export async function openMenu({ ui, signal, data, onSwitch }: MenuOptions): Pro
       )
     }),
     details: (item) => item.details,
-    // Ctrl+P shows the details that the pane cuts.
     preview: (item) => ({ text: item.details })
   };
 

@@ -7,7 +7,6 @@ const chunkSize = 64 * 1024;
 type Steps<T> = Generator<void, T, void>;
 
 export function normalizeSearch(text: string): string {
-  // Avoid allocating a replacement for every already-normalized ASCII space.
   const collapsed = /(?:\s{2}|[^\S ])/u.test(text) ? text.replace(/\s+/gu, " ") : text;
 
   return collapsed.trim().toLowerCase();
@@ -19,7 +18,6 @@ export function prepareSearchQuery(query: string): SearchQuery {
   return { phrase, terms: phrase ? phrase.split(" ") : [] };
 }
 
-/** Passes each start of a nonempty `query` in `text` to `accept`, in order, until it returns true. KMP keeps overlapping matches and pasted multi-megabyte queries linear, without repeated overlap scans. */
 function* find(text: string, query: string, accept: (start: number) => boolean): Steps<boolean> {
   const prefixes = new Uint32Array(query.length);
   let matched = 0;
@@ -54,7 +52,6 @@ function* contains(text: string, query: string): Steps<boolean> {
 
   for (let start = 0; start < text.length; start += chunkSize) {
     if (start > 0) yield;
-    // Overlap retains matches spanning chunk boundaries.
     if (text.slice(start, start + chunkSize + query.length - 1).includes(query)) return true;
   }
 
@@ -65,7 +62,6 @@ function isBoundary(text: string, index: number): boolean {
   return index === 0 || /[\s\-_./:]/.test(text.charAt(index - 1));
 }
 
-/** Pi's score of one alignment, summed in Pi's order so that equal alignments give equal floats. */
 class AlignmentScore {
   score = 0;
   private lastMatchIndex = -1;
@@ -97,9 +93,6 @@ function* contiguousScore(text: string, start: number, length: number): Steps<nu
   return alignment.score;
 }
 
-/**
- * Pi also scores every contiguous occurrence and keeps the best. A later occurrence scores worse than an earlier one unless only the later one starts at a word boundary, so the first occurrence and the first one at a boundary are the only candidates.
- */
 function* bestOccurrence(text: string, query: string): Steps<number | undefined> {
   let first: number | undefined;
   let boundary: number | undefined;
@@ -118,7 +111,6 @@ function* bestOccurrence(text: string, query: string): Steps<number | undefined>
   return Math.min(score, yield* contiguousScore(text, boundary, query.length));
 }
 
-/** Pi's fuzzy scoring, with resumable scans and absolute UTF-16 positions. */
 function* fuzzyScore(text: string, query: string): Steps<number | undefined> {
   if (!query) return 0;
   if (query.length > text.length) return undefined;
@@ -142,7 +134,6 @@ function* fuzzyScore(text: string, query: string): Steps<number | undefined> {
 function* fuzzy(text: string, query: string): Steps<number | undefined> {
   const primary = yield* fuzzyScore(text, query);
   if (primary !== undefined) return primary;
-  // Preserve Pi's letter/digit transposition fallback and its score penalty.
   const parts = query.match(/^([a-z]+)([0-9]+)$/) ?? query.match(/^([0-9]+)([a-z]+)$/);
   if (!parts) return undefined;
   const swapped = yield* fuzzyScore(text, `${parts[2]}${parts[1]}`);
@@ -150,7 +141,6 @@ function* fuzzy(text: string, query: string): Steps<number | undefined> {
   return swapped === undefined ? undefined : swapped + 5;
 }
 
-/** Internal ranking seam: cooperative search schedules yielded checkpoints. */
 export function* rankText(
   normalized: string,
   { phrase, terms }: SearchQuery

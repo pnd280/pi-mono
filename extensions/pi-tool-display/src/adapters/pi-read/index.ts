@@ -7,11 +7,12 @@ import {
 } from "pi-read/result";
 import { z } from "zod";
 
-import type {
-  BorrowedToolResult,
-  InvocationPart,
-  ResultTextPart,
-  ToolDisplayAdapter
+import {
+  toolResultSchema,
+  type BorrowedToolResult,
+  type InvocationPart,
+  type ResultTextPart,
+  type ToolDisplayAdapter
 } from "../../contracts.ts";
 import { nativeInvocationParts, normalizeNativePathSpaces } from "../native/invocation.ts";
 import {
@@ -23,12 +24,10 @@ import {
 } from "../native/read.ts";
 import { registeredBy } from "../provenance.ts";
 
-// Pi omits optional nulls before execution, but standalone cards receive raw arguments.
 function optionalArgument<T extends z.ZodType>(schema: T) {
   return z.preprocess((value) => (value === null ? undefined : value), schema.optional());
 }
 
-// Read execution ignores unknown top-level fields. Pi coerces a raw selection before execution, so a valid preview supplies the executed one; otherwise selection validation stays strict.
 const argsSchema = z.object({
   path: z.string().min(1),
   offset: optionalArgument(windowArgumentSchema),
@@ -46,10 +45,8 @@ function parseArgs(args: unknown) {
   return { ...input, selection: selection.data, selectionValid: selection.success };
 }
 
-// Projected tool schemas omit integer bounds; argsSchema still validates coordinates.
 const coordinate = z.object({ type: z.literal("integer") });
 
-/** The current extension adds one optional selection to Pi's native read parameters. */
 const parametersSchema = z.object({
   type: z.literal("object"),
   required: z.tuple([z.literal("path")]),
@@ -71,25 +68,14 @@ const parametersSchema = z.object({
   })
 });
 
-const resultSchema = z.object({
-  content: z.array(
-    z.discriminatedUnion("type", [
-      z.object({ type: z.literal("text"), text: z.string() }),
-      z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string() })
-    ])
-  ),
-  details: z.unknown().optional()
-});
-
 function supports(args: unknown, result: BorrowedToolResult): boolean {
   const input = parseArgs(args);
-  if (!input || !resultSchema.safeParse(result).success) return false;
+  if (!input || !toolResultSchema.safeParse(result).success) return false;
   const interpreted = interpretReadResult(result, input);
 
   return interpreted.valid && (interpreted.preview.kind === "valid" || input.selectionValid);
 }
 
-/** A completed heading labels the executed selection; before a result, the retained one. */
 function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[] {
   const input = parseArgs(args);
   const parts = nativeInvocationParts("read", input ?? args, "read");
@@ -127,13 +113,12 @@ export const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
   imageCaptionMimeType: readImageCaptionMimeType,
   textParts(text, args, context): ResultTextPart[] {
     const input = parseArgs(args);
-    if (!input || !resultSchema.safeParse(context.result).success)
+    if (!input || !toolResultSchema.safeParse(context.result).success)
       return [{ kind: context.isError ? "error" : "output", text }];
     const interpreted = interpretReadResult(context.result, input);
     if (!interpreted.valid || (interpreted.preview.kind !== "valid" && !input.selectionValid))
       return [{ kind: context.isError ? "error" : "output", text }];
 
-    // Only the recorded appended block is a model preview. Source lookalikes remain source.
     if (
       interpreted.preview.kind === "valid" &&
       context.contentIndex === interpreted.preview.contentIndex
@@ -150,7 +135,6 @@ export const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
   }
 };
 
-/** Select only the workspace extension's current read contract, never an arbitrary read override. */
 export function piSelectiveReadAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
   return tool?.name === "read" &&
     registeredBy(tool, "pi-read") &&

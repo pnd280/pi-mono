@@ -3,20 +3,16 @@ import type { SessionEntry, SessionManager } from "@earendil-works/pi-coding-age
 import { record } from "../values.ts";
 import { CALL_TYPE, parseCallRecord, type CallRecord } from "./metadata.ts";
 
-/** Identifies a saved call by its assistant entry and tool-call ID. */
 export function recordKey(entry: string, toolCallId: string): string {
   return JSON.stringify([entry, toolCallId]);
 }
 
 export type HistorySource = Pick<SessionManager, "getBranch" | "getLeafId" | "getEntry">;
 
-/** Index only the selected ancestry; divergent branches must drop old call associations. */
 export class DisplayHistory {
   private messageEntries = new Map<number, Map<string, string>>();
-  /** Validated only when a retained call asks, so compacted-away patches are never parsed. */
   private records = new Map<string, unknown>();
   private parsed = new Map<string, CallRecord | undefined>();
-  /** Undefined until first use: the TUI replaces the session-start display before it reads history. */
   private indexedLeaf: string | null | undefined;
 
   constructor(private source: HistorySource) {}
@@ -35,7 +31,6 @@ export class DisplayHistory {
     if (entry.type !== "message") return;
     const message = entry.message;
     if (message.role !== "assistant") return;
-    // Pi loads historical assistant messages whose content is null or missing; they hold no calls.
     const content: unknown = message.content;
     if (!Array.isArray(content)) return;
     const entries = this.messageEntries.get(message.timestamp) ?? new Map<string, string>();
@@ -70,7 +65,6 @@ export class DisplayHistory {
       id = entry.parentId;
     }
 
-    // Usually only the newly appended entries are visited. A divergent ancestry must drop stale associations even before the host reconstructs.
     if (id !== this.indexedLeaf) {
       this.messageEntries.clear();
       this.records.clear();

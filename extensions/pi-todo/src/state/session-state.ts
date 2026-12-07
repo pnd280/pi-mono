@@ -4,8 +4,10 @@ import { deriveTaskHierarchy } from "./hierarchy.ts";
 import {
   FIELD_LIMITS,
   MAX_DETAILS_OVERHEAD_BYTES,
+  MAX_METADATA_DEPTH,
   MAX_SNAPSHOT_BYTES,
   MAX_TASKS,
+  exceedsDepth,
   serializedValueFitsLimit
 } from "./limits.ts";
 import { jsonMetadataSchema } from "./metadata.ts";
@@ -58,37 +60,33 @@ export function todoStateFromBranch<Entry>(entries: readonly Entry[]): TodoState
 }
 
 export function parseTodoStateSnapshot(value: unknown): TodoState | undefined {
-  // Deeply nested input can overflow the stack in the recursive metadata schema or in serialization; such a snapshot is skipped like any other invalid one.
-  try {
-    if (!versionEnvelopeSchema.safeParse(value).success) return undefined;
+  if (!versionEnvelopeSchema.safeParse(value).success) return undefined;
+  if (exceedsDepth(value, MAX_METADATA_DEPTH + 3)) return undefined;
 
-    // Size the original value, so that unknown fields that Zod drops still count, ahead of Zod cloning and metadata traversal.
+  try {
     if (!serializedValueFitsLimit(value, MAX_SNAPSHOT_BYTES + MAX_DETAILS_OVERHEAD_BYTES)) {
       return undefined;
     }
-
-    const parsed = snapshotSchema.safeParse(value);
-    if (!parsed.success) return undefined;
-    const snapshot = { tasks: parsed.data.tasks, nextId: parsed.data.nextId };
-    // Envelope headroom cannot become additional todo capacity, even when sanitization would shrink the state.
-    if (!serializedValueFitsLimit(snapshot, MAX_SNAPSHOT_BYTES)) return undefined;
-
-    const state: TodoState = {
-      tasks: snapshot.tasks.map(cloneTask),
-      nextId: snapshot.nextId
-    };
-
-    // Sanitization can expand descriptions (tabs become spaces). Replayed state must still meet the same limits as newly emitted snapshots.
-    if (!stateFitsCurrentLimits(state)) return undefined;
-
-    return isSemanticallyValidSnapshot(state) ? state : undefined;
   } catch {
     return undefined;
   }
+
+  const parsed = snapshotSchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  const snapshot = { tasks: parsed.data.tasks, nextId: parsed.data.nextId };
+  if (!serializedValueFitsLimit(snapshot, MAX_SNAPSHOT_BYTES)) return undefined;
+
+  const state: TodoState = {
+    tasks: snapshot.tasks.map(cloneTask),
+    nextId: snapshot.nextId
+  };
+
+  if (!stateFitsCurrentLimits(state)) return undefined;
+
+  return isSemanticallyValidSnapshot(state) ? state : undefined;
 }
 
 function parseTodoStateSnapshotEntry<Entry>(entry: Entry): TodoState | undefined {
-  // Replay scans the whole branch; skip other entries before the costlier schema parse.
   const message =
     typeof entry === "object" && entry !== null && "message" in entry ? entry.message : undefined;
   if (

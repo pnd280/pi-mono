@@ -10,7 +10,6 @@ const part = (text: string, kind: ResultTextPart["kind"] = "output"): ResultText
   kind
 });
 
-/** Native image captions describe the adjacent image block, including optional model notices. */
 export function nativeImageCaption(text: string): { mimeType: string; tail: string } | undefined {
   const match = /^Read image file \[([^\n\]]+)\]/.exec(text);
   const mimeType = match?.[1];
@@ -29,13 +28,11 @@ function nativeImageWarnings(text: string, hasImages: boolean): string[] {
   const caption = nativeImageCaption(text);
   if (!caption?.tail.startsWith("\n")) return [];
   const notes = caption.tail.slice(1).split("\n");
-  // An omitted image has no attachment. Require its exact native omission envelope; ordinary text alone does not establish an image read.
   if (!hasImages && (notes.length !== 1 || !imageOmissionNotes.has(notes[0] ?? ""))) return [];
 
   return notes.filter((note) => imageOmissionNotes.has(note));
 }
 
-// Native read accepts number-valued windows and prints their arithmetic without rounding.
 const readNumber = String.raw`-?\d+(?:\.\d+)?(?:e[+-]?\d+)?`;
 const readTrailer = new RegExp(
   String.raw`(?:^|\n\n)(\[(?:Showing lines ${readNumber}-${readNumber} of \d+(?: \([\d.]+[KMG]?B limit\))?\. Use offset=${readNumber} to continue\.|${readNumber} more lines in file\. Use offset=${readNumber} to continue\.|Line \d+ is [\d.]+[KMG]?B, exceeds [\d.]+[KMG]?B limit\. Use bash: sed -n '\d+p' [\s\S]+ \| head -c \d+)\])$`
@@ -53,9 +50,6 @@ function splitTrailer(text: string, pattern: RegExp | undefined) {
   };
 }
 
-/**
- * Interpret retained native envelopes; exact literal lookalikes share their styling. `highlight` marks the selection in read source text.
- */
 export function nativeResultParts(
   name: NativeToolName,
   text: string,
@@ -84,7 +78,6 @@ export function nativeResultParts(
     else if (["", "(no output)"].includes(text)) return [];
   } else if (context.isError) return [part(text, "error")];
 
-  // Match native trailer positions, not arbitrary lines. Retained text alone cannot prove provenance; operation outcomes come from structured observations elsewhere.
   let trailerPattern: RegExp | undefined;
   if (shell)
     trailerPattern =
@@ -133,7 +126,6 @@ function nativeContentParts(
   else if (name === "find") empty = "No files found matching pattern";
   else if (name === "grep") empty = "No matches found";
   if (text === empty) return [part(text, "annotation")];
-  // Raw, like Pi's result text; rendering sanitises each part.
   const path = typeof args.path === "string" ? args.path : "";
   let confirmation: string | undefined;
   if (name === "write") confirmation = "Successfully wrote to ";
@@ -160,7 +152,6 @@ const noticesSchema = z.object({
   imageUnsupportedByModel: z.string().optional()
 });
 
-/** Backend omissions remain visible even when the successful read body is collapsed. */
 export function nativeResultNotices(details: unknown, expanded: boolean): DisplayNotice[] {
   const data = noticesSchema.safeParse(details).data;
   if (!data) return [];
@@ -169,10 +160,8 @@ export function nativeResultNotices(details: unknown, expanded: boolean): Displa
   if (data.truncation?.truncated && !expanded)
     warning("Tool output truncated by pi; expand to inspect retained output.");
 
-  // Raw, so the card can match the call's saved path; rendering sanitises the value.
   if (data.fullOutputPath !== undefined)
     notices.push({ kind: "reference", label: "Saved output", value: data.fullOutputPath });
-  // Expanded output already ends with Pi's trailer, which gives the reason.
   else if (data.fullOutputError !== undefined && !expanded)
     warning(`Full output could not be saved: ${data.fullOutputError}`);
 

@@ -33,4 +33,4 @@ Discovery searches paths written below the session's working directory. In each 
 
 ## Invalid notice metadata
 
-Notices use persisted format version 3. Notices with invalid metadata keep their original text but do not suppress rediscovery or provide structured display and summary counts. Resume and reload do not restore their scopes, so a later tool input can load the same instructions again while the invalid notice text is still in context. The [persisted contracts](pi-compatibility.md#persisted-contracts) define validation.
+Notices with invalid metadata keep their original text but do not suppress rediscovery or provide structured display and summary counts. Resume and reload do not restore their scopes, so a later tool input can load the same instructions again while the invalid notice text is still in context. The [persisted contracts](pi-compatibility.md#persisted-contracts) define validation.

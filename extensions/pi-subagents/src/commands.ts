@@ -27,7 +27,6 @@ const pageSchema = z.object({
 
 type Page = { items: unknown[]; total: number; offset: number; next_offset: number | null };
 
-/** One page of `records` within the output budget, as `{ <key>, total, offset, next_offset }`. */
 function listPage(key: "tasks" | "jobs", records: readonly unknown[], tokens: string[]): unknown {
   const text = (value: string) => value;
   const flags = parseFlags(
@@ -66,7 +65,6 @@ function listPage(key: "tasks" | "jobs", records: readonly unknown[], tokens: st
       break;
     }
 
-    // Labels and job commands can each reach the budget, so a record alone can exceed it.
     for (let maxBytes = DEFAULT_MAX_BYTES; ; maxBytes = Math.floor(maxBytes / 2)) {
       page.items[0] = shortened(record, maxBytes);
       if (fits()) break;
@@ -78,7 +76,6 @@ function listPage(key: "tasks" | "jobs", records: readonly unknown[], tokens: st
   return output();
 }
 
-/** `record` with each string value cut to `maxBytes` and marked. */
 function shortened(record: unknown, maxBytes: number): unknown {
   return JSON.parse(
     JSON.stringify(record, (_key, value: unknown) =>
@@ -101,7 +98,6 @@ function jobItem(job: JobRecord) {
   };
 }
 
-/** The job's state and the end of its log, shortened until the reply fits the output budget. */
 async function showJob(job: JobRecord): Promise<unknown> {
   const result = (text: string | null) => ({
     job_id: job.job_id,
@@ -118,18 +114,15 @@ async function showJob(job: JobRecord): Promise<unknown> {
     try {
       text = await readLogTail(job.log_file, { maxBytes });
     } catch {
-      // A removed or unreadable log has no text.
       text = null;
     }
 
-    // Escaped control characters can make the JSON text larger than the log text.
     if (Buffer.byteLength(JSON.stringify(result(text))) <= DEFAULT_MAX_BYTES || maxBytes < 1024)
       return result(text);
     maxBytes = Math.floor(maxBytes / 2);
   }
 }
 
-/** `jobs`, and `show` or `abort` with the ID of a job of this session; otherwise undefined. */
 async function jobCommand(
   jobs: Jobs,
   command: string,
@@ -141,7 +134,6 @@ async function jobCommand(
   if (!job) return undefined;
   if (command === "show") return { result: await showJob(job) };
   if (command !== "abort") return undefined;
-  // The user cancelled the job, so its result is still delivered.
   const record = await jobs.abort(job.job_id);
 
   return {
@@ -160,7 +152,6 @@ async function taskCommand(
   command: string,
   tokens: string[]
 ): Promise<unknown> {
-  // A command reads the child files again, because another process can add descendants.
   if (command === "list" || command === "show") await tasks.tree.refresh();
   if (command === "list") return listPage("tasks", tasks.tree.list(), tokens);
   if (command === "show" && tokens[0]) return showTask(reader, tokens[0], tokens.slice(1));

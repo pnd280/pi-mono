@@ -7,9 +7,6 @@ import { hasErrorCode } from "@pi-mono/utils/errors";
 const ATTEMPTS = 10;
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
 
-/**
- * Windows refuses a rename while another process, such as a reader or a virus scanner, has the source or target open. Waits grow by 10 ms per attempt, 450 ms in total.
- */
 function retryable(error: unknown, attempt: number): boolean {
   return (
     process.platform === "win32" &&
@@ -18,7 +15,6 @@ function retryable(error: unknown, attempt: number): boolean {
   );
 }
 
-/** Rename like `fs.promises.rename`, retrying only transient Windows sharing errors. */
 export async function renameWithRetry(source: string, target: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -30,7 +26,6 @@ export async function renameWithRetry(source: string, target: string): Promise<v
   }
 }
 
-/** Rename like `fs.renameSync`, blocking the thread between Windows retries. */
 export function renameWithRetrySync(source: string, target: string): void {
   for (let attempt = 1; ; attempt++) {
     try {

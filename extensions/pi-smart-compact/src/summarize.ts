@@ -4,7 +4,6 @@ import {
   type Api,
   type Model
 } from "@earendil-works/pi-ai";
-// Pi compares the session stream with this export of the same entry.
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import {
   convertToLlm,
@@ -28,9 +27,6 @@ export type CompactionModelOptions = {
   registry: Pick<ModelRegistry, "find" | "streamSimple">;
 };
 
-/**
- * The summary model and its effective thinking level, shared by the `compact` acknowledgement, the request, and the saved entry. The model is undefined when the rule's configured model is unavailable; the attempt reports that failure. An explicit level is kept as configured, and the attempt rejects it when unsupported. An inherited level is `off` for a model without reasoning, and a configured physical model clamps it to its supported levels.
- */
 export function selectSummaryModel<M extends Model<Api>>(
   rule: ReturnType<typeof selectRule>,
   registry: CompactionModelOptions["registry"] | undefined,
@@ -62,7 +58,6 @@ export async function summarizeWithOverrides(
   result: Awaited<ReturnType<DefaultCompaction>>;
   selection: Pick<SummaryModelEntry, "model" | "thinkingLevel">;
 }> {
-  // Rules match the conversation model, including a virtual model's own ID.
   const rule = overrides && selectRule(overrides.config, args[1]);
   const reference = rule?.model;
   const inputThinkingLevel = rule?.thinkingLevel;
@@ -82,7 +77,6 @@ export async function summarizeWithOverrides(
   )
     throw new Error("The configured thinkingLevel is unsupported by the compaction model.");
 
-  // Snapshot selection before routing or generation can change session thinking. Virtual routing owns the physical request, not the persisted selected identity.
   const selection = {
     model: `${selectedModel.provider}/${selectedModel.id}`,
     thinkingLevel
@@ -91,12 +85,10 @@ export async function summarizeWithOverrides(
     return { result: await summarize(...args), selection };
 
   let requestModel = selectedModel;
-  // A physical model gets the selected level; the router owns a virtual model's level unless one is configured.
   let requestThinkingLevel =
     requestModel.api === virtualModelApi ? inputThinkingLevel : thinkingLevel;
 
   if (inputThinkingLevel !== undefined && requestModel.api === virtualModelApi) {
-    // Apply the selected level to routing; the router owns the physical level.
     const route = await session.modelRuntime.resolveModel(
       requestModel,
       convertToLlm(session.agent.state.messages),
@@ -121,11 +113,9 @@ export async function summarizeWithOverrides(
       }
 
       if (overrides && reference !== undefined) {
-        // The registry owns request-time auth. Never carry session credentials, headers, or environment into the configured provider request.
         delete configured.apiKey;
         delete configured.headers;
         delete configured.env;
-        // Registry calls bypass the native session stream's request defaults. Preserve its network policy without borrowing conversation credentials.
         const settings = session.settingsManager;
         const retry = settings.getProviderRetrySettings();
         const idleTimeout = settings.getHttpIdleTimeoutMs();
@@ -138,7 +128,6 @@ export async function summarizeWithOverrides(
 
         return overrides.registry.streamSimple(model, context, {
           ...configured,
-          // The session stream normally dispatches this hook after provider auth. Keep that ordering without carrying over conversation headers.
           transformHeaders: (headers) =>
             active && session.extensionRunner.hasHandlers("before_provider_headers")
               ? session.extensionRunner.emitBeforeProviderHeaders(headers)
@@ -146,7 +135,6 @@ export async function summarizeWithOverrides(
         });
       }
 
-      // This replacement hides the session stream's mark, so Pi pre-resolves credentials that the session stream would take as an explicit API key over a stored OAuth login. Only pi-ai's streamSimple needs them; Pi's runtime stream resolves auth itself.
       if (stream !== streamSimple) {
         delete configured.apiKey;
         delete configured.headers;
@@ -166,7 +154,6 @@ export async function summarizeWithOverrides(
   }
 }
 
-/** Supply focus to native automatic orchestration, including tool-requested attempts. */
 export async function withCompactionInstructions(
   session: NativeSession,
   instructions: string | undefined,

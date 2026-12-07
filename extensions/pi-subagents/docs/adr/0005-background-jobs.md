@@ -12,7 +12,7 @@ The runner and full-output log policy below are superseded by [ADR 0007](0007-ow
 - Jobs do not hold the run. Only the [result source](../../GLOSSARY.md#results) of tasks holds it, while a direct background task runs, so jobs do not extend the wait of [ADR 0001](0001-hold-run-for-background-results.md).
 - The working message does not show jobs.
 - Task and job results share the delivery queue and the delivery boundaries of [ADR 0006](0006-deliver-background-results-at-turn-end.md).
-- The result body names the job's error, such as `exit code 143 (SIGTERM)` or a log write failure, before the log file path. Pi gives the result's details only to the interface. Without this line, the model sees a log write failure only as `failed` with exit code 0. Pi's text already names a plain exit code, a timeout, an abort, or a start failure, so the body does not repeat these.
+- The result body names the job's error, such as `terminated by SIGTERM` or a log write failure, before the log file path. A numeric exit of 143 alone carries no signal error, because only a shell that a signal ended names that signal. Pi gives the result's details only to the interface. Without this line, the model sees a log write failure only as `failed` with exit code 0. Pi's text already names a plain exit code, a timeout, an abort, or a start failure, so the body does not repeat these.
 - Jobs stop only when a session change is final: at `session_tree` with a changed leaf and at `session_shutdown`. The pre-events do not stop jobs, because a later extension can cancel them.
 
 ## Considered options

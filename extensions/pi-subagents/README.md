@@ -105,28 +105,27 @@ For key names, see [Pi key syntax](https://pi.dev/docs/latest/keybindings#key-sy
 
 - Children have normal Pi tools and permissions, with no read-only mode and no workspace isolation. They inherit the environment, working directory, and project-trust decision; see [child processes](docs/children.md).
 - Each task saves one Pi session for the child, and the child adds a `pi-subagents.marker` entry at the start of each run. Child session files are not automatically deleted.
-- The supervisor adds two small entries for each run and for each job, whatever the child or the command writes.
+- The supervisor adds two small task or job history records for each run and for each job, whatever the child or the command writes.
 - While a run is live, a `<session_file>.lease/` directory blocks other resumes of the task. See [writer lease](docs/history.md#writer-lease).
-- Child model calls can incur provider charges. Usage after a background call returns reaches supervisor totals only when its result is delivered; see [usage accounting](docs/background-results.md#usage-accounting).
+- Child model calls can incur provider charges. When a run ends, the supervisor also adds the run's measured usage to its session totals once, whether or not the result arrives; for the exceptions, see [usage accounting](docs/background-results.md#usage-accounting).
 - Successful compaction adds a hidden reminder of direct task IDs, and of jobs when `jobs` is on, without starting a new turn.
 - Each job writes to `pi-job-<job_id>.log` in the OS temporary directory. Files are not automatically deleted. See [log files](docs/jobs.md#log-files).
 - Saving in `/working-message` writes the order to the global or trusted project `settings.json` shown in the menu, and keeps other settings.
 
 ## Docs
 
-| When you…                                                         | Read                                                               |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Send input to a task, resume it, pick its model, or cancel it     | [Continue and cancel tasks](docs/tasks.md)                         |
-| Need to know what a child inherits and which extensions it loads  | [Child processes](docs/children.md)                                |
-| Need to know when background results arrive and how waits work    | [Background results](docs/background-results.md)                   |
-| Turn on background shell commands                                 | [Background jobs](docs/jobs.md)                                    |
-| Script `/subagents` or read its JSON pages and transcript digests | [Commands](docs/commands.md)                                       |
-| Use the task panel, viewers, tool cards, or widget                | [Task panel, viewers, and cards](docs/interface.md)                |
-| Navigate, fork, or resume and want to know what a task keeps      | [Task history and branches](docs/history.md)                       |
-| Need to know how and when child processes stop                    | [Process shutdown](docs/shutdown.md)                               |
-| Add your own instructions to the `subagent` tool                  | [Subagent tool docs](docs/tool-docs.md)                            |
-| Change behaviour or add tests                                     | [Test coverage](docs/testing.md)                                   |
-| Launch the offline terminal fixture                               | [Terminal fixture](docs/validation.md#launch-the-terminal-fixture) |
-| Check cards, the panel, or viewers manually                       | [Terminal checks](docs/validation.md)                              |
-| Write or change e2e fixtures                                      | [Test fixtures](validation/README.md)                              |
-| Upgrade Pi                                                        | [Maintainer compatibility checklist](docs/pi-compatibility.md)     |
+- [Continue and cancel tasks](docs/tasks.md): sending input to a task, resuming, picking its model, and cancelling.
+- [Child processes](docs/children.md): what a child inherits and which extensions it loads.
+- [Background results](docs/background-results.md): when background results arrive and how waits work.
+- [Background jobs](docs/jobs.md): enabling and running background shell commands.
+- [Commands](docs/commands.md): scripting `/subagents` and reading its JSON pages and transcript digests.
+- [Task panel, viewers, and cards](docs/interface.md): the task panel, viewers, tool cards, and widget.
+- [Task history and branches](docs/history.md): what a task keeps across navigation, forks, and resumes.
+- [Process shutdown](docs/shutdown.md): how and when child processes stop.
+- [Subagent tool docs](docs/tool-docs.md): adding custom instructions to the `subagent` tool.
+- [Test coverage](docs/testing.md): invariants and test placement.
+- [Terminal fixture](docs/validation.md#launch-the-terminal-fixture): launching the offline terminal fixture.
+- [Terminal checks](docs/validation.md): manual checks for cards, the panel, and viewers.
+- [Test fixtures](validation/README.md): writing and changing e2e fixtures.
+- [Maintainer compatibility checklist](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.
+- [README banner](docs/assets/README.md): re-rendering the banner screenshots and the banner layout.

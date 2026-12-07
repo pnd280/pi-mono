@@ -10,7 +10,7 @@ Completion closes child stdin; cancellation also clears queued input and request
 
 Cancellation, the usage read, and shutdown share the same grace period. The grace period is 5 seconds plus 7 seconds per possible remaining descendant level, bounded by `maxDepth` and `maxConcurrent`. With default limits, children receive 12 seconds and grandchildren 5 seconds.
 
-When the session ends, no task or job starts, saves an entry, or delivers a result, and tools, commands, and the panel see no session. pi-subagents then stops the children and jobs. For the order against other extensions' shutdown handlers, see the [shared lifecycle shutdown order](../../../libs/src/lifecycle/phases.md#shutdown-phase).
+When the session ends, no task or job starts, saves an entry, or delivers a result, and tools, commands, and the panel see no session. pi-subagents then stops the children and jobs. The one exception is [run usage](../GLOSSARY.md#results), which a run can still save while the children stop; see [usage accounting](background-results.md#usage-accounting) for which runs do. For the order against other extensions' shutdown handlers, see the [shared lifecycle shutdown order](../../../libs/src/lifecycle/coordinator.ts).
 
 Graceful exit waits for child-task cleanup. It also waits for each job's process-group cleanup, including after the job's shell exits, and for the job's log file to close. When a task's or job's forced stop fails, Pi reports an error of the pi-subagents shutdown handler after all stops end. Jobs get no stdin grace period; see [job stops](jobs.md#stop-a-job) and their [limits](jobs.md#limits).
 
@@ -30,7 +30,7 @@ Requests to the child that are still pending 1 second after its exit fail, also 
 
 ### Descendant cleanup failures
 
-A child supervisor writes the failed stops of its own tasks and jobs to stderr before it exits, each on its own line, and waits up to 1 second for the write. Its supervisor reads all of that stderr, not only the kept excerpt, and reports them in the result of that child's run.
+A child supervisor writes the failed stops of its own tasks and jobs to stderr before it exits, each on its own line, and waits up to 1 second for the write. The limit does not cancel the write, so the child supervisor leaves the stderr error handler installed until a `setImmediate` callback scheduled by the write callback. Node can emit a stream error after the write callback, and without the handler a late `EPIPE` would be unhandled during shutdown. Its supervisor reads all of that stderr, not only the kept excerpt, and reports them in the result of that child's run.
 
 ## Immediate stop
 
@@ -40,7 +40,7 @@ In both paths, capacity remains reserved until process exit is observed and any 
 
 ## Supervisor hard exit
 
-When Pi exits without a session shutdown, for example on some terminal-loss or fatal-error paths, pi-subagents attempts a best-effort stop of its owned jobs, which cannot wait for termination or log writes. See [job process cleanup](jobs.md#process-cleanup) and [job limits](jobs.md#limits).
+When Pi exits before session shutdown finishes, for example when its terminal-loss deadline expires or on some fatal-error paths, pi-subagents attempts a best-effort stop of its owned jobs, which cannot wait for termination or log writes. Task stops still in progress end with the exit, and cooperative children then stop through stdin EOF. See [job process cleanup](jobs.md#process-cleanup) and [job limits](jobs.md#limits).
 
 The decision is in [ADR 0007](adr/0007-own-job-processes-and-bound-logs.md).
 

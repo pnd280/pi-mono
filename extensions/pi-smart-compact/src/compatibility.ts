@@ -7,7 +7,6 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { inspectedSource } from "@pi-mono/libs/owned-hooks";
 
-/** Pi does not export its virtual-model predicate from the public entry point. */
 export const virtualModelApi = "pi-virtual";
 
 export type ContextSnapshot = { messages: AgentSession["agent"]["state"]["messages"] };
@@ -40,7 +39,6 @@ export type NativeSession = Pick<
   _autoCompactionAbortController: AbortController | undefined;
   _compactionAbortController: AbortController | undefined;
   _runDefaultCompaction: DefaultCompaction;
-  /** The inspected runtime forwards manual unchanged, despite its narrower declaration. */
   _runAutoCompaction(
     reason: SessionBeforeCompactEvent["reason"],
     willRetry: boolean
@@ -53,9 +51,8 @@ export type AutoCompaction = NativeSession["_runAutoCompaction"];
 
 export type ManualCompaction = AgentSession["compact"];
 
-export const inspectedPiVersion = "1.7.0";
+export const inspectedPiVersion = "1.8.0";
 
-/** Complete records for the reviewed API modules and installed bundled CLI, respectively. Never learn fingerprints from the running host: an unknown implementation must fail closed. */
 export const inspectedFingerprints: readonly Readonly<Record<string, string>>[] = [
   {
     _compactBeforeNextAssistantResponse:
@@ -77,7 +74,6 @@ export const inspectedFingerprints: readonly Readonly<Record<string, string>>[] 
   }
 ];
 
-/** Each method is the unpatched original that the fingerprints must match. */
 export function assertCompatible(
   prototype: object,
   {

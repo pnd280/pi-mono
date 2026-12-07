@@ -15,26 +15,20 @@ const sectionSchema = z
 
 export type TitleConfig = z.output<typeof configSchema>;
 
-/** Whether automatic naming is on, and the title model config or the reason naming cannot use it. */
 export type TitleSettings = { autoTitle: boolean } & (
   | { config: TitleConfig }
   | { problem: string }
 );
 
-/** Merge trusted cwd overrides without writing settings or choosing fallback models. */
 export function loadTitleConfig(
   cwd: string,
-  { projectTrusted = false, agentDir }: { projectTrusted?: boolean; agentDir?: string } = {}
+  { projectTrusted }: { projectTrusted: boolean }
 ): TitleSettings {
   const titleModels: (z.output<typeof partialSchema> | undefined)[] = [];
   let autoTitle = false;
 
-  for (const section of readScopedSections(
-    { cwd, projectTrusted, agentDir },
-    "ext.pi-session-utils"
-  )) {
+  for (const section of readScopedSections({ cwd, projectTrusted }, "ext.pi-session-utils")) {
     const parsed = section.status === "read" ? sectionSchema.safeParse(section.value) : undefined;
-    // Invalid settings must not silently route conversation text to a different model.
     if (!parsed?.success)
       return {
         autoTitle: false,

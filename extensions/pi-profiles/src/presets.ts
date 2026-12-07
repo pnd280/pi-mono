@@ -4,19 +4,14 @@ import { z } from "zod";
 import { profileNameSchema } from "./notice.ts";
 import type { McpPreset, Profile } from "./settings.ts";
 
-/** The presets of one settings file. */
 export const MAX_PRESETS = 100;
 
-/** The presets of both settings files together. */
 export const MAX_MERGED_PRESETS = MAX_PRESETS * 2;
 
-/** A profile name that can also stand in the comma-separated `--mcp-presets` list. */
 export const presetNameSchema = profileNameSchema.regex(/^[^,]+$/u);
 
-/** Saves the active MCP presets on the branch. It names each preset and its scope, never its servers, which can contain secrets. */
 export const PRESETS_ENTRY = "pi-profiles.mcp-presets";
 
-/** `/profile clear` selects no profile, and `/mcp-presets clear` turns off every preset, so no profile or preset can have this name. */
 export const CLEAR = "clear";
 
 const presetsEntrySchema = z.strictObject({
@@ -29,12 +24,8 @@ export type PresetsEntry = z.output<typeof presetsEntrySchema>;
 
 type PresetRef = PresetsEntry["presets"][number];
 
-/**
- * The namespace of a server's tools. Pi refuses to register a server whose name differs from a registered one only in `-` and `_` (`mcpNamespace` in pi-mcp, which this package does not depend on).
- */
 export const mcpNamespace = (name: string) => name.replace(/-/g, "_");
 
-/** A server of one set whose name, or namespace, a server of the other set has. */
 type ServerClash = { server: string; other: string };
 
 function serverClash(
@@ -51,10 +42,8 @@ function serverClash(
   return undefined;
 }
 
-/** A preset's server clashes with a server of `preset`. */
 export type PresetConflict = ServerClash & { preset: McpPreset };
 
-/** The first preset of `presets` whose servers clash with the preset's. */
 export function presetConflict(
   preset: McpPreset,
   presets: readonly McpPreset[]
@@ -68,7 +57,6 @@ export function presetConflict(
   return undefined;
 }
 
-/** The names of the profile's servers that the presets' servers replace, by name or namespace. */
 export function overriddenServers(
   presets: readonly McpPreset[],
   servers: Readonly<Record<string, McpServerConfig>> | undefined
@@ -80,9 +68,6 @@ export function overriddenServers(
   return Object.keys(servers ?? {}).filter((name) => namespaces.has(mcpNamespace(name)));
 }
 
-/**
- * Why the profile's `mcpPresets` cannot apply, or undefined when they can: a name is listed twice, names no preset, or two of its presets, or a preset and the profile's own servers, share a server name or namespace. The reasons name no supplied value.
- */
 export function presetRefsProblem(
   profile: Pick<Profile, "mcpPresets" | "mcpServers">,
   presets: readonly McpPreset[]
@@ -101,17 +86,14 @@ export function presetRefsProblem(
   return undefined;
 }
 
-/** The preset's description, or else its server names. */
 export const presetSummary = (preset: McpPreset) =>
   preset.description ?? `Servers: ${Object.keys(preset.mcpServers).join(", ")}`;
 
-/** The presets in settings declaration order. */
 export const inDeclarationOrder = (
   chosen: readonly McpPreset[],
   presets: readonly McpPreset[]
 ): McpPreset[] => presets.filter((preset) => chosen.includes(preset));
 
-/** The presets that the profile's `mcpPresets` turn on, or undefined when the profile leaves them. */
 export function profilePresets(
   profile: Profile | undefined,
   presets: readonly McpPreset[]
@@ -121,9 +103,6 @@ export function profilePresets(
   return names && presets.filter((preset) => names.includes(preset.name));
 }
 
-/**
- * The servers to register: the profile's, then the active presets'. A preset's server replaces a profile server whose name it has or shares a namespace with, so that Pi does not refuse it. A map, because an object would turn a `__proto__` name into a prototype.
- */
 export function effectiveServers(
   profileServers: Readonly<Record<string, McpServerConfig>> | undefined,
   presets: readonly McpPreset[]
@@ -138,9 +117,6 @@ export function effectiveServers(
   return servers;
 }
 
-/**
- * How the registered MCP servers become `target`, the selected profile's and the active presets'. A server whose config serialises the same, as Pi compares it, is not registered again, so it keeps its connection and the server list does not change. Key order counts, because Pi tries `toolExposure` patterns in order. A changed server is unregistered first, so a failed registration leaves no server of the previous profile.
- */
 export function planServers(
   registered: ReadonlyMap<string, McpServerConfig>,
   target: ReadonlyMap<string, McpServerConfig>
@@ -157,12 +133,10 @@ export function planServers(
   };
 }
 
-/** The result of turning a preset on or off. */
 export type Toggle =
   | { active: McpPreset[]; enabled: boolean }
   | { conflict: PresetConflict; active?: undefined };
 
-/** Turns the preset off when it is active, or else on, unless it clashes with an active preset. */
 export function togglePreset(
   preset: McpPreset,
   active: readonly McpPreset[],
@@ -177,12 +151,10 @@ export function togglePreset(
     : { active: inDeclarationOrder([...active, preset], presets), enabled: true };
 }
 
-/** The entry that saves the active presets. */
 export const presetsEntry = (active: readonly McpPreset[]): PresetsEntry => ({
   presets: active.map(({ name, scope }) => ({ name, scope }))
 });
 
-/** The branch's latest valid presets entry, or undefined when the branch has none. */
 export function latestPresets(branch: readonly SessionEntry[]): PresetRef[] | undefined {
   for (let index = branch.length - 1; index >= 0; index--) {
     const entry = branch[index];
@@ -194,9 +166,6 @@ export function latestPresets(branch: readonly SessionEntry[]): PresetRef[] | un
   return undefined;
 }
 
-/**
- * The saved presets that the current settings supply from the same scope, in declaration order, without those that clash with an earlier one. A saved project preset does not restore in an untrusted project, also when a global preset has its name.
- */
 export function restorePresets(
   saved: readonly PresetRef[] | undefined,
   presets: readonly McpPreset[]
@@ -227,9 +196,6 @@ export function restorePresets(
   return { active, warnings };
 }
 
-/**
- * The presets that a `--mcp-presets` value turns on, in declaration order, or why the whole value is invalid. `clear` alone turns them all off.
- */
 export function parsePresetsFlag(
   value: string,
   presets: readonly McpPreset[]

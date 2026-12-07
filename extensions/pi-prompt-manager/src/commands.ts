@@ -51,7 +51,6 @@ export function completions(prefix: string) {
     "drafts add",
     ...numberedActionSchema.options.map((action) => `drafts ${action}`)
   ];
-  // An exact argument must submit, rather than accepting an identical completion first.
   if (choices.includes(prefix)) return null;
   const items = choices
     .filter((choice) => choice.startsWith(prefix))

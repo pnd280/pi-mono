@@ -14,17 +14,18 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **Critical, e2e:** `launch_args` reach the child argv before the extension's flags.
 - **Critical, e2e:** In `launch_args`, flags owned by `model`, `thinking`, or `task_id`, `--`, an `--agent-dir` without a directory, and a last flag that needs a value, are rejected before any side effect, so no launch argument takes the extension's flags. [Unit cases](../src/tasks/tool-schema.test.ts) cover a value flag that ends the arguments only after Pi takes out an `--agent-dir` pair.
 - **Critical, e2e:** A resume that omits `launch_args` and `template` reuses the `launch_args` value that the task's latest run requested.
-- **Critical, e2e:** A global template's `launchArgs` cannot make a child load an extension, skill, prompt template, or theme from the project, use an agent directory in the project, or read a project file into its system prompt, through a value that the extension resolves or a package source that Pi accepts: relative and package-like values that Pi reads as local paths resolve from the directory of the template's file, except `-e` values with an npm, git, or built-in prefix ([limitation](pi-compatibility.md#limitations)), and settings leave out a template whose `launchArgs` contain `--system-prompt` or `--append-system-prompt`. [Unit cases](../src/tasks/tool-schema.test.ts) cover path values that Pi reads only after it takes out the `--agent-dir` pairs.
+- **Critical, e2e:** A global template's `launchArgs` cannot make a child load an extension, skill, prompt template, or theme from the project, use an agent directory in the project, or read a project file into its system prompt, through a value that the extension resolves or a package source that Pi accepts: relative and package-like values that Pi reads as local paths resolve from the directory of the template's file, except `-e` values with an npm, git, or built-in prefix ([limitation](pi-compatibility.md#limitations)), and settings leave out a template whose `launchArgs` contain `--system-prompt` or `--append-system-prompt`. [Unit cases](../src/tasks/tool-schema.test.ts) cover path values that Pi reads only after it takes out the `--agent-dir` pairs, and [unit cases](../src/config.test.ts) cover Windows drive paths, which resolve to the drive that they name.
 - **High, e2e:** A `template` call starts the child with the call's `model` and `thinking` when the call sets them, and with the template's values when it does not.
 - **High, e2e:** The child argv of a `template` call has the call's `launch_args`, then the template's `launchArgs`, then a `--append-system-prompt <absolute path>` pair for each prompt file in order, before the extension's flags.
 - **High, e2e:** A template from a template file resolves its prompt files from the directory of that file.
 - **High, e2e:** On resume, the template's model, thinking level, and argv part replace those of the task's latest run.
-- **High, e2e:** These `template` calls fail before any side effect: an unknown template, a template that settings left out for an unknown field or an unreadable prompt file, and call `launch_args` that set a single-value flag that the template also sets, and a `model` of `--agent-dir`, which would replace the template's agent directory. [Unit cases](../src/tasks/tool-schema.test.ts) cover flags that Pi reads only after it takes out the `--agent-dir` pairs, and `--agent-dir=value`, which is not that flag.
+- **High, e2e:** These `template` calls fail before any side effect: an unknown template, a template that settings left out for an unknown field or an unreadable prompt file, and call `launch_args` that set a single-value flag that the template also sets, and a `model` of `--agent-dir`, which would replace the template's agent directory. [Unit cases](../src/tasks/tool-schema.test.ts) cover flags that Pi reads only after it takes out the `--agent-dir` pairs.
 - **High, e2e:** Foreground calls report the child's final text and correct state.
 - **High, e2e:** Active children stay within configured [capacity](../GLOSSARY.md#tasks-and-processes), and queued launches start in FIFO order.
 - **High, e2e:** A launch into a full queue fails with `launch queue is full`.
 - **High, e2e:** (S3) Descendants respect configured depth and whole-tree capacity. When capacity is full, a nested launch fails immediately, and the slots of a failed or exited subtree let the top-level FIFO queue continue.
 - **High, e2e:** (S3) A resumed child has `subagent` and `subagent_abort` below `maxDepth` and does not have them at `maxDepth`, also when its session recorded them.
+- **High, unit:** A delayed failure to forward a slot reply cannot discard or release a newer slot request.
 - **High, e2e:** When an extension that loads earlier turns `subagent`, `subagent_abort`, `job`, or `job_abort` off at session start, they stay off. The session-start registration with the session's docs and exposure does not turn them on again.
 
 ### Stops and session changes
@@ -48,11 +49,10 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** (S9) `subagent_abort` stops an owned active task, releases its capacity, and keeps it resumable.
 - **High, e2e:** (S9) `subagent_abort` rejects foreign and inactive tasks.
 - **High, e2e:** (S9) `subagent_abort` returns a successful confirmation and delivers no separate `cancelled` result, and the supervisor stops waiting when no task remains.
-- **High, integration:** (T5) A child snapshot that arrives after a task transcript view is disposed cannot update that view or a view of another task.
 
 ### History and leases
 
-- **Critical, integration:** Invalid UTF-8 or JSON in complete child records, ambiguous ancestry, and a replaced child file with another session identity are never accepted as the recorded task's valid session.
+- **Critical, integration:** Invalid UTF-8 or JSON in complete child records, a record whose field has the wrong type, ambiguous ancestry, and a replaced child file with another session identity are never accepted as the recorded task's valid session.
 - **Critical, integration:** Child-file reads leave the file bytes unchanged.
 - **Critical, e2e:** Only one process, the holder of the [writer lease](../GLOSSARY.md#history), writes a task's child file. A forked supervisor cannot resume a task while the original child runs, also after the original supervisor is killed, and the rejected resume leaves the file unchanged.
 - **Critical, integration:** After a release cannot remove its lease entry, the same process can take the lease again, and a lease that it holds still excludes another writer.
@@ -66,16 +66,18 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** Saved supervisor history grows by bounded [per-run records](adr/0003-keep-task-history-in-child-sessions.md#records), independent of the child's message count.
 - **High, e2e:** After the lease writers exit, the next resume succeeds and removes the stale lease entries.
 - **High, integration:** History and lease reads reject non-regular files without blocking and enforce byte limits.
+- **High, e2e:** A child whose session file grows past the history read limit during a run still finishes its task with its final reply, and its history shows as unavailable.
 - **High, e2e:** (S6) Descendant records read from child session files preserve ownership across restart.
 - **High, e2e:** (S10) While a task runs, also after a restart, `list` still shows the descendants of the task's earlier runs, and it never shows a descendant that is starting or running as stopped.
 
 ### Usage
 
-- **High, e2e:** Launches and resumes report the child's usage for that call exactly once.
-- **High, e2e:** A delivered [background result](../GLOSSARY.md#results) adds its [late usage](../GLOSSARY.md#results) once, also through a nested supervisor and after an extension reload.
+- **High, e2e:** Each run adds the child's usage for that run to supervisor totals exactly once, as one `pi-subagents.run` [run usage](../GLOSSARY.md#results) entry credited to the child's model; the tool result carries none.
+- **High, e2e:** A background or promoted run adds its usage once when it ends, also through a nested supervisor and after an extension reload.
+- **High, e2e:** A background run that graceful exit stops saves exactly one `pi-subagents.run` usage entry to the outgoing session.
 - **High, e2e:** A task's total adds each run's usage once, live and after restart, including the usage of a child's compaction.
 - **High, unit:** Missing or unchanged usage snapshots add no usage.
-- **High, unit:** Model IDs that contain a slash retain their full ID.
+- **High, e2e:** Model IDs that contain a slash retain their full ID.
 
 ### Background results
 
@@ -85,7 +87,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** (S1) In print and JSON modes, a result that is ready when the final reply fails without recovery still reaches the model.
 - **High, e2e:** (S1) A turn abort cancels a background call whose child has not started. The call returns `cancelled`, and no background result follows.
 - **High, e2e:** (S2) [Promotion](../GLOSSARY.md#tasks-and-processes) of foreground work releases the call and preserves the task across turn abort.
-- **High, e2e:** (S2) A promoted call reports work before it returns, and the delivered background result adds only the late usage.
+- **High, e2e:** (S2) A promoted call reports work before it returns, and the run adds its usage once when it ends.
 - **High, e2e:** (S4) A child's final result reaches its supervisor only after its background descendants finish and their results reach the child, also after a final error without retry.
 - **High, e2e:** (S7) Compaction retains direct task IDs in model context without starting a new turn.
 - **High, e2e:** (S8) New follow-up or steering input and an abort end a background wait without cancelling tasks. After an abort, the later result arrives when idle.
@@ -107,8 +109,10 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** (J2) A turn abort leaves jobs running.
 - **High, e2e:** (J2) Tree navigation, fork, session switch, reload, graceful exit, and the end of a print, JSON, or child run leave no process of the job's process group.
 - **High, e2e:** (J3) After a restart, [recovered jobs](jobs.md#job-history) match the [selected ancestry](../GLOSSARY.md#history), and a job without a saved end shows as cancelled.
+- **High, integration:** (J4) With a shell whose `commandTransport` is `"env"`, such as Git Bash on Windows, a job runs its whole command from the environment variable that `SHELL_COMMAND_ENV_VAR` names.
 - **High, integration:** After a job stops and after `Jobs.shutdown()`, no process in its process group remains alive, including background processes started by its shell.
 - **High, integration:** Pending job-log output stays bounded when writes stall, and overflow stops the job with an explicit failed result instead of exhausting supervisor memory.
+- **High, integration:** The job log reader reports omitted bytes only from the writer's header, never from output text.
 
 ### Input, routing, and commands
 
@@ -116,6 +120,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **Critical, e2e:** (R2) Descendant routing preserves the result destination.
 - **Critical, e2e:** (R2) Only the supervisor that launched a task resumes it after it stops; ancestors and foreign supervisors cannot.
 - **Critical, e2e:** Child-controlled text in cards, dialogs, the task panel, and the viewers cannot emit terminal-control sequences.
+- **High, integration:** Malformed UTF-8 and oversized child RPC lines fail the connection, reject pending commands, and prevent later records in the same stream chunk from reaching subscribers.
 - **High, e2e:** A supervisor cannot resume or abort another supervisor's tasks, and no input reaches them.
 - **High, e2e:** Child dialogs reach the supervisor's client, and answers reach the requesting child with the selected value preserved even when sanitised labels collide.
 - **High, e2e:** An editor dialog submitted with its forwarded prefill unchanged returns the child's prefill exactly, also when the supervisor shows the prefill sanitised and cut.
@@ -129,15 +134,14 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 
 ## Not tested
 
-- Late updates of a disposed task view other than a child snapshot, such as a delayed file read, a failed read, or another event kind, are not tested separately: they reach the view only through the listener and source that `TaskView.dispose` removes, which the [late-update test](../validation/activity.test.ts) exercises with a snapshot. A replaced terminal task view only changes what the terminal shows, which is below the severity bar.
+- Late updates of a disposed or replaced task view, such as a child event or a delayed or failed file read, are below the severity bar, because they only change what the terminal shows.
 - A delayed file read of an earlier run is below the severity bar; see [ADR 0003](adr/0003-keep-task-history-in-child-sessions.md#delayed-reads).
-- A panel open whose task leaves the tree while the panel module loads is not tested, because the open must fail inside that load, which needs a timing hook. The panel then stops its timer and subscriptions.
 - The failed step, exit code, and stderr in the result of a failed launch are below the severity bar, because the call still reports the launch as failed.
-- Pi owns RPC framing, prompt-disposition semantics, lineage, and its internal trust enforcement.
+- Pi owns the wire format, prompt-disposition semantics, lineage, and its internal trust enforcement. The extension owns validation and bounds for records received from its child processes.
 - macOS and Windows are not tested because the tests run only on Linux. The tests of failed process cleanup also need `perl` to put a process into another process group.
 - Coordination-protocol races during settlement and stdin EOF, and reads of large branched child files, are not tested automatically. [ADR 0003](adr/0003-keep-task-history-in-child-sessions.md#runtime-checks) records the one-time probes and the open checks for these cases.
 - A child that blocks shutdown can survive supervisor SIGKILL, because no independent watchdog exists to stop it.
-- The wording of the `subagent` guidance and of a child's [result instructions](children.md#result-instructions) is below the severity bar. The libs [prompt-parts](../../../libs/src/prompt-parts/README.md) coordinator owns where the instructions appear in the system prompt.
+- The wording of the `subagent` guidance and of a child's [result instructions](children.md#result-instructions) is below the severity bar. The libs [prompt-parts](../../../libs/src/prompt-parts/index.ts) coordinator owns where the instructions appear in the system prompt.
 - The template's `background` value is below the severity bar, because the call's result shows at once whether the task runs in the background.
 - The template name before the task label is below the severity bar.
 - `--prompt-template` and `--theme` values in template `launchArgs` are not tested separately, because they take the same resolution as the `--skill` value that the test of the global-template invariant uses.

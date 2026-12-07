@@ -29,6 +29,8 @@ type BrowserEnvironment = {
 
 type FooterMessage = { text: string; color: "dim" | "warning" };
 
+const searchQuery = (text: string) => text.replace(/\s+/gu, " ");
+
 export class Browser<Item> implements Component, Focusable {
   private readonly controller: BrowserController<Item>;
   private readonly input = new Input();
@@ -46,10 +48,15 @@ export class Browser<Item> implements Component, Focusable {
     this.controls = new BrowserControls(environment.keys);
     requireCancelKey(this.controls.label("cancel"), "Browser", "tui.input.copy");
     this.controller = new BrowserController(options, {
-      changed: () => environment.tui.requestRender(),
+      changed: () => {
+        if (searchQuery(displayText(this.input.getValue())) !== this.controller.query)
+          this.input.setValue(this.controller.query);
+        environment.tui.requestRender();
+      },
       close: environment.close,
       onError: environment.onError
     });
+    this.input.setValue(this.controller.query);
     this.textPreview = new ScrollableTextPreview({
       changed: () => environment.tui.requestRender(),
       current: () => !this.controller.closed
@@ -72,7 +79,6 @@ export class Browser<Item> implements Component, Focusable {
     this.controller.cancelConfirmation();
   }
 
-  /** A method call, so that TypeScript does not narrow `closed` across actions that close. */
   private isClosed() {
     return this.controller.closed;
   }
@@ -102,12 +108,11 @@ export class Browser<Item> implements Component, Focusable {
       !this.controller.preview &&
       !this.options.inspection
     ) {
-      // A section switch earlier in the same input batch has not rendered yet.
-      if (this.input.getValue() !== this.controller.query)
-        this.input.setValue(this.controller.query);
       this.input.handleInput(data);
-      const query = displayText(this.input.getValue()).replace(/\s+/gu, " ");
-      if (query !== this.input.getValue()) this.input.setValue(query);
+      const value = this.input.getValue();
+      const text = displayText(value);
+      if (text !== value) this.input.setValue(text);
+      const query = searchQuery(text);
       if (query !== this.controller.query) this.controller.setQuery(query);
     }
 
@@ -146,7 +151,7 @@ export class Browser<Item> implements Component, Focusable {
         style: (text) => theme.fg("dim", text)
       });
 
-    const hasSelection = this.resultActionsReady() && state.selected !== undefined;
+    const hasSelection = state.status === "ready" && state.selected !== undefined;
     const primary: string[] = [];
     if (inspection) primary.push(this.controls.hint("confirm", "close"));
     else if (hasSelection && state.section.confirm)
@@ -179,11 +184,6 @@ export class Browser<Item> implements Component, Focusable {
     });
   }
 
-  /** Matches the controller, which rejects result actions while a search is pending. */
-  private resultActionsReady(): boolean {
-    return this.controller.status === "ready" && !this.controller.searching;
-  }
-
   private secondaryHints(): string[] {
     const state = this.controller;
     if (this.options.inspection) return [];
@@ -193,7 +193,7 @@ export class Browser<Item> implements Component, Focusable {
         this.controls.hint(this.controls.label("switch") ? "switch" : "switchBack", "view")
       );
     const selected = state.selected;
-    if (!this.resultActionsReady() || selected === undefined) return hints;
+    if (state.status !== "ready" || selected === undefined) return hints;
     if (!state.preview && this.options.preview)
       hints.push(this.controls.hint("preview", "preview"));
     if (state.section.remove?.enabled(selected))
@@ -261,7 +261,6 @@ export class Browser<Item> implements Component, Focusable {
     const lines = compact ? [""] : ["", heading];
 
     if (!state.preview && !this.options.inspection) {
-      if (this.input.getValue() !== state.query) this.input.setValue(state.query);
       const inputLines = this.input.render(width);
       lines.push(...(compact ? inputLines : ["", ...inputLines, ""]));
     }
@@ -380,7 +379,6 @@ export class Browser<Item> implements Component, Focusable {
       this.options.details && selected !== undefined
         ? this.detailRows(this.options.details(selected), width - 4)
         : [];
-    // Details reserve at most half of the rows. The results take the rest, up to 10 rows, and details fill any rows that the results leave.
     const half = Math.floor(available / 2);
     const space =
       available - (details.length > 0 && half >= 2 ? Math.min(details.length + 1, half) : 0);
@@ -406,7 +404,6 @@ export class Browser<Item> implements Component, Focusable {
     const shown = rows.slice(0, space);
     lines.push(...shown);
 
-    // One blank row separates the details from the results.
     const room = available - shown.length - 1;
     if (!details.length || room < 1) return;
     const cut = details.length > room;
@@ -414,7 +411,6 @@ export class Browser<Item> implements Component, Focusable {
     if (cut) lines.push(theme.fg("dim", "  …"));
   }
 
-  /** Wraps once per text and width, not on every render. */
   private detailRows(text: string, width: number): string[] {
     if (this.detailLayout?.text !== text || this.detailLayout.width !== width)
       this.detailLayout = { text, width, rows: wrapRows(text, width) };

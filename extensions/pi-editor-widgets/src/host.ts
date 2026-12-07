@@ -42,10 +42,9 @@ export type WidgetHost = {
 
 type StatusPrototype = { setExtensionStatus: ExtensionContext["ui"]["setStatus"] };
 
-export const inspectedPiVersion = "1.7.0";
+export const inspectedPiVersion = "1.8.0";
 
-// Inspected Pi 1.7.0 API and bundled CLI sources, respectively.
-const hostHashes = {
+export const hostHashes = {
   switchTuiMode: new Set([
     "4c55709bec688976c349f551d78820054d9ee12e6463eaebc871ecce003cd9c4",
     "198a125226a56dffa573360008ee53229b7b02d0669165b5e037fd585dd7ec7e"
@@ -64,21 +63,19 @@ const hostHashes = {
   ])
 };
 
-const rendererHashes = new Set([
+export const rendererHashes = new Set([
   "728fde62b5a8c5ccbe3672e13c932d9a1bb3dc00eeec458c1303e3437518bebf",
   "6b051ac236094235d20ae556ec37b88b13f670f88e0bba71a1eb438c534341b1",
   "d58ae234d7c14e10420f15c5e9929ebaa38dd6cf688c0a4ab5bc2e9f2a6dbc3e",
   "c608d3997f2bdb3f0fd6021ecb900954835d9e1a44f8b18d984071b88ee10bc8"
 ]);
 
-/** Unknown wrappers need the inspected version; provenance alone cannot identify native code. */
 function widgetHostMethodsCompatible(host: object): boolean {
   return Object.entries(hostHashes).every(([name, hashes]) =>
     hookCompatible(Reflect.get(host, name), hashes, inspectedPiVersion)
   );
 }
 
-/** Check the actual renderer again whenever Pi replaces it. */
 export function widgetRendererCompatible(renderer: object): boolean {
   return hookCompatible(Reflect.get(renderer, "doRender"), rendererHashes, inspectedPiVersion);
 }
@@ -122,7 +119,6 @@ function compatible(value: unknown): value is WidgetHost {
   );
 }
 
-/** A synchronous no-op probe also works when /reload retains Pi's original UI closures. */
 export function findWidgetHost(ui: ExtensionContext["ui"]) {
   const prototype: object = InteractiveMode.prototype;
   if (
@@ -131,7 +127,6 @@ export function findWidgetHost(ui: ExtensionContext["ui"]) {
     !widgetRendererCompatible(TuiAltScreen.prototype)
   )
     return undefined;
-  // Only this private method boundary is asserted; its receiver is checked before use.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const target = prototype as StatusPrototype;
   const original = target.setExtensionStatus;
@@ -143,7 +138,6 @@ export function findWidgetHost(ui: ExtensionContext["ui"]) {
   try {
     hooks.replace(target, "setExtensionStatus", function (this: unknown, id, text) {
       if (active && id === key) {
-        // Pi's public UI does not expose the host, and it is validated after the hook is restored.
         // oxlint-disable-next-line typescript/no-this-alias
         found = this;
 
@@ -152,7 +146,6 @@ export function findWidgetHost(ui: ExtensionContext["ui"]) {
 
       original.call(this, id, text);
     });
-    // Intercept before the native status registry or requestRender is touched. An unknown host can at worst clear this unique, never-registered key; no existing content is removed.
     ui.setStatus(key, undefined);
   } finally {
     active = false;

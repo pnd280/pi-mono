@@ -9,9 +9,7 @@ export class AgentTimer {
     this.setText = setText;
   }
 
-  /** `at` is the run's shared `performance.now()` mark, not this handler's clock reading. */
   start(at: number, showWorkingMessage: boolean): void {
-    // Retries and queued continuations may start again before the agent settles.
     if (this.startedAt !== undefined) return;
     this.startedAt = at;
     if (!showWorkingMessage) return;
@@ -23,7 +21,6 @@ export class AgentTimer {
     this.interval.unref();
   }
 
-  /** `at` is the settlement's `performance.now()` mark. */
   finish(at: number): { durationMs: number } | undefined {
     if (this.startedAt === undefined) return;
     const summary = { durationMs: this.elapsed(at) };
@@ -40,7 +37,6 @@ export class AgentTimer {
   }
 
   private elapsed(now = performance.now()): number {
-    // A monotonic clock avoids negative or inflated durations after clock changes.
     return this.startedAt === undefined ? 0 : Math.floor(now - this.startedAt);
   }
 }

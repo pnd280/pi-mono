@@ -1,4 +1,3 @@
-/** Stable terminal glyphs shared by TUI renderers. */
 const bullet = "•";
 const activeBullet = "◦";
 

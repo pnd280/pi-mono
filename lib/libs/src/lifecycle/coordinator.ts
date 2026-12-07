@@ -21,9 +21,7 @@ import { resolveShortcutClaims, type ShortcutClaim, type ShortcutOptions } from 
 type StartupAction = (ctx: ExtensionContext) => Promise<void> | void;
 
 type StartupArrival = {
-  /** Runs after every `session_start` handler, in ascending rank. */
   commit(rank: number, action: StartupAction): void;
-  /** Registers `key` through this participant unless another claim overlaps it. */
   claimShortcut(key: string, options: ShortcutOptions): void;
 };
 
@@ -38,27 +36,23 @@ type Barrier = {
   readonly claims: Registry<ShortcutClaim>;
 };
 
-/** Shared by every participant of one protocol version in one runtime. */
 export class LifecycleCoordinator {
   readonly roster: Roster;
   private readonly opened = new Emissions();
   private readonly closed = new Emissions();
   private readonly revokers = new Registry<() => void>();
-  /** Pi builds a new event for each `session_shutdown` and `agent_start`. */
   private readonly phases = new WeakMap<
     object,
     Map<Entry<() => void>, { error: unknown } | undefined>
   >();
   private readonly marks = new WeakMap<object, number>();
   private barrier: Barrier = newBarrier();
-  /** Handlers of the claims that the latest barrier accepted, by canonical key. Pi cannot remove a shortcut and runs the last-loaded registration of a key, which can be stale, so every participant's registrations of a key forward here. */
   private readonly shortcuts = new Map<string, ShortcutOptions["handler"]>();
 
   constructor(private readonly host: Host) {
     this.roster = new Roster(host);
   }
 
-  /** Call from each participant's first `session_start` handler. */
   open(participant: Participant, events: EventBus, ctx: ExtensionContext): void {
     if (this.opened.first(ctx)) {
       this.barrier = newBarrier();
@@ -68,7 +62,6 @@ export class LifecycleCoordinator {
     this.roster.arrive(participant, events, ctx);
   }
 
-  /** Runs one participant's startup handler. Its arrival closes when the handler settles. */
   async startup(
     participant: Participant,
     registerShortcut: ShortcutClaim["registerShortcut"],
@@ -99,9 +92,6 @@ export class LifecycleCoordinator {
     }
   }
 
-  /**
-   * Call from the `resources_discover` handler of each participant with a startup handler. Pi emits it after every `session_start` handler. The first call resolves every claim and runs every commit.
-   */
   async close(participant: Participant, events: EventBus, ctx: ExtensionContext): Promise<void> {
     const notify = uiNotify(ctx);
     const own = this.host.disabled(events);
@@ -118,9 +108,6 @@ export class LifecycleCoordinator {
     }
   }
 
-  /**
-   * Call synchronously at the start of a participant's `session_shutdown` handler. The first call of an emission runs every active revoke. A revoke outside that pass, such as one of a participant with a duplicate ID, runs in its own handler unless the pass removed it. Returns this revoke's failure.
-   */
   revoke(
     own: Entry<() => void>,
     events: EventBus,
@@ -142,7 +129,6 @@ export class LifecycleCoordinator {
   }
 
   addRevoker(participant: Participant, revoke: () => void): Entry<() => void> {
-    // Revokes share one rank, so participant ID and registration order decide.
     return this.revokers.add(participant, 0, revoke);
   }
 
@@ -150,7 +136,6 @@ export class LifecycleCoordinator {
     this.revokers.remove(entry);
   }
 
-  /** The earliest mark of this emission, so every participant sees the same time. */
   mark(events: EventBus, event: AgentStartEvent): number {
     if (this.host.disabled(events)) return performance.now();
     let at = this.marks.get(event);

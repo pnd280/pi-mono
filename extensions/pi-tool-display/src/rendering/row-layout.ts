@@ -5,7 +5,6 @@ import type { DisplayCall, DisplayGroup, DisplayRun, SummaryRole } from "../cont
 import { renderRunFooter } from "./summary-line.ts";
 import type { DisplayTheme } from "./types.ts";
 
-/** Chrome around one Pi transcript row. */
 export type RowChrome =
   | { kind: "hidden" }
   | { kind: "summary"; line: readonly string[] }
@@ -13,7 +12,6 @@ export type RowChrome =
       kind: "card";
       joined: boolean;
       imagePrefix: string;
-      /** Collapse controls of an opened run: its summary line above, its end bar below. */
       header: readonly string[];
       footer: readonly string[];
     };
@@ -29,7 +27,6 @@ type RowView = {
   collapsible(call: DisplayCall): boolean;
 };
 
-/** Apply chrome to a margin, self-rendered content, and optional image rows. */
 export function layoutRow(
   rows: readonly string[],
   selfHeight: number,
@@ -74,7 +71,6 @@ export function layoutRow(
 
 const NO_CONTROLS = { header: [], footer: [] } as const;
 
-/** An opened run's summary line stays above its first card; an end bar follows its last. */
 function collapseControls(
   top: boolean,
   bottom: boolean,

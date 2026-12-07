@@ -45,6 +45,6 @@ Edge cases: Pi picks the session before extensions load. An option that conflict
 
 ## Session directories
 
-- Saved child sessions go in Pi's current session directory.
-- `/sesh persist` uses the default directory for the working directory, even when the ephemeral session was started with a custom directory.
+- Saved child sessions go in the active custom session directory (`--session-dir`, `PI_CODING_AGENT_SESSION_DIR`, or the `sessionDir` setting), or else in the default directory for the working directory.
+- `/sesh persist` creates the default session directory for the working directory if it is missing, even when the ephemeral session was started with a custom directory.
 - For ephemeral children, CLI parent lookup honours `--session-dir` and `PI_CODING_AGENT_SESSION_DIR`. For a parent in a custom directory set only in settings, pass its path.

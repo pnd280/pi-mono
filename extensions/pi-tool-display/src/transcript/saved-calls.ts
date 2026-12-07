@@ -1,4 +1,4 @@
-import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import type {
   ChangeFact,
@@ -6,7 +6,8 @@ import type {
   DisplayFact,
   NestedFact,
   OperationFact,
-  Outcome
+  Outcome,
+  ToolResult
 } from "../contracts.ts";
 import { creationPatch, parseRetainedPatch, sameRetainedHunks } from "../diff.ts";
 import { record } from "../values.ts";
@@ -20,10 +21,8 @@ import {
   recordedNestedFacts
 } from "./nested-changes.ts";
 
-/** Native calls whose operations are observed. */
 const OBSERVED_ADAPTERS = new Set(["pi:bash", "pi:powershell", "pi:edit", "pi:write"]);
 
-/** Facts observed during one live call, saved once when it ends. */
 type ObservedCall = { operation?: OperationFact; change?: ChangeFact };
 
 type RecordedChange = CallRecord["change"];
@@ -34,11 +33,10 @@ function contentArgument(args: unknown): string | undefined {
   return typeof content === "string" ? content : undefined;
 }
 
-/** Save a change only when replay cannot produce the same change from Pi's entries. */
 function recordedChange(
   call: DisplayCall,
   change: ChangeFact | undefined,
-  result: AgentToolResult<unknown>,
+  result: ToolResult,
   outcome: Outcome
 ): RecordedChange {
   if (!change) return undefined;
@@ -69,9 +67,6 @@ type OperationRecord = Pick<
   "cancelled" | "operation" | "outcome" | "exitCode" | "timedOut" | "applied"
 >;
 
-/**
- * The operation that replay shows for saved facts and Pi's error flag. A live call saves only the fields this cannot derive, so live and replayed operations match.
- */
 function derivedOperation(
   family: DisplayCall["adapter"]["family"],
   published: Outcome,
@@ -90,7 +85,6 @@ function derivedOperation(
     else if (recorded.cancelled && recorded.outcome !== "failure") outcome = "cancelled";
   }
 
-  // null records a process without an exit code; only undefined falls back.
   let code = exitCode;
   if (code === undefined && family === "shell" && outcome === "success") code = 0;
 
@@ -101,7 +95,6 @@ function derivedOperation(
   };
 }
 
-/** Add the operation fields that replay would otherwise derive differently. */
 function addOperationFacts(
   family: DisplayCall["adapter"]["family"],
   operation: OperationFact,
@@ -122,18 +115,16 @@ function addOperationFacts(
     facts.outcome = "failure";
 }
 
-/** Facts that Pi's own entries do not hold; undefined when there are none. */
 function recordedFacts(
   call: DisplayCall,
   observed: ObservedCall | undefined,
-  result: AgentToolResult<unknown>,
+  result: ToolResult,
   published: Outcome,
   cancelled: boolean
 ): Omit<CallRecord, "entry" | "toolCallId"> | undefined {
   const operation = observed?.operation;
   const change = recordedChange(call, observed?.change, result, published);
   const facts: OperationRecord = {
-    // Live cards treat either cancellation as a cancelled call, for every adapter.
     ...(cancelled || operation?.outcome === "cancelled" ? { cancelled: true as const } : {}),
     ...(operation?.timedOut ? { timedOut: true as const } : {})
   };
@@ -158,7 +149,6 @@ function replayedChange(call: DisplayCall, change: RecordedChange): ChangeFact |
   return patch === undefined ? undefined : { kind: "change", change: change.kind, patch };
 }
 
-/** Rebuild an observed operation from saved facts and Pi's published outcome. */
 function replayedOperation(
   call: DisplayCall,
   recorded: CallRecord | undefined
@@ -171,40 +161,24 @@ function replayedOperation(
 export type SavedCallsOptions = {
   coordinator: TranscriptCoordinator;
   history: DisplayHistory;
-  /** Without it, calls save nothing. */
   append?: ExtensionAPI["appendEntry"] | undefined;
-  /** Reports a call entry that was not saved; the live card keeps its facts. */
   warn(message: string): void;
-  /**
-   * Observed saved-output paths by call. They are never saved: the owner keeps them across transcript reconstruction, because Pi's thrown errors hold no path.
-   */
   savedPaths?: Map<string, string> | undefined;
 };
 
-/**
- * The round trip of saved calls. A live call keeps its observed facts until Pi's final result, then saves at most one call entry with what Pi's entries lack. Replay combines the recorded facts with Pi's saved results. Observed saved-output paths stay in memory.
- */
 export class SavedCalls {
-  /** Observed facts wait for the end of the call, so each call writes at most one entry. */
   private observed = new Map<DisplayCall, ObservedCall>();
-  /** Pi's end-event outcome, kept until Pi's final result message; only it shows host cancellation. */
   private ended = new Map<DisplayCall, Outcome>();
-  /** Observed nested changes of live calls, by nested-call key. They outlive the entry write, because later results recompute the call's changes. */
   private nested = new WeakMap<DisplayCall, Map<string, NestedFact>>();
-  /** Live calls whose entry Pi's final result message has settled. */
   private finished = new WeakSet<DisplayCall>();
-  /** Warnings already reported. */
-  private warned = new Set<string>();
 
   constructor(private options: SavedCallsOptions) {}
 
-  /** Native observation of a live call started; only observed calls save operations. */
   observe(call: DisplayCall): void {
     this.sourceEntry(call);
     this.observed.set(call, this.observed.get(call) ?? {});
   }
 
-  /** Apply a fact to the live card; keep operation and change facts for the call entry. */
   fact(call: DisplayCall, fact: DisplayFact): void {
     this.options.coordinator.fact(call, fact);
     const observed = this.observed.get(call);
@@ -213,9 +187,6 @@ export class SavedCalls {
     if (fact.kind === "change") observed.change = fact;
   }
 
-  /**
-   * Keep an observed nested change of a live call for its entry. A change observed after the entry was settled, from a nested call that its caller abandoned, is dropped, so that the live card matches replay.
-   */
   nestedFact(call: DisplayCall, key: string, fact: NestedFact): void {
     if (call.origin !== "live" || this.finished.has(call)) return;
     const facts = this.nested.get(call) ?? new Map<string, NestedFact>();
@@ -223,7 +194,6 @@ export class SavedCalls {
     this.nested.set(call, facts);
   }
 
-  /** Observed nested changes of a live call, or the saved ones of a replayed call. */
   nestedFacts(call: DisplayCall): ReadonlyMap<string, NestedFact> {
     if (call.origin === "live") return this.nested.get(call) ?? new Map();
     const { messageEntryId: entry, toolCallId } = call.reference;
@@ -233,13 +203,11 @@ export class SavedCalls {
     );
   }
 
-  /** Pi's end event. Extensions can still replace the result before Pi saves it. */
   end(call: DisplayCall, outcome: Outcome): void {
     if (call.origin === "live") this.ended.set(call, outcome);
   }
 
-  /** Pi's final result message. Write at most one call entry; Pi appends the result after it. */
-  finish(call: DisplayCall, result: AgentToolResult<unknown>, published: Outcome): void {
+  finish(call: DisplayCall, result: ToolResult, published: Outcome): void {
     if (call.origin !== "live") return;
     this.finished.add(call);
     const observed = this.observed.get(call);
@@ -264,12 +232,11 @@ export class SavedCalls {
     const value = { entry, toolCallId, ...facts };
     if (parseCallRecord(value)) this.appendRecord(CALL_TYPE, value);
     else
-      this.warn(
+      this.options.warn(
         `call record not saved: it exceeds ${MAX_RECORD_BYTES / 1024} KiB or fails validation.`
       );
   }
 
-  /** Restore saved facts, again once Pi's result supplies its outcome and duration. */
   replay(call: DisplayCall): void {
     if (call.origin !== "historical") return;
     const { coordinator, history } = this.options;
@@ -286,7 +253,6 @@ export class SavedCalls {
     if (operation) coordinator.fact(call, operation);
   }
 
-  /** The assistant entry is appended before tools run; resolve it again at the end. */
   private sourceEntry(call: DisplayCall): string | undefined {
     const { messageTimestamp, contentIndex, toolCallId } = call.reference;
     const source = this.options.history.messageEntry(messageTimestamp, contentIndex, toolCallId);
@@ -295,19 +261,11 @@ export class SavedCalls {
     return source;
   }
 
-  /** Best effort: persistence must never change the delegated result. */
   private appendRecord(type: string, data: object) {
     try {
       this.options.append?.(type, data);
     } catch {
-      this.warn("call record not saved: the session write failed.");
+      this.options.warn("call record not saved: the session write failed.");
     }
-  }
-
-  /** Each problem warns once, so a failing session cannot flood notifications. */
-  private warn(message: string): void {
-    if (this.warned.has(message)) return;
-    this.warned.add(message);
-    this.options.warn(message);
   }
 }

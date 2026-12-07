@@ -2,9 +2,10 @@ import {
   contentText,
   getSupportedThinkingLevels,
   uuidv7,
-  type Context
+  type Context,
+  type Usage
 } from "@earendil-works/pi-ai";
-import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
+import type { ModelRegistry, UsageRecord } from "@earendil-works/pi-coding-agent";
 import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
 import { findModelReference } from "@pi-mono/utils/model-reference";
 
@@ -19,6 +20,8 @@ const systemPrompt = [
   "Use 3-6 words in sentence case. Preserve proper nouns and code symbols.",
   "Return one plain-text line without quotes, markup, or trailing punctuation."
 ].join(" ");
+
+const titleUsageKind = "pi-session-utils.title";
 
 export class TitleError extends Error {}
 
@@ -41,9 +44,19 @@ export type GenerationRequest = {
   registry: TitleRegistry;
   source: string;
   signal: AbortSignal;
+  recordUsage: (record: UsageRecord) => void;
 };
 
-async function completeTitle({ settings, registry, source, signal }: GenerationRequest) {
+const reportsUsage = (usage: Usage) =>
+  usage.input + usage.output + usage.cacheRead + usage.cacheWrite > 0 || usage.cost.total > 0;
+
+async function completeTitle({
+  settings,
+  registry,
+  source,
+  signal,
+  recordUsage
+}: GenerationRequest) {
   if ("problem" in settings) throw new TitleError(settings.problem);
   const { config } = settings;
   if (!source.trim()) throw new TitleError("No conversation text to name.");
@@ -59,19 +72,24 @@ async function completeTitle({ settings, registry, source, signal }: GenerationR
     systemPrompt,
     messages: [{ role: "user", content: source, timestamp: Date.now() }]
   };
-  // Pi normalizes the transcript and owns request-time auth and thinking mappings.
   const response = await registry
     .streamSimple(model, context, {
       ...(config.thinkingLevel === "off" ? {} : { reasoning: config.thinkingLevel }),
       signal,
       timeoutMs,
       maxRetries: 0,
-      // Virtual models can have no pre-route limit; Pi caps this budget after routing.
       maxTokens: model.maxTokens > 0 ? Math.min(model.maxTokens, maxOutputTokens) : maxOutputTokens,
       cacheRetention: "none",
       sessionId: uuidv7()
     })
     .result();
+  if (reportsUsage(response.usage))
+    recordUsage({
+      kind: titleUsageKind,
+      provider: response.provider,
+      model: response.responseModel ?? response.model,
+      usage: response.usage
+    });
   if (response.stopReason !== "stop")
     throw new TitleError(
       "The title model did not return a complete title. Check Pi's provider setup."
@@ -80,24 +98,17 @@ async function completeTitle({ settings, registry, source, signal }: GenerationR
   return cleanTitle(contentText(response.content));
 }
 
-/** Bound the wait even when authentication or a provider ignores cancellation. */
 export async function generateTitle(request: GenerationRequest): Promise<string | undefined> {
   const parentSignal = request.signal;
   if (parentSignal.aborted) return undefined;
-  const deadline = new AbortController();
-  const timer = setTimeout(
-    () => deadline.abort(new TitleError("Session title generation timed out.")),
-    timeoutMs
-  );
-  timer.unref();
-  const signal = AbortSignal.any([request.signal, deadline.signal]);
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const signal = AbortSignal.any([request.signal, deadline]);
 
   try {
     return await raceWithAbortSignal(completeTitle({ ...request, signal }), signal);
   } catch (error) {
     if (request.signal.aborted) return undefined;
+    if (deadline.aborted) throw new TitleError("Session title generation timed out.");
     throw error;
-  } finally {
-    clearTimeout(timer);
   }
 }

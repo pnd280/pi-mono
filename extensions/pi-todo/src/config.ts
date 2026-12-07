@@ -11,13 +11,12 @@ function readSection(section: ScopedSection): z.output<typeof sectionSchema> {
   return section.status === "read" ? (sectionSchema.safeParse(section.value).data ?? {}) : {};
 }
 
-/** Only the current directory's trusted project settings participate. */
 export function loadTodoConfig(
   cwd: string,
-  { projectTrusted = false, agentDir }: { projectTrusted?: boolean; agentDir?: string } = {}
+  { projectTrusted }: { projectTrusted: boolean }
 ): TodoConfig {
   const [global = {}, project = {}] = readScopedSections(
-    { cwd, projectTrusted, agentDir },
+    { cwd, projectTrusted },
     "ext.pi-todo"
   ).map(readSection);
 

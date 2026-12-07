@@ -14,7 +14,6 @@ export type PrivateTransactionResult<Value> = (
 ) & { cleanupErrors: unknown[] };
 
 export type PrivateTransactionOptions<Value> = {
-  /** Establish trusted private parents before returning the data path. */
   path(): Promise<string>;
   scope: WriteScope;
   maxReadBytes: number;
@@ -56,12 +55,10 @@ async function transact<Value>(
       if (update.status === "unchanged")
         return { status: "unchanged", value: update.value, cleanupErrors };
       scope.signal.throwIfAborted();
-      // No await between the final check and entry into the lifetime's atomic phase.
       const warnings = await scope.atomic(async () => {
         try {
           return await atomicReplace(path, update.content, options.hooks);
         } finally {
-          // Drain this cleanup with the commit, even when its owner is shutting down.
           await release();
         }
       });
@@ -75,7 +72,6 @@ async function transact<Value>(
   }
 }
 
-/** Serialize by caller key; cooperating processes also coordinate through the data path's lock. */
 export class PrivateFileTransactions {
   private readonly queues = new Map<string, Promise<void>>();
 

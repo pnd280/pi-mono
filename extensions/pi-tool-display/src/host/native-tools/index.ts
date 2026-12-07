@@ -38,7 +38,6 @@ type Construction = {
 
 const registryKey = Symbol.for("pi-mono.native-tools");
 
-/** One provenance/restore boundary shared across independently loaded extensions. */
 class NativeTools {
   private hooks = new OwnedHooks();
   private observers = new Set<{ observer: NativeToolObserver }>();
@@ -127,7 +126,7 @@ class NativeTools {
     let subscribed = true;
 
     return {
-      isNative: (session: AgentSession, name: string, tool?: ToolInfo) =>
+      isNative: (session: AgentSession, name: string, tool: ToolInfo | undefined) =>
         this.isNative(session, name, tool),
       bind: (session: AgentSession) => this.bind(session),
       bindSessionManager: (manager: ExtensionContext["sessionManager"]) => {
@@ -158,8 +157,7 @@ class NativeTools {
     }
   }
 
-  /** `tool` is the caller's registry info for `name`; Pi builds every tool's info to look it up. */
-  private isNative(session: AgentSession, name: string, tool?: ToolInfo): boolean {
+  private isNative(session: AgentSession, name: string, tool: ToolInfo | undefined): boolean {
     if (nativeSession(session)._baseToolsOverride !== undefined) return false;
     const current = session.getToolDefinition(name);
     const construction = this.sessions.get(session);
@@ -174,9 +172,8 @@ class NativeTools {
       )
     )
       return false;
-    const info = tool ?? session.getAllTools().find((candidate) => candidate.name === name);
 
-    return info?.sourceInfo.source === "builtin";
+    return tool?.sourceInfo.source === "builtin";
   }
 
   private bind(session: AgentSession): void {
@@ -218,7 +215,6 @@ class NativeTools {
     for (const [name, original] of construction.definitions) {
       const previous = construction.replacements.get(name);
       const current = internal._baseToolDefinitions.get(name);
-      // Eligibility callbacks can dispose entries in this subscription snapshot.
       const subscriber = customNames.has(name)
         ? undefined
         : [...this.observers].find(
@@ -272,7 +268,6 @@ class NativeTools {
   }
 }
 
-/** Subscribe before session construction. Never recreates custom/SDK tool closures. */
 export function observeNativeTools(observer: NativeToolObserver) {
   const prototype: SessionInternals & { [registryKey]?: NativeTools } = nativePrototype();
   let registry = prototype[registryKey];

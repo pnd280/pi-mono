@@ -16,7 +16,6 @@ const toneColors = {
   returned: "accent"
 } as const satisfies Record<DisplayProgressStatus["tone"], StatusColor>;
 
-/** Progress heading rows. Running elapsed time makes them stale each second. */
 export type ProgressHeading = {
   readonly rows: string[];
   readonly stale: () => boolean;
@@ -29,18 +28,15 @@ function elapsed(progress: DisplayProgress, now: number, final: boolean): Elapse
   if (startedAt === undefined) return { text: "", staleAt: Infinity };
   if (endedAt !== undefined)
     return { text: formatDuration(Math.max(0, endedAt - startedAt)), staleAt: Infinity };
-  // A final result without an end time has no duration to show.
   if (final) return { text: "", staleAt: Infinity };
   const ms = Math.max(0, now - startedAt);
 
-  // A running timer ticks in whole seconds.
   return {
     text: formatRunningDuration(ms),
     staleAt: startedAt + (Math.floor(ms / 1000) + 1) * 1000
   };
 }
 
-/** Without a reported status, the host's call phase selects the label. */
 function status(
   progress: DisplayProgress,
   p: Projection,
@@ -86,7 +82,6 @@ function status(
 
 type CardColor = "error" | "warning" | "accent" | "muted";
 
-/** Pending uses `warning`; failure and cancellation use `error`, except cancelled details. */
 function cardColors(p: Projection): { marker: CardColor; label: CardColor; secondary: CardColor } {
   if (p.context.isPartial) return { marker: "warning", label: "warning", secondary: "muted" };
   if (p.outcome === "failure") return { marker: "error", label: "error", secondary: "error" };
@@ -96,8 +91,12 @@ function cardColors(p: Projection): { marker: CardColor; label: CardColor; secon
   return { marker: "muted", label: "accent", secondary: "muted" };
 }
 
-export function progressHeading(progress: DisplayProgress, p: Projection): ProgressHeading {
-  const time = elapsed(progress, Date.now(), !p.context.isPartial);
+export function progressHeading(
+  progress: DisplayProgress,
+  p: Projection,
+  now: number
+): ProgressHeading {
+  const time = elapsed(progress, now, !p.context.isPartial);
   const stale = () => Date.now() >= time.staleAt;
   const theme = p.theme;
 
@@ -105,14 +104,13 @@ export function progressHeading(progress: DisplayProgress, p: Projection): Progr
   const marker = p.expanded ? TUI_GLYPHS.expanded : TUI_GLYPHS.bullet;
   const state = status(progress, p, time.text);
   const separator = theme.fg("dim", " · ");
-  // Style the status before wrapping so continuation rows keep its colour.
   const title = `${theme.fg(colors.label, theme.bold(displayLine(progress.label)))} ${displayLine(progress.description)}${separator}${theme.fg(state.color, state.text)}`;
-  // Wrapped title rows, metadata, and details lead into the result branch with a guide; without a body, they use a plain indent. A collapsed card shows a body only for a result preview.
   const hasBody = p.result !== undefined && (p.expanded || progress.resultPreview === true);
   const indent = hasBody ? `  ${theme.fg("dim", TUI_GLYPHS.tree.guide)} ` : "    ";
   const detailWidth = Math.max(1, p.width - 4);
   const rows = wrapHangingRows(title, Math.max(1, p.width - 2), detailWidth).map(
-    (row, index) => `${index ? indent : `${theme.fg(colors.marker, marker)} `}${row}`
+    (row, index) =>
+      `${index ? indent : `${theme.fg(colors.marker, p.markerColor ? theme.fg(p.markerColor, marker) : marker)} `}${row}`
   );
   const identity = displayLine(progress.identity);
   const secondaryText = displayLine(progress.secondary);

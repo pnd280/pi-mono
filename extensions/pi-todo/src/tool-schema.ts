@@ -35,41 +35,28 @@ const fields = {
     )
 };
 
-/** Raw/domain fields retain values whose rejection needs a replayable domain result. */
 export const mutationParamsSchema = z.object(fields).partial();
 
-/** Metadata must pass the budgeted preflight before its recursive JSON parser runs. */
 export const todoInputSchema = mutationParamsSchema.extend({
   action: z.enum(TASK_ACTIONS),
   metadata: z.unknown().optional()
 });
 
-// The model view shares field names and descriptions, but bounds inputs and projects metadata.
 const modelFields = z
   .object({
     ...fields,
-    subject: fields.subject.max(FIELD_LIMITS.subject.maximum).meta(fields.subject.meta() ?? {}),
-    description: fields.description
-      .max(FIELD_LIMITS.description.maximum)
-      .meta(fields.description.meta() ?? {}),
-    inProgressLabel: fields.inProgressLabel
-      .max(FIELD_LIMITS.inProgressLabel.maximum)
-      .meta(fields.inProgressLabel.meta() ?? {}),
+    subject: fields.subject.max(FIELD_LIMITS.subject.maximum),
+    description: fields.description.max(FIELD_LIMITS.description.maximum),
+    inProgressLabel: fields.inProgressLabel.max(FIELD_LIMITS.inProgressLabel.maximum),
     parentId: z
       .int()
       .min(1)
       .nullable()
       .meta(fields.parentId.meta() ?? {}),
-    blockedBy: fields.blockedBy
-      .max(FIELD_LIMITS.blockedBy.maximum)
-      .meta(fields.blockedBy.meta() ?? {}),
-    addBlockedBy: fields.addBlockedBy
-      .max(FIELD_LIMITS.addBlockedBy.maximum)
-      .meta(fields.addBlockedBy.meta() ?? {}),
-    removeBlockedBy: fields.removeBlockedBy
-      .max(FIELD_LIMITS.removeBlockedBy.maximum)
-      .meta(fields.removeBlockedBy.meta() ?? {}),
-    owner: fields.owner.max(FIELD_LIMITS.owner.maximum).meta(fields.owner.meta() ?? {}),
+    blockedBy: fields.blockedBy.max(FIELD_LIMITS.blockedBy.maximum),
+    addBlockedBy: fields.addBlockedBy.max(FIELD_LIMITS.addBlockedBy.maximum),
+    removeBlockedBy: fields.removeBlockedBy.max(FIELD_LIMITS.removeBlockedBy.maximum),
+    owner: fields.owner.max(FIELD_LIMITS.owner.maximum),
     metadata: z.record(z.string(), z.unknown()).meta(fields.metadata.meta() ?? {})
   })
   .partial();

@@ -29,9 +29,7 @@ export type ObservationSink = {
 const ignoreFailure = (action: () => void): void => {
   try {
     action();
-  } catch {
-    /* Display failure cannot fail execution. */
-  }
+  } catch {}
 };
 
 const PREVIEW_UPDATE_INTERVAL_MS = 100;
@@ -42,7 +40,6 @@ const liveOutputOptions = {
   lineBytes: 10_280,
   formatOmission: ({ count, unit }) =>
     joinOutputText([
-      // Long-line clipping may leave a process style active at the inserted notice.
       ...(unit === "bytes" ? ["\x1b[0m"] : []),
       outputOmission(`… ${count} ${unit} omitted …`)
     ])
@@ -99,13 +96,11 @@ export function displayMutationSink(observer: ObservationSink, name: string): Mu
   };
 }
 
-/** Report a nested mutation to the call that nested it. */
 export function nestedMutationSink(report: (fact: NestedFact) => void): MutationSink {
   return {
     maxSourceBytes: OBSERVATION_BYTES,
     async completed(mutation) {
       const { path } = mutation;
-      // A failed mutation changed nothing, so it must not count as applied.
       if (mutation.outcome === "failure") return report({ path });
       const change = await mutationChange(mutation);
       const lines = changedLines(undefined, change);
@@ -128,7 +123,6 @@ async function executeWithSavedReference(
 
   const update: NonNullable<typeof onUpdate> = (value) => {
     const details = record(value.details);
-    // Pi 1.7.0 reports the path before the file closes, and replaces it with an error when saving fails.
     if (typeof details.fullOutputPath === "string") savedPath = details.fullOutputPath;
     else if (typeof details.fullOutputError === "string") savedPath = undefined;
     onUpdate?.(value);
@@ -152,9 +146,6 @@ async function executeWithSavedReference(
   }
 }
 
-/**
- * Wraps Pi's native `bash` or `powershell` definition with call-scoped operations: callbacks without IDs never share mutable current-call state.
- */
 export function observeNativeDefinition(
   original: ToolDefinition,
   settings: NativeSettings,
@@ -190,7 +181,7 @@ export function observeNativeDefinition(
               ...options,
               onData(data) {
                 options.onData(data);
-                ignoreFailure(() => previews.append(data));
+                previews.append(data);
               }
             });
             let outcome: Outcome = "failure";
@@ -200,14 +191,13 @@ export function observeNativeDefinition(
 
             return result;
           } catch (error) {
-            // These are the verified local backend's control outcomes, not rendered output parsing.
             const aborted = error instanceof Error && error.message === "aborted";
             const timedOut =
               error instanceof Error && error.message === `timeout:${options.timeout}`;
             terminal(aborted ? "cancelled" : "failure", timedOut ? { timedOut: true } : {});
             throw error;
           } finally {
-            ignoreFailure(() => previews.finish());
+            previews.finish();
           }
         }
       };

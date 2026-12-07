@@ -108,7 +108,7 @@ This example shows every field. Remove the comments before you copy it, because 
 
 `rendererOverrides` must use the registered tool names. Pi's built-in MCP extension changes MCP tool names when it registers them; see [MCP tools](docs/tools.md#mcp-tools).
 
-Any invalid section in a file that applies, even one that a later file overrides, restores original tool rendering and stops native observation. Message cards for nested instructions, subagent background results, and job results remain registered, and so do status rows. The terminal warning names the file and key.
+Any invalid section in a file that applies, even one that a later file overrides, restores original tool rendering and stops native observation. Message cards for nested instructions, subagent background results, and job results remain registered, and so do status rows. The terminal warning names the key, with the settings file path when Pi supplies one and the settings scope (global or project) otherwise.
 
 Mode changes from **Ctrl+O** survive `/reload` and session switches within the process, without writing settings. New processes start from `collapsedMode` (or `--verbose`). Settings leave tool execution and saved arguments unchanged. The extension has no environment variables.
 
@@ -124,15 +124,14 @@ Mode changes from **Ctrl+O** survive `/reload` and session switches within the p
 
 ## Docs
 
-| When you…                                                                     | Read                                                                |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Want to know how the calls of each tool appear and what each card needs       | [Supported tool cards](docs/tools.md)                               |
-| Want the card layout, groups, summary lines, diffs, or display limits         | [Tool card presentation](docs/presentation.md)                      |
-| Want the exact facts saved, the exclusions, and the replay rules              | [Recorded data and replay](docs/recording.md)                       |
-| Expand a shell card after `/reload` and see no preview                        | [Saved-output previews](docs/presentation.md#saved-output-previews) |
-| Want to give your own tool a custom card                                      | [Standalone renderer API](docs/renderers.md)                        |
-| Want automatic integration for a tool, which needs a resolver in this package | [Add an adapter](docs/adapters.md#add-an-adapter)                   |
-| Change tested behaviour                                                       | [Coverage specification](docs/testing.md)                           |
-| Check clicks, keys, or layout by hand                                         | [Terminal checks](docs/validation.md)                               |
-| Check an adapter by hand                                                      | [Adapter validation](docs/validation.md#adapter-validation)         |
-| Upgrade Pi, or check the verified version and coverage limits                 | [Pi compatibility](docs/pi-compatibility.md)                        |
+- [Supported tool cards](docs/tools.md): how each tool's calls appear and what each card needs.
+- [Tool card presentation](docs/presentation.md): card layout, groups, summary lines, diffs, and display limits.
+- [Recorded data and replay](docs/recording.md): saved facts, exclusions, and replay rules.
+- [Saved-output previews](docs/presentation.md#saved-output-previews): why an expanded shell card can show no preview after `/reload`.
+- [Standalone renderer API](docs/renderers.md): giving a custom tool its own card.
+- [Add an adapter](docs/adapters.md#add-an-adapter): automatic integration for a tool through a resolver in this package.
+- [Coverage specification](docs/testing.md): invariants and tested behaviour.
+- [Terminal checks](docs/validation.md): manual checks for clicks, keys, and layout.
+- [Adapter validation](docs/validation.md#adapter-validation): manual checks for individual adapters.
+- [Pi compatibility](docs/pi-compatibility.md): verified Pi version, host contracts, and coverage limits.
+- [Architecture decision index](docs/adr/README.md): the design decisions behind each layer, for maintainers changing it.

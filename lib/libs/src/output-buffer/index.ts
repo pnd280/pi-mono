@@ -8,11 +8,8 @@ import {
 import { utf8Prefix, utf8Suffix } from "@pi-mono/utils/utf8";
 
 export type OutputBufferOptions = {
-  /** Retain full output up to this many raw input bytes. */
   maxBytes: number;
-  /** Completed lines kept at each edge once full output exceeds maxBytes. */
   edgeLines: number;
-  /** Bytes kept per line, divided between its head and tail. */
   lineBytes: number;
   formatOmission: OmissionFormatter;
 };
@@ -35,7 +32,6 @@ class RetainedLine {
         return;
       }
 
-      // Split only oversized lines: a character may fit the full budget but neither half. Once split, never fill a head boundary gap with later, narrower characters.
       this.spilled = true;
       this.head = utf8Prefix(complete, Math.ceil(this.options.lineBytes / 2));
       this.tail = utf8Suffix(
@@ -59,7 +55,6 @@ class RetainedLine {
   }
 }
 
-/** Append actual byte chunks, never replacement snapshots. One instance per stream. */
 export class OutputBuffer {
   private decoder = new StringDecoder("utf8");
   private full: string | undefined = "";
@@ -70,7 +65,6 @@ export class OutputBuffer {
   private finished = false;
   private totalBytes = 0;
   constructor(private readonly options: OutputBufferOptions) {
-    this.options = { ...options };
     this.line = new RetainedLine(this.options);
   }
   append(buffer: Buffer): void {

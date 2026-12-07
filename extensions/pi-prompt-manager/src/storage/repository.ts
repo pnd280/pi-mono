@@ -57,7 +57,6 @@ export class FileRepository implements Repository {
     agentDir: string;
     retention: number;
     hooks?: WriteHooks;
-    /** Lock deadline for each mutation (default: 2,000). */
     lockTimeoutMs?: number;
   }): Promise<FileRepository> {
     let scope: DirectoryScope;

@@ -35,7 +35,6 @@ function parseSettings(value: unknown): { settings: Settings; warnings: string[]
     else if (issue.path.length === 1) warnings.push("invalid shortcuts object; using defaults.");
   }
 
-  // Recover fields independently; a bad action must not reset another action's bindings.
   const section = objectSchema.safeParse(value).data ?? {};
   const shortcuts = objectSchema.safeParse(section.shortcuts).data ?? {};
   const historyRetention =
@@ -58,9 +57,6 @@ function parseSettings(value: unknown): { settings: Settings; warnings: string[]
   );
 }
 
-/**
- * Keep the first of the keys that one keypress can match, with history first. Lifecycle claims refuse overlapping keys, even from one extension, so they would otherwise disable both.
- */
 function resolveShortcuts(settings: Settings, warnings: string[]) {
   const bindings = resolveKeybindings([
     { action: "history", keys: settings.shortcuts.history },
@@ -78,7 +74,6 @@ function resolveShortcuts(settings: Settings, warnings: string[]) {
   return { settings, warnings };
 }
 
-/** The caller must establish TUI mode before calling this global-only reader. */
 export function loadSettings(agentDir: string) {
   let raw: Record<string, unknown>;
 

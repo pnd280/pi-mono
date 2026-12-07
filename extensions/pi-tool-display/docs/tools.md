@@ -50,7 +50,7 @@ In summary lines, each script counts once as `ran 1 script`, with failures as `(
 - They count only while the session's `edit` and `write` are Pi's verified native tools, also on replay.
 - Each call keeps the outcome in Pi's record of the script's calls. A successful write counts as a success even when the script later fails or is cancelled. A call still running when the script ended counts as cancelled, unless observation saw its change applied before the script's result.
 - Files come from Pi's record of the script's calls, or from native observation when Pi dropped a call's arguments over its size limits. A call that names no file counts once, without a row.
-- Creations and line counts come from native observation, or for a created file's lines from Pi's record of its content. A call that observation did not see, such as one from a session saved before this feature, counts as edited, without line counts.
+- Creations and line counts come from native observation, or for a created file's lines from Pi's record of its content. A call that observation did not see counts as edited, without line counts.
 - Other nested calls, such as reads and shell commands, do not count.
 
 Limits:
@@ -76,7 +76,7 @@ Limits:
 
 - The resource tools `list_mcp_resources`, `list_mcp_resource_templates`, and `read_mcp_resource` get generic cards.
 - Calls made inside codemode scripts appear only in the [codemode](#codemode) card's call list.
-- In Pi 1.5.2 to 1.7.0, the registered tool names replace every character outside `[A-Za-z0-9_]` with `_` and add a hash suffix to colliding or overlong names. Exact-name [renderer overrides](../README.md#configuration) must use the registered names.
+- In Pi 1.5.2 to 1.8.0, the registered tool names replace every character outside `[A-Za-z0-9_]` with `_` and add a hash suffix to colliding or overlong names. Exact-name [renderer overrides](../README.md#configuration) must use the registered names.
 
 ## Tool search
 

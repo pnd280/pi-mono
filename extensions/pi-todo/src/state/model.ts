@@ -1,7 +1,7 @@
 import type { JsonObject, TextContent } from "@earendil-works/pi-ai";
 import type { z } from "zod";
 
-import type { mutationParamsSchema } from "../tool-schema.ts";
+import type { mutationParamsSchema, todoInputSchema } from "../tool-schema.ts";
 
 export const TASK_DETAILS_VERSION = 2;
 
@@ -33,6 +33,8 @@ export type TodoState = {
 };
 
 export type TaskMutationParams = z.output<typeof mutationParamsSchema>;
+
+export type TaskInputParams = Omit<z.output<typeof todoInputSchema>, "action">;
 
 export type TaskDetails = {
   version: typeof TASK_DETAILS_VERSION;

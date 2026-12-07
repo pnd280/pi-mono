@@ -54,11 +54,9 @@ The extension wraps Pi's editor, so the prompt history is empty after `/reload` 
 
 ## Docs
 
-| When you…                                                | Read                                                   |
-| -------------------------------------------------------- | ------------------------------------------------------ |
-| Wonder why a token didn't expand                         | [Matching and expansion rules](docs/rules.md#matching) |
-| Want the details of completion and `enableSkillCommands` | [Completion](docs/rules.md#completion)                 |
-| Need the placeholders, settings files, or format limits  | [Expansion format](docs/rules.md#expansion-format)     |
-| Change completion, formats, or host integration          | [Terminal checks](docs/testing.md#manual-checks)       |
-| Decide where a test belongs                              | [Test coverage](docs/testing.md)                       |
-| Upgrade Pi                                               | [Pi compatibility](docs/pi-compatibility.md)           |
+- [Matching and expansion rules](docs/rules.md#matching): when a token expands and when it does not.
+- [Completion](docs/rules.md#completion): picker completion and `enableSkillCommands`.
+- [Expansion format](docs/rules.md#expansion-format): placeholders, settings files, and format limits.
+- [Terminal checks](docs/testing.md#manual-checks): manual checks for completion, formats, and host integration.
+- [Test coverage](docs/testing.md): invariants and test placement.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

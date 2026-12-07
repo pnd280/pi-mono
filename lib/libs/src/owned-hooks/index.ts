@@ -4,13 +4,11 @@ import { VERSION } from "@earendil-works/pi-coding-agent";
 
 const provenanceKey = Symbol.for("@pi-mono/libs/owned-hooks.provenance");
 
-// Pi reloads extensions with jiti's moduleCache disabled. Share only weak function keys across module instances; do not retain targets, owners, or sessions here.
 const registry = globalThis as typeof globalThis & {
   [provenanceKey]?: WeakMap<object, unknown>;
 };
 const predecessors = (registry[provenanceKey] ??= new WeakMap<object, unknown>());
 
-/** Follow recorded replacements, including wrappers retained after restore(). */
 export function unwrapHook(value: unknown): unknown {
   const seen = new Set<unknown>();
 
@@ -23,7 +21,6 @@ export function unwrapHook(value: unknown): unknown {
   return value;
 }
 
-/** True when a function's source matches a reviewed SHA-256 host fingerprint. */
 export function inspectedSource(method: unknown, hashes: ReadonlySet<string>): boolean {
   return (
     typeof method === "function" &&
@@ -31,9 +28,6 @@ export function inspectedSource(method: unknown, hashes: ReadonlySet<string>): b
   );
 }
 
-/**
- * The host fingerprint policy for a hooked method: its deepest recorded predecessor must be callable and match a reviewed hash, or Pi's public version must equal the owner's pin.
- */
 export function hookCompatible(
   value: unknown,
   hashes: ReadonlySet<string>,
@@ -47,7 +41,6 @@ export function hookCompatible(
   );
 }
 
-/** Owns property replacements, not the behavior or lifetime of retained callbacks. */
 export class OwnedHooks {
   private restorations: (() => void)[] = [];
 
@@ -62,7 +55,6 @@ export class OwnedHooks {
       let owner: object | null = target;
 
       while (!descriptor && owner) {
-        // Function targets inherit from callable prototypes such as `Function.prototype`.
         owner = Reflect.getPrototypeOf(owner);
         if (owner) descriptor = Object.getOwnPropertyDescriptor(owner, key);
       }
@@ -70,14 +62,12 @@ export class OwnedHooks {
 
     const predecessor: unknown = descriptor && "value" in descriptor ? descriptor.value : undefined;
 
-    // Define an own data property without invoking an inherited setter. Preserve existing flags, and remove newly introduced shadows rather than freezing a prototype's value.
     Object.defineProperty(target, key, {
       ...(previous ?? { configurable: true, enumerable: true, writable: true }),
       value
     });
 
     if (typeof value === "function" && value !== predecessor) {
-      // A reused function cannot claim two different predecessors. Leave an ambiguous link unresolved rather than overwrite its original provenance.
       if (predecessors.has(value) && predecessors.get(value) !== predecessor)
         predecessors.set(value, undefined);
       else predecessors.set(value, predecessor);
@@ -92,12 +82,6 @@ export class OwnedHooks {
   }
 
   restore(): void {
-    for (const restore of this.restorations.splice(0).reverse()) {
-      try {
-        restore();
-      } catch {
-        // A subsequently locked property must not prevent restoring other owned hooks. Consumers must deactivate their callbacks before attempting restoration.
-      }
-    }
+    for (const restore of this.restorations.splice(0).reverse()) restore();
   }
 }

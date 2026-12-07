@@ -14,7 +14,7 @@ _Compaction_ replaces older conversation history with a summary that a model wri
 
 ## Usage
 
-pi-smart-compact requires Pi 1.7.0. The model calls the tools like this:
+pi-smart-compact requires Pi 1.8.0. The model calls the tools like this:
 
 ```typescript
 context_window({});
@@ -102,16 +102,15 @@ Invalid settings, or a missing instruction or docs file, make `compact` unavaila
 
 ## Docs
 
-| When you…                                                                            | Read                                                             |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| Write rule patterns, choose thinking levels, or route through virtual models         | [Rules](docs/configuration.md#rules)                             |
-| Place the instruction file, override it per project, or use `session_before_compact` | [Instruction file](docs/configuration.md#instruction-file)       |
-| Tell the model when to check context usage or compact                                | [Docs](docs/configuration.md#docs)                               |
-| Find out when a context status appears, or what a model change does to it            | [Context status](docs/configuration.md#context-status)           |
-| Combine global and project settings, or turn routing off                             | [Where settings live](docs/configuration.md#where-settings-live) |
-| Find out why `compact` is unavailable                                                | [Errors](docs/configuration.md#errors)                           |
-| Pick a summary model for overflow recovery or check what metadata is saved           | [Edge cases](docs/configuration.md#edge-cases)                   |
-| Want the request sequence, several calls in one response, or SDK use                 | [Compaction requests](docs/requests.md)                          |
-| Find out what happens when a summary model or overflow recovery fails                | [Failed attempts](docs/requests.md#failed-attempts)              |
-| Decide where a test belongs or check what is covered                                 | [Test coverage](docs/testing.md)                                 |
-| Upgrade Pi or change the supported Pi versions                                       | [Pi compatibility](docs/pi-compatibility.md)                     |
+- [Rules](docs/configuration.md#rules): rule patterns, thinking levels, and routing through virtual models.
+- [Instruction file](docs/configuration.md#instruction-file): instruction file placement, project overrides, and `session_before_compact`.
+- [Docs](docs/configuration.md#docs): telling the model when to check context usage or compact.
+- [Context status](docs/configuration.md#context-status): when context status appears and how model changes affect it.
+- [Where settings live](docs/configuration.md#where-settings-live): combining global and project settings, and turning routing off.
+- [Errors](docs/configuration.md#errors): why `compact` can be unavailable.
+- [Edge cases](docs/configuration.md#edge-cases): summary model selection for overflow recovery and saved metadata.
+- [Compaction requests](docs/requests.md): request sequence, multiple calls in one response, and SDK use.
+- [Failed attempts](docs/requests.md#failed-attempts): behaviour when a summary model or overflow recovery fails.
+- [Test coverage](docs/testing.md): invariants and test placement.
+- [Pi compatibility](docs/pi-compatibility.md): supported Pi versions and host contracts to verify on upgrade.
+- [Route summaries without leaking conversation credentials](docs/adr/0001-route-summaries-without-leaking-credentials.md): how a rule identifies the trigger, and how routed requests keep conversation credentials out.

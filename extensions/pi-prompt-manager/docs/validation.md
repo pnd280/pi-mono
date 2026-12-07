@@ -77,11 +77,11 @@ Setup: use the fullscreen fixture, and submit `pages` before opening the browser
 | Press **PageUp** and **PageDown** in the list, the preview, and `/prompts drafts show 1`.                                                                                                       | Only the focused view moves; at its limits the transcript stays still.      |
 | Close the browser and page.                                                                                                                                                                     | The transcript pages again.                                                 |
 | Resize between the 19-row inline and 18-row overlay layouts, both ways, and page.                                                                                                               | Paging still moves only the view.                                           |
-| Open transcript search with `tui.altScreen.search` (**Ctrl+Shift+F** in this fixture, including on WSL) and page.                                                                               | Paging doesn't reach the browser until **Escape** closes the search.        |
+| Open transcript search with `tui.altScreen.search` (**Ctrl+F** on native Windows and WSL, **Ctrl+Shift+F** elsewhere) and page.                                                                 | Paging doesn't reach the browser until **Escape** closes the search.        |
 | In the fixture's `agent/keybindings.json` only, bind `tui.select.pageUp` and `tui.altScreen.pageUp` to `ctrl+pageUp`, and both `pageDown` actions to `ctrl+pageDown`. Run `/reload` and repeat. | The new keys page only the focused view, as the default keys did.           |
 | Close and reopen several times, then repeat after `/reload` and after `/new` (submit `pages` again).                                                                                            | The editor gets focus back, and restoring never submits or repeats effects. |
 
-Diagnostics for unsupported hosts and interference with other listeners are covered by the [shared routing tests](../../../libs/src/tui/responsive-custom-ui/README.md#validation).
+Diagnostics for unsupported hosts and interference with other listeners are covered by the [shared routing tests](../../../libs/src/tui/responsive-custom-ui/fullscreen-input.test.ts).
 
 ### Commands, keys, or editor integration
 
@@ -169,10 +169,12 @@ The terminal launcher sets the profile to the fixture's `home` directory. Its ag
 
 ## Interaction measurement
 
-After changes to collection processing, cooperative search, or preview preparation, run from the root:
+After changes to collection processing, cooperative search, or preview preparation, run this from the repository root:
 
 ```sh
-node --experimental-transform-types packages/extensions/pi-prompt-manager/validation/measure-interaction.ts
+vp env exec node --experimental-transform-types packages/extensions/pi-prompt-manager/validation/measure-interaction.ts
 ```
 
-It measures decoding and validation, item preparation, single-term and multi-term search, preview layout, updates to a nearly full "History", and the largest sampled event-loop delay, without printing prompt text. Timings include transfer and worker startup, but not fixture construction or filesystem I/O. There are no pass or fail thresholds, so also check that the terminal stays responsive. [Native wrapping of one long logical line](../../../libs/src/tui/components/text-preview/README.md#behaviour) remains synchronous and can block the event loop.
+`vp env exec` runs the Node.js version pinned in `.node-version`, whichever `node` comes first on `PATH`. The script prints one JSON line per sample.
+
+It measures decoding and validation, item preparation, single-term and multi-term search, preview layout, and updates to a nearly full "History" without printing prompt text. `maximumStallMs` is the largest sampled event-loop delay in milliseconds. It includes the monitor's 10 ms sampling interval. A sample includes transfer when it uses a worker and startup when it starts one. The timings exclude fixture construction and filesystem I/O. There are no pass or fail thresholds, so also check that the terminal stays responsive. [Native wrapping of one long logical line](../../../libs/src/tui/components/text-preview/index.ts) remains synchronous and can block the event loop.

@@ -28,7 +28,6 @@ export type Participant = { readonly events: EventBus };
 
 type Item<Owner> = {
   readonly participant: Participant;
-  /** `undefined` for an override. */
   readonly component: WorkingMessageComponent | undefined;
   readonly owner: Owner | undefined;
   text: string;
@@ -42,23 +41,17 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/**
- * The registrations of one runtime. Only live participants' registrations show. Handles can mutate only their own registration.
- */
 export class WorkingMessageCoordinator<Owner> {
-  /** Overrides stay in the order of their latest text, so the most recent override wins. */
   private readonly items = new Set<Item<Owner>>();
   private readonly writers = new Map<Participant, Writer | undefined>();
   private readonly written = new Map<Participant | undefined, string | undefined>();
   private readonly listeners = new Set<() => void>();
   private order: string[] = [];
   private stopped = false;
-  /** A live participant's bus, for version checks outside its handlers. */
   private events: EventBus | undefined;
 
   constructor(private readonly host: Host) {}
 
-  /** Marks the participant live from its `session_start` handler. */
   markLive(participant: Participant): void {
     if (this.host.markLive(participant)) this.events ??= participant.events;
   }
@@ -75,24 +68,19 @@ export class WorkingMessageCoordinator<Owner> {
     );
   }
 
-  /** While its text is set, the override replaces the combined message. It keeps SGR styling. */
   registerOverride(participant: Participant): WorkingMessageHandle {
-    // Contributions share one line, so only the sole visible text may carry styling.
     return this.track({ participant, component: undefined, owner: undefined, text: "" }, (text) =>
       oneLine(styledOutput(text))
     );
   }
 
-  /** Sets the participant's writer from its `session_start` handler and writes the message. */
   attach(participant: Participant, writer: Writer | undefined): void {
     if (this.stopped) return;
     this.writers.set(participant, writer);
-    // A new writer can reach a new UI, so it writes even unchanged text.
     this.written.clear();
     this.publish();
   }
 
-  /** Applies the saved order at the first `session_start` handler of an emission. */
   start(order: readonly string[]): void {
     this.order = [...order];
   }
@@ -102,7 +90,6 @@ export class WorkingMessageCoordinator<Owner> {
     this.publish();
   }
 
-  /** Shown components in display order. */
   snapshot(only?: Participant): WorkingMessageEntry[] {
     const components = this.components(only);
 
@@ -113,12 +100,10 @@ export class WorkingMessageCoordinator<Owner> {
     });
   }
 
-  /** IDs that more than one live component uses. None of them shows. */
   duplicates(): string[] {
     return [...this.components(undefined)].flatMap(([id, item]) => (item ? [] : [id]));
   }
 
-  /** Every registered component's participant and owner, live or not. */
   owners(): { participant: Participant; owner: Owner }[] {
     return [...this.items].flatMap(({ participant, owner }) =>
       owner === undefined ? [] : [{ participant, owner }]
@@ -165,7 +150,6 @@ export class WorkingMessageCoordinator<Owner> {
     };
   }
 
-  /** Live components by ID. An ID that more than one live component uses maps to `undefined`. */
   private components(only: Participant | undefined): Map<string, Item<Owner> | undefined> {
     const components = new Map<string, Item<Owner> | undefined>();
 
@@ -191,7 +175,6 @@ export class WorkingMessageCoordinator<Owner> {
     return text || undefined;
   }
 
-  /** True after a version mismatch: each participant then writes only its own message. */
   private alone(): boolean {
     return this.events !== undefined && this.host.disabled(this.events);
   }
@@ -208,7 +191,6 @@ export class WorkingMessageCoordinator<Owner> {
     for (const listener of this.listeners) listener();
   }
 
-  /** Writes only changed text, so a participant writing alone does not overwrite unchanged. */
   private write(
     scope: Participant | undefined,
     writer: Writer | undefined,

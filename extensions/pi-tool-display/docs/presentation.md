@@ -47,12 +47,7 @@ Expansion removes the [compact heading preview limits](#resource-limits). Progre
 
 ### Results
 
-When validated result metadata allows it, successful text can be replaced with a compact summary. Otherwise, cards show a bounded preview, grouped or standalone.
-
-| When you…                     | Read                             |
-| ----------------------------- | -------------------------------- |
-| Inspect todo summaries        | [Todo cards](tools.md#todo)      |
-| Inspect any other tool's card | [Supported tool cards](tools.md) |
+When validated result metadata allows it, successful text can be replaced with a compact summary. Otherwise, cards show a bounded preview, grouped or standalone. See [todo cards](tools.md#todo) for todo summaries, and [supported tool cards](tools.md) for all other tools.
 
 | Call                                 | Collapsed result                            |
 | ------------------------------------ | ------------------------------------------- |

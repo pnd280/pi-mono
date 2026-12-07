@@ -5,7 +5,6 @@ import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works
 
 const SCAN_SIZE = 4096;
 
-/** Build full-record layout outside render/input paths, yielding between scan batches. */
 export async function layoutPreview(
   text: string,
   width: number,
@@ -29,14 +28,11 @@ export async function layoutPreview(
     const newline = Math.max(chunk.lastIndexOf("\n"), chunk.lastIndexOf("\r"));
     let end = newline < 0 ? -1 : offset + newline + 1;
     if (scanEnd === text.length) end = scanEnd;
-    // Pi treats CRLF as one delimiter, including when it straddles a scan boundary.
     if (text[end - 1] === "\r" && text[end] === "\n") end++;
     offset = Math.max(scanEnd, end);
     if (end < 0) continue;
 
-    // Only complete logical lines are independently wrappable. Pi's fast path preserves whitespace on lines that fit, and its wrapped rows are not resumable source fragments. A single long logical line stays atomic.
     const wrapped = wrapTextWithAnsi(prefix + text.slice(start, end), wrapWidth);
-    // A nonfinal batch ends in a real newline. Its final empty logical line contains precisely Pi's active ANSI prefix for the following batch.
     if (end < text.length) prefix = wrapped.pop() ?? "";
     for (const line of wrapped) lines.push(line);
     start = end;
@@ -47,7 +43,6 @@ export async function layoutPreview(
 
 type PreviewLayout = { width: number; lines: string[] | undefined };
 
-/** A controlled viewport: consumers supply display-safe text and interpret navigation keys. */
 export class ScrollableTextPreview {
   private text = "";
   private height = 1;
@@ -113,7 +108,6 @@ export class ScrollableTextPreview {
   }
 }
 
-/** Pi-style overflow labels with optional consumer-owned heading/status text. */
 export function renderOverflowBorder(
   width: number,
   {
@@ -128,10 +122,8 @@ export function renderOverflowBorder(
     color(this: void, text: string): string;
   }
 ): string {
-  width = Math.max(0, Math.floor(width));
-  if (!width) return "";
+  if (width < 1) return "";
   const border = new DynamicBorder((text: string) => color(text));
-  // Pi Editor's createScrollBorder helper is not exported.
   const label = hidden > 0 ? ` ${direction} ${hidden} more ` : "";
   const labelWidth = visibleWidth(label);
   if (labelWidth + 2 > width) return truncateToWidth(color(label), width);

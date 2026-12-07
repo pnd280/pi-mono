@@ -24,9 +24,6 @@ import type { OrderSettingsScope } from "./order-view.ts";
 export type { WorkingMessageHandle } from "./coordinator.ts";
 
 type WorkingMessageRegistration = WorkingMessageComponent & {
-  /**
-   * Lower ranks take priority to host `/working-message`. See `command-owner.md`.
-   */
   ownerRank: number;
 };
 
@@ -56,7 +53,6 @@ type Shared = {
   registerOverride(pi: WorkingMessageAPI): WorkingMessageHandle;
 };
 
-// Increase when the shared object's shape or behaviour changes.
 const protocol = { name: "working-message", version: 2 };
 
 const ownerRankSchema = z.number();
@@ -67,7 +63,6 @@ const orderSchema = z
 
 const probeChannel = "pi-mono:coordinator:probe";
 
-// Every participant evaluates this module at startup; only the command needs the menu.
 const loadMenuModules = lazyImport(() =>
   Promise.all([
     import("./order-view.ts"),
@@ -76,7 +71,6 @@ const loadMenuModules = lazyImport(() =>
   ])
 );
 
-/** Call during the extension factory. All participants on Pi's event bus share one coordinator. */
 export function registerWorkingMessage(
   pi: WorkingMessageAPI,
   registration: WorkingMessageRegistration
@@ -91,7 +85,6 @@ export function registerWorkingMessage(
   });
 }
 
-/** Call during the extension factory. While its text is set, it replaces the whole message. */
 export function overrideWorkingMessage(pi: WorkingMessageAPI): WorkingMessageHandle {
   return rendezvous(pi.events, protocol, installCoordinator).registerOverride(pi);
 }
@@ -152,7 +145,6 @@ function installCoordinator(host: Host): Shared {
 
       let stopUpdates = () => {};
 
-      // Read the host context before the menu loads; it can end or change during the import.
       const ui = ctx.ui;
       const signal = ctx.signal ? AbortSignal.any([ctx.signal, lifetime.signal]) : lifetime.signal;
 
@@ -207,9 +199,6 @@ function installCoordinator(host: Host): Shared {
     }
   };
 
-  /**
-   * The participant registers the command when it has the best component of every participant that is live or can still become live. Pi rejects bus calls from a failed factory, but not from a factory that the loader dropped, so such a factory still counts as a candidate.
-   */
   const ownsCommand = (participant: Participant): boolean => {
     const candidates = coordinator
       .owners()
@@ -276,7 +265,6 @@ function installCoordinator(host: Host): Shared {
           );
         }
 
-      // Commands registered here are ready before Pi sets up autocomplete and dispatch.
       if (!commandRegistered && ownsCommand(participant)) {
         commandRegistered = true;
         pi.registerCommand("working-message", command);

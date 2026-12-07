@@ -21,7 +21,6 @@ const settingsSchema = z.strictObject({
 
 const docsCollapseSchema = z.strictObject({
   enabled: z.boolean().optional(),
-  // A bare name keeps a project-supplied value inside the temporary directory.
   fileName: z
     .string()
     .regex(/^[A-Za-z0-9._-]{1,128}\.md$/)
@@ -32,14 +31,10 @@ type DocsCollapseSettings = z.output<typeof docsCollapseSchema>;
 
 export type RewriteConfig = {
   rules: readonly RewriteRule[];
-  /** The absolute path of the docs file, or `undefined` when the collapse is off. */
   docsFile: string | undefined;
   warnings: string[];
 };
 
-/**
- * Reads `rules` from global settings only, because rules rewrite the system prompt freely. `piDocsCollapse` also reads trusted project settings, field by field over the global value; any unreadable or invalid scope turns it off. Warnings never echo supplied keys or values.
- */
 export function loadRewriteConfig(options: SettingsScopeOptions): RewriteConfig {
   const [global, project] = readScopedSections(options, SETTINGS_KEY);
   const warnings: string[] = [];
@@ -51,7 +46,6 @@ export function loadRewriteConfig(options: SettingsScopeOptions): RewriteConfig 
 
   const globalCollapse =
     globalSettings && parseDocsCollapse("global", globalSettings.piDocsCollapse, warnings);
-  // Untrusted projects contribute nothing; a trusted project's `rules` are ignored.
   let projectCollapse: DocsCollapseSettings | undefined = {};
 
   if (project) {

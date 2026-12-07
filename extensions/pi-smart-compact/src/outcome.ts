@@ -34,12 +34,10 @@ export function describeOutcome(
     case "cancelled":
       return "Compaction cancelled. Existing context was preserved.";
     case "failed":
-      // A failed write can leave the compaction active in memory, so make no preservation claim.
       return `Compaction failed: ${outcome.error}`;
   }
 }
 
-/** The failure text comes from the provider, so it reaches the terminal only as plain text. */
 export const renderOutcome: MessageRenderer = (message, _options, theme) =>
   typeof message.content === "string"
     ? new Text(theme.fg("warning", displayText(message.content)), 1, 0)
@@ -50,7 +48,6 @@ export async function runRequestedCompaction(
   instructions?: string
 ): Promise<CompactionOutcome> {
   let outcome: CompactionOutcome | undefined;
-  // Native preparation can return early or swallow an error without emitting an event. Its boolean signals queued continuation, not success or a skip reason.
   let skippedReason = "Pi did not start compaction.";
 
   if (!session.model) skippedReason = "No model selected.";

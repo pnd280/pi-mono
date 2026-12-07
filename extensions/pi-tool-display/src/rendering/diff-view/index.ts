@@ -12,24 +12,17 @@ import fastDiff from "fast-diff";
 
 import type { ParsedPatch, PatchLine } from "../../patch.ts";
 
-/**
- * Inline comparison work for one panel, counted by `comparisonWork`. Panels render again on each width change, so this limits the synchronous fast-diff time of each render.
- */
 const INLINE_DIFF_WORK_LIMIT = 250_000;
-/** Work per line character for fast-diff's cleanup passes, in middle-search units. */
 const CLEANUP_WORK_PER_CHARACTER = 12;
 
-/** Narrower cells drop line numbers, so the number gutter cannot crowd out the source. */
 const MIN_NUMBERED_SOURCE_COLUMNS = 12;
 
-/** How far strips and changed rows move from the panel surface toward a foreground colour. */
 const STRIP_TINT = 0.08;
 const CHANGE_TINT = 0.2;
 
 // oxlint-disable-next-line no-control-regex -- Split styled text at full and background resets.
 const RESET = /(\x1b\[0?m|\x1b\[49m)/;
 
-/** Changed characters on one side of a line pair, as inclusive UTF-16 offsets. */
 type ChangedSpans = readonly { startIndex: number; endIndex: number }[];
 
 type PatchRow = {
@@ -37,13 +30,11 @@ type PatchRow = {
   new?: PatchLine | undefined;
 };
 
-/** One styled cell row. A changed row's background also colours the adjacent panel padding. */
 type Cell = {
   text: string;
   background?: Color | undefined;
 };
 
-/** One row inside the panel padding, with the backgrounds of its padding columns. */
 type PanelRow = {
   text: string;
   left?: Color | undefined;
@@ -51,7 +42,6 @@ type PanelRow = {
   strip?: boolean;
 };
 
-/** The theme tokens the panel mixes for its surface, strips, and changed rows. */
 export type DiffViewTheme = Pick<Theme, "fg" | "bg" | "bold" | "style"> & {
   colors: Pick<
     Theme["colors"],
@@ -69,22 +59,15 @@ type Palette = {
 export type DiffViewOptions = {
   width: number;
   expanded: boolean;
-  /** At least two changed display rows in compact mode; context and structure are additional. */
   compactRows: number;
   contextRows: number;
-  /** Appended to the compact notice, such as ` (Ctrl+O to expand)`; empty when expansion has no key. */
   expansionHint: string;
   theme: DiffViewTheme;
   highlight: (text: string) => string;
-  /**
-   * Styled top-strip rows. With multiple hunks, the first row also shows the first hunk's position when it fits beside the caller's text.
-   */
-  header?: readonly string[];
-  /** Styled rows for the bottom strip, after the compact notice. */
-  footer?: readonly string[];
+  header: readonly string[];
+  footer: readonly string[];
 };
 
-/** Align replacements within each change block, never across context or hunk boundaries. */
 function pairPatchLines(lines: readonly PatchLine[]): PatchRow[] {
   const rows: PatchRow[] = [];
   let removed: PatchLine[] = [],
@@ -113,9 +96,6 @@ function pairPatchLines(lines: readonly PatchLine[]): PatchRow[] {
   return rows;
 }
 
-/**
- * Character changes between a removed and an added line. A trailing newline on only one side is not compared, and a blank side gets no spans. Cursor 0 reports a pure edit at the line start as one span; cleanup merges fragments into readable spans.
- */
 function lineChanges(
   before: string,
   after: string
@@ -129,10 +109,12 @@ function lineChanges(
   let removedAt = 0,
     addedAt = 0;
 
-  // fast-diff recurses without end on lone surrogates. One replacement unit keeps the offsets.
-  const wellFormed = (text: string) => text.replace(/\p{Surrogate}/gu, "\uFFFD");
-
-  for (const [kind, text] of fastDiff(wellFormed(removedText), wellFormed(addedText), 0, true)) {
+  for (const [kind, text] of fastDiff(
+    removedText.toWellFormed(),
+    addedText.toWellFormed(),
+    0,
+    true
+  )) {
     if (kind === fastDiff.DELETE)
       removed.push({ startIndex: removedAt, endIndex: removedAt + text.length - 1 });
     if (kind === fastDiff.INSERT)
@@ -144,9 +126,6 @@ function lineChanges(
   return { removed, added };
 }
 
-/**
- * Estimated fast-diff work for one pair, not a strict bound. The search covers the middles that differ after the shared UTF-16 ends are removed. The cleanup passes cover the full lines and can move an edit through repeated text.
- */
 function comparisonWork(before: string, after: string): number {
   const shorter = Math.min(before.length, after.length);
   let start = 0,
@@ -166,7 +145,6 @@ function changeRanges(rows: readonly PatchRow[]): Map<PatchLine, ChangedSpans> {
 
   for (const row of rows) {
     if (row.old?.kind !== "removed" || row.new?.kind !== "added") continue;
-    // Compare terminal-safe text so tabs and stripped controls cannot shift range offsets.
     const before = displayText(row.old.text),
       after = displayText(row.new.text);
     const work = comparisonWork(before, after);
@@ -200,7 +178,6 @@ function emphasizeChanges(
     start = column;
   };
 
-  // Fast-diff uses UTF-16 offsets. Expand emphasis to whole graphemes before slicing ANSI text by terminal columns, preserving emoji and combining marks.
   for (const { segment, index } of graphemes.segment(source)) {
     const selected = changed.some(
       (range) => range.startIndex < index + segment.length && range.endIndex >= index
@@ -226,9 +203,6 @@ function token(line: PatchLine): "toolDiffAdded" | "toolDiffRemoved" | "toolDiff
   return "toolDiffContext";
 }
 
-/**
- * Panel colours derived from the theme's tool surface and diff foregrounds. Contrast depends on those supplied colours and the terminal's colour mode.
- */
 function panelPalette(theme: DiffViewOptions["theme"]): Palette {
   const { colors } = theme;
   const surface = colors.toolPendingBg;
@@ -248,9 +222,7 @@ function changeBackground(line: PatchLine, palette: Palette): Color | undefined 
   return undefined;
 }
 
-/** Clip and pad to exactly `width` columns, ending styles before the padding. */
 function padRow(row: string, width: number): string {
-  // visibleWidth has an ASCII fast path and a cache; truncation segments every row.
   const rowWidth = visibleWidth(row);
   const clipped = rowWidth <= width ? row : truncateToWidth(row, width, "");
   const clippedWidth = clipped === row ? rowWidth : visibleWidth(clipped);
@@ -258,7 +230,6 @@ function padRow(row: string, width: number): string {
   return clipped + "\x1b[0m" + " ".repeat(Math.max(0, width - clippedWidth));
 }
 
-/** Apply a background to styled text. Each span between inline resets is styled separately. */
 function fill(text: string, background: Color, theme: DiffViewOptions["theme"]): string {
   return (
     text
@@ -275,7 +246,6 @@ function shadeRow(
   theme: DiffViewOptions["theme"],
   palette: Palette
 ): Cell {
-  // Wrapping retains ANSI state. End each cell's syntax/bold styles before its padding and separator, and restore the row background after inline resets.
   const padded = padRow(row, width);
   const background = changeBackground(line, palette);
 
@@ -293,7 +263,6 @@ function columnAt(source: string, offset: number): number {
   return column;
 }
 
-/** Linear focus detection stays available when the quadratic inline comparison is skipped. */
 function changeColumns(rows: readonly PatchRow[]): Map<PatchLine, number> {
   const columns = new Map<PatchLine, number>();
 
@@ -319,7 +288,6 @@ function excerptLine(
 ): string {
   const total = visibleWidth(source);
   if (total <= width) return styled;
-  // Below five columns the ellipsis markers would leave no source.
   const marked = width >= 5;
   const available = marked ? width - 4 : width;
   const start = Math.max(0, Math.min(focus - Math.floor(available / 4), total - available));
@@ -353,7 +321,6 @@ function selectPreviewRows(
   let remaining = options.compactRows;
 
   for (const row of rows.filter(isChangedRow)) {
-    // Count only changed display rows; context and structural rows are additional. Preserve complete wrapped pairs whenever they fit. Excerpt only as needed.
     const excerpt = height(row, false) > remaining;
     const size = height(row, excerpt);
     if (size > remaining) break;
@@ -370,7 +337,6 @@ function selectPreviewRows(
         const row = rows[index];
         if (row?.old?.kind !== "context" || selected.has(row)) continue;
         selected.add(row);
-        // Long context must not bury the selected changes under wrapped paragraphs.
         if (height(row, false) > height(row, true)) excerpts.add(row);
       }
     }
@@ -379,14 +345,10 @@ function selectPreviewRows(
   return { rows: selected, excerpts };
 }
 
-/**
- * Full-width panel with a responsive unified/split layout backed by parsed hunks; no input handling or I/O. Strips above, between, and below the hunks carry caller rows, hunk positions, and the compact notice. Every row is exactly `width` columns.
- */
 export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): string[] {
   const lines = parsed.hunks.flatMap((hunk) => hunk.lines);
   const { width, theme, expanded } = options;
   const palette = panelPalette(theme);
-  // One column of panel padding on each side, when the width leaves room for content.
   const padding = width > 2 ? 1 : 0;
   const available = width - 2 * padding;
   const digits = String(
@@ -400,7 +362,6 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
   const presentations = new Map<PatchLine, { source: string; styled: string }>();
   const sources = new Map<PatchLine, string>();
 
-  // Layout and height accounting share this split: number, space, and sign; then the sign alone; then source only.
   const gutter = (cellWidth: number) => {
     const numbered = cellWidth - digits - 2 >= MIN_NUMBERED_SOURCE_COLUMNS;
     const width = numbered ? digits + 2 : Math.max(0, Math.min(1, cellWidth - 1));
@@ -478,7 +439,6 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
 
   const strip = (left: string, right = ""): PanelRow => {
     const reserved = right ? visibleWidth(right) + 1 : 0;
-    // Caller text can include warnings or totals. Hunk metadata must not displace it.
     const shown = reserved && visibleWidth(left) + reserved <= available ? right : "";
     const text = truncateToWidth(left, available - (shown ? reserved : 0), "…");
 
@@ -514,7 +474,7 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
   };
 
   const panel = (body: PanelRow[], notice?: string): string[] => {
-    const header = (options.header ?? []).flatMap((row) => wrapRows(row, available));
+    const header = options.header.flatMap((row) => wrapRows(row, available));
     const position =
       hunks.length > 1 ? theme.fg("dim", `Hunk 1/${hunks.length} · ${startLine(0)}`) : "";
     const rows: PanelRow[] = [];
@@ -522,7 +482,7 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
       rows.push(strip(header[0] ?? "", position), ...header.slice(1).map((row) => strip(row)));
     rows.push(...body);
     if (notice) rows.push(strip(theme.fg("dim", notice)));
-    for (const row of options.footer ?? [])
+    for (const row of options.footer)
       rows.push(...wrapRows(row, available).map((text) => strip(text)));
 
     return rows.map(paint);
@@ -531,7 +491,6 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
   const heights = new Map<PatchLine, { width: number; height: number }>();
   const excerptHeights = new Map<PatchLine, { width: number; height: number }>();
 
-  // Missing-newline markers are structural rows, not source changes. Charging them here could prevent even the first replacement from being selected.
   const lineHeight = (line: PatchLine | undefined, cellWidth: number, excerpt: boolean) => {
     if (!line) return 0;
     const contentWidth = gutter(cellWidth).content;
@@ -546,7 +505,6 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
         height = Math.max(1, wrapRows(content, contentWidth).length);
       } else {
         const source = sourceText(line);
-        // Only a fit decision is needed. Do not fully wrap a huge line just to discover it exceeds the compact budget; expanded rendering stays exact.
         height =
           visibleWidth(source) > contentWidth * (options.compactRows + 4)
             ? options.compactRows + 5
@@ -621,7 +579,6 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
           }));
         });
     } else {
-      // Selecting paired replacements must not reorder a unified patch's removals/additions.
       for (const line of hunk.lines)
         append(!selectedLines || selectedLines.has(line), () =>
           lineRows(
@@ -644,7 +601,6 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
     );
   }
 
-  // Choose source changes before applying a displayed-row budget. Wrapped context must never evict the first replacement, and both sides remain selected together.
   const first = hunks[0];
   if (!first) return panel([]);
 
@@ -657,7 +613,6 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
       .filter(Boolean)
       .join("; ");
 
-    // A preview can select every row of a single hunk; then nothing is hidden.
     return panel(rows, notice ? `… ${notice}${options.expansionHint}` : undefined);
   };
 
@@ -670,7 +625,6 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
   const preview = selectPreviewRows(first, rowHeight, options);
   ranges = changeRanges([...preview.rows]);
   columns = changeColumns([...preview.excerpts]);
-  // Selection measured excerpts before the changed ranges existed; style those lines again.
   presentations.clear();
 
   return finish(

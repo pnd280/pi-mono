@@ -3,10 +3,8 @@ import { modelReferenceSchema } from "@pi-mono/utils/model-reference";
 import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
 
-/** The only text of a successful `compact` result. */
 export const compactAcknowledgement = "Compaction requested.";
 
-/** `compact` result details: the summary model and its thinking level appear together or not at all. */
 export const compactDetailsSchema = z.union([
   z.object({
     scheduled: z.literal(true),
@@ -22,17 +20,14 @@ export const compactDetailsSchema = z.union([
 
 export type CompactDetails = z.output<typeof compactDetailsSchema>;
 
-/** `context_window` result details: Pi's context usage, unchanged. */
 export const contextUsageSchema = z.object({
   tokens: z.number().nonnegative().nullable(),
   contextWindow: z.number().positive(),
   percent: z.number().nonnegative().nullable()
 }) satisfies z.ZodType<ContextUsage>;
 
-/** The custom message that reports context usage to the model when usage passes a `statusStep` boundary. */
 export const contextStatusType = "pi-smart-compact.context-usage";
 
-/** Context status details: the reported usage, the conversation model, and the model whose response supplied the count, absent when Pi estimated the count because no projected response has usage or a later context edit or compaction invalidated it. Only the usage is in the message text. Both models are `provider/id` as Pi names them, which the settings reference pattern can reject. */
 export const contextStatusSchema = contextUsageSchema.extend({
   tokens: z.number().nonnegative(),
   percent: z.number().nonnegative(),

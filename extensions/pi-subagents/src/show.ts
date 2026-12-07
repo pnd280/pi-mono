@@ -43,7 +43,6 @@ function options(tokens: string[]): Options {
   };
 }
 
-/** The byte limit of one paged item. */
 const ITEM_MAX_BYTES = 2000;
 
 function usage(entries: readonly SessionEntry[]): ToolDetails["usage"] {
@@ -66,7 +65,6 @@ function usage(entries: readonly SessionEntry[]): ToolDetails["usage"] {
   return total;
 }
 
-/** Names each tool once, in call order, with its count. */
 function summary(names: readonly string[]): string {
   const counts = new Map<string, number>();
   for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -78,9 +76,6 @@ function summary(names: readonly string[]): string {
   );
 }
 
-/**
- * A response's calls are summarised at the entry that completes them, so later entries never add an item before a cursor. Calls that never complete have no summary.
- */
 function items(entries: readonly SessionEntry[]): { id: string; index: number; item: Item }[] {
   const result: { id: string; index: number; item: Item }[] = [];
   const open = new Map<string, { names: string[]; pending: Set<string> }>();
@@ -127,7 +122,6 @@ function lastText(entries: readonly SessionEntry[]): {
   const projected = buildSessionProjection([...entries], entries.at(-1)?.id ?? null);
 
   for (const entry of projected.entries.slice().reverse()) {
-    // A stopped or failed request can end without text, such as an empty, tool-only, or thinking-only message.
     for (const message of entry.messages.slice().reverse()) {
       if (message.role !== "assistant") continue;
       const text = contentText(message.content, "");
@@ -138,7 +132,6 @@ function lastText(entries: readonly SessionEntry[]): {
   return { cursor: null, text: null };
 }
 
-/** The read run's state and outcome, even when the task starts another run during the read. */
 function runFields(id: string, task: TaskRecord) {
   return {
     task_id: id,
@@ -148,7 +141,6 @@ function runFields(id: string, task: TaskRecord) {
   };
 }
 
-/** The `--last` response, with the text shortened until the complete response fits the output budget. */
 function lastResponse(run: ReturnType<typeof runFields>, entries: readonly SessionEntry[]) {
   const { cursor, text } = lastText(entries);
 
@@ -159,7 +151,6 @@ function lastResponse(run: ReturnType<typeof runFields>, entries: readonly Sessi
       text: text === null ? null : boundedText(text, DEFAULT_MAX_LINES, maxBytes)
     };
 
-    // Escaped control characters can make the JSON text larger than the text.
     if (Buffer.byteLength(JSON.stringify(response)) <= DEFAULT_MAX_BYTES || maxBytes === 0)
       return response;
   }

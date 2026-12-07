@@ -1,20 +1,16 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { StringDecoder } from "node:string_decoder";
 
 import type {
-  JsonAgentSessionEvent,
   RpcCommand,
-  RpcExtensionUIRequest,
   RpcExtensionUIResponse,
   RpcResponse
 } from "@earendil-works/pi-coding-agent";
 import { OutputBuffer } from "@pi-mono/libs/output-buffer";
 import { outputOmission } from "@pi-mono/utils/output-text";
-import { z } from "zod";
 
+import { SESSION_MAX_BYTES } from "../constants.ts";
 import { asError } from "./platform.ts";
-
-export type RpcRecord = RpcResponse | RpcExtensionUIRequest | JsonAgentSessionEvent;
+import { isRpcRecord, type RpcRecord } from "./rpc-records.ts";
 
 export type ProcessExit = {
   code: number | null;
@@ -33,19 +29,24 @@ const STDERR_EDGE_LINES = 20;
 
 const STDERR_LINE_BYTES = 512;
 
-/** How long pending requests wait after Pi's exit for responses that its output still holds. */
 const EXIT_RESPONSE_MS = 1_000;
 
-const envelopeSchema = z.looseObject({ type: z.string() });
+const INVALID_RECORD = "Invalid Pi RPC record";
 
-/** Pi owns payload schemas. Validate the envelope and use its public wire union. */
-function decodeRecord(line: string): RpcRecord {
-  const value: unknown = JSON.parse(line);
-  if (!envelopeSchema.safeParse(value).success) throw new Error("Invalid Pi RPC record");
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-  // The peer is the selected Pi executable, not an arbitrary JSON service.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return value as RpcRecord;
+function decodeRecord(bytes: Buffer): RpcRecord {
+  let value: unknown;
+
+  try {
+    value = JSON.parse(utf8.decode(bytes).replace(/\r$/, ""));
+  } catch {
+    throw new Error(INVALID_RECORD);
+  }
+
+  if (!isRpcRecord(value)) throw new Error(INVALID_RECORD);
+
+  return value;
 }
 
 export class ChildConnection {
@@ -60,8 +61,8 @@ export class ChildConnection {
   private exit: ProcessExit | undefined;
   private exitTimer: NodeJS.Timeout | undefined;
   private writes: Promise<void> = Promise.resolve();
-  private decoder = new StringDecoder("utf8");
-  private buffered = "";
+  private buffered: Buffer[] = [];
+  private bufferedBytes = 0;
   private stderr = new OutputBuffer({
     maxBytes: STDERR_MAX_BYTES,
     edgeLines: STDERR_EDGE_LINES,
@@ -70,15 +71,13 @@ export class ChildConnection {
   });
 
   constructor(readonly process: ChildProcessWithoutNullStreams) {
-    process.stdout.on("data", (chunk: Buffer) => this.ingest(this.decoder.write(chunk)));
-    process.stdout.on("end", () => this.ingest(this.decoder.end()));
+    process.stdout.on("data", (chunk: Buffer) => this.ingest(chunk));
     process.stderr.on("data", (chunk: Buffer) => this.stderr.append(chunk));
     process.stderr.on("end", () => this.stderr.finish());
     process.stdin.on("error", (error: Error) => this.fail(error));
     process.stdout.on("error", (error: Error) => this.fail(error));
     process.stderr.on("error", (error: Error) => this.fail(error));
     process.once("error", (error) => this.fail(error));
-    // Output can still hold responses after the exit. Another process can hold the pipes open, so the wait for them is bounded.
     process.once("exit", (code, signal) => {
       this.exit = { code, signal };
       this.exitTimer = setTimeout(
@@ -89,6 +88,7 @@ export class ChildConnection {
     this.closed = new Promise((resolve) => {
       process.once("close", (code, signal) => {
         clearTimeout(this.exitTimer);
+        this.clearFraming();
         this.stderr.finish();
         this.exit = { code, signal, ...(this.failure ? { error: this.failure } : {}) };
         this.rejectPending(new Error(`Pi closed (code ${code}, signal ${signal})`));
@@ -101,7 +101,6 @@ export class ChildConnection {
     return this.pending.size;
   }
 
-  /** Failure text is plain model-facing text, so the notice ranges end here. */
   get stderrTail(): string {
     return this.stderr.snapshot().text;
   }
@@ -147,7 +146,6 @@ export class ChildConnection {
   closeInput(): void {
     if (this.inputClosed) return;
     this.inputClosed = true;
-    // Flush clear_queue and abort before EOF, without waiting for their RPC responses.
     void this.writes.then(() => this.process.stdin.end());
   }
 
@@ -160,7 +158,6 @@ export class ChildConnection {
     const written = this.writes.then(
       () =>
         new Promise<void>((resolve, reject) => {
-          // Awaiting the write callback also honours pipe backpressure.
           this.process.stdin.write(line, (error) => (error ? reject(error) : resolve()));
         })
     );
@@ -169,34 +166,41 @@ export class ChildConnection {
     return written;
   }
 
-  private ingest(text: string): void {
-    // Search only new text, so a record split over many chunks is scanned once.
-    let newline = text.indexOf("\n");
-
-    if (newline === -1) {
-      this.buffered += text;
-
-      return;
-    }
-
-    const data = this.buffered + text;
-    newline += this.buffered.length;
+  private ingest(chunk: Buffer): void {
     let start = 0;
 
-    while (newline !== -1) {
-      const line = data.slice(start, newline).replace(/\r$/, "");
+    while (!this.failure) {
+      const newline = chunk.indexOf(0x0a, start);
+      const appended = this.append(chunk.subarray(start, newline === -1 ? chunk.length : newline));
+      if (!appended || newline === -1) return;
       start = newline + 1;
+      this.endLine();
+    }
+  }
 
-      try {
-        this.dispatch(decodeRecord(line));
-      } catch (error) {
-        this.fail(asError(error));
-      }
+  private append(bytes: Buffer): boolean {
+    if (this.bufferedBytes + bytes.length <= SESSION_MAX_BYTES) {
+      this.buffered.push(bytes);
+      this.bufferedBytes += bytes.length;
 
-      newline = data.indexOf("\n", start);
+      return true;
     }
 
-    this.buffered = data.slice(start);
+    this.fail(new Error(INVALID_RECORD));
+
+    return false;
+  }
+
+  private endLine(): void {
+    const line = Buffer.concat(this.buffered, this.bufferedBytes);
+    this.buffered = [];
+    this.bufferedBytes = 0;
+
+    try {
+      this.dispatch(decodeRecord(line));
+    } catch (error) {
+      this.fail(asError(error));
+    }
   }
 
   private dispatch(record: RpcRecord): void {
@@ -206,12 +210,16 @@ export class ChildConnection {
       pending?.resolve(record);
     }
 
-    // Observers see prompt dispositions before an empty command queue can trigger settling.
     for (const listener of this.listeners) listener(record);
 
     if (this.pending.size === 0) {
       for (const listener of this.drainListeners) listener();
     }
+  }
+
+  private clearFraming(): void {
+    this.buffered = [];
+    this.bufferedBytes = 0;
   }
 
   private rejectPending(error: Error): void {
@@ -222,6 +230,7 @@ export class ChildConnection {
   private fail(error: Error): void {
     if (this.failure) return;
     this.failure = error;
+    this.clearFraming();
     this.rejectPending(error);
     for (const listener of this.errorListeners) listener(error);
   }

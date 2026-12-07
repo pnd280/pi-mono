@@ -17,7 +17,6 @@ const referenceSchema = z
   .min(1)
   .refine((value) => value.trim().length > 0);
 const startupClaim = Symbol.for("pi-session-utils.parent-session-startup");
-/** Entry types that a fresh session can hold; any other entry is history. */
 const FRESH_ENTRIES: ReadonlySet<SessionEntry["type"]> = new Set([
   "model_change",
   "thinking_level_change",
@@ -60,11 +59,9 @@ export function installParentSessionStartup(pi: Pick<ExtensionAPI, "on" | "getFl
   const args = parseArgs(process.argv.slice(2));
   if (!args.unknownFlags.has("parent-session") || args.help || args.listModels !== undefined)
     return;
-  // Extension factories run again on reload and session replacement. This CLI flag is startup-only.
   if (Reflect.get(SessionManager.prototype, startupClaim) === true) return;
   Reflect.set(SessionManager.prototype, startupClaim, true);
   const hooks = new OwnedHooks();
-  // Retain the method unbound so forwarding preserves the manager receiver.
   // oxlint-disable-next-line typescript/unbound-method
   const original = SessionManager.prototype.buildSessionContext;
   let active = true;
@@ -74,9 +71,7 @@ export function installParentSessionStartup(pi: Pick<ExtensionAPI, "on" | "getFl
     hooks.restore();
   };
 
-  // CLI/SDK context reconstruction runs after resource loading, before session binding and JSON output. A session_start error is swallowed by Pi, so validate here to fail startup instead.
   hooks.replace(SessionManager.prototype, "buildSessionContext", function (this: SessionManager) {
-    // CLI flag values become available only after all extension factories have finished. Ignore scratch managers reconstructed by another factory before that boundary.
     if (active && pi.getFlag("parent-session") !== undefined) {
       dispose();
       applyStartupParent(this, args);

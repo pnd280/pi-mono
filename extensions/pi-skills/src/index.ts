@@ -14,12 +14,9 @@ import {
 import { createSkillAutocompleteProvider } from "./autocomplete.ts";
 import { completeInlineSlash } from "./editor.ts";
 
-/** Expands references before later transforms; observers still see the typed text. */
 const INPUT_RANK = 100;
 
-/** Expands standalone registered `/skill:<name>` tokens; each token is its own command. */
 function expandSkillInput(text: string, commands: SlashCommandInfo[], format: string): string {
-  // Existing references can start with a template command and still need the leading guard.
   if (!text.includes("/skill:") && !text.startsWith("/")) return text;
 
   return expandSkillReferences(text, {
@@ -34,7 +31,6 @@ export default function skills(pi: ExtensionAPI): void {
   const getCommands = () => pi.getCommands();
   let format = defaultSkillReferenceFormat;
 
-  // Pi's `input` event runs before its native skill insertion, so leading references stay literal.
   input.transform(INPUT_RANK, (event) => {
     const text = expandSkillInput(event.text, getCommands(), format);
 
@@ -52,7 +48,6 @@ export default function skills(pi: ExtensionAPI): void {
       createSkillAutocompleteProvider(current, getCommands)
     );
 
-    // Pi clears the factory before session_start, so a previous one belongs to an earlier extension.
     const previous = ctx.ui.getEditorComponent();
     let warned = false;
     ctx.ui.setEditorComponent((tui, theme, keybindings) => {

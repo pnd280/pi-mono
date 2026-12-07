@@ -14,12 +14,10 @@ const DIALOG_METHODS: ReadonlySet<RpcExtensionUIRequest["method"]> = new Set([
   "editor"
 ]);
 
-/** Pi's editor expands tabs, normalises line ends, and trims the text that it returns. */
 function editorText(text: string): string {
   return text.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").trim();
 }
 
-/** Fire-and-forget child UI stays local; only dialog replies flow back down. */
 export async function forwardDialog(
   request: RpcExtensionUIRequest,
   description: string,
@@ -50,7 +48,6 @@ export async function forwardDialog(
 
     case "select": {
       const cleaned = request.options.map(clean);
-      // Prefix every label when sanitisation or truncation makes choices indistinguishable.
       const labels =
         new Set(cleaned).size === cleaned.length
           ? cleaned
@@ -76,12 +73,10 @@ export async function forwardDialog(
     }
 
     case "editor": {
-      // Pi's editor takes no signal, so it stays open after `signal` aborts.
       const { prefill } = request;
       const shown = prefill === undefined ? undefined : clean(prefill);
       const answer = await ui.editor(title, shown);
       if (answer === undefined) return cancelled;
-      // The shown prefill is sanitised and cut, so an unchanged answer returns the child's own. Pi can return the shown text normalised; any other answer, even by whitespace only, is an edit.
       const unchanged =
         prefill !== undefined &&
         shown !== undefined &&

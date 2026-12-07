@@ -9,28 +9,20 @@ import type { DisplayTheme } from "./types.ts";
 const SEPARATOR = " · ";
 const INDENT = "  ";
 const RESET = "\x1b[0m";
-/** Least space between the last item and the call count on one row. */
 const COUNT_GAP = 3;
-/** Most rows below a closed line; with more changed files, the last row counts the rest. */
 const FILE_ROWS = 8;
-/** Columns of the tree guide and kind marker before a file's path. */
 const FILE_LEAD = 6;
 const FILE_GAP = "  ";
 
 export type SummaryLineOptions = {
   width: number;
   theme: DisplayTheme;
-  /** The run's cards show below the line. */
   open: boolean;
-  /** Calls in the run. */
   calls: number;
 };
 
 type Color = Parameters<DisplayTheme["fg"]>[0];
 
-/**
- * Card colours: the leading verb is an action in `accent` (bold for the line's first item), the count is `text`, and remaining words are `muted`. Sentence case applies unless the leading word is a tool name.
- */
 function styledTemplate(
   template: string,
   n: number,
@@ -81,7 +73,6 @@ function segmentText(segment: SummarySegment, theme: DisplayTheme, first: boolea
   );
 }
 
-/** Pad a styled row to the full width on the bar surface. Inline resets restart the surface. */
 function barRow(row: string, width: number, theme: DisplayTheme): string {
   const padded = truncateToWidth(row, width, "", true);
 
@@ -91,7 +82,6 @@ function barRow(row: string, width: number, theme: DisplayTheme): string {
     .join(RESET);
 }
 
-/** Drop leading directories until the path fits. A file name that is still too wide loses its end. */
 function fitPath(path: string, width: number): string {
   if (visibleWidth(path) <= width) return path;
   const parts = path.split("/");
@@ -99,7 +89,6 @@ function fitPath(path: string, width: number): string {
   if (!parts.length) return truncateToWidth(shown, width, "…");
   let used = visibleWidth(`…/${shown}`);
 
-  // The first part stays out: with it, the path would be whole.
   for (const part of parts.slice(1).reverse()) {
     used += visibleWidth(part) + 1;
     if (used > width) break;
@@ -109,7 +98,6 @@ function fitPath(path: string, width: number): string {
   return truncateToWidth(`…/${shown}`, width, "…");
 }
 
-/** The kind marker, and what follows the path: line counts, an unsuccessful outcome, repeated changes. */
 function fileStatus(file: ChangedFile, theme: DisplayTheme): { marker: string; notes: string } {
   const { created, outcome, lines, changes } = file;
   const notes: string[] = [];
@@ -134,9 +122,6 @@ function fileStatus(file: ChangedFile, theme: DisplayTheme): { marker: string; n
   return { marker: theme.bold(marker), notes: notes.join(FILE_GAP) };
 }
 
-/**
- * The run's changed files as a tree below its closed line: kind, path, then line counts in one column.
- */
 function fileRows(files: readonly ChangedFile[], width: number, theme: DisplayTheme): string[] {
   const shown = files.length > FILE_ROWS ? files.slice(0, FILE_ROWS - 1) : files;
   const hidden = files.length - shown.length;
@@ -146,7 +131,6 @@ function fileRows(files: readonly ChangedFile[], width: number, theme: DisplayTh
   }));
   const notesWidth = Math.max(0, ...entries.map((entry) => visibleWidth(entry.notes)));
   const available = Math.max(1, width - FILE_LEAD);
-  // Paths keep at least half of a narrow row; the notes after them are cut first.
   const pathWidth = Math.min(
     Math.max(1, ...entries.map((entry) => visibleWidth(entry.path))),
     Math.max(
@@ -171,9 +155,6 @@ function fileRows(files: readonly ChangedFile[], width: number, theme: DisplayTh
   return rows.map((row) => truncateToWidth(row, width, ""));
 }
 
-/**
- * Pure: one summary line on a full-width bar, wrapped only between items. A marker shows whether the run is open, and the call count sits at the right. A closed line lists the run's changed files below the bar.
- */
 export function renderRunSummary(summary: RunSummary, options: SummaryLineOptions): string[] {
   const { width, theme, open, calls } = options;
   if (!summary.segments.length) return [];
@@ -197,12 +178,10 @@ export function renderRunSummary(summary: RunSummary, options: SummaryLineOption
 
   return [
     ...lines.map((row) => barRow(row, width, theme)),
-    // The cards of an opened run already name its files.
     ...(open ? [] : fileRows(summary.changes, width, theme))
   ];
 }
 
-/** The bar below an opened run. A click on it returns the run to its summary line. */
 export function renderRunFooter(width: number, theme: DisplayTheme): string[] {
   const label = `${theme.fg("muted", TUI_GLYPHS.collapse)} ${theme.fg("dim", "collapse")}`;
 

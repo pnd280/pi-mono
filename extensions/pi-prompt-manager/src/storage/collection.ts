@@ -15,8 +15,7 @@ import {
   type Mutation,
   type Occurrence,
   type Snapshot,
-  type StoredEntry,
-  unusableRecordsWarning
+  type StoredEntry
 } from "../model.ts";
 import type { PrivateFileUpdate } from "../private-files/index.ts";
 
@@ -42,9 +41,6 @@ function decode(raw: Buffer): unknown {
   }
 }
 
-/**
- * A write would turn a non-finite number into null, so such a document must stay read-only. Every other parsed value is written back as the JavaScript value that `JSON.parse` produced, not always with the same text or JSON value: numbers beyond double precision are rounded, and negative zero is written as 0. Zod's JSON schema skips own `__proto__` keys, so walk every own property instead.
- */
 function finiteNumbers(value: unknown): boolean {
   const pending = [value];
 
@@ -63,7 +59,6 @@ function usable(value: unknown): value is StoredEntry {
 }
 
 function validDocument(value: unknown): value is z.infer<typeof documentEnvelopeSchema> {
-  // Keep original JSON fields, including names Zod omits from parsed object copies.
   return documentEnvelopeSchema.safeParse(value).success;
 }
 
@@ -72,13 +67,15 @@ function snapshot({
   document,
   bytes,
   warnings = [],
-  serializationSafe = true
+  serializationSafe = true,
+  unusableRecords = false
 }: {
   collection: Collection;
   document: Document;
   bytes: number;
   warnings?: string[];
   serializationSafe?: boolean;
+  unusableRecords?: boolean;
 }): Snapshot {
   const ids = new Map<string, number>();
 
@@ -128,7 +125,8 @@ function snapshot({
     entries,
     bytes,
     warnings,
-    access
+    access,
+    unusableRecords
   };
 }
 
@@ -157,6 +155,7 @@ export function readCollection({
   const warnings: string[] = [];
   const serializationSafe = finiteNumbers(value);
   const entries: StoredEntry[] = [];
+  let unusableRecords = false;
 
   for (const entry of value.entries) {
     if (collection === "drafts" && Buffer.byteLength(JSON.stringify(entry)) > limits.recoveryRecord)
@@ -166,7 +165,9 @@ export function readCollection({
       !usable(entry) ||
       (collection === "history" && !historyTextSchema.safeParse(entry.text).success)
     ) {
-      if (!warnings.length) warnings.push(unusableRecordsWarning);
+      if (!unusableRecords)
+        warnings.push("Unusable records were ignored; a successful mutation may omit them.");
+      unusableRecords = true;
       continue;
     }
 
@@ -178,10 +179,10 @@ export function readCollection({
     document: { ...value, version: 1, cwd, entries },
     bytes: raw.length,
     warnings,
-    serializationSafe
+    serializationSafe,
+    unusableRecords
   });
 
-  // Invalid/blank records still count against normal capacity until a deletion repairs the file.
   if (
     collection === "drafts" &&
     value.entries.length > limits.draftCount &&
@@ -238,7 +239,6 @@ function draftCapacityError() {
   );
 }
 
-/** Prefix only: never skip a large newer record to fit an older one. */
 function retainHistory(
   document: Document,
   incoming: StoredEntry,
@@ -246,7 +246,6 @@ function retainHistory(
 ): Document | undefined {
   if (document.entries[0]?.text.trim() === incoming.text.trim()) return undefined;
   const candidates = [incoming, ...document.entries].slice(0, retention);
-  // Replacing [] with a nonempty array adds two bytes, plus each indented record and its comma/newline. JSON escapes source newlines before counting.
   let bytes = Buffer.byteLength(encode({ ...document, entries: [] })) + 2;
   let count = 0;
 
@@ -280,7 +279,6 @@ function apply(current: Snapshot, operation: Mutation, retention: number): Docum
     : addDraft(current, entry);
 }
 
-/** Plan a replacement from the latest locked bytes without performing filesystem I/O. */
 export function updateCollection({
   collection,
   cwd,

@@ -38,7 +38,6 @@ const fixed = [
   ["switchBack", "shift+tab"]
 ] as const;
 
-/** Dispatch and hints resolve the same ordered bindings, including live keybinding changes. */
 export class BrowserControls {
   private readonly controls: KeyControls<BoundAction>;
 
@@ -64,7 +63,6 @@ export class BrowserControls {
     return this.controls.label(action);
   }
 
-  /** Removal needs a second press, so its hint shows `×2`. */
   hint(action: BoundAction, label: string): string {
     if (action !== "delete") return this.controls.hint(action, label);
     const key = this.label(action);

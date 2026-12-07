@@ -9,7 +9,6 @@ export type BrowserSnapshot<Item> = {
 
 export type BrowserSelectionAction<Item> = {
   label: string;
-  /** Return true to close. Apply editor changes only after the host presentation closes. */
   run(item: Item): boolean | Promise<boolean>;
 };
 
@@ -19,7 +18,6 @@ type BrowserRemoval<Item> = {
   pending: string;
   durationMs: number;
   enabled(item: Item): boolean;
-  /** The signal cancels snapshot preparation, never effects already started. */
   run(item: Item, signal: AbortSignal): Promise<BrowserSnapshot<Item> | undefined>;
 };
 
@@ -34,10 +32,8 @@ export type BrowserSection<Item> = {
   remove?: BrowserRemoval<Item>;
 };
 
-/** Inspection opens the preview, so it needs one. */
 type BrowserPreview<Item> =
   | {
-      /** A separate scrollable view, opened with Ctrl+P. */
       preview(item: Item): { text: string; metadata?: string };
       inspection?: { index: number; title: string; missingMessage: string };
     }
@@ -52,6 +48,5 @@ export type BrowserOptions<Item> = BrowserPreview<Item> & {
     items: readonly Item[],
     theme: Pick<Theme, "fg" | "bold">
   ): ReturnType<WindowedListOptions<Item>["format"]>;
-  /** Short text shown below the results for the selected item. Rows that do not fit are cut. */
   details?(item: Item): string;
 };

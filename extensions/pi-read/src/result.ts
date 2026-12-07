@@ -22,7 +22,6 @@ const optionalCoordinate = z.preprocess(
   selectionInputSchema.shape.startColumn
 );
 
-/** Pi removes optional nulls before execution, but standalone display cards receive raw arguments. */
 export const retainedSelectionSchema = selectionInputSchema
   .extend({
     startColumn: optionalCoordinate,
@@ -31,7 +30,6 @@ export const retainedSelectionSchema = selectionInputSchema
   })
   .pipe(selectionSchema);
 
-/** Pi coerces numeric strings before execution and in its call label, but renderers receive the arguments that the model sent. */
 export const windowArgumentSchema = z.preprocess(
   (value) => (typeof value === "string" && value.trim() !== "" ? Number(value) : value),
   z.number()
@@ -57,23 +55,19 @@ export type ReadWindow = {
 };
 
 export type SelectiveReadDetails = ReadToolDetails & {
-  /** The window and selection are the ones the tool executed with, after Pi's argument coercion. */
   selectiveRead?: { sourceBlocks: number; selection: Selection } & ReadWindow;
 };
 
-/** Raw call arguments; the selection is the one that validated, if any. */
 export type ReadArguments = ReadWindow & { selection?: Selection | undefined };
 
 export type ReadResult = AgentToolResult<SelectiveReadDetails | undefined>;
 
-/** Borrowed blocks and details are validated without replacing or mutating them. */
 export type ReadResultView = {
   readonly content: readonly Readonly<TextContent | ImageContent>[];
   readonly details?: unknown;
 };
 
 export type ReadHighlight = {
-  /** Zero-based source line and UTF-16 offsets, before terminal sanitisation. */
   line: number;
   start: number;
   end: number;
@@ -87,21 +81,16 @@ export type ReadDocument = {
 };
 
 export type ReadTextWindow = {
-  /** Pass the native presentation's source part, with its diagnostic trailer separated. */
   highlight(text: string, selection: Selection): ReadHighlight[];
 };
 
 export type ReadInterpretation = {
-  /** Display rejects invalid contracts; producer rendering can recover the retained source. */
   valid: boolean;
   preview: { kind: "absent" } | { kind: "invalid" } | { kind: "valid"; contentIndex: number };
   sourceContent: ReadResultView["content"];
-  /** The recorded window for a valid preview, otherwise the window the caller passed. */
   window: ReadWindow;
-  /** The recorded selection for a valid preview, otherwise the selection the caller passed. Never inferred from preview text. */
   selection: Selection | undefined;
   document: ReadDocument | undefined;
-  /** Indexed by original content position, without flattening text or images. */
   blocks: readonly (ReadTextWindow | undefined)[];
 };
 
@@ -125,7 +114,6 @@ function selectReadSource(lines: readonly string[], firstLine: number, selection
   };
 }
 
-/** A marker is valid when its validated count leaves exactly one trailing preview in an all-text result. */
 function markedPreview(
   result: ReadResultView,
   count: number | undefined
@@ -144,7 +132,6 @@ function markedPreview(
     : { kind: "invalid" };
 }
 
-/** Pure interpretation shared by preview production and both renderers. See docs/result.md. */
 export function interpretReadResult(
   result: ReadResultView,
   args: ReadArguments = {}
@@ -167,7 +154,6 @@ export function interpretReadResult(
   const sourceLimit = () => {
     if (parsed.data?.truncation) return parsed.data.truncation.outputLines;
     if (!relativeEnd) return requested;
-    // Pi's negative slice end is relative to the file length. Without truncation, that branch always appends a blank line and one continuation-notice line.
     const count = sourceContent.reduce(
       (sum, block) => sum + (block.type === "text" ? block.text.split("\n").length : 0),
       0
@@ -182,11 +168,9 @@ export function interpretReadResult(
     sourceContent,
     window,
     selection,
-    // Recognition and notices need no source splitting. Interpret only the requested view.
     get document(): ReadDocument | undefined {
       if (!allText) return undefined;
       const text = contentText(sourceContent);
-      // Pi emits a text-only image note when decoding fails. Literal prefixes are ambiguous.
       if (text.startsWith("Read image file [image/")) return undefined;
       const all = sourceLines(text);
       const lines = all.slice(0, sourceLimit());
@@ -205,7 +189,6 @@ export function interpretReadResult(
       return sourceContent.map((block): ReadTextWindow | undefined => {
         const blockFirstLine = firstLine + precedingLines;
         const remaining = Math.max(0, returned - precedingLines);
-        // A block join contributes a newline even when its text already ends in one.
         if (block.type === "text") precedingLines += block.text.split("\n").length;
         if (!allText || block.type !== "text" || block.text.startsWith("Read image file [image/"))
           return undefined;

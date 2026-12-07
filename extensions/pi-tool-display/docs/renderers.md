@@ -58,7 +58,7 @@ Validate borrowed arguments and results without modifying them, and never infer 
 
 Use `path` parts, and optionally `range`, only for concrete filesystem targets. Use `value` for literal filters and `pattern` for search patterns. Literal filters receive no filesystem resolution, home expansion, trimming, or case folding, so `src/**` and `./src/**` remain distinct.
 
-Use a `filter` exploration scope for opaque expressions, even when the expression resembles a path. Give the members of a filter group only their patterns. Do not repeat the group's filter or add an `in <path>` phrase to their parts. Standalone and expanded cards keep the literal filter.
+Use a `filter` exploration scope for opaque expressions, even when the expression resembles a path. Standalone and expanded cards keep the literal filter.
 
 ### Invalid and partial input
 
@@ -78,19 +78,13 @@ If a callback that a card uses throws, the whole card becomes generic. A card ne
 
 `exploration` supplies ordered items for CLI grouping. It can run before a result exists, so handle partial arguments. File scopes group by normalised parent directory; directory scopes resolve lexically against the session cwd; filter scopes compare opaque expressions exactly.
 
-Items must resolve to one directory or identical filters; files can group with their parent directory. Missing, invalid, or mismatched scopes leave the call standalone, as does returning `undefined` or `[]`. Never derive scopes from summaries or treat arbitrary filters as directories.
+Items must resolve to one directory or identical filters; files can group with their parent directory. Missing, invalid, or mismatched scopes leave the call standalone, as does returning `undefined` or `[]`.
 
 For non-file groups such as `pi-todo`, return one stable literal `filter` and set [`groupTitle`](../src/contracts.ts). The title replaces the scope heading; member summaries and notices stay visible.
 
 See [exploration groups](presentation.md#groups) for matching, headings, boundaries, and expansion behaviour.
 
 ### Action wording
-
-Use `Listing <target>` while pending and `Listed <target>` after success, in standalone, grouped, and expanded cards. Never add `files in`. Separate a search pattern from its scope with a spaced em dash (U+2014), not `in`:
-
-```ts
-{ kind: "annotation", text: " \u2014 " }
-```
 
 `headingVerbs(args)` returns, for example, `{ action: "Check", pending: "Checking", complete: "Checked" }`. Omitting the callback or returning `undefined` uses family defaults. Failure, cancellation, and unavailable headings append the outcome to `action`, as in `Check failed`. Verbs and `groupTitle` are plain single-line labels. The display removes terminal controls and turns line breaks and tabs into spaces before wrapping.
 
@@ -122,7 +116,7 @@ Patches use the [retention limit](presentation.md#resource-limits). Invalid or o
 
 `textParts` interprets a known text envelope. Use result identity and content index to distinguish generated blocks from similar source headings; do not infer provenance from phrases alone. For expanded read cards, an `output` part can supply ordered, nonoverlapping `selection` ranges using zero-based lines and UTF-16 offsets.
 
-Compute ranges from unsanitised text. The renderer uses [selection-aware code highlighting](../../../libs/src/tui/components/code-highlight/README.md) with `searchMatchBg`. Omit ranges for partial or failed results, including cancellations.
+Compute ranges from unsanitised text. The renderer uses [selection-aware code highlighting](../../../libs/src/tui/components/code-highlight/index.ts) with `searchMatchBg`. Omit ranges for partial or failed results, including cancellations.
 
 Suppress a known cancellation message only when `isCancelled` is true. Retain useful diagnostics and restore the full diagnostic on expansion.
 

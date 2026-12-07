@@ -1,13 +1,13 @@
-import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import type {
   CallReference,
   DisplayCall,
-  DisplayMode,
   NestedFact,
   Outcome,
   SummaryNotice,
-  ToolDisplayAdapter
+  ToolDisplayAdapter,
+  ToolResult
 } from "../contracts.ts";
 import type { DisplayFailureHandler } from "../interpretation.ts";
 import type { ObservationSink } from "../observation/native.ts";
@@ -24,13 +24,12 @@ export type TranscriptMessage =
       kind: "result";
       id: string;
       name: string;
-      result: AgentToolResult<unknown>;
+      result: ToolResult;
       outcome: Outcome;
       durationMs?: number;
     }
   | {
       kind: "assistant";
-      /** One assistant message across its stream updates, finalisation, and replay, distinct from other messages with the same timestamp. It also owns the message's boundary. */
       source: object;
       timestamp: number;
       boundary?: boolean;
@@ -38,7 +37,6 @@ export type TranscriptMessage =
       interruption?: { outcome: "cancelled" | "failure"; text: string };
     };
 
-/** One tool registry snapshot; registration can change between snapshots. */
 export type ToolSnapshot = {
   adapter: (name: string) => ToolDisplayAdapter | undefined;
   args: ValidatedArgs;
@@ -52,8 +50,6 @@ type DisplaySessionOptions = {
   history: HistorySource;
   tools(): ToolSnapshot;
   expanded(): boolean;
-  /** Initial transcript mode; the host owns later transitions. */
-  mode?: DisplayMode;
   append?: ExtensionAPI["appendEntry"] | undefined;
   warn: SavedCallsOptions["warn"];
   savedPaths?: SavedCallsOptions["savedPaths"];
@@ -75,14 +71,12 @@ function retainedAdapter(
     : undefined;
 }
 
-/** Session orchestration without a Pi runtime or terminal. All call writes go through the coordinator. */
 export class DisplaySession {
   readonly coordinator: TranscriptCoordinator;
   private history: DisplayHistory;
   private saved: SavedCalls;
   private output: SavedOutputs;
   private messages = new Set<string>();
-  /** The call that preceded each assistant message, where its boundary goes. */
   private assistants = new Map<object, DisplayCall | undefined>();
   private noticeAnchor: DisplayCall | undefined;
   private disposed = false;
@@ -90,7 +84,6 @@ export class DisplaySession {
   constructor(private options: DisplaySessionOptions) {
     this.coordinator = new TranscriptCoordinator(options.runtime, {
       cwd: options.cwd,
-      ...(options.mode ? { mode: options.mode } : {}),
       onSavedOutputChange: (call) => this.output.refresh(call),
       ...(options.onFailure ? { onFailure: options.onFailure } : {})
     });
@@ -105,7 +98,6 @@ export class DisplaySession {
     this.output = new SavedOutputs(this.coordinator);
   }
   refreshAdapters(): void {
-    // Registration can finish after reconstruction. Upgrade contracts and validate arguments against the new schemas without replaying calls. Native provenance exists from session construction, so a late adapter is never native and has no observed facts or saved output to restore; cancellation was replayed with the generic card.
     const tools = this.options.tools();
     this.coordinator.batch(() => {
       for (const call of this.coordinator.calls.values()) {
@@ -117,11 +109,9 @@ export class DisplaySession {
       }
     });
   }
-  /** Uses the reconstruction snapshot while one is open. */
   selectAdapter(name: string): ToolDisplayAdapter | undefined {
     return (this.snapshot ?? this.options.tools()).adapter(name);
   }
-  /** Rebuild history in one batch that shares one tool registry snapshot. */
   reconstruct<T>(update: () => T): T {
     const outer = !this.snapshot;
     this.snapshot ??= this.options.tools();
@@ -143,9 +133,6 @@ export class DisplaySession {
       preview: (output) => this.coordinator.preview(call, output)
     };
   }
-  /**
-   * Observation of a native `edit` or `write` call that a live call nested at any depth. Pi's nested IDs are `<caller ID>/<n>`; transcript IDs can contain `/` themselves, so prefixes are tried from the longest, the most specific caller.
-   */
   beginNestedObservation(id: string): ((fact: NestedFact) => void) | undefined {
     for (let end = id.lastIndexOf("/"); end > 0; end = id.lastIndexOf("/", end - 1)) {
       const call = this.coordinator.byId(id.slice(0, end));
@@ -161,7 +148,6 @@ export class DisplaySession {
 
     return undefined;
   }
-  /** Combine Pi's nested-call record, observed or saved facts, and native provenance. */
   private refreshNested(call: DisplayCall): void {
     if (!NESTED_CHANGE_ADAPTERS.has(call.adapter.id)) return;
     const tools = this.snapshot ?? this.options.tools();
@@ -174,31 +160,22 @@ export class DisplaySession {
       )
     );
   }
-  /** Pi started the call; native observation may already have reported it executing. */
   queued(id: string): void {
     const call = this.coordinator.byId(id);
     if (!call) return;
     if (call.lifecycle !== "executing") this.coordinator.update(call, "queued");
   }
-  /**
-   * Pi's execution event. Extensions can still replace the result before Pi saves it, so the call's facts are saved with Pi's final result message.
-   */
-  result(id: string, result: AgentToolResult<unknown>, status: ResultStatus): void {
+  result(id: string, result: ToolResult, status: ResultStatus): void {
     const call = this.publish(id, result, status);
     if (call && !status.partial) this.saved.end(call, status.outcome);
   }
-  private publish(
-    id: string,
-    result: AgentToolResult<unknown>,
-    status: ResultStatus
-  ): DisplayCall | undefined {
+  private publish(id: string, result: ToolResult, status: ResultStatus): DisplayCall | undefined {
     const { outcome, partial = false } = status;
     const call = this.coordinator.byId(id);
     if (!call) return;
     this.coordinator.batch(() => {
       if (!partial && outcome === "cancelled" && call.origin === "live" && !call.cancellation)
         this.coordinator.fact(call, { kind: "cancellation" });
-      // Keep the path first, so completion loads only the final saved output.
       this.output.retain(call, result);
       this.coordinator.result(call, result, status);
 
@@ -246,7 +223,6 @@ export class DisplaySession {
         outcome: input.outcome,
         durationMs: input.durationMs
       });
-      // Pi saves this message after its listeners, so facts written now precede it.
       if (origin === "live" && complete) this.saved.finish(call, input.result, input.outcome);
 
       return;
@@ -268,7 +244,6 @@ export class DisplaySession {
         if (!selected) {
           if (!this.messages.has(position)) coordinator.boundary();
           this.messages.add(position);
-          // Later notices belong to this tool, which keeps its own renderer.
           this.noticeAnchor = undefined;
           continue;
         }
@@ -302,7 +277,6 @@ export class DisplaySession {
     });
   }
 
-  /** Disposal clears the coordinator, so retained observation callbacks find no call. */
   dispose(): void {
     this.disposed = true;
     this.coordinator.dispose();

@@ -38,15 +38,12 @@ export default function toolDisplay(pi: ExtensionAPI): void {
   let live: typeof notify;
   joinLifecycle(pi, { id: "pi-tool-display" }).onSessionShutdown(
     () => {
-      // Stops observation before any participant awaits. Warnings wait for cleanup, which knows whether the terminal has stopped.
       live = notify;
       notify = undefined;
       dispose?.();
       collection.dispose();
     },
-    // The session context stays valid until the handler ends, so flush warnings still show.
     (event, context) => {
-      // A TUI quit stops the terminal before this handler, so warnings print once Pi exits.
       const flush =
         event.reason === "quit" && context.mode === "tui"
           ? (message: string) => process.once("exit", () => stderr(message))
@@ -55,7 +52,6 @@ export default function toolDisplay(pi: ExtensionAPI): void {
     }
   );
   pi.on("session_start", (_event, context) => {
-    // Print and JSON sessions have no notifications; stderr keeps their stdout output intact.
     notify = context.hasUI ? (message) => context.ui.notify(message, "warning") : stderr;
     collection.start(context.sessionManager);
     if (context.mode !== "tui") dispose?.();

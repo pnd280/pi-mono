@@ -6,7 +6,6 @@ type Waiter = {
   dispose: () => void;
 };
 
-/** Reservations count before spawn, and stay held until the process exits. */
 export class Capacity {
   private used = 0;
   private queue: Waiter[] = [];
@@ -52,7 +51,6 @@ export class Capacity {
     }
   }
 
-  /** Nested launches never join a queue behind their own ancestors. */
   tryAcquire(): Slot | undefined {
     return this.used < this.maxConcurrent ? this.reserve() : undefined;
   }

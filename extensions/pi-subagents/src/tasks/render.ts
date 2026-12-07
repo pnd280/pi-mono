@@ -10,10 +10,8 @@ import { z } from "zod";
 import { detailsSchema, launchArgItems, type ToolDetails } from "../details.ts";
 import { usageText } from "../text.ts";
 
-/** The task or job that a click on a card opens. */
 export type CardState = { id?: string | undefined; bindingId?: string | undefined };
 
-// Untyped arguments: Pi also draws replayed calls before the tool registers.
 type Definition = ToolDefinition<ToolDefinition["parameters"], ToolDetails, CardState>;
 
 type Renderers = Required<Pick<Definition, "renderCall" | "renderResult">>;
@@ -25,12 +23,10 @@ export type Result = {
   details?: unknown;
 };
 
-/** The latest values Pi passed to either slot of one row. */
 type View = {
   args: unknown;
   result: Result | undefined;
   theme: Theme;
-  /** Pi's configured keys; an imported `keyHint` can resolve another copy of Pi. */
   keyHint: KeybindingHints["keyHint"];
   expanded: boolean;
   partial: boolean;
@@ -41,28 +37,23 @@ type View = {
 
 type Color = "dim" | "muted" | "warning" | "success" | "error" | "accent";
 
-/** The facts of one card, before layout. */
 type Facts = {
   description: string;
   status: string;
   color: Color;
   activity: string;
   identity: string;
-  /** Extra Pi arguments; only expanded cards show them. */
   launchArgs: readonly string[];
   usage: string;
-  /** A failure reason; a cancelled task uses `warning`. */
   error: { text: string; color: "error" | "warning" } | undefined;
   taskId: string | undefined;
   options: Array<[string, string]>;
   prompt: string;
   failed: boolean;
   cancelled: boolean;
-  /** Collapsed cards preview a completed reply or a rejection. */
   preview: boolean;
 };
 
-// Streamed and replayed arguments can be partial; unknown fields are ignored.
 const argsSchema = z.object({
   description: z.string().optional(),
   prompt: z.string().optional(),
@@ -74,35 +65,32 @@ const argsSchema = z.object({
   delivery: z.string().optional()
 });
 
-/** The label column; the widest label is `background`. */
 const LABEL_WIDTH = 11;
 const PREVIEW_LINES = 3;
 const PROMPT_LINES = 10;
-/** Collapsed cards show this many characters of an ID. */
 const SHORT_ID = 8;
 
-/** A recorded duration, or a running timer in whole seconds while `endedAt` is null. */
 export function elapsed(startedAt: number, endedAt: number | null): string {
   return endedAt === null
     ? formatRunningDuration(Date.now() - startedAt)
     : formatDuration(endedAt - startedAt);
 }
 
-/** An ID as a collapsed card shows it; the cut must save more than the ellipsis. */
 export function shortId(id: string, expanded: boolean): string {
   return expanded || id.length <= SHORT_ID + 1 ? id : `${id.slice(0, SHORT_ID)}…`;
 }
 
-/**
- * A dim label in a column of `labelWidth`, beside its wrapped value. Labels stack above their values when the column would leave no room for a wide character.
- */
+function labelColumn(width: number, labelWidth: number): number {
+  return width >= labelWidth + 2 ? labelWidth : 0;
+}
+
 export function field(
   theme: Theme,
   label: string,
   value: string,
   { width, labelWidth }: { width: number; labelWidth: number }
 ): string[] {
-  const column = width >= labelWidth + 2 ? labelWidth : 0;
+  const column = labelColumn(width, labelWidth);
   const rows = value ? wrapRows(value, width - column) : [""];
   const pad = " ".repeat(column);
 
@@ -111,7 +99,6 @@ export function field(
     : [...wrapRows(theme.fg("dim", label), width), ...rows];
 }
 
-/** A card that opens its task or job on a left click. */
 export function clickable(
   card: Component,
   state: CardState,
@@ -125,11 +112,9 @@ export function clickable(
   });
 }
 
-/** A status phrase, with its time when the card has one. */
 const phrase = (text: string, preposition: string, time: string) =>
   time ? `${text} ${preposition} ${time}` : text;
 
-/** The first line of the last non-empty text block. */
 function lastLine(result: Result | undefined): string {
   return (
     result?.content
@@ -139,7 +124,6 @@ function lastLine(result: Result | undefined): string {
   );
 }
 
-/** Returned calls describe their fixed acknowledgement, not the child's later state. */
 function taskStatus(details: ToolDetails, time: string): Pick<Facts, "status" | "color"> {
   if (details.returned === "background")
     return {
@@ -182,7 +166,6 @@ function options(background?: boolean, delivery?: string): Array<[string, string
 
 type Args = z.infer<typeof argsSchema>;
 
-/** Before details arrive, show only explicitly requested values. */
 function pendingFacts(abort: boolean, view: View, args: Args, failed: boolean): Facts {
   let status = view.complete
     ? `${TUI_GLYPHS.queued} ${view.started ? "starting" : "waiting to run"}`
@@ -218,7 +201,6 @@ function detailFacts(details: ToolDetails, failed: boolean) {
   };
 }
 
-/** The abort call succeeded; its card reports the task it stopped. */
 function abortFacts(details: ToolDetails, failed: boolean, time: string): Facts {
   return {
     ...detailFacts(details, failed),
@@ -236,7 +218,6 @@ function abortFacts(details: ToolDetails, failed: boolean, time: string): Facts 
 function facts(kind: Kind, view: View, details: ToolDetails | undefined, time: string): Facts {
   const args = argsSchema.safeParse(view.args).data ?? {};
   const abort = kind === "subagent_abort";
-  // A successful abort reports the cancelled task; a rejected call has no details.
   const failed =
     !view.partial &&
     (view.error || (!abort && (details?.state === "failed" || details?.state === "cancelled")));
@@ -255,7 +236,6 @@ function taskFacts(
   time: string
 ): Facts {
   const cancelled = details.state === "cancelled";
-  // An error outcome replaces the last reported state, such as an interrupted running call.
   const reason = details.error || (failed ? lastLine(view.result) : "");
 
   return {
@@ -276,7 +256,6 @@ function taskFacts(
   };
 }
 
-/** One Pi row: both slots read the same view and prepared rows. */
 class CardRow {
   private view: View | undefined;
   private cache: { key: string; call: string[]; result: string[] } | undefined;
@@ -296,7 +275,6 @@ class CardRow {
     const view = this.view;
     if (!view) return [];
     const details = detailsSchema.safeParse(view.result?.details).data;
-    // Only a running card's clock changes between renders, once a second.
     const time =
       details && !details.returned && (details.ended_at !== null || view.partial)
         ? elapsed(details.started_at, details.ended_at)
@@ -315,11 +293,9 @@ class CardRow {
     return this.cache[slot];
   }
 
-  /** The title, then one labelled row per fact. */
   private headingRows(view: View, card: Facts, width: number): string[] {
     const { theme } = view;
-    // Prompt continuation rows follow the value column, which `field` drops when labels stack.
-    const labelWidth = width >= LABEL_WIDTH + 2 ? LABEL_WIDTH : 0;
+    const labelWidth = labelColumn(width, LABEL_WIDTH);
     const valueWidth = width - labelWidth;
     const pad = " ".repeat(labelWidth);
     const labelled = (label: string, value: string) =>
@@ -327,7 +303,6 @@ class CardRow {
 
     const title = `${theme.fg("toolTitle", theme.bold(this.kind))} ${theme.fg("toolTitle", displayLine(card.description) || "…")}`;
     const activity = card.activity ? theme.fg("muted", ` · now ${displayLine(card.activity)}`) : "";
-    // Style values before wrapping so continuation rows keep their colour.
     const rows = [
       ...wrapRows(title, width),
       ...labelled("status", theme.fg(card.color, displayLine(card.status)) + activity)
@@ -382,7 +357,6 @@ class CardRow {
     return rows.map((row) => truncateToWidth(row, width, ""));
   }
 
-  /** The reply or rejection below a blank row; collapsed cards preview it only when `preview` is set. */
   private resultRows(
     view: View,
     card: Facts,
@@ -391,7 +365,6 @@ class CardRow {
   ): string[] {
     const { theme, result, keyHint } = view;
     if (!result || (!view.expanded && !card.preview)) return [];
-    // The envelope repeats the card's facts; text that does not match the details stays intact.
     const text = displayText(
       result.content
         .flatMap((block) =>
@@ -415,7 +388,6 @@ class CardRow {
     if (!text) rows = [theme.fg("dim", "(no output)")];
     else {
       const lines = text.split("\n");
-      // A hint must save space, so it never replaces a single line.
       const shown =
         view.expanded || lines.length <= PREVIEW_LINES + 1 ? lines.length : PREVIEW_LINES;
       rows = lines
@@ -436,7 +408,6 @@ class CardRow {
   }
 }
 
-/** Cards in Pi's default tool box. A click on a card with a task opens it. */
 export function createRenderers(
   open: (id: string, binding?: string) => void,
   kind: Kind = "subagent"
@@ -481,7 +452,6 @@ export function createRenderers(
     },
     renderResult(result, options, theme, context) {
       const details = detailsSchema.safeParse(result.details).data;
-      // Both slots read the latest identity, including when Pi retains the call component.
       context.state.id = details?.task_id;
       context.state.bindingId = details?.binding_id;
 

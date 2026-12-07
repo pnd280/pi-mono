@@ -5,20 +5,12 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { readRunFile } from "../history/sessions.ts";
 import { stopRun, taskHistory, type TaskRecord } from "./records.ts";
 
-/** An observed tree reads child files again this often: another process can add descendants. */
 const REFRESH_MS = 1_000;
 
-/**
- * How soon this process's supervisor needs a live record. A run's start, promotion, and end, and each accepted descendant update, are immediate; other child events are debounced.
- */
 export type Urgency = "immediate" | "debounced";
 
-/** The listed records in depth-first order, and by ID. */
 type Listing = { list: readonly TaskRecord[]; byId: ReadonlyMap<string, TaskRecord> };
 
-/**
- * The tasks that the child files of `roots` name, at any depth. Each run's ancestry names its child's tasks; the run reader stops an active run's ancestry at its marker. An unreadable file adds no descendants.
- */
 async function fileDescendants(roots: readonly TaskRecord[]): Promise<TaskRecord[]> {
   const seen = new Set(roots.map((task) => task.task_id));
   const found: TaskRecord[] = [];
@@ -44,17 +36,10 @@ async function fileDescendants(roots: readonly TaskRecord[]): Promise<TaskRecord
   return found;
 }
 
-/**
- * The task tree of one supervisor binding, as ADR 0003 defines it. The selected ancestry names the direct tasks, child files name their descendants, and live records from this binding's runs and from descendant updates replace what the files show. It lists the tree depth first, each task's children in the order the tree learned them.
- */
 export class TaskTree {
-  /** Records by task ID in the order the tree learned them. */
   private records: Map<string, TaskRecord>;
-  /** Descendants from the latest applied file read; a live record replaces one. */
   private read = new Set<string>();
-  /** Sequence numbers of the latest started and applied file reads. */
   private reads = { started: 0, applied: 0 };
-  /** Rebuilt after a change. */
   private order: Listing | undefined;
   private observers = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -62,25 +47,20 @@ export class TaskTree {
 
   constructor(
     entries: readonly SessionEntry[],
-    /** The parent of the direct tasks: this supervisor's own task ID in a child. */
     private readonly parent: string | null,
-    /** Receives each change once, when the tree already shows it. Only a live record is published, because each supervisor reads child files itself. */
     private readonly onChange: (publish?: { record: TaskRecord; urgency: Urgency }) => void
   ) {
     this.records = taskHistory(entries, parent);
   }
 
-  /** The tasks of this subtree, depth first. A task whose parent is not listed is not listed. */
   list(): readonly TaskRecord[] {
     return this.listed().list;
   }
 
-  /** The tasks this supervisor launched; descendants report to their own supervisors. */
   direct(): TaskRecord[] {
     return this.list().filter((record) => record.parent_task_id === this.parent);
   }
 
-  /** The active tasks of this subtree, or only the descendants of `taskId`. */
   active(taskId?: string): TaskRecord[] {
     return this.list().filter(
       (record) =>
@@ -90,12 +70,10 @@ export class TaskTree {
     );
   }
 
-  /** A listed task. */
   find(taskId: string): TaskRecord | undefined {
     return this.listed().byId.get(taskId);
   }
 
-  /** A listed task; a task outside this subtree throws. */
   owned(taskId: string): TaskRecord {
     const record = this.find(taskId);
     if (!record) throw new Error("Task does not belong to this session");
@@ -103,7 +81,6 @@ export class TaskTree {
     return record;
   }
 
-  /** Whether `taskId` is `parent` or one of its descendants. */
   belongsTo(parent: string, taskId: string): boolean {
     const seen = new Set<string>();
     let current: string | null = taskId;
@@ -117,18 +94,13 @@ export class TaskTree {
     return false;
   }
 
-  /** Store a live record of one of this binding's runs. It replaces a record from a file. */
   update(record: TaskRecord, urgency: Urgency): void {
     this.read.delete(record.task_id);
-    // An unchanged record keeps the listed order.
     if (this.records.get(record.task_id) !== record) this.order = undefined;
     this.records.set(record.task_id, record);
     this.onChange({ record, urgency });
   }
 
-  /**
-   * Store the final record of one of this binding's runs and publish it at once. A task whose run ended has no active descendants, so the tree first stops each that is still active.
-   */
   end(record: TaskRecord): void {
     for (const descendant of this.active(record.task_id))
       this.update(stopRun(descendant), "immediate");
@@ -136,9 +108,6 @@ export class TaskTree {
     this.update(record, "immediate");
   }
 
-  /**
-   * Store a descendant update that the child of the direct task `child` sent, and publish it at once. The tree accepts it only when its parent is `child` or one of its descendants, it names neither this supervisor nor `child` or an ancestor of `child`, and a known task keeps its parent.
-   */
   accept(child: string, record: TaskRecord): boolean {
     const previous = this.records.get(record.task_id);
     if (
@@ -154,9 +123,6 @@ export class TaskTree {
     return true;
   }
 
-  /**
-   * Read the descendants again from child files: a process outside this binding can add them. It resolves when the tree shows this read or one that started later, because a later read wins.
-   */
   async refresh(): Promise<void> {
     const sequence = ++this.reads.started;
     const descendants = await fileDescendants(
@@ -190,9 +156,6 @@ export class TaskTree {
     for (let i = 0; i < updated; i++) this.onChange();
   }
 
-  /**
-   * Keep the tree fresh while it is observed: read now, then every second until the returned stop ends the last observation.
-   */
   observe(): () => void {
     if (this.closed) return () => {};
 
@@ -210,14 +173,12 @@ export class TaskTree {
     };
   }
 
-  /** The binding ended: file reads stop. Live records still apply, so the last state stays listed. */
   close(): void {
     this.closed = true;
     clearInterval(this.timer);
     this.timer = undefined;
   }
 
-  /** Each listed task once, below its parent; a record in a parent cycle is not listed. */
   private listed(): Listing {
     if (this.order) return this.order;
     const children = new Map<string | null, TaskRecord[]>();

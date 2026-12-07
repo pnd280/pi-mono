@@ -20,13 +20,15 @@ By default, the supervisor does not wait for jobs, and a run settles while its j
 
 The result contains a `<job>` envelope with the job ID, the outcome, and the exit code when the shell exited. Then it contains the last 2,000 lines or 50 KiB of output. After a failure, Pi's status line follows, such as `Command exited with code 2` or `Command timed out after 60 seconds`. An `Error:` line follows when the job's error adds to that text, such as a signal name or a log write failure. The log file path comes last.
 
-| Exit              | Outcome     | Example error                            |
-| ----------------- | ----------- | ---------------------------------------- |
-| Exit code 0       | `completed` | none                                     |
-| Another exit code | `failed`    | `exit code 2`, `exit code 143 (SIGTERM)` |
-| Timeout           | `failed`    | `timed out after 60 s`                   |
+| Exit                  | Outcome     | Example error           |
+| --------------------- | ----------- | ----------------------- |
+| Exit code 0           | `completed` | none                    |
+| Another exit code     | `failed`    | none                    |
+| Shell ended by signal | `failed`    | `terminated by SIGTERM` |
+| Timeout               | `failed`    | `timed out after 60 s`  |
+| Abort                 | `cancelled` | `Cancelled`             |
 
-A shell reports a signal as 128 plus the signal number. Thus the error names the signal, but the command can also exit with that code itself. A log write failure or process cleanup failure makes the outcome `failed`, including when the shell exited with code 0.
+The signal row applies only when the shell process itself ends by a signal; its exit code is then 128 plus the signal number. A shell that exits with such a code, for example because a command it ran was killed, has no signal error. A log write failure or process cleanup failure makes the outcome `failed`, including when the shell exited with code 0. A log write failure replaces the timeout or abort error, while Pi's status line still names the timeout or abort. A cleanup failure follows the other error, as in `timed out after 60 s; Job cleanup failed: …`.
 
 ### Held jobs
 
@@ -76,13 +78,12 @@ After a successful compaction, the hidden reminder of direct task IDs also lists
 
 ## Log files
 
-Each job writes its output to `pi-job-<job_id>.log` in the OS temporary directory. The file holds at most 16 MiB, including its omission marker. When another write would exceed the limit, the file keeps the newest 8 MiB of output and starts with `[Earlier output omitted: N bytes]`. `N` is the total number of output bytes removed. The file then grows again within the limit. There is no line limit on disk.
+Each job writes its output to `pi-job-<job_id>.log` in the OS temporary directory. The file starts with one JSON header line, `{"type":"pi-subagents.job-log","omitted_bytes":N}`, followed by the output. `N` is the total number of output bytes removed, and `0` until the first compaction. The file holds at most 16 MiB, including its header. When another write would exceed the limit, the file keeps the newest 8 MiB of output with an updated header, then grows again within the limit. There is no line limit on disk.
 
-The [job log viewer](interface.md#job-log-viewer) follows the same file. A refresh during compaction can show part of the rewrite; the next refresh reads the current tail.
+The [job log viewer](interface.md#job-log-viewer) and [`show`](commands.md#job-pages) read the header and show the output without it. They report a file without a valid header as unavailable. A read fails if the log's header is invalid or changes during the read. This prevents a partial rewrite or an old omission count from appearing with new output. After a compaction, a read shows the current tail once the header is valid and stays unchanged through the read. If a compaction fails after it invalidates the header, the log stays unavailable.
 
 - On Linux and macOS, only the owner can read and write the file. Windows ignores the file mode, so the file gets the access rules of the temporary directory.
 - Files are not automatically deleted. Many retained job logs can still fill the temporary file system; remove files that you no longer need.
-- A job creates no second `pi-bash-*.log` file.
 - If the file cannot be created, the `job` call fails and no command starts. A later write or compaction error stops the job and makes it `failed`.
 - The job keeps at most 16 MiB of pending log writes in memory. If the next output chunk would exceed that limit, the job stops with a `failed` result and the error `Log file write failed: Pending log output exceeded 16 MiB`. It discards the pending queue and saves no later output.
 

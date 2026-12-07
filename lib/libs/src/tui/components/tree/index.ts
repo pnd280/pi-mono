@@ -2,20 +2,17 @@ import { truncateToWidth } from "@earendil-works/pi-tui";
 
 import { TUI_GLYPHS } from "../../glyphs/index.ts";
 
-/** An item with measured content. Keep related notices in its rows. */
 export type TreeItem = {
   readonly rows: readonly string[];
 };
 
 type TreeStyleOptions = {
   width: number;
-  /** Leading columns before the two-column connector. Defaults to zero. */
   indent?: number;
   style?: (text: string) => string;
 };
 
 type TreeOptions = TreeStyleOptions & {
-  /** Join fragments rendered by separate components without moving their content. */
   followingSibling?: boolean;
 };
 
@@ -27,7 +24,6 @@ function continuationPrefix(hasFollowingSibling: boolean): string {
   return hasFollowingSibling ? `${TUI_GLYPHS.tree.guide} ` : "  ";
 }
 
-/** Assign connectors only after visible siblings are known. Empty items have no connector. */
 export function renderTree(items: readonly TreeItem[], options: TreeOptions): string[] {
   const { width, indent = 0, style = (text) => text, followingSibling = false } = options;
   if (width < 1) return [];
@@ -46,7 +42,6 @@ export function renderTree(items: readonly TreeItem[], options: TreeOptions): st
   });
 }
 
-/** Continue the parent heading without creating a child branch. */
 export function renderTreeContinuation(
   rows: readonly string[],
   options: TreeContinuationOptions

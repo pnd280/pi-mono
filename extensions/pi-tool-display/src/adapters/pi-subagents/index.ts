@@ -30,7 +30,6 @@ const argsSchema = z.object({
   background: z.boolean().optional(),
   delivery: deliverySchema.optional()
 });
-// Rendering also receives streamed arguments and completion messages without a prompt.
 const partialArgsSchema = argsSchema.partial().extend({ prompt: z.string().optional() });
 const parametersSchema = z.object({
   type: z.literal("object"),
@@ -58,7 +57,6 @@ const abortCategory: SummaryCategory = {
   count: { one: "aborted {n} subagent", other: "aborted {n} subagents" }
 };
 
-/** Only expanded fields name a returned call's task; failures put usage before the reason. */
 function secondary(details: ToolDetails): string {
   if (details.returned) return details.task_id === undefined ? "Waiting for capacity" : "";
   if (details.state === "queued") return "Waiting for capacity";
@@ -120,7 +118,6 @@ function openAction(_args: unknown, result?: BorrowedToolResult) {
     : undefined;
 }
 
-/** Strips the task envelope when it matches the validated details. */
 const envelopeText: NonNullable<ToolDisplayAdapter["textParts"]> = (text, _args, context) => {
   const details = detailsSchema.safeParse(context.result.details).data;
   const body = details && parseTaskEnvelope(text, { id: details.task_id, state: details.state });
@@ -143,7 +140,6 @@ export const subagentDisplayAdapter: ToolDisplayAdapter = {
 
     return state === "cancelled" ? "cancelled" : undefined;
   },
-  // The envelope's tags and summary repeat the card's facts, so show only the child's reply. Text that does not match the validated details stays intact.
   textParts: envelopeText,
   summaryCategories: [category],
   summaryItems: (_args, { result }) => {
@@ -158,7 +154,6 @@ export const subagentDisplayAdapter: ToolDisplayAdapter = {
     if (!args || (result && !details)) return;
     const prompt = args.prompt ? { prompt: args.prompt } : {};
 
-    // Before details arrive, show only explicitly requested values.
     if (!details)
       return {
         label: "Subagent",
@@ -180,7 +175,6 @@ export const subagentDisplayAdapter: ToolDisplayAdapter = {
       identity: `${details.model}:${details.thinking}`,
       status: status(details),
       secondary: secondary(details),
-      // Returned calls describe their fixed acknowledgement, not the child's later state.
       ...(details.returned ? {} : times(details)),
       fields: fields({
         taskId: details.task_id,
@@ -194,7 +188,6 @@ export const subagentDisplayAdapter: ToolDisplayAdapter = {
   }
 };
 
-/** The abort call succeeds; its card reports the task it stopped. */
 const subagentAbortDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-subagents:subagent_abort",
   family: "invocation",
@@ -237,7 +230,6 @@ const subagentAbortDisplayAdapter: ToolDisplayAdapter = {
   }
 };
 
-/** Pure: a background result message as subagent card input; undefined unless its details match. */
 export function subagentResultCard(
   message: Pick<Parameters<MessageRenderer>[0], "content" | "details">
 ): { args: { description: string }; result: BorrowedToolResult } | undefined {

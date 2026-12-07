@@ -1,22 +1,14 @@
-import { z } from "zod";
-
-const durationSchema = z.number().nonnegative().max(2_147_483_647);
-
 type TimedConfirmationOptions = {
   durationMs: number;
   expired(): void;
 };
 
-/** Requires the identical target twice before the deadline. Callers cancel on context changes. */
 export class TimedConfirmation<Target> {
   private state: { target: Target; deadline: number } | undefined;
   private expiry: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
 
-  constructor(private readonly options: TimedConfirmationOptions) {
-    if (!durationSchema.safeParse(options.durationMs).success)
-      throw new RangeError("Confirmation duration must be a supported nonnegative timer duration.");
-  }
+  constructor(private readonly options: TimedConfirmationOptions) {}
 
   get armed(): Readonly<{ target: Target; deadline: number }> | undefined {
     return this.state;

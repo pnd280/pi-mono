@@ -5,15 +5,11 @@ import { renameWithRetry } from "@pi-mono/libs/file-rename";
 
 import { mapSectionBody, sectionBody } from "./rules.ts";
 
-/** The bash and PowerShell tools' guideline, as Pi renders it in the `rules` section. */
 const PI_ENV_BULLET =
   "- You can inspect PI_* environment variables for current model and session details.";
 
 type Sections = Record<string, string | null>;
 
-/**
- * The effective `docs` body after replaying the transcript's system messages, which the docs file holds. Later messages replace a section by name, and `null` removes it.
- */
 export function latestDocsBody(sectionsList: readonly Sections[]): string | undefined {
   let body: string | undefined;
 
@@ -27,9 +23,6 @@ export function latestDocsBody(sectionsList: readonly Sections[]): string | unde
   return body;
 }
 
-/**
- * Replaces each `docs` section body with a pointer to `docsFile`, and removes the PI_* bullet from `rules` while a `docs` section is in effect. Pi adds and removes `docs` together with `rules`, but a `rules` patch alone adds or drops the bullet when the shell tools change, so that patch also gets a matching `docs` patch.
- */
 export function collapseDocs(sectionsList: readonly Sections[], docsFile: string): void {
   let docsActive = false;
   let piEnv = false;
@@ -62,9 +55,6 @@ function docsPointer(docsFile: string, piEnv: boolean): string {
   return piEnv ? `${pointer} PI_* env vars hold current model and session details.` : pointer;
 }
 
-/**
- * Writes `content` to `path` unless the file already holds it. The write goes through a new private temporary file and a rename, so concurrent readers never see a partial file.
- */
 export async function syncDocsFile(path: string, content: string): Promise<void> {
   if ((await readFile(path, "utf8").catch(() => undefined)) === content) return;
 

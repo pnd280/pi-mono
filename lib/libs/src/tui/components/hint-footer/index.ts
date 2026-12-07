@@ -10,10 +10,9 @@ type HintFooterOptions = {
   message?: { text: string; style(this: void, text: string): string; overflowText: string };
 };
 
-/** Pack display-safe hints, or replace their row budget with feedback. Never deliver notifications. */
 export function renderHintFooter(options: HintFooterOptions): string[] {
   const { hints, padding, separator, style, message } = options;
-  const width = Math.max(0, Math.floor(options.width));
+  const width = Math.max(0, options.width);
   const available = Math.max(0, width - visibleWidth(padding));
   const lines: string[] = [];
   let line = "";
@@ -27,7 +26,7 @@ export function renderHintFooter(options: HintFooterOptions): string[] {
   }
 
   if (line) lines.push(line);
-  const count = width > 0 ? Math.max(0, Math.min(lines.length, Math.floor(options.maxRows))) : 0;
+  const count = width > 0 ? Math.max(0, Math.min(lines.length, options.maxRows)) : 0;
   const crop = (text: string) => truncateToWidth(text, width);
   if (!message) return lines.slice(0, count).map((text) => crop(style(padding + text)));
   const feedback = available > 0 ? wrapTextWithAnsi(message.text, available) : [];

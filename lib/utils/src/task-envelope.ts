@@ -1,30 +1,21 @@
-/**
- * The model-facing text of subagent task results and background job results, written by pi-subagents and read by its display adapter.
- */
-
 type TaskState = "queued" | "running" | "completed" | "failed" | "cancelled";
 
 type TaskEnvelope = {
   id?: string | undefined;
   state: TaskState;
-  /** Escaped inside the summary element; omitted when empty. */
   summary?: string | undefined;
-  /** Written unescaped, so it may contain any text, including closing tags. */
   body: string;
 };
 
 type JobOutcome = "completed" | "failed" | "cancelled";
 
-/** An active job has no outcome; `exit_code` is omitted when it is unknown. */
 type JobAttributes = { id: string } & (
   | { state: "active"; outcome?: undefined; exit_code?: undefined }
   | { state: "inactive"; outcome: JobOutcome; exit_code?: number | null | undefined }
 );
 
 type JobEnvelope = JobAttributes & {
-  /** Escaped inside the summary element; omitted when empty. */
   summary?: string | undefined;
-  /** Written unescaped, so it may contain any text, including closing tags. */
   body: string;
 };
 
@@ -38,7 +29,6 @@ export function escapeAttribute(text: string): string {
     .replaceAll(">", "&gt;");
 }
 
-/** Failed and cancelled work uses the `_error` body element. */
 function frame(
   name: "task" | "job",
   attributes: readonly (readonly [string, string | number | null | undefined])[],
@@ -86,7 +76,6 @@ function format({ head, open, close }: Frame, summary: string | undefined, body:
   return `${head}${summary ? `<summary>${escapeAttribute(summary)}</summary>\n` : ""}${open}${body}${close}`;
 }
 
-/** The unchanged body when the framing matches, otherwise `undefined`. */
 function parse(text: string, { head, open, close }: Frame): string | undefined {
   if (!text.startsWith(head)) return undefined;
 
@@ -94,7 +83,6 @@ function parse(text: string, { head, open, close }: Frame): string | undefined {
 
   if (text.startsWith("<summary>", start)) {
     const end = text.indexOf("</summary>\n", start);
-    // An escaped summary has no `<`, so its first closing tag is its own.
     if (end < 0 || text.slice(start, end).includes("<", "<summary>".length)) return undefined;
     start = end + "</summary>\n".length;
   }
@@ -110,9 +98,6 @@ export function formatTaskEnvelope({ id, state, summary, body }: TaskEnvelope): 
   return format(taskFrame(id, state), summary, body);
 }
 
-/**
- * Returns the unchanged body when envelope framing, identity and state match the expected values. Returns `undefined` on a mismatch. Edits within a valid body or escaped summary are accepted.
- */
 export function parseTaskEnvelope(
   text: string,
   expected: Pick<TaskEnvelope, "id" | "state">
@@ -124,7 +109,6 @@ export function formatJobEnvelope({ summary, body, ...attributes }: JobEnvelope)
   return format(jobFrame(attributes), summary, body);
 }
 
-/** Like `parseTaskEnvelope`: the identity, state, outcome, and exit code must all match. */
 export function parseJobEnvelope(text: string, expected: JobAttributes): string | undefined {
   return parse(text, jobFrame(expected));
 }

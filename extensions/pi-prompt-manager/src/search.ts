@@ -13,7 +13,6 @@ export type SearchItem = {
   time: number | undefined;
 };
 
-/** Preserve whole-string Unicode case rules while yielding during whitespace normalization. */
 async function normalizeSearchAsync(text: string, signal?: AbortSignal): Promise<string> {
   signal?.throwIfAborted();
   if (text.length < 128 * 1024) return normalizeSearch(text);
@@ -29,11 +28,9 @@ async function normalizeSearchAsync(text: string, signal?: AbortSignal): Promise
     parts.push(part);
   }
 
-  // Lowercase after joining: Unicode final-sigma rules can cross chunk boundaries.
   return parts.join("").trim().toLowerCase();
 }
 
-/** Keep caller objects and stable input order; discard results when current() becomes false. */
 export async function searchText<T extends { normalized: string }>(
   items: T[],
   query: string,
@@ -67,14 +64,12 @@ export async function searchText<T extends { normalized: string }>(
     if (next.value) matches.push({ item, ...next.value });
   }
 
-  // Stable sort retains input order for phrase/term groups and tied fuzzy scores.
   matches.sort((a, b) => a.category - b.category || a.score - b.score);
 
   return matches.map((match) => match.item);
 }
 
 export function initialHistoryQuery(text: string): string {
-  // Two UTF-16 units per code point at most; do not allocate for a restored huge draft.
   if (text.length >= 200 || /[\r\n\u2028\u2029]/u.test(text) || Array.from(text).length >= 100)
     return "";
 

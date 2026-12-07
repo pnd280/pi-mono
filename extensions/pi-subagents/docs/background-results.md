@@ -26,7 +26,7 @@ In all modes, a supervisor stays busy after a normal reply while its direct back
 - Print and JSON supervisors wait before exiting.
 - The waiting time counts as busy time, for example in `pi-agent-summary`, and commands that need an idle session are blocked until the wait ends.
 
-In TUI mode, the working message shows "Waiting for background results" during the wait. `/working-message` lists it as "Background wait" (saved as `pi-subagents.waiting`). To change its position, run `/working-message` and save; see [working-message ordering](../../../libs/src/working-message/ordering.md#settings-menu).
+In TUI mode, the working message shows "Waiting for background results" during the wait. `/working-message` lists it as "Background wait" (saved as `pi-subagents.waiting`). To change its position, run `/working-message` and save; see [working-message ordering](../../../libs/src/working-message/coordinator.ts).
 
 Edge cases:
 
@@ -37,7 +37,14 @@ Supervisors do not wait for jobs without `hold_run`; see [job results](jobs.md#j
 
 ## Usage accounting
 
-Usage until the tool call returns contributes through the tool result. When a background result is delivered, the later usage is added to supervisor totals as a hidden Pi `usage` entry attributed to the child's last reported model; the result's details show the full run usage. This is [late usage](../GLOSSARY.md#results), described in [ADR 0002](adr/0002-count-late-background-usage.md).
+When a run ends, the supervisor adds the run's measured usage to its session totals once, whether or not the run's result arrives. It writes a hidden Pi `usage` entry of kind `pi-subagents.run`, credited to the child's last reported model, with the task's description as its note. This is [run usage](../GLOSSARY.md#results), described in [ADR 0013](adr/0013-count-run-usage-at-run-end.md).
 
-- Usage after the call returns is not counted if its result is never delivered, such as a cancellation after `subagent_abort` or a result pending at shutdown.
-- If a stopped child cannot report usage, that call reports none.
+- A foreground run's entry precedes its tool result. A background or promoted run's entry precedes its background result.
+- Tool results add no usage to totals. A run's final result details show its measured usage, and a promoted call's returned details show the usage measured up to its return.
+- A task's live usage and a run's final usage include the run usage of the task's descendants and the child's cache warming. The supervisor does not count grandchild usage or cache warming that the child records after the supervisor's final statistics read. The child's file and the [`show` digest](commands.md#task-pages) can still include it.
+
+Edge cases:
+
+- A run adds no usage when the child reports no statistics or no model, or when its tokens and cost did not change.
+- Graceful exit and reload cancel background runs with a final statistics read, so these runs add their measured usage to the outgoing session.
+- A session change (new, resume, fork, or tree navigation) stops runs without a final statistics read, and so does the turn abort at exit for a foreground run. These runs add no usage, unless the run had already read its final statistics.

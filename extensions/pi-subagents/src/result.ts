@@ -3,15 +3,17 @@ import {
   DEFAULT_MAX_BYTES,
   DEFAULT_MAX_LINES,
   truncateHead,
-  type SessionStats
+  type SessionStats,
+  type UsageRecord
 } from "@earendil-works/pi-coding-agent";
 import { sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
 import { formatJobEnvelope, formatTaskEnvelope } from "@pi-mono/utils/task-envelope";
 import { utf8Prefix } from "@pi-mono/utils/utf8";
 
+import type { ModelIdentity } from "./child/run.ts";
+import { RUN_USAGE_KIND } from "./constants.ts";
 import type { JobRecord, ToolDetails } from "./details.ts";
 
-/** Text within the limits; unlike Pi's `truncateHead`, a first line over the byte limit keeps its start. */
 export function boundedText(
   text: string,
   maxLines = DEFAULT_MAX_LINES,
@@ -37,6 +39,19 @@ export function usageDifference(start: SessionStats, end: SessionStats): Usage {
   };
 }
 
+export function runUsage(
+  start: SessionStats | undefined,
+  end: SessionStats | undefined,
+  model: ModelIdentity | undefined,
+  note: string
+): UsageRecord | undefined {
+  if (!start || !end || !model) return undefined;
+  const usage = usageDifference(start, end);
+  if (!usage.totalTokens && !usage.cost.total) return undefined;
+
+  return { kind: RUN_USAGE_KIND, provider: model.provider, model: model.model, usage, note };
+}
+
 export function detailsUsage(usage?: Usage): ToolDetails["usage"] {
   return {
     input: usage?.input ?? 0,
@@ -59,7 +74,6 @@ export function sumUsage(a: ToolDetails["usage"], b: ToolDetails["usage"]): Tool
 
 const ERROR_LINE_MAX = 512;
 
-/** The first non-empty line of a result, as a failed or cancelled run's error, at most `max` long. */
 export function firstLine(text: string, max = ERROR_LINE_MAX): string {
   const line =
     text
@@ -71,17 +85,14 @@ export function firstLine(text: string, max = ERROR_LINE_MAX): string {
   return kept.length < line.length ? `${kept}…` : line;
 }
 
-/** A call or message result. `notice` precedes the body; the error comes from the body alone. */
 export function taskResult({
   details: input,
   body,
-  usage,
   summary,
   notice
 }: {
   details: ToolDetails;
   body: string;
-  usage?: Usage | undefined;
   summary?: string | undefined;
   notice?: string | undefined;
 }) {
@@ -102,12 +113,10 @@ export function taskResult({
       }
     ],
     details,
-    ...(error ? { isError: true } : {}),
-    ...(usage ? { usage } : {})
+    ...(error ? { isError: true } : {})
   };
 }
 
-/** The model-facing `<job>` text of a call result or a result message. */
 export function jobText(record: JobRecord, body: string, summary?: string): string {
   return formatJobEnvelope(
     record.state === "inactive"

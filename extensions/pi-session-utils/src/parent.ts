@@ -24,7 +24,6 @@ const headerSchema = z.object({
 });
 const MAX_HEADER_BYTES = 1024 * 1024;
 
-// Read only the header: opening a parent with SessionManager.open() can migrate its file.
 function readParentHeader(path: string): z.infer<typeof headerSchema> {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
 
@@ -111,9 +110,7 @@ export function resolveParentSession(
     for (const candidate of sessionFiles(directory)) {
       try {
         if (readParentHeader(candidate).id === reference) matches.add(realpathSync(candidate));
-      } catch {
-        // Discovery skips unreadable/non-session files, like Pi's session picker.
-      }
+      } catch {}
     }
   }
 

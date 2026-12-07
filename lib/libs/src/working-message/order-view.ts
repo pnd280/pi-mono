@@ -45,7 +45,6 @@ type OrderAction =
   | "moveDown";
 
 const orderControls: readonly KeyControl<OrderAction>[] = [
-  // Save and close come first, so that a remapped Pi key cannot take them.
   { action: "save", key: "ctrl+s" },
   { action: "close", id: "tui.select.cancel" },
   { action: "close", key: "ctrl+c" },
@@ -57,7 +56,6 @@ const orderControls: readonly KeyControl<OrderAction>[] = [
   { action: "moveDown", key: "shift+down" }
 ];
 
-/** Scoped reorder drafts. No persistence or live application happens before Ctrl+S. */
 export class OrderSettingsView<Scope extends string> implements Component {
   private items = new Map<string, OrderSettingsItem>();
   private readonly drafts: {

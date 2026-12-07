@@ -50,11 +50,9 @@ This example shows every field. Remove the comments before you copy it, because 
 
 ## Docs
 
-| When you…                                                                  | Read                                                                     |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Need the field limits, the matching order, or the order of the prompt text | [Model prompt rules](docs/rules.md)                                      |
-| Want per-model text instead of a shared `APPEND_SYSTEM.md`                 | [Replace shared instructions](docs/rules.md#replace-shared-instructions) |
-| See a settings warning                                                     | [Errors](docs/rules.md#errors)                                           |
-| Use a virtual model                                                        | [Virtual models](docs/virtual-models.md)                                 |
-| Decide where a test belongs                                                | [Testing](docs/testing.md)                                               |
-| Upgrade Pi                                                                 | [Pi compatibility](docs/pi-compatibility.md)                             |
+- [Model prompt rules](docs/rules.md): field limits, matching order, and prompt text order.
+- [Replace shared instructions](docs/rules.md#replace-shared-instructions): per-model text instead of a shared `APPEND_SYSTEM.md`.
+- [Errors](docs/rules.md#errors): settings warnings and recovery.
+- [Virtual models](docs/virtual-models.md): routing and matching with virtual models.
+- [Testing](docs/testing.md): invariants and test placement.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

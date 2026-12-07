@@ -23,8 +23,8 @@ Choose the [exported module](package.json) for your task:
 - Model settings: [`provider/model-id` references](src/model-reference.ts), [thinking levels](src/thinking-levels.ts).
 - Subagent results: [task envelopes](src/task-envelope.ts) format task and job results and extract their bodies.
 
-| When you…                                         | Read                                                                                                                      |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Call a helper                                     | Its [caller boundaries](docs/caller-boundaries.md): inputs, failure results, and the duties that stay with the caller     |
-| Sanitise terminal text or normalise shortcut keys | [Terminal text](../libs/src/tui/terminal-text/README.md) and [keybindings](../libs/src/tui/keybindings/README.md) in libs |
-| Upgrade Pi or check a host assumption             | [Pi compatibility for maintainers](docs/pi-compatibility.md)                                                              |
+## Docs
+
+- [Caller boundaries](docs/caller-boundaries.md): inputs, failure results, and caller duties for each helper.
+- [Terminal text](../libs/src/tui/terminal-text/index.ts) and [keybindings](../libs/src/tui/keybindings/index.ts) in libs: terminal-text sanitisation and shortcut normalisation.
+- [Pi compatibility for maintainers](docs/pi-compatibility.md): host assumptions to check when upgrading Pi.

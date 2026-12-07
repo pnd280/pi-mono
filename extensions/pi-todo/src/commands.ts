@@ -11,7 +11,6 @@ const ERR_COLLAPSE_REQUIRES_FULLSCREEN =
 
 const ERR_TODOS_USAGE = "Usage: /todos [collapse|expand|toggle]";
 
-// The browser view and its shared TUI components load on first use, not at startup.
 const loadBrowserModules = lazyImport(() =>
   Promise.all([import("@pi-mono/libs/tui/responsive-custom-ui"), import("./ui/todos-view.ts")])
 );
@@ -23,7 +22,6 @@ export type TodosCommandContext = Pick<ExtensionCommandContext, "signal"> & {
 };
 
 export function getTodosArgumentCompletions(prefix: string) {
-  // An exact argument must submit, rather than accepting an identical completion first.
   if ((actions as readonly string[]).includes(prefix.trim())) return null;
   const normalized = prefix.trimStart().toLowerCase();
   const matches = actions
@@ -37,7 +35,6 @@ export function getTodosArgumentCompletions(prefix: string) {
   return matches.length ? matches : null;
 }
 
-/** Pi routes forced Tab to file completion; only /todos arguments opt out. */
 export function todosArgumentAutocompleteProvider(
   current: AutocompleteProvider
 ): AutocompleteProvider {
@@ -77,7 +74,6 @@ export class TodosCustomViewHost {
     ctx: TodosCommandContext,
     controller: Pick<TodoController, "getTodos">
   ): Promise<void> {
-    // Read the host context before the view loads; the invocation can end during the import.
     const signal = ctx.signal
       ? AbortSignal.any([ctx.signal, this.session.signal])
       : this.session.signal;

@@ -24,7 +24,6 @@ import { displaySettings } from "./configuration.ts";
 import { observeNativeTools } from "./native-tools/index.ts";
 import { selectAdapter } from "./selection.ts";
 
-/** Collection belongs to the session, including when no terminal is attached. */
 export class DisplayCollector {
   readonly sessionId: string;
   display: DisplaySession;
@@ -34,7 +33,6 @@ export class DisplayCollector {
   private unsubscribe: () => void;
   private active = true;
   private expanded = () => false;
-  /** Observed saved-output paths outlive transcript reconstruction, not this collector. */
   private savedPaths = new Map<string, string>();
 
   constructor(
@@ -66,9 +64,7 @@ export class DisplayCollector {
     });
   }
 
-  /** Reconstructing a cleared transcript replaces its call model, not the observer lifetime. */
   reconstruct(): DisplaySession {
-    // A terminal remount must not invalidate in-flight native sinks or lose the current run.
     if (this.session.isStreaming) return this.display;
     this.display.dispose();
     this.display = this.createDisplay();
@@ -77,7 +73,6 @@ export class DisplayCollector {
     return this.display;
   }
 
-  /** The terminal's expansion state for new calls; detach restores the default. */
   attach(expanded: () => boolean): () => void {
     this.expanded = expanded;
 
@@ -125,7 +120,6 @@ export class DisplayCollector {
           ? event.assistantMessageEvent.contentIndex
           : undefined;
       const message = this.messages.read(event.message, index, event.type !== "message_start");
-      // Pi labels the pending calls of an aborted retry with the attempt count, which it resets after this event.
       const attempts = this.session.retryAttempt;
       if (
         message?.kind === "assistant" &&
@@ -153,14 +147,10 @@ function nested(event: AgentSessionEvent): boolean {
   return "parentToolCallId" in event && !!event.parentToolCallId;
 }
 
-/**
- * Validates a copy of the raw arguments against the current schema with Pi's validator, which removes optional nulls that the schema rejects and converts values. Execution can differ: Pi first applies the tool's `prepareArguments`, which display does not run because it is tool code, and `tool_call` handlers can change the validated copy.
- */
 function validatedArgs(tool: ToolInfo, args: unknown): unknown {
   try {
     return validateToolArguments(
       { name: tool.name, description: tool.description, parameters: tool.parameters },
-      // Pi's tool calls carry JSON arguments. Validation clones them and rejects other values.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       { type: "toolCall", id: "", name: tool.name, arguments: args as JsonObject }
     );
@@ -169,17 +159,13 @@ function validatedArgs(tool: ToolInfo, args: unknown): unknown {
   }
 }
 
-/** Native tool observation discovers runtimes; only lifecycle or transcript mounting starts collection. */
 export class DisplayCollectors {
   private active = true;
   private runtimes = new WeakMap<ExtensionContext["sessionManager"], AgentSession>();
   private collectors = new Map<AgentSession, DisplayCollector>();
-  /** Display policy only; native provenance and mutation I/O are shared with other observers. */
   private native;
   private mutations;
-  /** Warnings already shown; each text shows once. */
   private warned = new Set<string>();
-  /** The session manager that this runtime's `session_start` announced. The append callback writes to this runtime's session, so collection rejects every other manager. */
   private manager: ExtensionContext["sessionManager"] | undefined;
 
   constructor(
@@ -216,7 +202,9 @@ export class DisplayCollectors {
     const settings = this.collectors.get(session)?.settings;
 
     return (
-      this.active && !!settings?.valid && (settings.rendererOverrides[name] ?? "auto") === "auto"
+      this.active &&
+      !!settings?.valid &&
+      (settings.rendererOverrides.get(name) ?? "auto") === "auto"
     );
   }
 
@@ -226,9 +214,7 @@ export class DisplayCollectors {
 
     try {
       this.warn(`pi-tool-display: ${text}`);
-    } catch {
-      /* Diagnostics cannot change execution. */
-    }
+    } catch {}
   }
 
   failure({ kind, adapter }: DisplayFailure): void {
@@ -266,9 +252,6 @@ export class DisplayCollectors {
     };
   }
 
-  /**
-   * Whether this runtime may collect and adapt rows for a session. Pi can reconstruct the transcript before `session_start` announces its manager; after that, every other manager is foreign.
-   */
   owns(session: AgentSession): boolean {
     return this.active && (this.manager === undefined || this.manager === session.sessionManager);
   }
@@ -300,7 +283,6 @@ export class DisplayCollectors {
   start(manager: ExtensionContext["sessionManager"]): void {
     this.manager = manager;
 
-    // A collector created before the announcement could belong to another runtime's session.
     for (const [session, collector] of this.collectors)
       if (session.sessionManager !== manager) {
         collector.dispose();

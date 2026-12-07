@@ -2,7 +2,7 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage) · [Compatibility and terms](pi-compatibility.md)
 
-This package tests credential isolation, session ownership of compaction requests, the distinction between cancellation and failure, ownership of the native hooks it replaces, and when a context status reaches the model; Pi owns summarisation and provider behaviour. The native scenarios also check tool acknowledgements, outcome statuses, summary-model metadata, instruction-file focus, routing flags, and configured request timeout and retry options as part of the invariants below.
+This package tests credential isolation, session ownership of compaction requests, the distinction between cancellation and failure, ownership of the native hooks it replaces, and when a context status reaches the model; Pi owns summarisation and provider behaviour.
 
 ## Must not regress
 
@@ -51,7 +51,7 @@ This package tests credential isolation, session ownership of compaction request
 - Several `compact` calls in one tool batch and summaries supplied by `session_before_compact` hooks are below the severity bar.
 - How a virtual conversation model's routes affect context statuses is below the severity bar.
 - Whether a real model follows the instructions is not tested because it needs a real provider. The [manual checks](pi-compatibility.md#manual-checks) cover summary quality.
-- The [libs settings files](../../../libs/src/settings-file/README.md) own the parsing and output size limit of settings files, and the exclusion of untrusted-project and parent-directory settings.
+- The [libs settings files](../../../libs/src/settings-file/index.ts) own the parsing and output size limit of settings files, and the exclusion of untrusted-project and parent-directory settings.
 - Pi owns threshold detection and the full overflow retry scheduler.
 - Interactive mounting and terminal appearance are not tested automatically. The [manual checks](pi-compatibility.md#manual-checks) cover them.
 - Pi owns RPC display.

@@ -11,15 +11,10 @@ import { decodeUtf8Window } from "@pi-mono/utils/utf8";
 
 import type { SavedOutput } from "../contracts.ts";
 
-/** Total source bytes, split between head and tail for oversized files. */
 const SAVED_OUTPUT_BYTES = 256 * 1024;
 
-/** Preview lines retained after byte clipping, before adding a line-omission notice. */
 const SAVED_OUTPUT_LINES = 4000;
 
-/**
- * A bounded head/tail preview of a saved-output file, or a notice that keeps retained output. Opening never blocks on a FIFO, and reads follow symlinks; renderers sanitise the text before display. Omission notices can make the preview exceed the byte and line budgets, and omitted-byte counts include incomplete UTF-8 at clipped boundaries. Size and mtime checks detect some concurrent writes but do not provide an atomic snapshot.
- */
 export async function readSavedOutput(path: string): Promise<SavedOutput> {
   let file;
 

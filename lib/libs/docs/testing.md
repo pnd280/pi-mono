@@ -23,6 +23,7 @@ This package tests reusable protocols with I/O, scheduling, or terminal output; 
 - **Critical, unit:** For complete input snapshots, `styledOutput` retains only SGR styling from source terminal controls.
 - **Critical, unit:** `highlightCodeSelection` output contains no source terminal commands, and each range is marked independently.
 - **Critical, e2e:** The browser calls `remove.run` only after two distinct Delete presses on the same target before the deadline.
+- **Critical, e2e:** The browser search box renders no escape or control bytes from pasted text.
 - **Critical, e2e:** In every load order, startup commits run once per `session_start` emission, in ascending rank, after every extension's `session_start` handler.
 - **Critical, e2e:** In every load order, every participant's shutdown revoke runs before any participant's shutdown handler awaits.
 - **High, e2e:** A model-only tool's declared description has the codemode notice exactly while `codemode` is declared.
@@ -30,13 +31,14 @@ This package tests reusable protocols with I/O, scheduling, or terminal output; 
 - **High, e2e:** When listener interference invalidates priority routing, a shared custom view disables its priority callbacks, reports the failure once, and leaves host input usable.
 - **High, e2e:** Close, abort, and remount of a shared custom view make old callbacks inert, restore host input, and preserve unrelated overlays.
 - **High, e2e:** After-close effects of a shared custom view run once, after final closure only.
+- **High, e2e:** A browser query edit whose search is still pending renders the same result rows and footer hints as before the edit, until the search completes or the loading notice appears. The user approved this layout invariant as an exception to the severity bar.
 - **High, e2e:** In every load order, input-chain observers receive the input before any participant's transform changes it.
 - **High, e2e:** In every load order, input-chain transforms run in ascending rank, and each gets the previous result.
 - **High, e2e:** A `handled` input-chain result stops the chain.
 - **High, e2e:** In every load order, prompt parts are appended after the existing `appendSystemPrompt` text in ascending rank, once per run, and only after every pending hold has settled.
 - **High, e2e:** Shortcut claims that overlap, including different spellings of one key, register for no claimant and give one warning per conflict. Other claims register. After a later bind, a key that its claimant dropped or that now overlaps runs no handler.
+- **High, integration:** When shared compile caches are enabled and the caller supplies a non-empty `NODE_COMPILE_CACHE`, Pi's launch environment contains the supplied value in place of the shared default. The user approved this invariant as an exception to the severity bar.
 - **High, integration:** A configured FIFO cannot block `readSettingsFile` or session startup.
-- **High, unit:** `highlightCodeBounded` returns its input unchanged when language detection or input limits prevent highlighting, so callers must supply display-safe text.
 - **High, unit:** Native hook disposal leaves later replacements by other owners intact.
 - **High, unit:** When one owner replaced a property several times, disposal restores the original property.
 - **High, integration:** File renames retry only on Windows and only for `EPERM`, `EACCES`, and `EBUSY`, stop after 10 attempts, and keep the previous target when they fail.
@@ -45,8 +47,8 @@ This package tests reusable protocols with I/O, scheduling, or terminal output; 
 
 - Model-facing schema projection is not tested because consumers reject invalid domain input before side effects, and only live provider checks prove that providers accept a schema.
 - Output retention, working-message contributions and ordering, scripted provider streams, and the interactive host and SDK session fixtures are below the severity bar.
-- [Coordinator](../src/coordination/README.md) liveness, coordinator version-mismatch behaviour, working-message command ownership, the timed-confirmation deadline, shared lazy imports, and the worker queue's idle retirement are not tested because no invariant is approved for them yet.
-- TUI layout and settings-frame presentation are below the severity bar. Use the [shared TUI validation](../src/tui/README.md#validation) for them.
+- [Coordinator](../src/coordination/index.ts) liveness, coordinator version-mismatch behaviour, working-message command ownership, the timed-confirmation deadline, shared lazy imports, and the worker queue's idle retirement are not tested because no invariant is approved for them yet.
+- Other TUI layout and settings-frame presentation are below the severity bar. Use the prompt manager's [presentation scenarios](../../extensions/pi-prompt-manager/docs/validation.md#presentation-preview-or-responsive-mounting) for them.
 - Extensions own their collection formats and tool-card policies, and the validation, unreadable-file policy, and scope merge of their `readScopedSections` results.
 
 ## Manual checks

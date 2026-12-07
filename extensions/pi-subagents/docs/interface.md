@@ -89,7 +89,7 @@ The read-only viewer follows the selected task's live branch or the history of i
 
 Pi's `app.tools.expand` binding, **Ctrl+O** by default, expands and collapses tool calls and other expandable messages. Use **Up/Down**, **PageUp/PageDown**, **Home**, and **End** to scroll within the viewer's bounded transcript area; its metadata rows and key hints stay in place. In fullscreen mode, the mouse wheel also scrolls, and you can click or drag the scrollbar. **Ctrl+D** aborts an active task.
 
-Active direct children stream live; deeper children refresh at completed-message boundaries. A missing, invalid, or too large child file shows an unavailable-history diagnostic.
+Active direct children stream live. Deeper children refresh at completed-message boundaries. A missing file gives an active task no saved transcript. An invalid or oversized file, or a missing file for a stopped task, shows an unavailable-history diagnostic. See [history limits](history.md#limits). A transcript with no messages shows "(no transcript yet)" while the task runs and "(no transcript)" after it stops.
 
 The viewer shows the child's messages with Pi's chat components. Pi's built-in tools use their own renderers, `subagent` and `subagent_abort` calls use the [tool cards](#tool-cards), other tools use Pi's generic card, and background results use Pi's default message box. Images are not shown.
 
@@ -99,14 +99,14 @@ The viewer shows the child's messages with Pi's chat components. Pi's built-in t
 
 ### Job log viewer
 
-The log viewer shows the end of the job's log file: at most 2,000 lines or 50 KiB, plus an `[Earlier output omitted]` line when output is excluded from that window. It also retains the `[Earlier output omitted: N bytes]` marker when the [log file's size limit](jobs.md#log-files) removed output. While the job is active, the viewer reads the file again every second and follows new output. It reads the file once more when the job ends. Its metadata rows are:
+The log viewer shows the end of the job's log file: at most 2,000 lines or 50 KiB, plus an `[Earlier output omitted]` line when output is excluded from that window. When the [log file's size limit](jobs.md#log-files) removed output, the text starts with an `[Earlier output omitted: N bytes]` line, made from the count in the file's header. While the job is active, the viewer reads the file again every second and follows new output. It reads the file once more when the job ends. Its metadata rows are:
 
 - `status`: a spinner and the elapsed time while the job is active. After the job ends, the outcome and the duration as for a task, then `exit code` and the exit code, or `none`.
 - `error`: the job's error, only when it adds to the exit code, such as `timed out after 60 s`.
 - `log`: the log file path.
 - `command`: each line of the command, after `$ `. This row is last, so a long command does not push the other rows out of view.
 
-Use **Up/Down**, **PageUp/PageDown**, **Home**, and **End** to scroll; in fullscreen mode, the mouse wheel also scrolls. **Ctrl+D** aborts an active job, and **Esc** returns to the list. A missing or unreadable log file shows a diagnostic. An empty log shows "(no output)".
+Use **Up/Down**, **PageUp/PageDown**, **Home**, and **End** to scroll; in fullscreen mode, the mouse wheel also scrolls. **Ctrl+D** aborts an active job, and **Esc** returns to the list. A missing or unreadable log file shows a diagnostic. While a [compaction](jobs.md#log-files) rewrites an active job's log, the viewer keeps the output and scroll position that it shows, with an `Updating log…` note, until a read succeeds; with no output shown yet, it shows `Loading log…`. The final read replaces the retained output or shows the unavailable diagnostic. An empty log shows "(no output)".
 
 ## Tool cards
 
@@ -159,4 +159,4 @@ Pi shows a delivered background result in its default message box, including the
 
 The widget counts active tasks throughout the tree and the session's active jobs, such as `2 subagents · 1 job`; a zero count is left out. It alternates between `muted` and `dim` every 600 ms. It disappears when no tasks or jobs remain active.
 
-Fullscreen clicks on the widget open the panel. Tool cards with a task ID open the corresponding viewer, and cards with a job ID open the job's log viewer.
+Fullscreen clicks on the widget open the panel. Tool cards with a task ID open the corresponding viewer, and cards with a job ID open the job's log viewer. A card click has no effect when the current session does not list its task or job. Any other failure to open shows as an error notification, or in the viewer's diagnostics for a card inside the task viewer.

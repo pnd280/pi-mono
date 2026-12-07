@@ -5,7 +5,6 @@ import {
   type Component
 } from "@earendil-works/pi-tui";
 
-/** `renderWidth` is the width passed to `render()`; `width` is the occupied mouse geometry. */
 type Cell = {
   component: Component;
   x: number;
@@ -18,7 +17,6 @@ type Cell = {
 
 export type Rendered = { lines: readonly string[]; cells: Cell[] };
 
-/** Vertical placement of shorter items within a multiline row. */
 type Align = "top" | "bottom";
 
 type Item = {
@@ -32,9 +30,6 @@ type Item = {
 
 const content = (line: string) => stripTerminalSequences(line).trim().length > 0;
 
-/**
- * Whitespace can still paint through background, reverse, or underline styles. Treat any escape other than resets and known non-painting SGR codes as visible output.
- */
 const painted = (line: string) =>
   content(line) ||
   line
@@ -42,16 +37,13 @@ const painted = (line: string) =>
     .replace(/\x1b\[(?:0|1|2|3|22|23|3[0-7]|39|9[0-7]|38;5;\d+|38;2;\d+;\d+;\d+)?m/gu, "")
     .includes("\x1b");
 
-/** Only compact literal trailing spaces known not to paint or carry terminal metadata. */
 function compactWidth(line: string): number {
   if (!line.endsWith(" ")) return visibleWidth(line);
-  // SGR resets do not close OSC links or other terminal metadata.
   // oxlint-disable-next-line no-control-regex -- Inspect ESC without changing terminal output.
   if (line.replace(/\x1b\[[\d;]*m/gu, "").includes("\x1b")) return visibleWidth(line);
   const trimmed = line.replace(/ +$/u, "");
   const reset = trimmed.lastIndexOf("\x1b[0m");
   const active = trimmed.slice(reset < 0 ? 0 : reset + 4);
-  // Foreground, intensity and italics do not paint spaces. Keep unknown/decorated suffixes intact.
   const neutral = active.replace(
     // oxlint-disable-next-line no-control-regex -- Only known non-painting SGR codes are neutral.
     /\x1b\[(?:1|2|3|22|23|3[0-7]|39|9[0-7]|38;5;\d+|38;2;\d+;\d+;\d+)m/gu,
@@ -81,7 +73,6 @@ function measure(row: string[], sources: ReadonlyMap<string, Component>, width: 
     const source = sources.get(id);
     if (!source) continue;
     const output = source.render(width);
-    // Native image payloads are opaque to text measurement and must own their full rows.
     const images = output.some(
       (line) => line.includes("\x1b_G") || line.includes("\x1b]1337;File=")
     );
@@ -98,7 +89,6 @@ function measure(row: string[], sources: ReadonlyMap<string, Component>, width: 
     bullet = false;
   }
 
-  // Preserve full-width singleton padding; shared items retain only their occupied width.
   const singleton = items.length === 1 ? items[0] : undefined;
   if (singleton && !row.includes("flex")) singleton.width = width;
 
@@ -111,7 +101,6 @@ function gap(left: Item | undefined, right: Item): number {
   return left.group === right.group && right.bullet ? 3 : 1;
 }
 
-/** Wrap whole items in order, without shrinking or rerendering them to make room. */
 function wrap(items: Item[], width: number): Item[][] {
   const rows: Item[][] = [];
   let current: Item[] = [];
@@ -189,7 +178,6 @@ function compose(
         bullet && spacing === 3
           ? " ".repeat(Math.max(0, padding - 3)) + separator
           : " ".repeat(padding);
-      // End each cell's style and hyperlink; only known surplus padding was cropped above.
       line += current + "\x1b[0m\x1b]8;;\x07";
     });
 
@@ -231,7 +219,6 @@ export function renderRows(
 export function clip(rendered: Rendered, height: number, width: number): Rendered {
   if (rendered.lines.length <= height) return rendered;
   let visible = Math.max(0, height - 1);
-  // Without native image geometry, clipping a payload or its blank rows could paint over the editor.
   const splitImage = rendered.cells.find(
     (cell) => cell.images && cell.y < visible && cell.y + cell.height > visible
   );

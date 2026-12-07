@@ -40,9 +40,6 @@ type Usage = {
 
 const usageCache = new WeakMap<AgentSession, Usage>();
 
-/**
- * Usage totals and context usage scan the whole session, and widgets render on every frame. Entries are append-only and every append moves the leaf, so, as in Pi's native footer, the results change only with the session, leaf, entry count, or the model whose limits apply.
- */
 function usageOf(session: AgentSession): Usage {
   const manager = session.sessionManager;
   const sessionId = manager.getSessionId();
@@ -57,7 +54,6 @@ function usageOf(session: AgentSession): Usage {
     cached.limitsModel === limitsModel
   )
     return cached;
-  // getSessionStats() also projects context usage, so reuse it instead of projecting again.
   const stats = session.getSessionStats();
   let hit: number | undefined;
   const entries = manager.getEntries();
@@ -131,17 +127,13 @@ function context(session: AgentSession, theme: Theme, display: UsageDisplay): st
     let trigger = "?";
 
     try {
-      // Pi uses the selected model's reserve even when the window comes from a routed model.
       const reserve = session.settingsManager.getCompactionReserveTokens(session.model);
       trigger = formatTokenCount(window - reserve);
-    } catch {
-      // Invalid native compaction settings must not break the widget render loop.
-    }
+    } catch {}
 
     auto = ` (auto ~${trigger})`;
   }
 
-  // Pi 1.7.0's footer.js colours context usage above 70% and 90%.
   const text = `${used}/${total}${share}${auto}`;
   const level = percent ?? 0;
   if (level > 90) return theme.fg("error", text);
@@ -150,13 +142,11 @@ function context(session: AgentSession, theme: Theme, display: UsageDisplay): st
   return theme.fg("dim", text);
 }
 
-/** Brackets set the staged counts apart only next to unstaged counts; `U` marks the untracked file count. */
 function gitChanges(stats: GitStats | undefined, theme: Theme): string {
   if (!stats) return "";
 
   const lines = ({ added, removed }: LineCounts) => {
     const parts: string[] = [];
-    // A change without line counts, such as a binary file or a mode change, still shows.
     if (added || !removed) parts.push(theme.fg("toolDiffAdded", `+${added}`));
     if (removed || !added) parts.push(theme.fg("toolDiffRemoved", `-${removed}`));
 
@@ -192,7 +182,6 @@ export function builtinText(
   let modelText = "no-model";
   if (model)
     modelText = `${model.provider}/${model.id}${model.reasoning ? `:${session.thinkingLevel}` : ""}`;
-  // A virtual selection routes each request; show where the latest response went, as Pi's footer does.
   const routed = session.routedModel;
   if (routed)
     modelText += ` → ${routed.model.id}${routed.model.reasoning && routed.thinkingLevel ? `:${routed.thinkingLevel}` : ""}`;
@@ -204,6 +193,10 @@ export function builtinText(
     [
       "builtin:session-title",
       theme.fg("dim", compactDisplayText(session.sessionManager.getSessionName() ?? ""))
+    ],
+    [
+      "builtin:no-session",
+      session.sessionManager.isPersisted() ? "" : theme.fg("warning", "\u{F1643}")
     ],
     ["builtin:tokens", theme.fg("dim", tokens(session, tokensDisplay))],
     ["builtin:context", context(session, theme, contextDisplay)],

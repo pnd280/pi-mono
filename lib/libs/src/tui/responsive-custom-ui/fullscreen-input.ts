@@ -8,7 +8,7 @@ import {
 
 import { inspectedSource } from "../../owned-hooks/index.ts";
 
-type ListenerCollection = Set<TuiInputListener>;
+type ListenerCollection = Set<unknown>;
 
 type Registration = {
   reconcile(): void;
@@ -23,20 +23,17 @@ type Dispatcher = {
 };
 
 const dispatchers = new WeakMap<ListenerCollection, Dispatcher>();
-const ownedDispatchers = new WeakSet<TuiInputListener>();
+const ownedDispatchers = new WeakSet<object>();
 
-// Pi's private overlay-restore query, reviewed against Pi 1.7.0's API build and bundled CLI. Keep .agents/skills/pi-update/scripts/fingerprints.ts in sync with this method.
-const restoreFingerprints = new Set([
+export const restoreFingerprints = new Set([
   "8915acfd27b165b5265683a8097d2be2f182684a3768b1cf972568a61d5a15c4",
   "57aad4c3b049665dbac2c1b6deeae4dc3b072b05f04e44550900a0cfec16df98"
 ]);
 
-/** Read through the stable proxy; never use descriptor operations on it. */
-function capability(tui: TUI) {
+function capability(tui: TUI): { listeners: ListenerCollection; focus: unknown } | undefined {
   if (!("inputListeners" in tui) || !("getFocusedComponent" in tui)) return;
   const listeners: unknown = tui.inputListeners;
   const getFocus = tui.getFocusedComponent;
-  // The proxy wraps methods in forwarding closures, so hash the renderer's own method and call that.
   const getRestore: unknown = Reflect.get(
     Reflect.getPrototypeOf(tui) ?? {},
     "getVisibleOverlayFocusRestore"
@@ -50,14 +47,11 @@ function capability(tui: TUI) {
     return;
   const focus: unknown = getFocus.call(tui);
 
-  // Pi can restore a visible overlay after listeners run, even when current focus names an inline component. Do not preempt that pending focus handoff.
   const restore: unknown = getRestore.call(tui);
   const pendingOverlay = hasPendingOverlay(restore, focus);
   if (pendingOverlay === undefined) return;
 
-  // Pi fills this private Set only through the typed addInputListener; keep the cast at the boundary.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return { listeners: listeners as ListenerCollection, focus: pendingOverlay ? null : focus };
+  return { listeners, focus: pendingOverlay ? null : focus };
 }
 
 function hasPendingOverlay(restore: unknown, focus: unknown): boolean | undefined {
@@ -98,7 +92,6 @@ function install(listeners: ListenerCollection): Dispatcher {
       return;
     }
   };
-  // Only called from a microtask. Re-adding entries during Set traversal revisits them.
   const previous = [...listeners];
   listeners.clear();
   listeners.add(dispatcher.dispatch);
@@ -109,7 +102,6 @@ function install(listeners: ListenerCollection): Dispatcher {
   return dispatcher;
 }
 
-/** One registration per host presentation, never per retained logical component. */
 export function fullscreenInputRouting(options: {
   tui: TUI;
   presentation: Component & Focusable;
@@ -174,7 +166,6 @@ export function fullscreenInputRouting(options: {
     queueMicrotask(() => {
       queued = false;
       if (!active()) return;
-      // A renderer can change between layout/focus notification and installation.
       const current = inspect();
 
       if (!current) {
@@ -198,8 +189,12 @@ export function fullscreenInputRouting(options: {
         return;
       }
 
-      // A copied collection containing one of our callbacks is not a fresh renderer.
-      if (!existing && [...current.listeners].some((listener) => ownedDispatchers.has(listener))) {
+      if (
+        !existing &&
+        [...current.listeners].some(
+          (listener) => typeof listener === "function" && ownedDispatchers.has(listener)
+        )
+      ) {
         unavailable();
 
         return;

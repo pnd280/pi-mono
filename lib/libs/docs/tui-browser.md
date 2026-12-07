@@ -1,13 +1,13 @@
 # Collection browser interaction details
 
-[Collection browser](../src/tui/components/browser/README.md) · [Shared TUI](../src/tui/README.md)
+[Collection browser](../src/tui/components/browser/) · [Shared TUI](../src/tui/)
 
-This guide is for callers who tune search and action timing, remap browser keys, or debug input precedence. The [browser README](../src/tui/components/browser/README.md) has the contracts that every caller needs.
+This guide is for callers who tune search and action timing, remap browser keys, or debug input precedence.
 
 ## Searches and pending actions
 
-- After a query edit, the previous results stay visible without their action hints while the search is pending.
-- If that search takes longer than 200 ms, a loading message replaces the results.
+- The box keeps the spacing you type, and the `search` callback receives one space for each run of whitespace. If the resulting query changes, the previous results and their action hints stay visible until the search completes or the loading message appears, so typing does not redraw the footer or resize the list.
+- If that search takes longer than 200 ms, a loading message replaces the results and their action hints.
 - Other searches show the loading message at once.
 - While a search is pending, only query editing, section switching, and cancellation are available.
 - While a removal or selection action is pending, only cancellation is allowed.
@@ -33,7 +33,7 @@ Configured actions take precedence over the fixed keys below, in this order: `co
 
 ### Input routing
 
-- In fullscreen mode, the [browser host](../src/tui/open-browser/README.md) routes resolved browser actions ahead of transcript controls while the inline browser has focus.
+- In fullscreen mode, the [browser host](../src/tui/open-browser/index.ts) routes resolved browser actions ahead of transcript controls while the inline browser has focus.
 - A key already bound to a higher-priority action does not trigger a lower-priority action.
 - When a configured action takes a fixed key, the footer shows the fixed action's hint as "<label> unavailable".
 - The browser ignores key release events.
@@ -46,7 +46,7 @@ Configured actions take precedence over the fixed keys below, in this order: `co
 
 ## Cancellation
 
-**Ctrl+C** never cancels. When no cancel binding remains after validation, exclusion of **Ctrl+C**, and copy-key precedence, construction throws [`requireCancelKey`](../src/tui/keybindings/README.md)'s `MissingCancelKeyError`, which tells the user to fix `tui.select.cancel` and `/reload`.
+**Ctrl+C** never cancels. When no cancel binding remains after validation, exclusion of **Ctrl+C**, and copy-key precedence, construction throws [`requireCancelKey`](../src/tui/keybindings/index.ts)'s `MissingCancelKeyError`, which tells the user to fix `tui.select.cancel` and `/reload`.
 
 - Cancel returns from preview to the list, or closes from the list.
 - While loading or an action is pending, cancel closes immediately.

@@ -13,7 +13,6 @@ import { piTodoAdapter } from "../adapters/pi-todo/index.ts";
 import type { ToolDisplayAdapter, ToolDisplayAdapterResolver } from "../contracts.ts";
 import type { DisplaySettings } from "../settings.ts";
 
-// First matching contract wins. Each entry explicitly opts its verified owner into this display, even when that owner supplies renderer slots. Keep native ownership separate: only the host can establish the factory provenance required for it.
 const extensionAdapterResolvers: readonly ToolDisplayAdapterResolver[] = [
   piTodoAdapter,
   piSubagentAdapter,
@@ -38,7 +37,7 @@ export function selectAdapter({
   native: boolean;
   info?: ToolInfo | undefined;
 }): ToolDisplayAdapter | undefined {
-  const mode = settings.valid ? (settings.rendererOverrides[name] ?? "auto") : "original";
+  const mode = settings.valid ? (settings.rendererOverrides.get(name) ?? "auto") : "original";
   if (mode === "original") return undefined;
   if (mode === "generic") return genericAdapter;
   if (native) return nativeAdapter(name) ?? genericAdapter;

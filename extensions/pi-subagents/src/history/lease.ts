@@ -24,7 +24,6 @@ async function ignoreMissing(operation: Promise<unknown>): Promise<void> {
   }
 }
 
-/** A new session file can be absent until Pi saves the first user or assistant message. */
 async function canonical(file: string): Promise<string> {
   try {
     return await realpath(file);
@@ -35,9 +34,6 @@ async function canonical(file: string): Promise<string> {
   }
 }
 
-/**
- * A reused PID still counts as live; only a missing or exited process frees an entry. Signals still reach an exited process until its parent reaps it, so Linux also checks for a zombie.
- */
 async function alive(pid: number): Promise<boolean> {
   try {
     process.kill(pid, 0);
@@ -54,15 +50,11 @@ async function alive(pid: number): Promise<boolean> {
     return !hasErrorCode(error, "ENOENT", "ESRCH");
   }
 
-  // The state follows the command name, which can itself contain ") ".
   return stat.slice(stat.lastIndexOf(")") + 2)[0] !== "Z";
 }
 
 const releasedKey = Symbol.for("pi-subagents.released-lease-entries");
 
-/**
- * Entries that this process released but could not remove. They name this live process, so they would otherwise block its next acquire. The set is process-owned because Pi reloads extension modules.
- */
 function releasedEntries(): Set<unknown> {
   const retained: unknown = Reflect.get(process, releasedKey);
   if (retained instanceof Set) return retained;
@@ -78,7 +70,6 @@ function pids(text: string): number[] | undefined {
   return values.every((pid) => Number.isSafeInteger(pid) && pid > 0) ? values : undefined;
 }
 
-/** A damaged entry excludes a writer without allowing an unbounded or blocking read. */
 async function readEntry(path: string) {
   const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
 
@@ -98,22 +89,15 @@ async function readEntry(path: string) {
   }
 }
 
-/** Removes an entry that this process released; a failed removal waits for the next acquire. */
 async function removeReleased(path: string): Promise<void> {
   try {
     await ignoreMissing(unlink(path));
     releasedEntries().delete(path);
-  } catch {
-    /* The entry stays released. */
-  }
+  } catch {}
 }
 
-/**
- * Cross-process exclusion for a child session writer. Each contender publishes an entry that names its processes, then lists the others; two contenders cannot both hold the lease.
- */
 export class WriterLease {
   private released = false;
-  /** Entry writes and removal run in order, so a release cannot precede a pending write. */
   private queue: Promise<void> = Promise.resolve();
 
   private constructor(
@@ -140,10 +124,8 @@ export class WriterLease {
 
         try {
           const holder = await readEntry(path);
-          // Entries are published by rename, so an unreadable one is not a partial write.
           if (!holder?.processes || (await Promise.all(holder.processes.map(alive))).includes(true))
             throw new Error("Task is running in another process");
-          // The supervisor can add its child after we open the old entry, then exit before the liveness check. Only remove the inode we checked. Once its writers are dead, they cannot replace it again.
           const current = await lstat(path);
           if (current.dev !== holder.dev || current.ino !== holder.ino)
             throw new Error("Task is running in another process");
@@ -161,7 +143,6 @@ export class WriterLease {
     return lease;
   }
 
-  /** Add a process that writes the file, such as the spawned child. */
   add(pid: number): Promise<void> {
     return this.enqueue(async () => {
       if (this.released) return;
@@ -184,9 +165,7 @@ export class WriterLease {
 
       try {
         await rmdir(this.directory);
-      } catch {
-        /* Another contender's entry, or a stale one, keeps the directory. */
-      }
+      } catch {}
     });
   }
 
@@ -200,12 +179,10 @@ export class WriterLease {
   private async write(): Promise<void> {
     const temporary = join(this.directory, `.${randomUUID()}`);
 
-    // A releasing holder can remove the empty directory between these steps.
     for (let attempt = 0; ; attempt++) {
       try {
         await mkdir(this.directory, { recursive: true, mode: 0o700 });
         await writeFile(temporary, this.processes.join(" "), { flag: "wx", mode: 0o600 });
-        // Windows refuses to replace a file while another process, such as a contender reading it or a virus scanner, has it open. A final failure keeps the previous entry published.
         await renameWithRetry(temporary, this.entry);
 
         return;

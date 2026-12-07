@@ -2,7 +2,7 @@
 
 [pi-tool-display](../../../README.md)
 
-The display collectors and [file mutation observation](../../file-mutations/README.md) both react to native Pi tools, and would each wrap the same tools if they worked alone. [`observeNativeTools`](index.ts) shares one observation of verified native Pi tool definitions, from both the API and the CLI, across those subscribers.
+The display collectors and [file mutation observation](../../file-mutations/README.md) both react to native Pi tools, and would each wrap the same tools if they worked alone. [`observeNativeTools`](index.ts) shares one observation of verified native Pi tool definitions, from both the API and the CLI, across those subscribers, including subscribers in independently loaded copies of the extension.
 
 ## Behaviour
 
@@ -59,7 +59,7 @@ pi.on("session_shutdown", () => native.dispose());
 
 ### Checks and scope
 
-- Use `isNative(session, name, tool?)` to check whether the current definition is verified, including shared replacements. Pass `tool` when you already hold the name's `ToolInfo`. Otherwise the check reads `session.getAllTools()`, which builds info for every tool.
+- Use `isNative(session, name, tool)` with the name's `ToolInfo` to check whether the current definition is verified, including shared replacements.
 - Keep policy, warnings, and persistence in the consumer.
 
 ## Validation

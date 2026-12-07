@@ -17,13 +17,10 @@ import {
 
 export type PromptPartsAPI = Pick<ExtensionAPI, "events" | "on">;
 
-/** Returns text to append for this run, or `undefined` or `""` to add nothing. */
 type PromptPart = (ctx: ExtensionContext, event: BeforeAgentStartEvent) => string | undefined;
 
 type PromptPartsParticipant = {
-  /** Delays every part until `pending` settles. Its result and errors stay with the caller. */
   hold(pending: PromiseLike<unknown>): void;
-  /** Appends text in ascending rank. Returns a function that removes the part. */
   part(rank: number, part: PromptPart): () => void;
 };
 
@@ -35,12 +32,10 @@ type Shared = {
   holds: Map<Promise<void>, Participant>;
 };
 
-// Increase when the shared object's shape or behaviour changes.
 const protocol = { name: "prompt-parts", version: 1 };
 
 const separator = "\n\n";
 
-/** Call during the extension factory. The first live participant's handler appends every part. */
 export function joinPromptParts(
   pi: PromptPartsAPI,
   options: { id: string }
@@ -49,7 +44,6 @@ export function joinPromptParts(
   const participant = shared.roster.join(options.id);
   pi.on("session_start", (_event, ctx) => shared.roster.arrive(participant, pi.events, ctx));
   pi.on("before_agent_start", async (event, ctx) => {
-    // After a version mismatch, each participant appends only its own parts.
     if (shared.host.disabled(pi.events)) return appendParts(shared, participant, event, ctx);
     if (shared.emissions.first(ctx)) return appendParts(shared, undefined, event, ctx);
   });
@@ -99,14 +93,12 @@ async function appendParts(
   }
 
   if (texts.length === 0) return;
-  // Pi shares these options with every before_agent_start handler of the run.
   const options = event.systemPromptOptions;
   options.appendSystemPrompt = [options.appendSystemPrompt, ...texts]
     .filter((text) => text !== "")
     .join(separator);
 }
 
-/** Waits until no active participant holds the run, including holds added while waiting. */
 async function settleHolds(
   holds: Map<Promise<void>, Participant>,
   only: Participant | undefined

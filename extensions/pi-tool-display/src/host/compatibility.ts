@@ -10,10 +10,8 @@ import { hookCompatible, inspectedSource } from "@pi-mono/libs/owned-hooks";
 
 import type { DisplayMode } from "../contracts.ts";
 
-/** Last selected mode per interactive host; survives rebinding and extension reloads. */
 export const hostMode = Symbol.for("pi-tool-display.mode");
 
-/** Private Pi 1.7.0 TUI contracts. Native construction belongs to native-tools/compatibility.ts. */
 export type RenderDefinition = ConstructorParameters<typeof ToolExecutionComponent>[4];
 
 export type Host = {
@@ -45,10 +43,9 @@ export type Host = {
   switchTuiMode?: (this: Host, ...args: unknown[]) => boolean;
 };
 
-export const inspectedPiVersion = "1.7.0";
+export const inspectedPiVersion = "1.8.0";
 
-// Host middleware can survive disposal under a later owner's wrapper. Hash the recorded predecessor; an unknown endpoint needs the inspected public version.
-const hostHookHashes = {
+export const hostHookHashes = {
   getRegisteredToolDefinition: new Set([
     "8ca62a31c871eb461056e6f1b6594d8eb52bdf0a3698283e454ae727d68e3040",
     "0afac04ae7511d87483c38b7869aca8ec2a05e3cce767e929faeb3b7fdc5211c"
@@ -58,8 +55,8 @@ const hostHookHashes = {
     "e0fba5f3d763b3cdcd08f6bf30795fbc1cc3b1347614a1255f5b962711caedea"
   ]),
   handleEvent: new Set([
-    "0f8dffb43ad89749d3eb212b3b766951259fed36a483bffd82d65b96337c43f3",
-    "dfacb8c3966bffd8417788a629cf0ab2b0b72d4c1b473f22ea8990fb1929de14"
+    "23aaac20a94ffb424be0a2e8343b9fd252da5a116901ef01698f6caa4750a64c",
+    "b9cf3d5bb273ebf620233cf65c8023057e49e0e73c5b1f82cb0a18fa32014b3e"
   ]),
   addMessageToChat: new Set([
     "f9530ffc835e9b7180cbc986607360a3856c274c1d7bd2a35182ab5a34d554a2",
@@ -95,7 +92,6 @@ const hostHookHashes = {
   ])
 };
 
-/** Unknown wrappers are supported only on the inspected Pi version. */
 export function hostHooksCompatible<H extends Host>(
   host: H
 ): host is H & Required<Pick<Host, keyof typeof hostHookHashes>> {
@@ -104,8 +100,7 @@ export function hostHooksCompatible<H extends Host>(
   );
 }
 
-// Pi 1.7.0: toggleToolOutputExpansion only negates toolOutputExpanded through setToolsExpanded, which updates the header, loaded resources, and chat and pending rows, then shows its status. Mode cycling depends on both bodies; recheck on upgrades. Hashes cover the unbundled API and minified installed CLI. Keep .agents/skills/pi-update/scripts/fingerprints.ts in sync with the methods hashed here.
-const modeHookHashes = {
+export const modeHookHashes = {
   getStartupExpansionState: new Set([
     "b9d237d291a9faf4cac7245a6a6599463f1aeed0c50be71c9d800aed8b9d59cc",
     "6ff56caa2d60337ac39824a0b4c1959c9f58b41e03dbf7dea143cd4332c4e665"
@@ -124,15 +119,13 @@ const modeHookHashes = {
   ])
 };
 
-/** Expansion and its private startup/status dependencies must match inspected sources. */
 export function modeHooksCompatible(host: Host): boolean {
   return Object.entries(modeHookHashes).every(([name, hashes]) =>
     inspectedSource(Reflect.get(host, name), hashes)
   );
 }
 
-// Pi 1.7.0: ToolExecutionComponent.render first applies pending streamed arguments, then a self-rendered row renders a margin row, selfRenderHeight renderer rows, then image rows, and handleMouse subtracts that margin before routing to the renderer slots. Row chrome rewrites both; recheck on Pi upgrades.
-const rowContractHashes = {
+export const rowContractHashes = {
   render: new Set([
     "70ff16e7e5985b4f0e7f7481e082430bd09e491f3aff90d194236c21a8ecc649",
     "305da4605e07f97454530fd8eafdd22544e60cee63f2f94ba4fa64528823ea3f"
@@ -143,7 +136,6 @@ const rowContractHashes = {
   ])
 };
 
-/** True only when row rendering and mouse routing match inspected Pi sources. */
 export function rowContractCompatible(
   prototype: object = ToolExecutionComponent.prototype
 ): boolean {
@@ -156,7 +148,6 @@ export function rowContractCompatible(
 export const hostHook = Symbol.for("pi-tool-display.hostIntegration");
 
 export function interactivePrototype(): Host & { [hostHook]?: () => void } {
-  // Pi 1.7.0 private methods are checked before installing any wrapper.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, slop/no-chained-type-assertions
   return InteractiveMode.prototype as unknown as Host & { [hostHook]?: () => void };
 }

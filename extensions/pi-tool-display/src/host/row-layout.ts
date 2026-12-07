@@ -15,7 +15,6 @@ import { record } from "../values.ts";
 
 type DisplayRow = ToolExecutionComponent | CustomMessageComponent;
 
-/** A click the row itself consumed, targeted at the row. */
 function handled(component: DisplayRow, event: TuiMouseEvent) {
   return {
     handled: true as const,
@@ -29,9 +28,6 @@ function handled(component: DisplayRow, event: TuiMouseEvent) {
   };
 }
 
-/**
- * Own a Pi row's chrome and click routing: summary lines, hidden members, joined group margins, and collapse controls. Card clicks the transcript does not handle reach Pi's own row handlers at their original coordinates. If a hook cannot be installed, this restores the hooks it already installed and throws.
- */
 export function bindRowChrome(
   row: DisplayRow,
   call: DisplayCall,
@@ -39,14 +35,12 @@ export function bindRowChrome(
   options: {
     active: () => boolean;
     theme: () => DisplayTheme | undefined;
-    /** Only the last notice after a call (or the call without notices) owns its footer. */
-    tail?: () => boolean;
+    tail: () => boolean;
     action?: ((action: DisplayAction) => void) | undefined;
   }
 ): () => void {
   const hooks = new OwnedHooks();
   const notice = row instanceof CustomMessageComponent;
-  // Retain Pi's unbound methods and rebind their original receiver when delegating.
   // oxlint-disable-next-line typescript/unbound-method
   const previousRender = row.render;
   // oxlint-disable-next-line typescript/unbound-method
@@ -56,7 +50,6 @@ export function bindRowChrome(
   let targets: RowLayout["targets"] = [];
   let summary: { revision: number; width: number; open: boolean; line: string[] } | undefined;
 
-  // The coordinator invalidates a leader when its run changes; Pi invalidates rows on theme changes.
   const summaryLine = (width: number, theme: DisplayTheme | undefined, open: boolean) => {
     if (!theme) return [];
 
@@ -87,16 +80,14 @@ export function bindRowChrome(
       theme,
       summaryLine: (open) => summaryLine(width, theme, open),
       notice,
-      tail: options.tail?.() ?? true
+      tail: options.tail()
     });
-    // Summary chrome replaces the entire row. Do not prepare hidden cards or images. For visible cards, Pi updates selfRenderHeight while rendering.
     const imageHooks = new OwnedHooks();
 
     try {
       if (chrome.kind === "card") {
         const indent = visibleWidth(chrome.imagePrefix);
 
-        // Pi renders these same public Image children after its card. Constrain only their width, keeping Pi's image IDs, conversion, caching, and reserved rows.
         for (const child of this.children) {
           if (!(child instanceof Image)) continue;
           // oxlint-disable-next-line typescript/unbound-method
@@ -108,7 +99,6 @@ export function bindRowChrome(
       }
 
       const rows = chrome.kind === "card" ? previousRender.call(this, width) : [];
-      // CustomMessageComponent is a one-row Spacer followed by our notice renderer.
       const height = notice ? Math.max(0, rows.length - 1) : record(this).selfRenderHeight;
       const layout = layoutRow(rows, typeof height === "number" ? height : 0, chrome);
       targets = layout.targets;
@@ -123,7 +113,6 @@ export function bindRowChrome(
     if (!options.active()) return previousMouse.call(this, event);
     const target = targets[event.y];
     if (!target) return undefined;
-    // Pi's own regions would still expand the card, so a modified click stops here.
     if (event.type === "click" && modifierHeld(event)) return undefined;
     const click = event.type === "click" && event.button === "left";
 
@@ -140,7 +129,6 @@ export function bindRowChrome(
       return handled(this, event);
     }
 
-    // Pi subtracts its margin row before routing to the renderer slots.
     const local: TuiMouseEvent = { ...event, y: target.y + 1 };
 
     return previousMouse.call(this, local);
@@ -152,7 +140,6 @@ export function bindRowChrome(
   };
 
   try {
-    // Owned hooks unwind in reverse order: restore rendering before mouse routing.
     hooks.replace(row, "invalidate", invalidate);
     hooks.replace(row, "handleMouse", handleMouse);
     hooks.replace(row, "render", render);

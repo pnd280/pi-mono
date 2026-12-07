@@ -2,7 +2,7 @@
 
 [pi-skills](../README.md)
 
-> Last verified against Pi 1.7.0 with the package checks, the offline tests, the fingerprint check of this package's editor methods, a source review of the Pi 1.6.1 to 1.7.0 changes, and an offline tmux run in regular mode of **Alt+Enter** on an open skill suggestion, idle and while Pi is working. Not covered: the other manual terminal checks, including page keys in an open skill picker and **Enter** on an inline skill suggestion; and native slash completion after leading whitespace.
+> Last verified against Pi 1.8.0 with the package checks, the offline tests, the fingerprint check of this package's editor methods, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: the offline tmux run in regular mode of **Alt+Enter** on an open skill suggestion, idle and while Pi is working, which last ran on Pi 1.7.0; the other manual terminal checks, including page keys in an open skill picker and **Enter** on an inline skill suggestion; and native slash completion after leading whitespace.
 
 ## Upgrade procedure
 
@@ -14,9 +14,9 @@ Input expansion and completion must compose with Pi's existing providers and reg
 
 ### Input expansion
 
-[Input expansion](../src/index.ts) matches `/skill:<name>` tokens. The shared [skill-reference module](../../../utils/src/skill-reference.ts) owns the format schema, catalogue projection, substitution, and the native-insertion guard.
+[Input expansion](../src/index.ts) matches `/skill:<name>` tokens. The shared [skill-reference module](../../../utils/src/skill-reference.ts) owns the format schema, catalogue projection, substitution, and the native-insertion guard, whose Pi contract the utils [checklist](../../../utils/docs/pi-compatibility.md#checklist) owns.
 
-The input hook in the same file passes the current commands. The [input chain](../../../libs/src/input-chain/README.md) runs the transform at rank `100` from one `input` handler.
+The input hook in the same file passes the current commands. The [input chain](../../../libs/src/input-chain/index.ts) runs the transform at rank `100` from one `input` handler.
 
 Token matching and existing references follow the [matching rules](rules.md#matching).
 
@@ -29,7 +29,7 @@ Token matching and existing references follow the [matching rules](rules.md#matc
 
 ### Settings and completion
 
-The [skill-reference settings library](../../../libs/src/skill-reference-settings/README.md) loads the format for the `ext.pi-skills` key, and [completion](../src/autocomplete.ts) owns suggestions.
+The [skill-reference settings library](../../../libs/src/skill-reference-settings/index.ts) loads the format for the `ext.pi-skills` key, and [completion](../src/autocomplete.ts) owns suggestions.
 
 The user guide states the [format rules](rules.md#expansion-format) and the [completion rules](rules.md#completion) that users see.
 
@@ -58,11 +58,6 @@ The provider closes skill suggestions when the token ends, because Pi would list
 
 ## Limitations
 
-- In Pi 1.5.2, the source review of the Pi 1.5.1 to 1.5.2 changes found pi-tui, autocomplete, input handling, and editor replacement unchanged.
-- In Pi 1.6.0, the source review of the Pi 1.5.2 to 1.6.0 changes found no change to the autocomplete provider. The editor changed how **Enter** accepts a suggestion.
-- In Pi 1.6.1, the autocomplete provider and the editor's key handling are unchanged.
-- In Pi 1.7.0, **Enter** acceptance moves into the protected `Editor.confirmAutocomplete()` and **Tab** acceptance into the private `applySelectedCompletion()` without a behaviour change, and the fingerprinted editor methods are unchanged. **Alt+Enter** (`app.message.followUp`) now first applies an open suggestion. Pi-skills suggestions have a slash-less prefix, so Alt+Enter inserts one and sends nothing. In Pi 1.6.1, it sent the typed text instead: as a queued follow-up while Pi was working, or as a prompt when idle.
-- In Pi 1.4.0 to 1.7.0, native skill insertion runs only for prompts that begin exactly with `/skill:`, after the input hook. Prompt-template expansion also follows the input hook. The leading-reference checkboxes above cover both.
-- In Pi 1.4.0 to 1.7.0, the editor removes `/` from provider `triggerCharacters` and has no public method that opens completion. The `/` trigger depends on the fingerprinted private call above. If Pi adds a public way to open completion, replace the private call.
-- In Pi 1.4.0 to 1.5.2, Pi's editor submits after **Enter** accepts any suggestion whose prefix starts with `/`, and uses that same check to choose the slash-command list layout. Inline skill suggestions therefore return the prefix without its slash, so they don't submit, and their description column uses the editor's default width rather than the slash-command width.
-- In Pi 1.6.0 to 1.7.0, with the default bindings, **Enter** on a suggestion falls through to submit only when its prefix starts with `/` and the text before the cursor is on the first line, starts with `/` after leading whitespace is removed, and contains no space after that `/`. The list layout still follows the prefix alone, so inline skill suggestions keep the slash-less prefix and the default description width.
+- In Pi 1.7.0 to 1.8.0, **Alt+Enter** (`app.message.followUp`) first applies an open suggestion. Pi-skills suggestions have a slash-less prefix, so Alt+Enter inserts one and sends nothing.
+- If Pi adds a public way to open completion, replace the private `tryTriggerAutocomplete` call that the [editor trigger](#editor-trigger) depends on.
+- In Pi 1.6.0 to 1.8.0, with the default bindings, **Enter** on a suggestion falls through to submit only when its prefix starts with `/` and the text before the cursor is on the first line, starts with `/` after leading whitespace is removed, and contains no space after that `/`. The list layout follows the prefix alone, so inline skill suggestions keep the slash-less prefix and the default description width.

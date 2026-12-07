@@ -67,9 +67,7 @@ With [pi-tool-display](../pi-tool-display/README.md#configuration), choose how r
 
 ## Docs
 
-| When you…                                                    | Read                                                      |
-| ------------------------------------------------------------ | --------------------------------------------------------- |
-| Interpret pi-read results in a display adapter or other tool | [Selective-read result interpretation](docs/result.md)    |
-| Change selection or preview logic                            | [Test coverage](docs/testing.md)                          |
-| Change how reads look                                        | [Manual appearance checks](docs/testing.md#manual-checks) |
-| Upgrade Pi                                                   | [Pi compatibility](docs/pi-compatibility.md)              |
+- [Selective-read result interpretation](docs/result.md): interpreting pi-read results in a display adapter or other tool.
+- [Test coverage](docs/testing.md): invariants for selection and preview logic.
+- [Manual appearance checks](docs/testing.md#manual-checks): checking how reads render.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

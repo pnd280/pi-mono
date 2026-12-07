@@ -48,6 +48,8 @@ Reopen a printed fixture without resetting its files:
 vpr 'pi-tool-display#validate:terminal' fullscreen --reuse /tmp/pi-tool-display-terminal-EXAMPLE
 ```
 
+The `work/.pi-tool-display-fixture` marker guards against reusing the wrong directory, but it does not confine what fixture calls can touch.
+
 | Option              | Use                                   |
 | ------------------- | ------------------------------------- |
 | `--use-theme light` | Appearance checks in the light theme. |

@@ -12,7 +12,6 @@ import {
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 
-import type { ModelIdentity } from "../background-result.ts";
 import {
   DEPTH_ENV,
   PROTOCOL_KEY,
@@ -28,7 +27,7 @@ import {
   type ChildMessage
 } from "../coordination/protocol.ts";
 import { firstLine } from "../result.ts";
-import { ChildConnection, type ProcessExit, type RpcRecord } from "./connection.ts";
+import { ChildConnection, type ProcessExit } from "./connection.ts";
 import type { PiInvocation } from "./invocation.ts";
 import {
   drainOutput,
@@ -38,50 +37,54 @@ import {
   stopRemainingGroup,
   terminateTree
 } from "./platform.ts";
+import type { RpcRecord } from "./rpc-records.ts";
 import { observeStopFailures } from "./stop-failures.ts";
 
 type Begun = Extract<ChildMessage, { kind: "begun" }>;
 
 type StreamingBehavior = NonNullable<Extract<RpcCommand, { type: "prompt" }>["streamingBehavior"]>;
 
-/** The longest cleanup failure that a failed run's first line gives before its other failure. */
 const CLEANUP_SUMMARY_MAX = 256;
 
-/** Starts the result of a run whose final reply ended at the model's output limit. */
 const REPLY_CUT = "The final reply exceeded the output limit and is incomplete";
 
-/** Starts the result of a run whose output pipes the supervisor closed before EOF. */
 const OUTPUT_INCOMPLETE = "Output can be incomplete: the supervisor closed it before EOF";
+
+const STOP_REASONS: ReadonlySet<string> = new Set([
+  "pending",
+  "stop",
+  "length",
+  "toolUse",
+  "error",
+  "aborted",
+  "deferred"
+]);
 
 export type ChildStart = {
   taskId: string;
   sessionId: string;
   sessionFile: string;
-  /** The continued history ends with a tool call that has no result. */
   interrupted: boolean;
-  /** The model and thinking level that the child applied after Pi resolved and clamped the selection. */
   model?: ModelIdentity;
   thinking: string;
-  /** Statistics after `begin`; Pi's totals also cover the file's earlier runs. */
   usageStart: SessionStats;
 };
+
+export type ModelIdentity = { provider: string; model: string };
 
 export type ChildResult = {
   outcome: "completed" | "failed" | "cancelled";
   text: string;
   usageStart?: SessionStats;
   usageEnd?: SessionStats;
-  /** A stop of the child's processes failed, so they can still run; the text names it. */
   stopError?: string;
 };
 
 type ChildSelection = {
   model: string;
   thinking: string;
-  /** Extra Pi arguments; the flags that the extension sets follow them, so the extension's win. */
   launchArgs: readonly string[];
   trusted: boolean;
-  /** The supervisor's own extension entry; Pi loads a path that settings also name only once. */
   extension?: string;
   sessionFile?: string;
 };
@@ -93,47 +96,37 @@ type ChildOptions = ChildSelection & {
   depth: number;
   shutdownGraceMs?: number;
   parentSession?: string;
-  /** Display name for a new child session. */
   sessionName?: string;
   prompt: string;
   streamingBehavior?: StreamingBehavior;
   taskId: string;
   runId: string;
-  /** The run to continue, with `sessionFile`; null for a new task. */
   previousRunId: string | null;
-  /** The session identity that a resumed file must have. */
   sessionId?: string;
   onSpawn?: (pid: number) => Promise<void>;
   onStart?: (start: ChildStart) => void | Promise<void>;
-  /** The child's latest top-level tool, cleared when its agent starts and when the run exits. */
   onActivity?: (activity: string) => void;
   onUIRequest?: (request: RpcExtensionUIRequest) => void;
 };
 
-/** One process lifetime, including the wait for exit after EOF or cancellation. */
 export class ChildRun {
   private ready = Promise.withResolvers<ChildStart | undefined>();
   readonly started = this.ready.promise;
   readonly connection: ChildConnection;
   readonly done: Promise<ChildResult>;
   private start: ChildStart | undefined;
-  /** The child acknowledged this run's `begin`; only then does it exchange other messages. */
   private begun = false;
-  /** Requests that wait for their reply; each takes the first message that it matches. */
   private replies = new Set<(message: ChildMessage) => boolean>();
   private usageEnd: SessionStats | undefined;
   private lastAssistant: AssistantMessage | undefined;
-  /** The text of this run's latest assistant reply; empty once input followed it. */
+  private unknownStopReason: string | undefined;
   private reply = "";
-  /** Final replies that later input in this run followed; the result keeps them in order. */
   private earlier: string[] = [];
   private text = "";
   private activity = "";
   private step = "spawn";
   private failure: { step: string; message: string } | undefined;
-  /** A failed stop of the child's processes; the result's text also names it. */
   private stopError: string | undefined;
-  /** The supervisor closed the output pipes before EOF, so later records can be missing. */
   private outputIncomplete = false;
   private cancellation: string | undefined;
   private initialised = false;
@@ -146,9 +139,6 @@ export class ChildRun {
   private stopping = false;
   private finished = false;
   private stopTimer: ReturnType<typeof setTimeout> | undefined;
-  /**
-   * The forced stop, or after the child's exit, the stop of its remaining process group. It ends when the group is gone or its failure was reported.
-   */
   private forced: Promise<void> | undefined;
   private listeners = new Set<(message: ChildMessage) => void>();
 
@@ -184,7 +174,6 @@ export class ChildRun {
     observeStopFailures(child.stderr, (message) =>
       this.stopFailed("descendant_stop", new Error(message))
     );
-    // A member of the child's process group can outlive the child and hold the output pipes.
     child.once("exit", () => {
       this.forced ??= stopRemainingGroup(child, (error) => this.stopFailed("force_stop", error));
       if (this.forced) void this.closeOutput(child, this.forced);
@@ -205,23 +194,10 @@ export class ChildRun {
     return this.options.cwd;
   }
 
-  /** The child's agent events, without RPC responses or dialogs. */
   events(listener: (event: JsonAgentSessionEvent) => void): () => void {
     return this.connection.subscribe((record) => {
       if (record.type !== "response" && record.type !== "extension_ui_request") listener(record);
     });
-  }
-
-  /** The child file's entries, after `since` when given, and its current leaf. */
-  async entries(since?: string) {
-    const response = await this.connection.request({
-      type: "get_entries",
-      ...(since ? { since } : {})
-    });
-    if (!response.success) throw new Error(response.error);
-    if (response.command !== "get_entries") throw new Error("Missing child entries");
-
-    return response.data;
   }
 
   cancel(reason: string): Promise<ChildResult> {
@@ -233,7 +209,6 @@ export class ChildRun {
     return this.done;
   }
 
-  /** Request immediate owned-subtree termination; done still waits for process exit. */
   terminate(reason: string): Promise<ChildResult> {
     if (!this.finished) {
       this.cancellation ??= reason;
@@ -241,7 +216,6 @@ export class ChildRun {
       clearTimeout(this.stopTimer);
       const stop = () =>
         terminateTree(this.connection.process, (error) => this.stopFailed("terminate_tree", error));
-      // Unix stops the tree at once. On Windows, a pending `taskkill` of the tree is already this stop.
       if (process.platform === "win32") this.forced ??= stop();
       else void stop();
     }
@@ -272,7 +246,6 @@ export class ChildRun {
     }
   }
 
-  /** Claim the connection synchronously before collection can close stdin. Never retry a sent prompt. */
   async input(message: string, streamingBehavior: StreamingBehavior) {
     if (this.closing || this.finished) return;
     this.epoch++;
@@ -284,16 +257,12 @@ export class ChildRun {
     return response.data.disposition;
   }
 
-  /** Observe the coordination messages of the begun run. */
   listen(listener: (message: ChildMessage) => void): () => void {
     this.listeners.add(listener);
 
     return () => this.listeners.delete(listener);
   }
 
-  /**
-   * Send a reserved `/subagents` subcommand and return the child's reply; undefined when the connection was closing and nothing was sent. A `handled` response is not success: Pi also reports it when the command handler throws. The child writes its reply before Pi writes the command's response, so a missing reply is reported, never retried.
-   */
   async ask<Name extends keyof ChildCommands, T>(
     name: Name,
     payload: ChildCommands[Name],
@@ -320,9 +289,6 @@ export class ChildRun {
     }
   }
 
-  /**
-   * Send a reserved `/subagents` subcommand that has no reply; false when the connection was closing and nothing was sent. It is not input: it neither invalidates collection nor arms completion, and its pending response holds stdin open.
-   */
   async command<Name extends keyof ChildCommands>(
     name: Name,
     payload: ChildCommands[Name]
@@ -356,7 +322,6 @@ export class ChildRun {
 
   private async begin(): Promise<Begun> {
     const commands = await this.request({ type: "get_commands" });
-    // Without the command, the begin request would reach the model as a prompt.
     if (
       commands.command !== "get_commands" ||
       !commands.data.commands.some(
@@ -424,7 +389,6 @@ export class ChildRun {
     });
     this.initialised = true;
 
-    // A handled command can start its own model work. Only a command with no run observed on this connection can complete without an agent_settled event.
     if (
       response.command === "prompt" &&
       response.data.disposition === "handled" &&
@@ -467,9 +431,6 @@ export class ChildRun {
     this.observeEvent(record);
   }
 
-  /**
-   * A reply goes to the request that waits for it; replies that no request matches are dropped. Only the begun run of this connection exchanges other coordination messages.
-   */
   private message(message: ChildMessage): void {
     if (this.finished) return;
 
@@ -503,14 +464,13 @@ export class ChildRun {
       this.epoch++;
     } else if (event.type === "message_end" && event.message.role === "assistant") {
       this.lastAssistant = event.message;
-      // As Pi's last-assistant text does, join the text blocks without a separator.
+      if (!STOP_REASONS.has(event.message.stopReason))
+        this.unknownStopReason ??= event.message.stopReason;
       this.reply = contentText(event.message.content, "").trim();
     } else if (event.type === "message_end" && event.message.role === "user") {
-      // Input after a final reply continues the run, and its reply would replace that one.
       if (this.reply && this.lastAssistant?.stopReason === "stop") this.earlier.push(this.reply);
       this.reply = "";
     } else if (event.type === "tool_execution_start" && !event.parentToolCallId) {
-      // Calls that another tool made are part of that tool's activity.
       this.setActivity(
         truncateHead(compactDisplayText(event.toolName), { maxBytes: 2048, maxLines: 1 }).content
       );
@@ -524,7 +484,6 @@ export class ChildRun {
   }
 
   private scheduleCollection(): void {
-    // Command continuations must run first, notably the initial prompt's handled disposition.
     queueMicrotask(() => {
       if (
         this.initialised &&
@@ -545,14 +504,12 @@ export class ChildRun {
     try {
       const usage = await this.request({ type: "get_session_stats" });
 
-      // A newly accepted prompt invalidates this snapshot, even if it raced the reads.
       if (
         this.settled &&
         this.epoch === epoch &&
         this.connection.pendingCount === 0 &&
         !this.closing
       ) {
-        // Only this run's replies: the child session's last assistant text can be an earlier run's reply.
         this.text = [...this.earlier, this.reply].filter(Boolean).join("\n\n");
         if (usage.command === "get_session_stats") this.usageEnd = usage.data;
         this.closeInput();
@@ -577,7 +534,6 @@ export class ChildRun {
     if (this.stopTimer !== undefined || this.finished) return;
 
     void this.connection.request({ type: "clear_queue" }).catch(() => {});
-    // EOF disposes collectors. Read final statistics first, without waiting for settle hooks.
     void this.connection.request({ type: "abort" }).then(
       () => this.statsAndClose(),
       () => this.closeInput()
@@ -586,7 +542,6 @@ export class ChildRun {
     this.scheduleStop();
   }
 
-  /** A stopped run's usage counts when its statistics arrive before the stop deadline. */
   private statsAndClose(): void {
     if (this.stopping || this.inputClosed || this.finished) return;
     this.stopping = true;
@@ -611,7 +566,6 @@ export class ChildRun {
 
   private scheduleStop(): void {
     if (this.stopTimer !== undefined || this.finished) return;
-    // Abort, final statistics, and shutdown share one deadline, including blocked settle hooks.
     this.stopTimer = setTimeout(() => {
       if (!isAlive(this.connection.process)) return;
       this.closeInput();
@@ -621,9 +575,6 @@ export class ChildRun {
     }, this.options.shutdownGraceMs ?? STOP_GRACE_MS);
   }
 
-  /**
-   * After the stop of the child's process group, EOF normally closes the output pipes. When another process still holds them, the supervisor closes them once no data arrived over several checks, or at the bound. Without EOF, more output could follow, so the result notes it.
-   */
   private async closeOutput(
     child: ChildProcessWithoutNullStreams,
     stop: Promise<void>
@@ -661,13 +612,8 @@ export class ChildRun {
     if (this.failure || !this.closing || exit.code !== 0 || exit.error)
       return { ...common, outcome: "failed", text: this.failedText(exit) };
 
-    if (this.lastAssistant?.stopReason === "error") {
-      return {
-        ...common,
-        outcome: "failed",
-        text: this.lastAssistant.errorMessage ?? "Child model failed"
-      };
-    }
+    const modelError = this.modelError();
+    if (modelError !== undefined) return { ...common, outcome: "failed", text: modelError };
 
     if (this.lastAssistant?.stopReason === "aborted") {
       return {
@@ -677,16 +623,21 @@ export class ChildRun {
       };
     }
 
-    // Pi settled without a retry or a compaction that replaced the reply.
     if (this.lastAssistant?.stopReason === "length")
       return { ...common, outcome: "failed", text: `${REPLY_CUT}\n\n${this.text}`.trimEnd() };
 
     return { ...common, outcome: "completed", text: this.text };
   }
 
-  /**
-   * Output closed before EOF can miss the records that decide the result, so a completed run fails. The note starts the first line, before the original text, so bounded error lines keep it.
-   */
+  private modelError(): string | undefined {
+    const message = this.lastAssistant;
+    if (message?.stopReason === "error") return message.errorMessage ?? "Child model failed";
+    if (this.unknownStopReason !== undefined)
+      return `Child model stopped with an unknown reason: ${this.unknownStopReason}`;
+
+    return undefined;
+  }
+
   private noteOutput(result: ChildResult): ChildResult {
     if (!this.outputIncomplete) return result;
     if (result.outcome !== "completed")
@@ -695,7 +646,6 @@ export class ChildRun {
     return { ...result, outcome: "failed", text: `${OUTPUT_INCOMPLETE}\n${result.text}`.trimEnd() };
   }
 
-  /** A distinct cleanup failure starts the first line, so bounded error lines keep it. */
   private failedText(exit: ProcessExit): string {
     const failed = this.failure ?? {
       step: this.step,
@@ -706,7 +656,6 @@ export class ChildRun {
     if (!stopError || stopError === `${failed.step} failed: ${failed.message}`)
       return `${error}\n${this.connection.stderrTail}`.trimEnd();
     const summary = firstLine(stopError, CLEANUP_SUMMARY_MAX);
-    // The body keeps the complete failure when the summary shortens it.
     const full = summary === stopError ? "" : `\n${stopError}`;
 
     return `${summary}; ${error}${full}\n${this.connection.stderrTail}`.trimEnd();
