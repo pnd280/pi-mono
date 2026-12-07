@@ -77,7 +77,7 @@ The extension unregisters a profile server before it registers the MCP preset se
 
 ### Prompt and lifecycle coordinators
 
-The extension adds its prompt part and holds each switch. The libs [prompt-parts](../../../libs/src/prompt-parts/README.md) coordinator owns the `before_agent_start` append checks. The libs [lifecycle](../../../libs/src/lifecycle/README.md) coordinator owns the checks of the startup commit, the shortcut claim, and the shutdown revoke.
+The extension adds its prompt part and holds each switch. The libs [prompt-parts](../../../libs/src/prompt-parts/index.ts) coordinator owns the `before_agent_start` append checks. The libs [lifecycle](../../../libs/src/lifecycle/index.ts) coordinator owns the checks of the startup commit, the shortcut claim, and the shutdown revoke.
 
 ### Restoration
 
@@ -110,13 +110,11 @@ The extension's restoration rules are in [internals](internals.md#restoration); 
 
 ### Menu
 
-The [menu](../src/menu.ts) relies on these contracts. The libs package owns the Pi checks of the shared [browser host](../../../libs/src/tui/open-browser/README.md).
+The [menu](../src/menu.ts) relies on these contracts. The libs package owns the Pi checks of the shared [browser host](../../../libs/src/tui/open-browser/index.ts).
 
 - [ ] When Pi ends or replaces a session, `session_shutdown` closes the terminal menu and settles unanswered RPC selections without applying a switch or toggle.
 - [ ] `pi.getAllTools()` returns each tool's `description` and `sourceInfo.path`.
 - [ ] `pi.getActiveTools()` returns only registered tools.
-
-Pi 1.6.1 adds `blockedKind` for native terminal dialogs. The profile and preset fallback lists do not set it. Pi's RPC `extension_ui_request` does not carry it, and the terminal browser does not use a native select dialog.
 
 ### Footer status
 
@@ -143,7 +141,7 @@ The label replaces `render` on the editor instance and returns a new array with 
 
 ## Limitations
 
-- In Pi 1.5.0 to 1.8.0, `pi.setActiveTools()` keeps the order of tools that remain active and appends newly active tools in the requested order. The extension therefore does not reorder declared tools. To reorder an active tool, a caller must turn it off and then turn it on again. In Pi 1.5.0 to 1.5.2, turning off any tool drops Pi's pending tools. In Pi 1.6.0 to 1.8.0, turning off a tool drops the pending tools only if the tool was part of the restored or reloaded loadout.
+- In Pi 1.5.0 to 1.8.0, `pi.setActiveTools()` keeps the order of tools that remain active and appends newly active tools in the requested order. The extension therefore does not reorder declared tools. To reorder an active tool, a caller must turn it off and then turn it on again.
 - Pi 1.3.0 to 1.8.0 have no event for tool registration, so the extension cannot apply a profile again when an MCP server's tools appear. `mcp_servers_change` is not a substitute: it fires only when extensions register or unregister server configurations, not when a server connects. A handler for it also stops Pi's reports of registered servers that nothing connects (`reportUnhandledMcpServers` in `runner.js`). If Pi adds a tool-registration event, consider applying the profile to tools that appear after a switch.
 - In Pi 1.3.0 to 1.8.0, a loading extension gets no trust decision. `getSettings` throws in `loader.js`, and `loadProjectTrustExtensions()` loads global and CLI extensions before the trust resolver runs. So the extension registers `tool_search` on every load, because it cannot tell whether a project profile defers tools. If Pi gives extension factories the trust decision, consider registering `tool_search` only when a global or trusted project profile has a `defer` list.
 - The extension uses `getAgentDir()`, not the SDK resource loader's directory override, so SDK hosts with a custom `agentDir` must set `PI_CODING_AGENT_DIR` to match.

@@ -1,6 +1,6 @@
 # Settings menu layout
 
-[Settings menu](../src/tui/components/settings-menu/README.md) · [Shared TUI](../src/tui/README.md)
+[Settings menu](../src/tui/components/settings-menu/index.ts) · [Shared TUI](../src/tui/)
 
 This guide is for callers who choose settings items, groups, and hints for [`renderSettingsMenu`](../src/tui/components/settings-menu/index.ts), or who check its rendered output at small sizes.
 

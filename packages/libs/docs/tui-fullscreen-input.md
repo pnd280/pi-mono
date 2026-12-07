@@ -1,8 +1,8 @@
 # Fullscreen input host compatibility
 
-[Responsive custom UI](../src/tui/responsive-custom-ui/README.md#host-compatibility) · [Shared TUI](../src/tui/README.md)
+[Responsive custom UI](../src/tui/responsive-custom-ui/index.ts) · [Shared TUI](../src/tui/)
 
-This guide is for maintainers who change the [priority input adapter](../src/tui/responsive-custom-ui/fullscreen-input.ts) or recheck it after a Pi upgrade. The [fullscreen input ownership](../src/tui/responsive-custom-ui/README.md#fullscreen-input-ownership) contract describes what callers see.
+This guide is for maintainers who change the [priority input adapter](../src/tui/responsive-custom-ui/fullscreen-input.ts) or recheck it after a Pi upgrade.
 
 ## Renderer contract
 

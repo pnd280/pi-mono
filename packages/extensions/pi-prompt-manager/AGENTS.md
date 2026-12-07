@@ -2,7 +2,7 @@
 
 ## Constraints
 
-- Register input, startup shortcuts, and shutdown only through the [input chain](../../libs/src/input-chain/README.md) and the [lifecycle coordinator](../../libs/src/lifecycle/README.md).
+- Register input, startup shortcuts, and shutdown only through the [input chain](../../libs/src/input-chain/index.ts) and the [lifecycle coordinator](../../libs/src/lifecycle/index.ts).
 
 ## References
 

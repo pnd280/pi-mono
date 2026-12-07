@@ -86,7 +86,7 @@ This package tests the trust boundary for project settings, what a switch declar
 - `/profile clear` after all profiles were removed from settings is below the severity bar.
 - Pi owns the [MCP tool cases](tools.md#mcp-tools), which depend on its MCP support and on server timing. The [compatibility checklist](pi-compatibility.md#mcp-tools) covers them.
 - Whether the extension's `tool_search` result lists a `deny` tool is below the severity bar, because the tests check that the search does not load it.
-- The libs [prompt-parts](../../../libs/src/prompt-parts/README.md) and [lifecycle](../../../libs/src/lifecycle/README.md) coordinators own the rank order, the holds, the startup barrier, and the shortcut claims, which place the profile's prompts and selection entry relative to other extensions.
+- The libs [prompt-parts](../../../libs/src/prompt-parts/index.ts) and [lifecycle](../../../libs/src/lifecycle/index.ts) coordinators own the rank order, the holds, the startup barrier, and the shortcut claims, which place the profile's prompts and selection entry relative to other extensions.
 - The `hidden` exposure cases are below the severity bar, because only an unusual configuration has them: `tool_search` does not offer a deferred tool that later became `hidden`, and a `hidden` `tool_search` does not count as declared or as the extension's.
 - The `/mcp-presets` menu, its notifications, and the footer status are below the severity bar, because the user sees each toggle and the footer lists the active presets.
 - The wording of the warnings for a refused toggle or a dropped saved preset, and of the error for an invalid `--mcp-presets` value, is below the severity bar, because the tests check which servers connect.

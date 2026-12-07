@@ -81,7 +81,7 @@ Setup: use the fullscreen fixture, and submit `pages` before opening the browser
 | In the fixture's `agent/keybindings.json` only, bind `tui.select.pageUp` and `tui.altScreen.pageUp` to `ctrl+pageUp`, and both `pageDown` actions to `ctrl+pageDown`. Run `/reload` and repeat. | The new keys page only the focused view, as the default keys did.           |
 | Close and reopen several times, then repeat after `/reload` and after `/new` (submit `pages` again).                                                                                            | The editor gets focus back, and restoring never submits or repeats effects. |
 
-Diagnostics for unsupported hosts and interference with other listeners are covered by the [shared routing tests](../../../libs/src/tui/responsive-custom-ui/README.md#validation).
+Diagnostics for unsupported hosts and interference with other listeners are covered by the [shared routing tests](../../../libs/src/tui/responsive-custom-ui/fullscreen-input.test.ts).
 
 ### Commands, keys, or editor integration
 
@@ -177,4 +177,4 @@ vp env exec node --experimental-transform-types packages/extensions/pi-prompt-ma
 
 `vp env exec` runs the Node.js version pinned in `.node-version`, whichever `node` comes first on `PATH`. The script prints one JSON line per sample.
 
-It measures decoding and validation, item preparation, single-term and multi-term search, preview layout, and updates to a nearly full "History" without printing prompt text. `maximumStallMs` is the largest sampled event-loop delay in milliseconds. It includes the monitor's 10 ms sampling interval. A sample includes transfer when it uses a worker and startup when it starts one. The timings exclude fixture construction and filesystem I/O. There are no pass or fail thresholds, so also check that the terminal stays responsive. [Native wrapping of one long logical line](../../../libs/src/tui/components/text-preview/README.md#behaviour) remains synchronous and can block the event loop.
+It measures decoding and validation, item preparation, single-term and multi-term search, preview layout, and updates to a nearly full "History" without printing prompt text. `maximumStallMs` is the largest sampled event-loop delay in milliseconds. It includes the monitor's 10 ms sampling interval. A sample includes transfer when it uses a worker and startup when it starts one. The timings exclude fixture construction and filesystem I/O. There are no pass or fail thresholds, so also check that the terminal stays responsive. [Native wrapping of one long logical line](../../../libs/src/tui/components/text-preview/index.ts) remains synchronous and can block the event loop.

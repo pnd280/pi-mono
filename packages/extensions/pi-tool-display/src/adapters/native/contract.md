@@ -12,7 +12,7 @@ A read's `details.imageUnsupportedByModel` names the model that received a place
 
 ## Display
 
-Concrete targets use Pi's Unicode-space normalisation before lexical resolution for headings, exploration scopes, and summary identities. Arguments remain unchanged; search patterns and globs remain literal. The [pi-read adapter](../pi-read/README.md) shares this native path policy. Custom adapters do not inherit it. The adapter keeps its own copy of the normalisation because `@earendil-works/pi-coding-agent` does not export Pi's helper.
+Concrete targets use Pi's Unicode-space normalisation before lexical resolution for headings, exploration scopes, and summary identities. Arguments remain unchanged; search patterns and globs remain literal. The [pi-read adapter](../pi-read/README.md) shares this native path policy. Custom adapters do not inherit it.
 
 ## Limitations
 

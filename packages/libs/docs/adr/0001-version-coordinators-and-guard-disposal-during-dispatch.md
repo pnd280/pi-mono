@@ -1,6 +1,6 @@
 # Version shared coordinators and guard disposal during dispatch
 
-[@pi-mono/libs](../../README.md) · [Coordinator protocol](../../src/coordination/README.md) · [Lifecycle phases](../../src/lifecycle/phases.md)
+[@pi-mono/libs](../../README.md) · [Coordinator protocol](../../src/coordination/index.ts) · [Lifecycle phases](../../src/lifecycle/coordinator.ts)
 
 Extensions can load separate copies of `@pi-mono/libs`. For input-chain, prompt-parts, lifecycle, and working-message, participants share coordinator state only with copies that use the same protocol version. This decision records when a coordinator's protocol version must change, and how lifecycle registrations stay inert once they are disposed during an emission.
 

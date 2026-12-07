@@ -1,6 +1,6 @@
 # Change Pi's renderer state only outside its traversals
 
-[@pi-mono/libs](../../README.md) · [Responsive custom UI](../../src/tui/responsive-custom-ui/README.md) · [Fullscreen input host compatibility](../tui-fullscreen-input.md)
+[@pi-mono/libs](../../README.md) · [Responsive custom UI](../../src/tui/responsive-custom-ui/index.ts) · [Fullscreen input host compatibility](../tui-fullscreen-input.md)
 
 Responsive custom views remount between inline and overlay presentations. The layout check that detects a presentation switch runs during Pi's render traversal, so it only requests the remount, and the remount runs after the traversal. Fullscreen input routing also fingerprints a renderer method that it reaches through Pi's TUI proxy.
 

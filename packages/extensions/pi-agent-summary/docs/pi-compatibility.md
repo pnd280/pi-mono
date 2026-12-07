@@ -2,7 +2,7 @@
 
 [pi-agent-summary](../README.md)
 
-> Last verified against Pi 1.8.0 with package checks, offline tests, and a source review of the Pi 1.7.0 to 1.8.0 changes. A tmux run on Pi 1.7.0 in regular mode with an offline fixture showed the live timer and the summary line after a run settled. Not covered: that tmux run on Pi 1.8.0; the other [manual checks](testing.md#manual-checks), and these checks in fullscreen mode; counting of `bash` calls skipped by an abort in a real host; live-provider usage reporting; nested `bash` counting and virtual-model attribution in a real host; and a quit during a run through Pi's own runtime, whose order the offline host fixture copies.
+> Last verified against Pi 1.8.0 with package checks, offline tests, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: a tmux run on Pi 1.8.0 in regular mode with an offline fixture, for the live timer and the summary line after a run settled; the other [manual checks](testing.md#manual-checks), and these checks in fullscreen mode; counting of `bash` calls skipped by an abort in a real host; live-provider usage reporting; nested `bash` counting and virtual-model attribution in a real host; and a quit during a run through Pi's own runtime, whose order the offline host fixture copies.
 
 ## Upgrade procedure
 
@@ -16,13 +16,13 @@ Confirm these items against [src/index.ts](../src/index.ts):
 
 - [ ] A run lasts from the first `agent_start` to `agent_settled`, through retries, queued follow-ups, and cancellation.
 - [ ] The live timer is cleaned up when the run ends.
-- [ ] The [lifecycle run mark](../../../libs/src/lifecycle/phases.md#run-marks) of `agent_start` and a mark taken at the start of the `agent_settled` handler supply the duration and finish time.
+- [ ] The [lifecycle run mark](../../../libs/src/lifecycle/coordinator.ts) of `agent_start` and a mark taken at the start of the `agent_settled` handler supply the duration and finish time.
 - [ ] Pi defers prompts sent during `agent_settled` until the emission ends, so a new run's `agent_start` cannot overlap the settling run's state or marks.
 - [ ] Direct and nested agent `bash` calls count once per call ID.
 - [ ] Manual shell input is excluded from the command count.
 - [ ] [Milestones and counters](../GLOSSARY.md) emitted on `pi.events` reach the active run synchronously.
 - [ ] Reload removes the old `pi.events` subscriptions.
-- [ ] A run that a quit or a session replacement cancels reaches the settle handler before the [shutdown revoke](../../../libs/src/lifecycle/phases.md#shutdown-phase), so its summary is saved.
+- [ ] A run that a quit or a session replacement cancels reaches the settle handler before the [shutdown revoke](../../../libs/src/lifecycle/coordinator.ts), so its summary is saved.
 - [ ] Pi rejects a reload while a run is active.
 
 ### Answering models

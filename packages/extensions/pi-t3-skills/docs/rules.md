@@ -43,7 +43,7 @@ With [pi-skills](../../pi-skills/README.md), the steps run in this order, whatev
 
 pi-skills therefore never changes removed blocks, also when a skill's text contains a `/skill:<name>` token. It also doesn't change the references that this extension adds.
 
-This order needs the same input-chain version in both extensions. After a [version mismatch](../../../libs/src/input-chain/order.md#version-mismatch), they run in load order. If pi-skills then runs between T3 Code's extension and this one, and changes a `/skill:<name>` token in a block, the blocks stay.
+This order needs the same input-chain version in both extensions. After a [version mismatch](../../../libs/src/input-chain/index.ts), they run in load order. If pi-skills then runs between T3 Code's extension and this one, and changes a `/skill:<name>` token in a block, the blocks stay.
 
 ## Expansion format
 

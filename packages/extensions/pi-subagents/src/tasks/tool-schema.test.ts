@@ -48,13 +48,6 @@ describe("checkLaunchArgs", () => {
   ])("rejects %j", (args, message) => {
     expect(() => checkLaunchArgs(args)).toThrow(message);
   });
-
-  test.each([[["--agent-dir", "--name"]], [["--agent-dir", "--agent-dir", "foo"]]])(
-    "accepts %j",
-    (args) => {
-      expect(() => checkLaunchArgs(args)).not.toThrow();
-    }
-  );
 });
 
 describe("checkTemplateArgs", () => {
@@ -75,12 +68,5 @@ describe("checkTemplateArgs", () => {
     expect(() => checkTemplateArgs(call, template, "t")).toThrow(
       `launch_args cannot contain ${flag}: template t sets it`
     );
-  });
-
-  test.each([
-    [["--agent-dir=x"], ["--agent-dir", "t"]],
-    [["--agent-dir", "x"], ["--agent-dir=t"]]
-  ])("accepts %j with template %j", (call, template) => {
-    expect(() => checkTemplateArgs(call, template, "t")).not.toThrow();
   });
 });

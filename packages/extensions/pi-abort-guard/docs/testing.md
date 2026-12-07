@@ -2,7 +2,7 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
 
-This package tests interrupt routing and confirmation isolation in an offline Pi host. Pi owns the abort itself, the shared [timed confirmation](../../../libs/src/timed-confirmation/README.md) owns the confirmation window, and the [working-message coordinator](../../../libs/src/working-message/README.md) owns the hint's display.
+This package tests interrupt routing and confirmation isolation in an offline Pi host. Pi owns the abort itself, the shared [timed confirmation](../../../libs/src/timed-confirmation/index.ts) owns the confirmation window, and the [working-message coordinator](../../../libs/src/working-message/index.ts) owns the hint's display.
 
 ## Must not regress
 

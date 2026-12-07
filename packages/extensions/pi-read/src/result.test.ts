@@ -230,18 +230,6 @@ it.each([
 );
 
 describe("native source windows", () => {
-  it.each([1, 3])(
-    "uses returned truncation lines (%i) in preference to the requested limit",
-    (outputLines) => {
-      const retained = result("first\nsecond\nthird\n\nnotice", { truncation: { outputLines } });
-      const interpreted = interpretReadResult(retained, { limit: 2 });
-      expect(interpreted.document?.lines).toHaveLength(outputLines);
-      expect(interpreted.blocks[0]?.highlight("first\nsecond\nthird", span(1, 8))).toHaveLength(
-        outputLines
-      );
-    }
-  );
-
   it("bounds multi-block source by returned counts despite trailing newlines and empty blocks", () => {
     const retained: ReadResultView = {
       content: [

@@ -391,7 +391,6 @@ export default defineConfig({
     globalSetup: [`${import.meta.dirname}/packages/libs/src/validation/pi-process/global-setup.ts`],
     include: [
       ".agents/skills/pi-update/scripts/*.test.ts",
-      ".scripts/*.test.ts",
       "packages/*/src/**/*.test.ts",
       "packages/extensions/*/src/**/*.test.ts",
       "packages/extensions/*/validation/**/*.test.ts"

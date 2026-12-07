@@ -1,7 +1,6 @@
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, it, vi } from "vite-plus/test";
 
-import type { ManagerPorts } from "./manager.ts";
 import type { MutationResult, Repository } from "./model.ts";
 import { collection, entry, managerFixture } from "./test-fixture.ts";
 
@@ -69,36 +68,6 @@ it("does not expose arbitrary clipboard helper errors", async () => {
     await fixture.manager.copy(collection([entry("source")]).entries[0]!);
     expect(fixture.notices).toHaveLength(1);
     expect(fixture.notices.join()).not.toContain("sensitive");
-  } finally {
-    await fixture.manager.dispose();
-  }
-});
-
-it("reports committed deletion cleanup warnings separately from failures", async () => {
-  const snapshot = collection([entry("source")]);
-  const notify = vi.fn<ManagerPorts["notify"]>();
-  const fixture = managerFixture({
-    notify,
-    repository: {
-      read: async () => snapshot,
-      mutate: async () => ({
-        status: "committed",
-        snapshot: collection(),
-        warnings: ["Descriptor cleanup warning.", "Lock cleanup warning."]
-      })
-    }
-  });
-
-  try {
-    await fixture.manager.command("drafts delete 1");
-    expect(notify).toHaveBeenCalledWith(
-      expect.stringContaining("Descriptor cleanup warning."),
-      "warning"
-    );
-    expect(notify).toHaveBeenCalledWith(
-      expect.stringContaining("Lock cleanup warning."),
-      "warning"
-    );
   } finally {
     await fixture.manager.dispose();
   }

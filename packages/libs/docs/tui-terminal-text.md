@@ -1,8 +1,8 @@
 # Terminal text styling rules
 
-[Terminal text](../src/tui/terminal-text/README.md) · [Shared TUI](../src/tui/README.md)
+[Terminal text](../src/tui/terminal-text/index.ts) · [Shared TUI](../src/tui/)
 
-This guide is for callers who need to know which styling survives [`styledOutput`](../src/tui/terminal-text/index.ts), and for renderers that wrap styled text with the [text budget](../src/tui/text-budget/README.md) helpers or slice it with `sliceTerminalText`.
+This guide is for callers who need to know which styling survives [`styledOutput`](../src/tui/terminal-text/index.ts), and for renderers that wrap styled text with the [text budget](../src/tui/text-budget/index.ts) helpers or slice it with `sliceTerminalText`.
 
 ## Retained SGR styling
 

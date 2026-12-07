@@ -10,7 +10,7 @@ Only the Pi contracts are listed here. T3 Code's hook, its `T3_PI_MCP_EXTENSION_
 
 ### Input transforms
 
-The [extension](../src/index.ts) uses the [shared transform ranks](../../../libs/src/input-chain/order.md#recommended-ranks). The libs [coordinator checks](../../../libs/docs/pi-compatibility.md#coordinators) own the `input` chain and error semantics, and the utils [checklist](../../../utils/docs/pi-compatibility.md#checklist) owns the order of input handlers before native skill insertion and prompt-template expansion, and the native-insertion rule that the [suffix reconstruction](../src/t3-suffix.ts) uses to decide which skill block to omit. The e2e test covers T3 Code's hook loaded before and after this extension.
+The [extension](../src/index.ts) uses the [shared transform ranks](../../../libs/src/input-chain/index.ts). The libs [coordinator checks](../../../libs/docs/pi-compatibility.md#coordinators) own the `input` chain and error semantics, and the utils [checklist](../../../utils/docs/pi-compatibility.md#checklist) owns the order of input handlers before native skill insertion and prompt-template expansion, and the native-insertion rule that the [suffix reconstruction](../src/t3-suffix.ts) uses to decide which skill block to omit. The e2e test covers T3 Code's hook loaded before and after this extension.
 
 - [ ] Steering and follow-up messages, also those queued by `prompt()` during a run, pass through the `input` handlers before Pi queues them.
 
@@ -28,7 +28,7 @@ If the command shape changes, chips stop matching and stay unchanged. If the two
 
 ### Settings
 
-The [skill-reference settings library](../../../libs/src/skill-reference-settings/README.md) loads the `ext.pi-t3-skills` format on `session_start`.
+The [skill-reference settings library](../../../libs/src/skill-reference-settings/index.ts) loads the `ext.pi-t3-skills` format on `session_start`.
 
 - [ ] `session_start` handlers receive `ctx.cwd` and `ctx.isProjectTrusted()` for the session's current directory and trust decision.
 
@@ -36,5 +36,4 @@ The [skill-reference settings library](../../../libs/src/skill-reference-setting
 
 The extension uses only public Pi APIs, with no host patches. It reads `T3_PI_MCP_EXTENSION_PATH` in its factory, as the [activation rules](rules.md#activation) describe.
 
-- In Pi 1.8.0, T3 Code's blocks copy the text of Pi's native `<skill>` block, but the reconstruction matches T3 Code's hook, not Pi's `_expandSkillCommand`. A change to Pi's block alone doesn't affect the extension.
 - If two `prompt()` calls reach an idle session in the same tick and one starts a run while the other prepares, Pi 1.8.0 queues the waiting prompt only if it specifies `streamingBehavior` as `"steer"` or `"followUp"`; otherwise it fails with "Agent is already processing". The input hooks run before the prompt is queued (`prompt` and `_preparePrompt` in `agent-session.js`), so the transforms apply to the queued prompt. No test of this package covers it.

@@ -22,5 +22,4 @@ If Pi changes the wrapper, rules see the tags and `^` or `$` stop matching the s
 
 ## Limitations
 
-- In Pi 1.5.0, the "Tightened system prompt" change reworded both lines that the README example matches. Pi 1.5.1 to 1.8.0 keep that wording.
 - See [Anthropic message threading](../../pi-model-prompt/docs/pi-compatibility.md#limitations) for when rewritten system text is sent again.

@@ -1,6 +1,6 @@
 # Shared compile caches for validation launches
 
-[validation/pi-process](../src/validation/pi-process/README.md) · [@pi-mono/libs](../README.md)
+[validation/pi-process](../src/validation/pi-process/index.ts) · [@pi-mono/libs](../README.md)
 
 Read this when you change the cache setup or debug a slow or inconsistent validation launch. Pi keeps two content-keyed caches of compiled code under its `TMPDIR`: jiti's extension transpiles in `jiti`, and Node's module compile cache in `node-compile-cache`, which `NODE_COMPILE_CACHE` can relocate. Without sharing, every launch in a new workspace compiles Pi and its extensions again.
 

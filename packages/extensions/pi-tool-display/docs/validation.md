@@ -48,7 +48,7 @@ Reopen a printed fixture without resetting its files:
 vpr 'pi-tool-display#validate:terminal' fullscreen --reuse /tmp/pi-tool-display-terminal-EXAMPLE
 ```
 
-The launcher refuses a directory unless `work/.pi-tool-display-fixture` holds the marker text that fixture setup writes. This guards against reusing an unrelated directory by mistake; it does not confine the fixture's calls to the workspace. The fixture provider runs only the call plan whose name equals the trimmed text of the last user prompt, and never turns prompt text into shell commands or file paths.
+The `work/.pi-tool-display-fixture` marker guards against reusing the wrong directory, but it does not confine what fixture calls can touch.
 
 | Option              | Use                                   |
 | ------------------- | ------------------------------------- |

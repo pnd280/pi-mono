@@ -116,7 +116,7 @@ Patches use the [retention limit](presentation.md#resource-limits). Invalid or o
 
 `textParts` interprets a known text envelope. Use result identity and content index to distinguish generated blocks from similar source headings; do not infer provenance from phrases alone. For expanded read cards, an `output` part can supply ordered, nonoverlapping `selection` ranges using zero-based lines and UTF-16 offsets.
 
-Compute ranges from unsanitised text. The renderer uses [selection-aware code highlighting](../../../libs/src/tui/components/code-highlight/README.md) with `searchMatchBg`. Omit ranges for partial or failed results, including cancellations.
+Compute ranges from unsanitised text. The renderer uses [selection-aware code highlighting](../../../libs/src/tui/components/code-highlight/index.ts) with `searchMatchBg`. Omit ranges for partial or failed results, including cancellations.
 
 Suppress a known cancellation message only when `isCancelled` is true. Retain useful diagnostics and restore the full diagnostic on expansion.
 

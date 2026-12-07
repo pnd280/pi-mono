@@ -22,7 +22,7 @@ Handlers in [activation](../src/runtime.ts) and the [tool](../src/tool.ts) assum
 
 ### Schema projection
 
-[Tool-schema projection](../../../libs/src/tool-schema/README.md):
+[Tool-schema projection](../../../libs/src/tool-schema/index.ts):
 
 - [ ] Serialised parameters keep optional and nullable parent IDs and field limits, without exposing runtime metadata or unsupported integer bounds.
 - [ ] Out-of-range parent IDs are still domain errors that change nothing.
@@ -34,11 +34,11 @@ The [browser controls](controls.md#the-todos-browser) describe what users see.
 - [ ] Pi's `sessionManager.getBranch()` returns every entry from the root to the current leaf, including entries before compaction.
 - [ ] On `session_start`, [UI integration](../src/index.ts) rebuilds the list, starts the browser host, and attaches the widget.
 - [ ] On `session_shutdown`, UI integration closes open views and removes only the todo widget registration.
-- [ ] If [fullscreen input routing](../../../libs/src/tui/responsive-custom-ui/README.md#fullscreen-input-ownership) is unsupported, a warning that suggests regular mode appears once per opening, and the view stays open.
+- [ ] If [fullscreen input routing](../../../libs/src/tui/responsive-custom-ui/index.ts) is unsupported, a warning that suggests regular mode appears once per opening, and the view stays open.
 - [ ] Closing a regular-mode overlay hides only that overlay.
 
 ## Limitations
 
 - In Pi 1.5.2 to 1.8.0, Pi coerces and validates the model-facing schema with `@earendil-works/pi-schema` before execution. Numeric strings become numbers, a single ID becomes a one-item `blockedBy` array, and a real `null` in an optional non-nullable field is dropped. A real `null` `parentId` stays `null`, because the schema accepts it, so it still means a root or a detach. The text `"null"` for `parentId` fails validation. Pi validates a copy, so the saved tool call keeps the model's arguments; replay reads only result snapshots.
 - The `/todos` browser is a read-only view, not a prompt, so it does not set the [`blocked` option](../../../libs/docs/pi-compatibility.md#limitations) of `ctx.ui.custom()`.
-- The shared [working-message composition](../../../libs/src/working-message/README.md#behaviour) can't stop extensions that don't use it from overwriting the message.
+- The shared [working-message composition](../../../libs/src/working-message/index.ts) can't stop extensions that don't use it from overwriting the message.

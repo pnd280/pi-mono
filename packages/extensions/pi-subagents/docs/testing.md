@@ -19,7 +19,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** The child argv of a `template` call has the call's `launch_args`, then the template's `launchArgs`, then a `--append-system-prompt <absolute path>` pair for each prompt file in order, before the extension's flags.
 - **High, e2e:** A template from a template file resolves its prompt files from the directory of that file.
 - **High, e2e:** On resume, the template's model, thinking level, and argv part replace those of the task's latest run.
-- **High, e2e:** These `template` calls fail before any side effect: an unknown template, a template that settings left out for an unknown field or an unreadable prompt file, and call `launch_args` that set a single-value flag that the template also sets, and a `model` of `--agent-dir`, which would replace the template's agent directory. [Unit cases](../src/tasks/tool-schema.test.ts) cover flags that Pi reads only after it takes out the `--agent-dir` pairs, and `--agent-dir=value`, which is not that flag.
+- **High, e2e:** These `template` calls fail before any side effect: an unknown template, a template that settings left out for an unknown field or an unreadable prompt file, and call `launch_args` that set a single-value flag that the template also sets, and a `model` of `--agent-dir`, which would replace the template's agent directory. [Unit cases](../src/tasks/tool-schema.test.ts) cover flags that Pi reads only after it takes out the `--agent-dir` pairs.
 - **High, e2e:** Foreground calls report the child's final text and correct state.
 - **High, e2e:** Active children stay within configured [capacity](../GLOSSARY.md#tasks-and-processes), and queued launches start in FIFO order.
 - **High, e2e:** A launch into a full queue fails with `launch queue is full`.
@@ -77,7 +77,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - **High, e2e:** A background run that graceful exit stops saves exactly one `pi-subagents.run` usage entry to the outgoing session.
 - **High, e2e:** A task's total adds each run's usage once, live and after restart, including the usage of a child's compaction.
 - **High, unit:** Missing or unchanged usage snapshots add no usage.
-- **High, unit:** Model IDs that contain a slash retain their full ID.
+- **High, e2e:** Model IDs that contain a slash retain their full ID.
 
 ### Background results
 
@@ -141,7 +141,7 @@ This package tests [task](../GLOSSARY.md#tasks-and-processes) policy through rea
 - macOS and Windows are not tested because the tests run only on Linux. The tests of failed process cleanup also need `perl` to put a process into another process group.
 - Coordination-protocol races during settlement and stdin EOF, and reads of large branched child files, are not tested automatically. [ADR 0003](adr/0003-keep-task-history-in-child-sessions.md#runtime-checks) records the one-time probes and the open checks for these cases.
 - A child that blocks shutdown can survive supervisor SIGKILL, because no independent watchdog exists to stop it.
-- The wording of the `subagent` guidance and of a child's [result instructions](children.md#result-instructions) is below the severity bar. The libs [prompt-parts](../../../libs/src/prompt-parts/README.md) coordinator owns where the instructions appear in the system prompt.
+- The wording of the `subagent` guidance and of a child's [result instructions](children.md#result-instructions) is below the severity bar. The libs [prompt-parts](../../../libs/src/prompt-parts/index.ts) coordinator owns where the instructions appear in the system prompt.
 - The template's `background` value is below the severity bar, because the call's result shows at once whether the task runs in the background.
 - The template name before the task label is below the severity bar.
 - `--prompt-template` and `--theme` values in template `launchArgs` are not tested separately, because they take the same resolution as the `--skill` value that the test of the global-template invariant uses.

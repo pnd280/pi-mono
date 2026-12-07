@@ -10,21 +10,7 @@ Complete [workspace setup](../README.md#setup).
 
 Vite+ runs formatting, lint, types, and tests through root [vite.config.ts](../vite.config.ts). Lint warnings fail checks. Tests follow the [runner convention](agents/testing.md#runner).
 
-Packages extend the compiler options in [tsconfig.base.json](../tsconfig.base.json). The root [tsconfig.json](../tsconfig.json) applies them to `.scripts/`, the pi-update scripts, and `vite.config.ts`.
-
-Workspace-specific lint rules live in the [lint plugin](../.scripts/lint-plugin.ts), under the `workspace/` prefix. `workspace/no-required-unknown-key` rejects a `z.unknown()` or `z.any()` object key without `.optional()`, because Zod 4 makes that key required.
-
-`workspace/no-comments` enforces the [code comment rule](documentation.md#code-comments).
-
-Must not regress ([testing policy](agents/testing.md#coverage)):
-
-- **High, unit:** The comment model counts only parser comments, never comment-like text in strings, templates, or regular expressions, and never classifies an honoured directive as deletable.
-- **High, unit:** The lint rule reports every non-directive comment and no directive.
-
-Design decisions for the release build and the Pi-update checks live in these ADRs:
-
-- [Build and verify the release branch](adr/0001-release-branch-build-and-verification.md): release tree pruning, pnpm peer installs, isolated install, worker thread probes, action pinning, and tag recovery.
-- [Check private Pi method fingerprints and lockfile snapshots](adr/0002-pi-update-fingerprint-and-lockfile-checks.md): bundled CLI hashing, Windows probe isolation, and duplicate host package snapshots.
+Packages extend the compiler options in [tsconfig.base.json](../tsconfig.base.json), and workspace lint rules live in the [lint plugin](../.scripts/lint-plugin.ts).
 
 ## Focused validation
 
@@ -49,6 +35,8 @@ Workspace commands:
 | `vp check`               | Formatting, linting, and type checking without changing source files                                                        |
 | `vp fmt --check`         | Formatting without writes                                                                                                   |
 | `vp fmt`                 | Apply formatting                                                                                                            |
+
+The [fingerprint and lockfile decision](adr/0002-pi-update-fingerprint-and-lockfile-checks.md) gives the reasons for `fingerprints:check` and `lockfile:check`.
 
 ## Packages and dependencies
 
@@ -108,4 +96,4 @@ Must not regress ([testing policy](agents/testing.md#coverage)):
 
 - **High, e2e:** In an installed copy of the release tree, the bounded-diff and pi-prompt-manager collection workers start and return a result. Otherwise, pi-tool-display shows diffs only from native edit patches: `write` calls and edits without a valid patch show none. pi-prompt-manager can't read or write collections of 1 MiB or more.
 
-To inspect the tree, run `node .scripts/build-release.ts`. It writes `.tmp/release` and needs network access for npm.
+To inspect the tree, run `node .scripts/build-release.ts`. It writes `.tmp/release` and needs network access for npm. The [release build decision](adr/0001-release-branch-build-and-verification.md) gives the reasons for these steps.

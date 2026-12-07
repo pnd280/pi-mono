@@ -1,12 +1,12 @@
 # Keybinding overlap and Pi dispatch limits
 
-[Keybinding normalisation](../src/tui/keybindings/README.md) · [Shared TUI](../src/tui/README.md)
+[Keybinding normalisation](../src/tui/keybindings/index.ts) · [Shared TUI](../src/tui/)
 
 This guide is for callers who need to know why `resolveKeybindings` skips a key, or why validation rejects one. It records the Pi 1.8.0 dispatch rules that the [keybinding helpers](../src/tui/keybindings/index.ts) model. The [compatibility checklist](pi-compatibility.md#tui) tracks them on Pi upgrades.
 
 ## Keys that overlap
 
-`keysOverlap` tells whether one keypress can match two canonical keys, erring towards overlap: equal keys overlap, and so do keys that the legacy-input and Shift-symbol rules below join. `resolveKeybindings` and [lifecycle shortcut claims](../src/lifecycle/phases.md#shortcut-claims) use it.
+`keysOverlap` tells whether one keypress can match two canonical keys, erring towards overlap: equal keys overlap, and so do keys that the legacy-input and Shift-symbol rules below join. `resolveKeybindings` and [lifecycle shortcut claims](../src/lifecycle/coordinator.ts) use it.
 
 ### Legacy input aliases
 

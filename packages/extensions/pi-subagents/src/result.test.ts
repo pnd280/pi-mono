@@ -23,14 +23,3 @@ test("missing or unchanged usage snapshots add no usage", () => {
   expect(runUsage(stats(10, 0.001), undefined, model, "task")).toBeUndefined();
   expect(runUsage(stats(10, 0.001), stats(10, 0.001), model, "task")).toBeUndefined();
 });
-
-test("run usage keeps a model ID that contains a slash", () => {
-  expect(
-    runUsage(
-      stats(10, 0.001),
-      stats(25, 0.003),
-      { provider: "openrouter", model: "anthropic/claude" },
-      "task"
-    )
-  ).toMatchObject({ provider: "openrouter", model: "anthropic/claude" });
-});

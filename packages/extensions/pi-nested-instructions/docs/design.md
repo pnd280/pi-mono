@@ -66,7 +66,7 @@ The ledger accepts a notice only when its complete projected message matches `me
 
 The loading rules state the [rediscovery and refresh rules](loading.md#compaction-branching-and-reload) that users see. Metadata-only markers do not add instruction content. Refresh uses only scopes that canonical context still represents, and unchanged direct-read revisions suppress content reads.
 
-Refresh sends its notices and listings in a [lifecycle startup commit](../../../libs/src/lifecycle/phases.md#startup-barrier) at rank `100`, which runs after every extension's `session_start` handler. Pi appends them at once because the session is idle, so they precede the startup entries of pi-profiles (rank `200`) in every load order.
+Refresh sends its notices and listings in a [lifecycle startup commit](../../../libs/src/lifecycle/coordinator.ts) at rank `100`, which runs after every extension's `session_start` handler. Pi appends them at once because the session is idle, so they precede the startup entries of pi-profiles (rank `200`) in every load order.
 
 The ledger accepts a listing under the same digest rule, and keeps the skill list of each directory's latest visible listing, empty after a removal. Refresh renders the directory's current skills and compares the result with that list; the [nested skill rules](skills.md#compaction-branching-and-reload) state the resulting actions. The found skill folders live in memory only, and each `session_start` replaces them.
 

@@ -2,7 +2,7 @@
 
 [Workspace overview](../../README.md) · [Workspace development](../development.md#focused-validation)
 
-This decision covers how the Pi-update scripts hash private host methods in the bundled CLI without touching user credentials or extensions, and why they reject duplicate Pi host package snapshots in the lockfile. It leaves the runtime hook provenance mechanism in [hook provenance](../../packages/libs/src/owned-hooks/provenance.md) and the full upgrade checklist in [compatibility checks](../../.agents/skills/pi-update/references/compatibility-checks.md) unchanged.
+This decision covers how the Pi-update scripts hash private host methods in the bundled CLI without touching user credentials or extensions, and why they reject duplicate Pi host package snapshots in the lockfile. It leaves the runtime hook provenance mechanism in [hook provenance](../../packages/libs/src/owned-hooks/index.ts) and the full upgrade checklist in [compatibility checks](../../.agents/skills/pi-update/references/compatibility-checks.md) unchanged.
 
 ## Problem
 

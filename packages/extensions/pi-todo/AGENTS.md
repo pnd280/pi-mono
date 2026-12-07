@@ -2,7 +2,7 @@
 
 ## Constraints
 
-- Publish activity through the [working-message coordinator](../../libs/src/working-message/README.md), never directly to Pi.
+- Publish activity through the [working-message coordinator](../../libs/src/working-message/index.ts), never directly to Pi.
 
 ## Design decisions
 

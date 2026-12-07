@@ -9,6 +9,6 @@ Use Zod for configuration, persisted JSON, external structured data, and option 
 - Limit original record sizes, including unknown fields.
 - Hide raw validation errors that could expose stored content.
 
-For Zod-based model-facing parameters, use [`toToolSchema`](../../packages/libs/src/tool-schema/README.md) from `@pi-mono/libs/tool-schema`, not direct Zod-to-TypeBox conversion or local keyword stripping, and follow its [caller responsibilities](../../packages/libs/src/tool-schema/README.md#caller-responsibilities).
+For Zod-based model-facing parameters, use [`toToolSchema`](../../packages/libs/src/tool-schema/index.ts) from `@pi-mono/libs/tool-schema`, not direct Zod-to-TypeBox conversion or local keyword stripping.
 
 Schemas are unnecessary for control-flow narrowing, host capability checks, or invariants that depend on filesystem or lifecycle state.

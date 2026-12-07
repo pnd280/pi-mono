@@ -39,7 +39,6 @@ This package tests reusable protocols with I/O, scheduling, or terminal output; 
 - **High, e2e:** Shortcut claims that overlap, including different spellings of one key, register for no claimant and give one warning per conflict. Other claims register. After a later bind, a key that its claimant dropped or that now overlaps runs no handler.
 - **High, integration:** When shared compile caches are enabled and the caller supplies a non-empty `NODE_COMPILE_CACHE`, Pi's launch environment contains the supplied value in place of the shared default. The user approved this invariant as an exception to the severity bar.
 - **High, integration:** A configured FIFO cannot block `readSettingsFile` or session startup.
-- **High, unit:** `highlightCodeBounded` returns its input unchanged when language detection or input limits prevent highlighting, so callers must supply display-safe text.
 - **High, unit:** Native hook disposal leaves later replacements by other owners intact.
 - **High, unit:** When one owner replaced a property several times, disposal restores the original property.
 - **High, integration:** File renames retry only on Windows and only for `EPERM`, `EACCES`, and `EBUSY`, stop after 10 attempts, and keep the previous target when they fail.
@@ -48,8 +47,8 @@ This package tests reusable protocols with I/O, scheduling, or terminal output; 
 
 - Model-facing schema projection is not tested because consumers reject invalid domain input before side effects, and only live provider checks prove that providers accept a schema.
 - Output retention, working-message contributions and ordering, scripted provider streams, and the interactive host and SDK session fixtures are below the severity bar.
-- [Coordinator](../src/coordination/README.md) liveness, coordinator version-mismatch behaviour, working-message command ownership, the timed-confirmation deadline, shared lazy imports, and the worker queue's idle retirement are not tested because no invariant is approved for them yet.
-- Other TUI layout and settings-frame presentation are below the severity bar. Use the [shared TUI validation](../src/tui/README.md#validation) for them.
+- [Coordinator](../src/coordination/index.ts) liveness, coordinator version-mismatch behaviour, working-message command ownership, the timed-confirmation deadline, shared lazy imports, and the worker queue's idle retirement are not tested because no invariant is approved for them yet.
+- Other TUI layout and settings-frame presentation are below the severity bar. Use the prompt manager's [presentation scenarios](../../extensions/pi-prompt-manager/docs/validation.md#presentation-preview-or-responsive-mounting) for them.
 - Extensions own their collection formats and tool-card policies, and the validation, unreadable-file policy, and scope merge of their `readScopedSections` results.
 
 ## Manual checks

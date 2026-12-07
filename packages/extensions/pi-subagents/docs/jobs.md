@@ -80,11 +80,10 @@ After a successful compaction, the hidden reminder of direct task IDs also lists
 
 Each job writes its output to `pi-job-<job_id>.log` in the OS temporary directory. The file starts with one JSON header line, `{"type":"pi-subagents.job-log","omitted_bytes":N}`, followed by the output. `N` is the total number of output bytes removed, and `0` until the first compaction. The file holds at most 16 MiB, including its header. When another write would exceed the limit, the file keeps the newest 8 MiB of output with an updated header, then grows again within the limit. There is no line limit on disk.
 
-The [job log viewer](interface.md#job-log-viewer) and [`show`](commands.md#job-pages) read the header and show the output without it. They report a file without a valid header, such as a log from an older version, as unavailable. A read fails if the log's header is invalid or changes during the read. This prevents a partial rewrite or an old omission count from appearing with new output. After a compaction, a read shows the current tail once the header is valid and stays unchanged through the read. If a compaction fails after it invalidates the header, the log stays unavailable.
+The [job log viewer](interface.md#job-log-viewer) and [`show`](commands.md#job-pages) read the header and show the output without it. They report a file without a valid header as unavailable. A read fails if the log's header is invalid or changes during the read. This prevents a partial rewrite or an old omission count from appearing with new output. After a compaction, a read shows the current tail once the header is valid and stays unchanged through the read. If a compaction fails after it invalidates the header, the log stays unavailable.
 
 - On Linux and macOS, only the owner can read and write the file. Windows ignores the file mode, so the file gets the access rules of the temporary directory.
 - Files are not automatically deleted. Many retained job logs can still fill the temporary file system; remove files that you no longer need.
-- A job creates no second `pi-bash-*.log` file.
 - If the file cannot be created, the `job` call fails and no command starts. A later write or compaction error stops the job and makes it `failed`.
 - The job keeps at most 16 MiB of pending log writes in memory. If the next output chunk would exceed that limit, the job stops with a `failed` result and the error `Log file write failed: Pending log output exceeded 16 MiB`. It discards the pending queue and saves no later output.
 

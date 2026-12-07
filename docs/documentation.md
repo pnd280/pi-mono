@@ -58,7 +58,7 @@ Give each guide one primary task or topic and a link to its package or workspace
 
 Keep user guides in package `docs/`; existing `docs/testing.md`, `docs/pi-compatibility.md`, and `docs/validation.md` are maintainer references. Make that audience explicit in their titles or opening instructions. Shared-module and adapter READMEs address library callers and maintainers; `.agents/` skills and `AGENTS.md` address coding agents.
 
-A shared-module README opens with the caller's problem, then names the entry point once. Summarise module behaviour, including what the module does not do, under "Behaviour", and give a usage example. "Caller responsibilities" holds only imperative caller duties. Put ownership pointers in one "Related" sentence. When the behaviour detail grows past what a caller needs to start, such as phase order, ranks, version-mismatch handling, or failure matrices, move it to a topic file next to the README, such as [working-message ordering](../packages/libs/src/working-message/ordering.md), and link it from a bullet list or sentence.
+A shared-module README opens with the caller's problem, then names the entry point once. Summarise module behaviour, including what the module does not do, under "Behaviour", and give a usage example. "Caller responsibilities" holds only imperative caller duties. Put ownership pointers in one "Related" sentence. When the behaviour detail grows past what a caller needs to start, such as phase order, ranks, version-mismatch handling, or failure matrices, move it to a topic file next to the README, and link it from a bullet list or sentence.
 
 Follow the [Pi link policy](agents/pi-docs.md#linking-pi-documentation): published pages for users, installed references for agents checking pinned contracts. Fetch new external targets and check their anchors. Update incoming fragment links when renaming or removing headings.
 
@@ -66,7 +66,7 @@ When revising docs, compare inline-code tokens and numbers with the previous tex
 
 ## Code comments
 
-Source files hold no comments except directives that a tool reads, such as lint suppressions and TypeScript pragmas; the [`workspace/no-comments` lint rule](development.md#code-and-tooling) enforces this. Let names, types, and structure show what the code does.
+Source files hold no comments except directives that a tool reads, such as lint suppressions and TypeScript pragmas; the [`workspace/no-comments` lint rule](../.scripts/no-comments-rule.ts) enforces this. Let names, types, and structure show what the code does.
 
 - Record a decision, constraint, or external fact that meets the [bar for an ADR](#when-a-decision-gets-an-adr) in an ADR under the owning package's `docs/adr/`, or the root `docs/adr/` for workspace tooling. Follow the shape of [ADR 0008 of pi-subagents](../packages/extensions/pi-subagents/docs/adr/0008-hold-run-for-marked-jobs.md): a sentence-case title that states the decision, a breadcrumb line with the package README and the doc that owns the topic, an intro paragraph, `## Problem`, and `## Decision` with `###` subsections whose bullets each give one decision and its reason. Leave out a reason below the bar; do not write it anywhere.
 - Fix a shortcut, or file an issue for it, instead of explaining it in the code.

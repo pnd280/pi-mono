@@ -26,5 +26,5 @@ Choose the [exported module](package.json) for your task:
 ## Docs
 
 - [Caller boundaries](docs/caller-boundaries.md): inputs, failure results, and caller duties for each helper.
-- [Terminal text](../libs/src/tui/terminal-text/README.md) and [keybindings](../libs/src/tui/keybindings/README.md) in libs: terminal-text sanitisation and shortcut normalisation.
+- [Terminal text](../libs/src/tui/terminal-text/index.ts) and [keybindings](../libs/src/tui/keybindings/index.ts) in libs: terminal-text sanitisation and shortcut normalisation.
 - [Pi compatibility for maintainers](docs/pi-compatibility.md): host assumptions to check when upgrading Pi.

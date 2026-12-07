@@ -8,8 +8,6 @@ This reference is for maintainers who change how a selection resolves, searches,
 
 The [selection](../src/selection.ts) module owns tool resolution, deferral, restoration, and the `deny` enforcement. Each entry point returns a full decision. The switch and the menu's change preview use the same plan, `planSwitch`. The menu only shows state, and it switches through the `/profile <name>` path after it closes.
 
-The user-visible rules are in [patterns](tools.md#patterns), [deferred tools](tools.md#deferred-tools), and [groups](tools.md#groups).
-
 ## Tool search
 
 Keep the extension's `tool_search` Pi's own tool from `createToolSearchExtension()`, and change only the tool list that it sees. What it loads, with the rest of a deferred group, is in [tool search](tools.md#tool-search).

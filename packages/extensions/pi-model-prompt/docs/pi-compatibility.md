@@ -17,19 +17,17 @@ The [session snapshot](../src/model-prompt.ts) reads the listed files the way Pi
 
 ### Prompt and lifecycle
 
-The [prompt adapter](../src/index.ts) supplies the rank `100` part and relies on these contracts. The libs [prompt-parts](../../../libs/src/prompt-parts/README.md) coordinator owns the [append checks](../../../libs/docs/pi-compatibility.md#coordinators).
+The [prompt adapter](../src/index.ts) supplies the rank `100` part and relies on these contracts. The libs [prompt-parts](../../../libs/src/prompt-parts/index.ts) coordinator owns the [append checks](../../../libs/docs/pi-compatibility.md#coordinators).
 
 - [ ] In `before_agent_start`, `ctx.model` is the model for the run when the coordinator calls the part.
 - [ ] Under a virtual model, `ctx.model` in `before_agent_start` is the selected virtual model, and Pi routes later, per request.
 - [ ] `session_start` fires on startup and `/reload`.
 - [ ] `getAgentDir()` honours `PI_CODING_AGENT_DIR`.
 
-The settings and file reads run in `session_start`.
-
 ## Limitations
 
 - Rules match the selected virtual model, not the physical model it routes to; see [virtual models](virtual-models.md). In Pi 1.4.0 to 1.8.0, `context` and `context_with_system` run after routing, but their `ctx.model` is still the selected virtual model. `context_with_system` can change system messages per request without knowing the routed model, and `before_provider_request` receives only a provider-specific payload. In Pi 1.6.1 to 1.8.0, `after_provider_response` also reports HTTP errors and retry responses on supported providers and transports. It supplies status and headers after the request is sent, so it cannot select prompt files for that request. If Pi exposes the routed model to a provider-neutral hook, reconsider physical-model rules, keeping in mind that changing system text between requests can reduce prompt-cache reuse.
 - In Pi 1.5.0 to 1.8.0, assistant messages from some providers carry `responseModel`, the model ID reported by the provider. It arrives only with the response, so it cannot select files for that request.
-- Pi 1.5.1 and 1.5.2 can continue a message thread on Anthropic's own endpoint. In Pi 1.6.0 to 1.8.0, the default applies to any provider whose `baseUrl` contains `api.anthropic.com`. The model's `compat.supportsMessageThreads` setting can override that default. A continuation leaves out the system prompt. A change to the prompt or model starts a new thread with the complete prompt when threading is enabled.
+- In Pi 1.6.0 to 1.8.0, Anthropic message threading (`supportsMessageThreads`) is enabled by default for any provider whose `baseUrl` contains `api.anthropic.com`. The model's `compat.supportsMessageThreads` setting can override that default. A continuation leaves out the system prompt. A change to the prompt or model starts a new thread with the complete prompt when threading is enabled.
 - The extension uses `getAgentDir()`, not the SDK resource loader's directory override, so SDK hosts with a custom `agentDir` must set `PI_CODING_AGENT_DIR` to match.
 - If Pi adds native model-specific prompt files, remove this extension.

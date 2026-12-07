@@ -18,5 +18,5 @@ This package tests mutation atomicity, replayable snapshots, and tool exposure, 
 ## Not tested
 
 - Activation rules, widget collapse settings, widget layout, widget cleanup, clearing todo activity beside other working-message contributions, and the read-only browser are below the severity bar. The [working-message fixture](validation.md#working-message-fixture) checks cleanup and activity manually.
-- Shared TUI layout is checked manually; use the [shared TUI validation](../../../libs/src/tui/README.md#validation).
+- Shared TUI layout is checked manually; use the prompt manager's [presentation scenarios](../../pi-prompt-manager/docs/validation.md#presentation-preview-or-responsive-mounting).
 - Pi owns its session persistence internals.

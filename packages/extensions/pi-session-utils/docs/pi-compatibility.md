@@ -70,8 +70,6 @@ The one-shot hook is restored before forwarding or throwing.
 
 The extension leaves sampling selection to the registry. It keeps its own token budget, disabled cache retention, and no-retry policy.
 
-In Pi 1.6.1 to 1.8.0, Codex sends the initial GPT-6 thinking effort in the request's top-level `reasoning.effort`. This applies to title requests.
-
 ### Naming
 
 The [naming lifecycle](../src/auto-title/runtime.ts) and the [naming adapter](../src/auto-title/index.ts) own this behaviour.
@@ -111,7 +109,7 @@ In Pi 1.4.0 to 1.8.0, the built-in CLI has no option to set a parent for a new o
 | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------ |
 | `SessionManager.prototype.buildSessionContext`, replaced once at startup ([startup hook](../src/startup.ts)) | `--parent-session` on a new or ephemeral startup session | None   | Startup session options or a header field, such as `parentSession`, set before the first context build |
 
-In Pi 1.8.0, `buildSessionContext()` and its startup call in `createRuntime` (`main.js:743`) are unchanged from Pi 1.7.0, and Pi still has no public replacement: no `--parent-session` CLI option and no startup header option. After startup, an extension command can call `ctx.newSession({ parentSession })`. SDK callers can supply a session manager created with `parentSession`.
+After startup, an extension command can call `ctx.newSession({ parentSession })`. SDK callers can supply a session manager created with `parentSession`.
 
 ### Option order
 
@@ -131,7 +129,7 @@ Pi 1.5.2 to 1.8.0 accept `--model` provider IDs that contain `/`, such as URL-de
 
 ### Missing working directory
 
-In Pi 1.5.2 to 1.8.0, interactive `ctx.switchSession()` asks how to open a session whose stored working directory no longer exists: continue, fork, or cancel. `/sesh persist` saves the snapshot with the current working directory, so Pi asks only if that directory was removed during the session. Cancel removes the saved file, as before. Fork switches to a copy with a new session ID and keeps the saved file, and the confirmation still names the saved file.
+In Pi 1.5.2 to 1.8.0, interactive `ctx.switchSession()` asks how to open a session whose stored working directory no longer exists: continue, fork, or cancel. `/sesh persist` saves the snapshot with the current working directory, so Pi asks only if that directory was removed during the session. Cancel removes the saved file. Fork switches to a copy with a new session ID and keeps the saved file, and the confirmation still names the saved file.
 
 ### Cancellation
 
