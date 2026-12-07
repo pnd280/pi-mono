@@ -37,13 +37,13 @@ export const toolInputSchema = z.strictObject({
     .min(1)
     .optional()
     .describe(
-      "A provider/id model. Defaults to the template's model, then on resume to the task's previously requested model, then to your current model."
+      "A provider/id model. Set it only to override the default: the template's model if it sets one; otherwise, on resume, the latest run's requested model, and for a new task, your current model. If the default model is unavailable, because Pi cannot resolve it or its provider rejects it or cannot be reached, choose another; `pi --list-models` lists available models."
     ),
   thinking: z
     .enum(MODEL_THINKING_LEVELS)
     .optional()
     .describe(
-      "Defaults to the template's level, then on resume to the task's previously requested level, then to your current level."
+      "Set it only to override the default: the template's level if it sets one; otherwise, on resume, the latest run's requested level, and for a new task, your current level."
     ),
   launch_args: launchArgsSchema
     .optional()
@@ -54,7 +54,9 @@ export const toolInputSchema = z.strictObject({
     .string()
     .min(1)
     .optional()
-    .describe("The name of a template from the list in this description.")
+    .describe(
+      "The name of a template from the list in this description. On a resume, set it only to apply a template's settings; without one, omitted fields reuse the latest run's requested values."
+    )
 });
 
 const OWNED_FLAGS: ReadonlyMap<string, string> = new Map([
