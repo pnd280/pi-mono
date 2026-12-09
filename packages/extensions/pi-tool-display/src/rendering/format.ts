@@ -1,5 +1,4 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { CodeHighlightOptions } from "@pi-mono/libs/tui/components/code-highlight";
 import {
   renderTree,
@@ -7,7 +6,7 @@ import {
   type TreeItem
 } from "@pi-mono/libs/tui/components/tree";
 import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
-import { wrapRows } from "@pi-mono/libs/tui/text-budget";
+import { wrapRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import type { Projection, DisplayTheme } from "./types.ts";
 
@@ -72,11 +71,7 @@ export function wrap(text: string, p: { width: number }): string[] {
 }
 
 export function omission(detail: string, p: Projection): string {
-  return truncateToWidth(
-    p.theme.fg("dim", `… ${detail}${expansionHint(p)}`),
-    bodyWidth(p.width),
-    "…"
-  );
+  return clipToWidth(p.theme.fg("dim", `… ${detail}${expansionHint(p)}`), bodyWidth(p.width), "…");
 }
 
 function elide(

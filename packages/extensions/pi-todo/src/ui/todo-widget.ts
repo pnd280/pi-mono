@@ -1,12 +1,7 @@
 import type { ExtensionWidgetOptions } from "@earendil-works/pi-coding-agent";
-import {
-  truncateToWidth,
-  type Component,
-  type TUI,
-  type TuiMode,
-  type TuiMouseEvent
-} from "@earendil-works/pi-tui";
+import { type Component, type TUI, type TuiMode, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
+import { clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import type { TodoController } from "../state/controller.ts";
 import {
@@ -269,7 +264,7 @@ function prepareTodoPresentation(tasks: readonly Task[]) {
   return {
     activity,
     render(theme: TaskTheme, width: number, options: { collapsed: boolean }): string[] {
-      const truncate = (line: string) => truncateToWidth(line, width);
+      const truncate = (line: string) => clipToWidth(line, width);
       const lines = [
         truncate(
           theme.fg(

@@ -1,8 +1,8 @@
 import type { ExtensionToolContext, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { type Component } from "@earendil-works/pi-tui";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
-import { displayLine, wrapRows } from "@pi-mono/libs/tui/text-budget";
+import { displayLine, wrapRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 import { parseJobEnvelope } from "@pi-mono/utils/task-envelope";
 import { z } from "zod";
 
@@ -44,7 +44,7 @@ const COMMAND_LINES = 10;
 
 const card = (render: (width: number) => string[]): Component => ({ render, invalidate() {} });
 
-const fit = (rows: string[], width: number) => rows.map((row) => truncateToWidth(row, width, ""));
+const fit = (rows: string[], width: number) => rows.map((row) => clipToWidth(row, width, ""));
 
 const line = (theme: Theme, width: number, label: string, value: string) =>
   field(theme, label, value, { width, labelWidth: LABEL_WIDTH });

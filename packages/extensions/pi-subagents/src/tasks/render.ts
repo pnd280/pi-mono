@@ -1,9 +1,9 @@
 import type { KeybindingHints, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { MouseRegion, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { MouseRegion, type Component } from "@earendil-works/pi-tui";
 import { formatDuration, formatRunningDuration } from "@pi-mono/libs/tui/duration";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
-import { displayLine, pack, wrapRows } from "@pi-mono/libs/tui/text-budget";
+import { displayLine, pack, wrapRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 import { parseTaskEnvelope } from "@pi-mono/utils/task-envelope";
 import { z } from "zod";
 
@@ -343,7 +343,7 @@ class CardRow {
       }
     }
 
-    return rows.map((row) => truncateToWidth(row, width, ""));
+    return rows.map((row) => clipToWidth(row, width, ""));
   }
 
   private resultRows(
@@ -393,7 +393,7 @@ class CardRow {
         );
     }
 
-    return ["", ...rows].map((row) => truncateToWidth(row, width, ""));
+    return ["", ...rows].map((row) => clipToWidth(row, width, ""));
   }
 }
 

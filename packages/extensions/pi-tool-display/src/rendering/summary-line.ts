@@ -1,7 +1,7 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
-import { pack } from "@pi-mono/libs/tui/text-budget";
+import { pack, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import type { ChangedFile, RunSummary, SummarySegment } from "../run-summary.ts";
 import type { DisplayTheme } from "./types.ts";
@@ -86,7 +86,7 @@ function fitPath(path: string, width: number): string {
   if (visibleWidth(path) <= width) return path;
   const parts = path.split("/");
   let shown = parts.pop() ?? "";
-  if (!parts.length) return truncateToWidth(shown, width, "…");
+  if (!parts.length) return clipToWidth(shown, width, "…");
   let used = visibleWidth(`…/${shown}`);
 
   for (const part of parts.slice(1).reverse()) {
@@ -95,7 +95,7 @@ function fitPath(path: string, width: number): string {
     shown = `${part}/${shown}`;
   }
 
-  return truncateToWidth(`…/${shown}`, width, "…");
+  return clipToWidth(`…/${shown}`, width, "…");
 }
 
 function fileStatus(file: ChangedFile, theme: DisplayTheme): { marker: string; notes: string } {
@@ -152,7 +152,7 @@ function fileRows(files: readonly ChangedFile[], width: number, theme: DisplayTh
 
   if (hidden) rows.push(guide(true) + theme.fg("muted", `… ${hidden} more changed files`));
 
-  return rows.map((row) => truncateToWidth(row, width, ""));
+  return rows.map((row) => clipToWidth(row, width, ""));
 }
 
 export function renderRunSummary(summary: RunSummary, options: SummaryLineOptions): string[] {
@@ -161,7 +161,7 @@ export function renderRunSummary(summary: RunSummary, options: SummaryLineOption
   const contentWidth = Math.max(1, width - INDENT.length);
   const separator = theme.fg("dim", SEPARATOR);
   const items = summary.segments.map((segment, index) =>
-    truncateToWidth(segmentText(segment, theme, index === 0), contentWidth, "…")
+    clipToWidth(segmentText(segment, theme, index === 0), contentWidth, "…")
   );
   const rows = pack(items, separator, contentWidth);
   const marker = theme.fg("muted", open ? TUI_GLYPHS.expanded : TUI_GLYPHS.closed);

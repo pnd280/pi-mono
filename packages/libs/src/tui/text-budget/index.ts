@@ -7,6 +7,20 @@ import {
 
 import { compactDisplayText, sliceTerminalText } from "../terminal-text/index.ts";
 
+// oxlint-disable-next-line no-control-regex -- The pattern must match terminal control bytes.
+const printableAsciiTabBellEscape = /^[\t\x07\x1b\x20-\x7e]*$/;
+
+const maxClipShortcutUnitsPerColumn = 8;
+
+export function clipToWidth(text: string, width: number, ellipsis = "..."): string {
+  return width > 0 &&
+    text.length <= width * maxClipShortcutUnitsPerColumn &&
+    printableAsciiTabBellEscape.test(text) &&
+    visibleWidth(text) <= width
+    ? text
+    : truncateToWidth(text, width, ellipsis);
+}
+
 export function wrapRows(text: string, width: number): string[] {
   if (width < 1 || text === "") return [];
 

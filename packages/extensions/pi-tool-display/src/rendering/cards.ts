@@ -1,5 +1,6 @@
-import { getCapabilities, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { getCapabilities, type Component } from "@earendil-works/pi-tui";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
+import { clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import { genericAdapter } from "../adapters/generic.ts";
 import { isLive, type BorrowedToolResult, type ToolDisplayAdapter } from "../contracts.ts";
@@ -200,7 +201,7 @@ class CardRow {
     const { binding } = this.options;
     const current = this.preparedFor(width);
     const rows = (card: PreparedCard) =>
-      this.slotRows(slot, card, current, Date.now()).map((row) => truncateToWidth(row, width, ""));
+      this.slotRows(slot, card, current, Date.now()).map((row) => clipToWidth(row, width, ""));
     const { phases } = current;
 
     if (slot !== "call" || !phases) return (current.rows[slot] ??= rows(current.card));

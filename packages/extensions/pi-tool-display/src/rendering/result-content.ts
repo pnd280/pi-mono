@@ -1,4 +1,4 @@
-import { getCapabilities, stripTerminalSequences, truncateToWidth } from "@earendil-works/pi-tui";
+import { getCapabilities, stripTerminalSequences } from "@earendil-works/pi-tui";
 import {
   highlightCodeBounded,
   highlightCodeSelection
@@ -11,7 +11,7 @@ import {
   sliceTerminalText,
   styledOutput
 } from "@pi-mono/libs/tui/terminal-text";
-import { wrapRows } from "@pi-mono/libs/tui/text-budget";
+import { wrapRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 import { splitOutputText, type OutputText } from "@pi-mono/utils/output-text";
 
 import type {
@@ -150,13 +150,13 @@ export class PreparedResult {
     const hidden = lines.length - shown;
     const rows =
       lines.length || truncated
-        ? lines.slice(0, shown).map((line) => truncateToWidth(line, width, "…"))
+        ? lines.slice(0, shown).map((line) => clipToWidth(line, width, "…"))
         : [theme.fg("dim", "(no output)")];
     if (truncated || hidden > 0)
       rows.push(
         theme.fg(
           "dim",
-          truncateToWidth(
+          clipToWidth(
             `… ${truncated ? "more output" : `${hidden} more lines`}${expansionHint(p)}`,
             width,
             "…"
@@ -213,7 +213,7 @@ function nestedCallRows(call: NestedCall, p: Projection): string[] {
   if (call.cost !== undefined && call.cost > 0)
     fields.push(p.theme.fg("dim", formatCost(call.cost)));
   const line = fields.join(" ");
-  if (!p.expanded) return [truncateToWidth(line, width, "…")];
+  if (!p.expanded) return [clipToWidth(line, width, "…")];
   const rows = wrapRows(line, width);
   const color = call.status === "cancelled" ? "warning" : "error";
   if (call.error !== undefined && call.error !== "")

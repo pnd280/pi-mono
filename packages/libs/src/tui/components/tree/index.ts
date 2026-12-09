@@ -1,6 +1,5 @@
-import { truncateToWidth } from "@earendil-works/pi-tui";
-
 import { TUI_GLYPHS } from "../../glyphs/index.ts";
+import { clipToWidth } from "../../text-budget/index.ts";
 
 export type TreeItem = {
   readonly rows: readonly string[];
@@ -27,7 +26,7 @@ export function renderTree(
     const branch = more ? `${TUI_GLYPHS.tree.branch} ` : `${TUI_GLYPHS.tree.lastBranch} `;
 
     return item.rows.map((row, offset) =>
-      truncateToWidth(style(offset === 0 ? prefix + branch : continuation) + row, width, "")
+      clipToWidth(style(offset === 0 ? prefix + branch : continuation) + row, width, "")
     );
   });
 }
@@ -40,5 +39,5 @@ export function renderTreeContinuation(
   if (width < 1) return [];
   const prefix = style(" ".repeat(indent) + continuationPrefix(hasChildren));
 
-  return rows.map((row) => truncateToWidth(prefix + row, width, ""));
+  return rows.map((row) => clipToWidth(prefix + row, width, ""));
 }

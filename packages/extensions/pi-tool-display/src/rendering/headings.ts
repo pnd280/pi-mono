@@ -1,5 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import { highlightCodeBounded } from "@pi-mono/libs/tui/components/code-highlight";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import {
@@ -7,7 +7,7 @@ import {
   displayText,
   sliceTerminalText
 } from "@pi-mono/libs/tui/terminal-text";
-import { wrapHangingRows, wrapRows } from "@pi-mono/libs/tui/text-budget";
+import { wrapHangingRows, wrapRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import {
   isLive,
@@ -114,13 +114,13 @@ function titleRows(
       : wrapHangingRows(line, p.width - visibleWidth(title) - 1, width);
   if (line && !visibleWidth(first))
     return [
-      truncateToWidth(title, p.width, "…"),
+      clipToWidth(title, p.width, "…"),
       ...headingContinuation(previewRows(wrapRows(detail.text, width), p, detail), p, hasChildren)
     ];
   rest.push(...lines.flatMap((source) => wrapRows(source, width)));
 
   return [
-    truncateToWidth(`${title}${first ? ` ${first}` : ""}`, p.width, ""),
+    clipToWidth(`${title}${first ? ` ${first}` : ""}`, p.width, ""),
     ...headingContinuation(previewRows(rest, p, detail, COMPACT_HEADING_ROWS - 1), p, hasChildren)
   ];
 }
@@ -139,7 +139,7 @@ function targetTitleRows(
     const below = targetRows(parts, { ...options, width: bodyWidth(p.width) });
 
     return (
-      below && [truncateToWidth(title, p.width, "…"), ...headingContinuation(below, p, hasChildren)]
+      below && [clipToWidth(title, p.width, "…"), ...headingContinuation(below, p, hasChildren)]
     );
   }
 
@@ -314,7 +314,7 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
           ...target.slice(1).map((row) => " ".repeat(indent) + row)
         ];
       const below = targetRows(entry.parts, { ...options, width: bodyWidth(p.width) });
-      if (below) return [truncateToWidth(title, bodyWidth(p.width), "…"), ...below];
+      if (below) return [clipToWidth(title, bodyWidth(p.width), "…"), ...below];
 
       const detail = formatParts(
         entry.parts,

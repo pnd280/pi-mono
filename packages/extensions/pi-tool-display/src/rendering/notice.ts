@@ -5,18 +5,11 @@ import {
   type MessageRenderOptions,
   type Theme
 } from "@earendil-works/pi-coding-agent";
-import {
-  Markdown,
-  MouseRegion,
-  Text,
-  type Component,
-  truncateToWidth,
-  visibleWidth
-} from "@earendil-works/pi-tui";
+import { Markdown, MouseRegion, Text, type Component, visibleWidth } from "@earendil-works/pi-tui";
 import { renderTree } from "@pi-mono/libs/tui/components/tree";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
-import { wrapHangingRows } from "@pi-mono/libs/tui/text-budget";
+import { wrapHangingRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 import { decodeNotice } from "pi-nested-instructions/notices";
 import { listingSchema } from "pi-nested-instructions/skill-listings";
 
@@ -170,7 +163,7 @@ function createCardRenderer(describe: (message: CardMessage, theme: CardTheme) =
             ...renderTree(children, { width, indent: 2, style: (text) => theme.fg("dim", text) })
           );
 
-          return lines.map((line) => truncateToWidth(line, width, ""));
+          return lines.map((line) => clipToWidth(line, width, ""));
         },
         invalidate() {
           for (const part of card.parts) part.invalidate();

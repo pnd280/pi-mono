@@ -1,10 +1,10 @@
 import type { CustomEntry, EntryRenderOptions, Theme } from "@earendil-works/pi-coding-agent";
-import { MouseRegion, Text, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { MouseRegion, Text, type Component } from "@earendil-works/pi-tui";
 import { renderTreeContinuation } from "@pi-mono/libs/tui/components/tree";
 import { formatDuration } from "@pi-mono/libs/tui/duration";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
-import { wrapHangingRows } from "@pi-mono/libs/tui/text-budget";
+import { wrapHangingRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import { summarySchema, type RunSummary } from "./summary.ts";
 
@@ -99,7 +99,7 @@ export function createSummaryRenderer() {
             new Text(text, 0, 0).render(Math.max(1, width - 2)).map((line, index) => {
               const prefix = index === 0 ? `${glyph} ` : "  ";
 
-              return truncateToWidth(prefix + line, width, "");
+              return clipToWidth(prefix + line, width, "");
             });
 
           const lines = [
@@ -109,7 +109,7 @@ export function createSummaryRenderer() {
                 theme.fg("accent", milestoneMarker)
               )
             ),
-            truncateToWidth(`${theme.fg("dim", marker)} ${first}`, width, ""),
+            clipToWidth(`${theme.fg("dim", marker)} ${first}`, width, ""),
             ...renderTreeContinuation(wrapped, { width, indent: 2, style })
           ];
           cache = { width, expanded: expansion.expanded, lines };

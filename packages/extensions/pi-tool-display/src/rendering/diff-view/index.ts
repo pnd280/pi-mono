@@ -1,13 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import {
-  mixColors,
-  sliceByColumn,
-  truncateToWidth,
-  visibleWidth,
-  type Color
-} from "@earendil-works/pi-tui";
+import { mixColors, sliceByColumn, visibleWidth, type Color } from "@earendil-works/pi-tui";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
-import { wrapRows } from "@pi-mono/libs/tui/text-budget";
+import { wrapRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 import fastDiff from "fast-diff";
 
 import type { ParsedPatch, PatchLine } from "../../patch.ts";
@@ -211,7 +205,7 @@ function panelPalette(theme: DiffViewTheme) {
 
 function padRow(row: string, width: number): string {
   const rowWidth = visibleWidth(row);
-  const clipped = rowWidth <= width ? row : truncateToWidth(row, width, "");
+  const clipped = rowWidth <= width ? row : clipToWidth(row, width, "");
   const clippedWidth = clipped === row ? rowWidth : visibleWidth(clipped);
 
   return clipped + "\x1b[0m" + " ".repeat(Math.max(0, width - clippedWidth));
@@ -417,7 +411,7 @@ export function renderDiffPanel(parsed: ParsedPatch, options: DiffViewOptions): 
   const strip = (left: string, right = ""): PanelRow => {
     const reserved = right ? visibleWidth(right) + 1 : 0;
     const shown = reserved && visibleWidth(left) + reserved <= available ? right : "";
-    const text = truncateToWidth(left, available - (shown ? reserved : 0), "…");
+    const text = clipToWidth(left, available - (shown ? reserved : 0), "…");
 
     return {
       text: `${text}${" ".repeat(Math.max(0, available - visibleWidth(text) - visibleWidth(shown)))}${shown}`,

@@ -15,6 +15,20 @@ import type { GitStats, LineCounts } from "./git-changes.ts";
 
 export const gitChangesId = "builtin:git-changes";
 
+const compactTexts = new Map<string, string>();
+
+function compact(text: string): string {
+  let compacted = compactTexts.get(text);
+
+  if (compacted === undefined) {
+    if (compactTexts.size >= 64) compactTexts.clear();
+    compacted = compactDisplayText(text);
+    compactTexts.set(text, compacted);
+  }
+
+  return compacted;
+}
+
 function formatCwd(cwd: string, home = process.env.HOME || process.env.USERPROFILE): string {
   if (!home) return compactDisplayText(cwd);
   const root = resolve(home);
@@ -164,11 +178,11 @@ export function builtinText(
 
   return new Map([
     ["builtin:cwd", theme.fg("dim", formatCwd(session.sessionManager.getCwd()))],
-    ["builtin:git-branch", theme.fg("dim", compactDisplayText(footer.getGitBranch() ?? ""))],
+    ["builtin:git-branch", theme.fg("dim", compact(footer.getGitBranch() ?? ""))],
     [gitChangesId, gitChanges(git, theme)],
     [
       "builtin:session-title",
-      theme.fg("dim", compactDisplayText(session.sessionManager.getSessionName() ?? ""))
+      theme.fg("dim", compact(session.sessionManager.getSessionName() ?? ""))
     ],
     [
       "builtin:no-session",
@@ -176,6 +190,6 @@ export function builtinText(
     ],
     ["builtin:tokens", theme.fg("dim", tokens(session, tokensDisplay))],
     ["builtin:context", context(session, theme, contextDisplay)],
-    ["builtin:model", theme.fg("dim", compactDisplayText(modelText))]
+    ["builtin:model", theme.fg("dim", compact(modelText))]
   ]);
 }

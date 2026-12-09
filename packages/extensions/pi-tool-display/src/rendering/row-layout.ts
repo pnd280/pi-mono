@@ -1,5 +1,5 @@
-import { truncateToWidth } from "@earendil-works/pi-tui";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
+import { clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import type { DisplayCall, DisplayGroup, DisplayRun, SummaryRole } from "../contracts.ts";
 import { renderRunFooter } from "./summary-line.ts";
@@ -112,7 +112,7 @@ export function rowChrome(
   return {
     kind: "card",
     joined: !!group && group.members[0] !== call,
-    imagePrefix: truncateToWidth(
+    imagePrefix: clipToWidth(
       theme ? theme.fg("dim", imagePrefix) : imagePrefix,
       Math.max(0, width - 1),
       ""

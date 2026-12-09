@@ -1,10 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import {
-  SelectList,
-  truncateToWidth,
-  type SelectItem,
-  type SelectListLayoutOptions
-} from "@earendil-works/pi-tui";
+import { SelectList, type SelectItem, type SelectListLayoutOptions } from "@earendil-works/pi-tui";
+
+import { clipToWidth } from "../../text-budget/index.ts";
 
 export type WindowedListOptions<Item> = {
   items: readonly Item[];
@@ -38,13 +35,13 @@ export function renderWindowedList<Item>(options: WindowedListOptions<Item>): {
     noMatch: (text: string) => theme.fg(chrome, text)
   };
   const list = new SelectList(formatted.items, count, listTheme, {
-    truncatePrimary: ({ text, maxWidth }) => truncateToWidth(text, maxWidth),
+    truncatePrimary: ({ text, maxWidth }) => clipToWidth(text, maxWidth),
     ...formatted.layout
   });
   list.setSelectedIndex(selected - start);
 
   return {
-    lines: list.render(width).map((line) => truncateToWidth(line, width, "")),
+    lines: list.render(width).map((line) => clipToWidth(line, width, "")),
     start,
     count
   };
