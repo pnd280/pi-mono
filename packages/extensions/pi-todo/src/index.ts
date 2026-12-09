@@ -1,47 +1,19 @@
-import type {
-  ExtensionAPI,
-  ExtensionUIContext,
-  ToolExecutionEndEvent
-} from "@earendil-works/pi-coding-agent";
-import { registerWorkingMessage, type WorkingMessageContext } from "@pi-mono/libs/working-message";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { registerWorkingMessage } from "@pi-mono/libs/working-message";
 
 import {
   getTodosArgumentCompletions,
   runTodosCommand,
   TodosCustomViewHost,
-  type TodosCommandContext,
   todosArgumentAutocompleteProvider
 } from "./commands.ts";
 import { loadTodoConfig } from "./config.ts";
 import { shouldActivate } from "./runtime.ts";
 import { TodoController } from "./state/controller.ts";
 import { createTodoTool } from "./tool.ts";
-import { TodoWidget, type TodoWidgetUI } from "./ui/todo-widget.ts";
+import { TodoWidget } from "./ui/todo-widget.ts";
 
-export type TodoLifecycleContext = WorkingMessageContext & {
-  ui: Omit<TodoWidgetUI, "setActivity"> & Pick<ExtensionUIContext, "addAutocompleteProvider">;
-  sessionManager: { getBranch(): readonly object[] };
-};
-
-type Handler<Event = object> = (event: Event, ctx: TodoLifecycleContext) => void;
-
-type TodoEventHandlers = Record<
-  "session_start" | "session_compact" | "session_tree" | "session_shutdown",
-  Handler
-> & { tool_execution_end: Handler<Pick<ToolExecutionEndEvent, "toolName" | "isError">> };
-
-export type TodoExtensionAPI = Pick<ExtensionAPI, "events"> & {
-  registerTool(definition: ReturnType<typeof createTodoTool>): void;
-  registerCommand(
-    name: string,
-    definition: Omit<Parameters<ExtensionAPI["registerCommand"]>[1], "handler"> & {
-      handler(args: string, ctx: TodosCommandContext): Promise<void>;
-    }
-  ): void;
-  on<Event extends keyof TodoEventHandlers>(event: Event, handler: TodoEventHandlers[Event]): void;
-};
-
-export default function piTodo(pi: TodoExtensionAPI): void {
+export default function piTodo(pi: ExtensionAPI): void {
   if (
     !shouldActivate({
       argv: process.argv,
@@ -80,7 +52,7 @@ export default function piTodo(pi: TodoExtensionAPI): void {
     widget.setCollapsed(config.collapseWidgetByDefault);
   });
 
-  const replay: Handler = (_event, ctx) => {
+  const replay = (_event: unknown, ctx: ExtensionContext) => {
     controller.reconstructFromBranch(ctx.sessionManager.getBranch());
     widget.update();
   };

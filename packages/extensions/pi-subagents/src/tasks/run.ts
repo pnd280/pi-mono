@@ -10,6 +10,7 @@ import type {
   UsageRecord
 } from "@earendil-works/pi-coding-agent";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
+import { errorMessage } from "@pi-mono/utils/errors";
 
 import type { PiInvocation } from "../child/invocation.ts";
 import type { ChildResult, ChildRun, ChildStart, ModelIdentity } from "../child/run.ts";
@@ -25,6 +26,7 @@ import {
   applyEvent,
   endRecord,
   endRun,
+  physicalModel,
   startRun,
   type RunRecord,
   type TaskRecord
@@ -160,6 +162,7 @@ export class Run {
   readonly taskId: string;
   readonly child: ChildRun;
   readonly details: ToolDetails;
+  usageError: string | undefined;
   private readonly runId = randomUUID();
   private readonly previous: TaskRecord | undefined;
   private lease: WriterLease | undefined;
@@ -421,7 +424,7 @@ export class Run {
   private event(event: JsonAgentSessionEvent): void {
     const message = event.type === "message_end" ? event.message : undefined;
     if (message?.role === "assistant" && message.stopReason !== "error")
-      this.model = { provider: message.provider, model: message.responseModel ?? message.model };
+      this.model = { provider: message.provider, model: physicalModel(message) };
     const { record } = this;
     if (this.host.lifetime.aborted || record?.state !== "active") return;
     if (
@@ -483,7 +486,13 @@ export class Run {
       this.call.request.description
     );
 
-    if (spent) host.appendUsage(spent);
+    if (spent)
+      try {
+        host.appendUsage(spent);
+      } catch (error) {
+        this.usageError = errorMessage(error);
+        host.warn(`saving the usage of task ${this.taskId} failed; session totals may omit it`);
+      }
 
     let finished: TaskRecord | undefined;
 

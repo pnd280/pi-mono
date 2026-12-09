@@ -10,7 +10,7 @@ type InputHost = Awaited<ReturnType<typeof hostFixture>>["host"] & {
   setupKeyHandlers(): void;
 };
 
-it("keeps a running agent on the first Escape and aborts it on the second", async () => {
+it("keeps a running agent on the first Escape and its repeat, and aborts it on the second", async () => {
   const fixture = await hostFixture([abortGuard]);
   onTestFinished(fixture.dispose);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
@@ -41,12 +41,13 @@ it("keeps a running agent on the first Escape and aborts it on the second", asyn
   ]);
   const run = session.prompt("Keep working");
   await started;
-  const press = () => host.ui.getFocusedComponent()?.handleInput?.("\u001b");
+  const send = (data: string) => host.ui.getFocusedComponent()?.handleInput?.(data);
 
-  press();
+  send("\u001b");
+  send("\u001b[27;1:2u");
   expect(signal?.aborted).toBe(false);
   expect(session.isStreaming).toBe(true);
-  press();
+  send("\u001b");
   expect(signal?.aborted).toBe(true);
   await run;
   expect(session.isStreaming).toBe(false);

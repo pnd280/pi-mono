@@ -10,9 +10,6 @@
   "exports": {
     ".": "./index.ts"
   },
-  "devDependencies": {
-    "@pi-mono/libs": "workspace:*"
-  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "catalog:pi-host"
   },

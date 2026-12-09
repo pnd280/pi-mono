@@ -115,7 +115,7 @@ export function clickable(
 const phrase = (text: string, preposition: string, time: string) =>
   time ? `${text} ${preposition} ${time}` : text;
 
-function lastLine(result: Result | undefined): string {
+function firstLineOfLastTextBlock(result: Result | undefined): string {
   return (
     result?.content
       .filter((block) => block.type === "text" && block.text !== undefined && block.text !== "")
@@ -240,7 +240,7 @@ function facts(kind: Kind, view: View, details: ToolDetails | undefined, time: s
     };
 
   const cancelled = details.state === "cancelled";
-  const reason = details.error || (failed ? lastLine(view.result) : "");
+  const reason = details.error || (failed ? firstLineOfLastTextBlock(view.result) : "");
 
   return {
     ...detailFacts(details, failed),

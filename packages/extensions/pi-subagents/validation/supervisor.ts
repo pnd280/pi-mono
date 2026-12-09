@@ -9,11 +9,6 @@ import type { RpcRecord } from "../src/child/rpc-records.ts";
 import { DEPTH_ENV, JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "../src/constants.ts";
 import { FIXTURE_PROVIDER } from "./provider.ts";
 
-export function dialog<M extends RpcExtensionUIRequest["method"]>(method: M) {
-  return (record: RpcRecord): record is Extract<RpcExtensionUIRequest, { method: M }> =>
-    record.type === "extension_ui_request" && record.method === method;
-}
-
 export class Supervisor {
   readonly records: RpcRecord[] = [];
   readonly connection: ChildConnection;
@@ -95,13 +90,6 @@ export class Supervisor {
   async state() {
     const response = await this.request({ type: "get_state" });
     if (response.command !== "get_state") throw new Error("Missing supervisor state");
-
-    return response.data;
-  }
-
-  async stats() {
-    const response = await this.request({ type: "get_session_stats" });
-    if (response.command !== "get_session_stats") throw new Error("Missing supervisor usage");
 
     return response.data;
   }

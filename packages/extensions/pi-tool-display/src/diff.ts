@@ -22,7 +22,7 @@ const PATCH_LIMITS = {
 const OBSERVATION_MIB = PATCH_LIMITS.maxSourceBytes / 1024 / 1024;
 
 export function parseRetainedPatch(patch: string) {
-  return parsePatch(patch, PATCH_BYTES);
+  return patch.isWellFormed() ? parsePatch(patch, PATCH_BYTES) : undefined;
 }
 
 type PatchCandidate = { patch: string; observed: boolean };

@@ -10,11 +10,11 @@ When the agent finishes, the transcript shows a summary such as:
 
 ## Controls
 
-| Control            | Effect                                                                                                                                                                                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Click a summary    | In fullscreen mode only, expand or collapse that summary to show its local finish time.                                                                                                                                                                                                    |
-| **Ctrl+O**         | Pi's tool-output shortcut (the default key) also expands or collapses all summaries, in regular and fullscreen modes.                                                                                                                                                                      |
-| `/working-message` | Reorder the live timer and rate among the other working-message contributions, and save the order. Interactive TUI mode only. This extension or another extension that uses the working message registers the command; see [menu controls](../../libs/src/working-message/coordinator.ts). |
+| Control            | Effect                                                                                                                                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Click a summary    | In fullscreen mode only, expand or collapse that summary to show its local finish time.                                                                                                                                |
+| **Ctrl+O**         | Pi's tool-output shortcut (the default key) also expands or collapses all summaries, in regular and fullscreen modes.                                                                                                  |
+| `/working-message` | Reorder the live timer and rate among the other working-message contributions, and save the order. Interactive TUI mode only. This extension or another extension that uses the working message registers the command. |
 
 ## Usage
 

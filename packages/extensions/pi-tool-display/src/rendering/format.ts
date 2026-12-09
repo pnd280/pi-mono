@@ -5,7 +5,7 @@ import {
   renderTreeContinuation,
   type TreeItem
 } from "@pi-mono/libs/tui/components/tree";
-import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
+import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { wrapRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import type { Projection, DisplayTheme } from "./types.ts";
@@ -90,18 +90,6 @@ function elide(
 
 export function output(text: string, p: Projection, maximum = 5): string[] {
   if (p.expanded) return wrap(text, p);
-
-  if (text.length > COMPACT_OUTPUT_CHARACTERS) {
-    const head = sliceTerminalText(text, 0, Math.ceil(COMPACT_OUTPUT_CHARACTERS / 2)).text;
-    const tail = sliceTerminalText(
-      text,
-      text.length - Math.floor(COMPACT_OUTPUT_CHARACTERS / 2),
-      text.length,
-      { preserveSgr: true }
-    );
-
-    return elide(wrap(head, p), "more output", wrap(tail.leadingSgr + tail.text, p), p, maximum);
-  }
 
   const rows = wrap(text, p);
   if (rows.length <= maximum) return rows;

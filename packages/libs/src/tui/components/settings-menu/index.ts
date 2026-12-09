@@ -7,7 +7,6 @@ import { renderOverflowBorder } from "../text-preview/index.ts";
 import { renderWindowedList } from "../windowed-list/index.ts";
 
 export type SettingsMenuItem = {
-  key: string;
   label: string;
   description?: string;
   disabled?: boolean;

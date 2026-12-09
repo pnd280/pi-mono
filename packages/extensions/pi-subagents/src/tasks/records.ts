@@ -1,4 +1,4 @@
-import type { Usage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Usage } from "@earendil-works/pi-ai";
 import {
   calculateContextTokens,
   type JsonAgentSessionEvent,
@@ -128,6 +128,8 @@ export function startRun(
     : { ...common, state: "inactive", outcome: "cancelled" };
 }
 
+export const physicalModel = (message: AssistantMessage) => message.responseModel ?? message.model;
+
 export function applyEvent(record: TaskRecord, event: JsonAgentSessionEvent): TaskRecord {
   if (event.type === "thinking_level_changed")
     return event.level === record.thinking ? record : { ...record, thinking: event.level };
@@ -141,7 +143,7 @@ export function applyEvent(record: TaskRecord, event: JsonAgentSessionEvent): Ta
   const message = event.message;
 
   if (message.role === "assistant" && message.stopReason !== "error") {
-    const model = `${message.provider}/${message.model}`;
+    const model = `${message.provider}/${physicalModel(message)}`;
     const thinking = message.thinkingLevel ?? record.thinking;
     if (model !== record.model || thinking !== record.thinking) next = { ...next, model, thinking };
   }

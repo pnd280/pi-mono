@@ -173,7 +173,7 @@ export function buildRunSummary(
   members: readonly DisplayCall[],
   cwd: string,
   interpretation: (call: DisplayCall) => CallInterpretation,
-  notices: (call: DisplayCall) => readonly SummaryNotice[] = () => []
+  notices: (call: DisplayCall) => readonly SummaryNotice[]
 ): RunSummary {
   const declared = new Map<string, SummaryCategory>();
   const categories = new Map<string, Map<string, Outcome>>();

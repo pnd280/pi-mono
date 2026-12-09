@@ -30,7 +30,7 @@ Requests to the child that are still pending 1 second after its exit fail, also 
 
 ### Descendant cleanup failures
 
-A child supervisor writes the failed stops of its own tasks and jobs to stderr before it exits, each on its own line, and waits up to 1 second for the write. The limit does not cancel the write, and Node can emit a stream error after the write callback, so the [stderr error handler](../src/child/stop-failures.ts) stays installed until a `setImmediate` callback that the write callback schedules, even if the wait has already timed out, to keep a late `EPIPE` from being unhandled during shutdown. Its supervisor reads all of that stderr, not only the kept excerpt, and reports them in the result of that child's run.
+A child reports failed stops of its own tasks and jobs before it exits, allowing up to one second for the stderr write. The supervisor includes those failures in the child run's result even if they fall outside the retained stderr excerpt.
 
 ## Immediate stop
 

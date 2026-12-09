@@ -20,7 +20,7 @@ On Windows, the runner waits for `taskkill /F /T` and reports launch errors and 
 
 Pi's private detached-child tracker does not cover these owned operations. Each job registry instead keeps one synchronous Node `exit` listener while it owns shell handles or process groups, and removes the listener when the last group cleanup ends. This gives jobs a final stop attempt if Pi exits before [normal cleanup](../shutdown.md#supervisor-hard-exit) finishes. On Linux and macOS, the listener sends SIGKILL immediately, with no grace period. On Windows, it launches detached `taskkill /F /T /PID` from System32 with ignored stdio. This exit cleanup is best effort. It cannot wait for termination or log writes. Supervisor SIGKILL bypasses the listener.
 
-A job remains active until cleanup and log closure finish. Cleanup failure produces a failed job result. `job_abort` returns the cleanup error, and `Jobs.shutdown()` rejects with the collected stop errors. A child supervisor also forwards these errors through the existing stderr cleanup records before exit. The session binding observes task and job shutdown together, then reports failures after both finish. A final session change still suppresses job end entries and results on the replacement ancestry.
+A job remains active until cleanup and log closure finish. Cleanup failure produces a failed job result. `job_abort` returns the cleanup error, and `Jobs.shutdown()` rejects with the collected stop errors. A child supervisor also forwards these errors through the existing stderr cleanup records before exit. It keeps the stderr error listener even when the forwarding wait times out: the timeout does not cancel the write, and Node can emit `EPIPE` after the write callback, which would terminate the child during shutdown if nothing handled it. The session binding observes task and job shutdown together, then reports failures after both finish. A final session change still suppresses job end entries and results on the replacement ancestry.
 
 ### Bounded output
 
@@ -42,4 +42,4 @@ The [log policy](../jobs.md#log-files) defines the viewer's limits and the file 
 
 ## Verification
 
-The registry integration cases cover a background member after shell exit and after shutdown, which fails with the old runner, and a stalled log writer, which fails with the cap disabled; see [job log test coverage](../testing.md#jobs). The timeout case also checks that an abort during group cleanup does not replace the established failed outcome or discard its result. Linux terminal checks covered regular and fullscreen modes and multiple compactions. Windows and macOS were not run.
+See [job test coverage](../testing.md#jobs) for the current automated cases. Linux terminal checks covered regular and fullscreen modes and multiple compactions. Windows and macOS were not run.

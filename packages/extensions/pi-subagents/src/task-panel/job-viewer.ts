@@ -43,7 +43,6 @@ export class JobLogView extends DetailView {
     });
     this.timer = setInterval(() => {
       if (this.record()?.state === "active") void this.read();
-      tui.requestRender();
     }, LOG_REFRESH_MS);
     this.updateWorking();
     void this.read();

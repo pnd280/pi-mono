@@ -18,4 +18,4 @@ Profile change notices (`pi-profiles.notice`) use Pi's public message-renderer A
 
 ## Validation
 
-Profile change rows are [below the automated test bar](../../../docs/testing.md#not-tested). Selection and presentation use the [manual checks](../../../docs/testing.md#manual-checks). Follow the [pi-profiles terminal check](../../../docs/validation.md#pi-profiles).
+Profile change rows are [below the automated test bar](../../../docs/testing.md#not-tested). Follow the [pi-profiles terminal check](../../../docs/validation.md#pi-profiles).

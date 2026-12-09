@@ -322,9 +322,25 @@ export class TodosView implements Component {
         ? { up: -1, down: 1, pageUp: -page, pageDown: page, cancel: 0, confirm: 0 }[action]
         : 0;
       if (!delta) return;
+
       if (this.detail)
         this.scroll = clampScroll(this.scroll + delta, this.bodyLength, this.viewportCapacity);
-      else this.selected = Math.max(0, Math.min(this.entries.length - 1, this.selected + delta));
+      else {
+        const rowStart =
+          action === "pageUp" || action === "pageDown" ? this.listLayout?.rowStart : undefined;
+        let next = this.selected + Math.sign(delta);
+
+        if (rowStart) {
+          const target = (rowStart[this.selected] ?? 0) + delta;
+          const landed =
+            delta > 0
+              ? rowStart.filter((start) => start <= target).length - 1
+              : rowStart.findIndex((start) => start >= target);
+          if (delta > 0 ? landed > this.selected : landed < this.selected) next = landed;
+        }
+
+        this.selected = Math.max(0, Math.min(this.entries.length - 1, next));
+      }
     }
 
     this.options.tui.requestRender();

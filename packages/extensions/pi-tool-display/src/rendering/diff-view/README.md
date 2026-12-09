@@ -6,11 +6,10 @@ Showing a patch inside Pi needs rows that fit the terminal and respect expansion
 
 ## Behaviour
 
-- The panel shows a split view when the patch has both additions and removals and the width allows it. Otherwise it shows a unified view.
 - Replacements align within change blocks, never across context or hunk separators.
 - A narrow unified view drops line numbers when fewer than 12 source columns would remain, and then drops the add and remove sign when only one column remains. Compact excerpts too narrow for ellipsis markers show source only.
 - The panel sanitises text before highlighting.
-- Compact panels show up to 30 changed rows; context rows and structural markers do not count against the 30. A patch or first hunk that fits is shown whole. Otherwise the excerpt keeps up to 2 context rows on each side of a shown change. Expansion includes all supplied hunks.
+- Compact panels show up to 30 changed rows; context rows and structural markers do not count against the 30. A patch or first hunk that fits is shown whole. Otherwise the excerpt keeps up to 2 context rows on each side of a shown change.
 - Patches remain unmodified.
 - Every row is exactly the supplied width.
 

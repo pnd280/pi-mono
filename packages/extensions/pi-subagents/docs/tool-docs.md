@@ -6,7 +6,7 @@ Use the [`docs`](../README.md#configuration) setting to tell the model how to us
 
 The [built-in description](../src/tasks/tool.ts) states how tasks work and how to write a prompt. It sets no rule for when to delegate. The workspace's [delegation file](../../../../.resources/pi-subagents/delegation.md) is an example of such a rule.
 
-The text that a background task start returns, which tells the model not to poll for the task or repeat its work, is adapted from OpenCode's `task.ts` at commit `907b3bc`.
+The text that a background task start returns, which tells the model not to poll for the task or repeat its work, is adapted from OpenCode's [`task.ts`](https://github.com/anomalyco/opencode/blob/907b3bc518fa48e90e8ec24dd327d13eee71c36c/packages/opencode/src/tool/task.ts) at commit `907b3bc`, under the [MIT License](https://github.com/anomalyco/opencode/blob/907b3bc518fa48e90e8ec24dd327d13eee71c36c/LICENSE), Copyright (c) 2025 opencode.
 
 - When another extension defers the tool and loads it later, the docs arrive with the tool.
 - When the tool is hidden, for example at `maxDepth`, the current tools have no docs.

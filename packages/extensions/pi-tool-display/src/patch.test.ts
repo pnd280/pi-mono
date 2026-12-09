@@ -9,6 +9,10 @@ it("accepts one unified patch within the byte bound with ordered, nonoverlapping
       "multi-file input",
       "--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n--- c\n+++ d\n@@ -1 +1 @@\n-c\n+d\n"
     ],
+    [
+      "mode-only entry before a text change",
+      "diff --git a/a b/a\nold mode 100644\nnew mode 100755\ndiff --git a/b b/b\n--- a/b\n+++ b/b\n@@ -1 +1 @@\n-old\n+new\n"
+    ],
     ["overlap in the old file", "@@ -1 +1 @@\n-a\n+b\n@@ -1 +2 @@\n-c\n+d\n"],
     ["overlap in the new file", "@@ -1 +1 @@\n-a\n+b\n@@ -2 +1 @@\n-c\n+d\n"]
   ] as const)

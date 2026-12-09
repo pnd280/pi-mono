@@ -385,7 +385,7 @@ function checkExtensionCount(): string[] {
     return Array.from(text.matchAll(/\b(\d+) extensions\b/g), ({ 1: found, index }) =>
       Number(found) === count
         ? ""
-        : `${file}:${lineAt(text, index)}: "${found} extensions"; packages/extensions/ has ${count}. After you fix hero.html, make the PNGs again with the command in its comment.`
+        : `${file}:${lineAt(text, index)}: "${found} extensions"; packages/extensions/ has ${count}. After you fix hero.html, re-render the PNGs with docs/assets/README.md#re-render-the-screenshots.`
     ).filter(Boolean);
   });
 }

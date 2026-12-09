@@ -10,27 +10,21 @@ export const instructionNames: readonly string[] = [
   "CLAUDE.MD"
 ];
 
-export type InstructionFiles = {
-  stamp(this: void, file: string): Promise<string | undefined>;
-  read(this: void, file: string): Promise<string>;
-};
+export async function stampInstruction(file: string): Promise<string | undefined> {
+  try {
+    const info = await stat(file);
+    if (!info.isFile()) return undefined;
+    await access(file, constants.R_OK);
 
-export const instructionFiles: InstructionFiles = {
-  async stamp(file) {
-    try {
-      const info = await stat(file);
-      if (!info.isFile()) return undefined;
-      await access(file, constants.R_OK);
-
-      return [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(":");
-    } catch {
-      return undefined;
-    }
-  },
-  async read(file) {
-    return (await readFile(file, "utf8")).replace(/^\uFEFF/, "");
+    return [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(":");
+  } catch {
+    return undefined;
   }
-};
+}
+
+async function readInstruction(file: string): Promise<string> {
+  return (await readFile(file, "utf8")).replace(/^\uFEFF/, "");
+}
 
 type Selection = {
   path: string;
@@ -39,18 +33,17 @@ type Selection = {
 
 export async function selectInstruction(
   directory: string,
-  files: InstructionFiles,
   suppress: (file: string, stamp: string) => boolean
 ): Promise<Selection | undefined> {
   for (const name of instructionNames) {
     const file = path.join(directory, name);
 
     try {
-      const stamp = await files.stamp(file);
+      const stamp = await stampInstruction(file);
       if (stamp === undefined) continue;
       if (suppress(file, stamp)) return { path: file };
 
-      return { path: file, content: await files.read(file) };
+      return { path: file, content: await readInstruction(file) };
     } catch {}
   }
 

@@ -1,12 +1,12 @@
 import { CustomEditor, keyText, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { EditorComponent } from "@earendil-works/pi-tui";
+import { isKeyRepeat, type EditorComponent } from "@earendil-works/pi-tui";
 import { TimedConfirmation } from "@pi-mono/libs/timed-confirmation";
 import { overrideWorkingMessage } from "@pi-mono/libs/working-message";
 
 const interrupt = "app.interrupt";
 const confirmationMs = 1500;
 
-function guardEditor(editor: EditorComponent, holdInterrupt: () => boolean): void {
+function guardEditor(editor: EditorComponent, holdInterrupt: (repeat: boolean) => boolean): void {
   if ("embedWorkingStatus" in editor)
     Object.assign(editor, { embedWorkingStatus: false } satisfies Partial<CustomEditor>);
 
@@ -18,7 +18,7 @@ function guardEditor(editor: EditorComponent, holdInterrupt: () => boolean): voi
 
     if (onEscape)
       guarded.onEscape = () => {
-        if (!holdInterrupt()) onEscape();
+        if (!holdInterrupt(isKeyRepeat(data))) onEscape();
       };
 
     try {
@@ -43,8 +43,9 @@ export default function abortGuard(pi: ExtensionAPI): void {
     });
     confirmation = pending;
 
-    const holdInterrupt = () => {
+    const holdInterrupt = (repeat: boolean) => {
       if (ctx.isIdle()) return false;
+      if (repeat) return true;
 
       if (pending.confirm(interrupt)) {
         clearHint();

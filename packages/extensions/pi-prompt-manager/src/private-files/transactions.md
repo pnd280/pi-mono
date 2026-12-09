@@ -2,7 +2,7 @@
 
 [Private-file integration](README.md)
 
-This reference is for maintainers who place private storage and mutate records. The [README](README.md#behaviour) summarises the permission checks.
+This reference is for maintainers who place private storage and mutate records. The [README](README.md#behaviour) summarises the permission checks, and [ADR 0002](../../docs/adr/0002-private-file-descriptor-checks-and-commit-draining.md) explains why descriptor checks and draining of started commits work as they do.
 
 ## Filesystem assumptions
 

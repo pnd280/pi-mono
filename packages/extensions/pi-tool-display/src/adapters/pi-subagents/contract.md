@@ -31,4 +31,4 @@ A fullscreen click on a job card or job result emits `pi-subagents:open` with th
 
 ## Limitations
 
-The display uses only the retained content and details. It never reads the job log file.
+The display uses only the retained content and details.

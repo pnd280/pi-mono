@@ -51,10 +51,6 @@ class TaskSource extends Observable {
     if (--this.holders <= 0) this.dispose();
   }
 
-  private isActive(): boolean {
-    return this.active;
-  }
-
   begin(record: TaskRecord, connection: RunConnection): void {
     if (!this.active) return;
     if (!this.hold) this.retain();
@@ -103,19 +99,19 @@ class TaskSource extends Observable {
     if (this.refreshing || this.timer) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.load();
+      if (this.active) void this.load();
     }, 30);
   }
 
   private async load(): Promise<void> {
-    if (!this.active || this.refreshing) return;
+    if (this.refreshing) return;
     this.refreshing = true;
     this.pending = false;
     const record = this.record;
 
     try {
       const history = await readRunFile(record);
-      if (!this.isActive()) return;
+      if (!this.active) return;
 
       if (history.runId !== this.record.run_id) {
         this.pending = true;
@@ -129,7 +125,7 @@ class TaskSource extends Observable {
       this.unavailable = undefined;
       this.changed();
     } catch (error) {
-      if (!this.isActive() || record.run_id !== this.record.run_id) return;
+      if (!this.active || record.run_id !== this.record.run_id) return;
       this.unavailable = errorMessage(error);
       this.changed();
     } finally {

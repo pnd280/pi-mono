@@ -34,8 +34,8 @@ class TranscriptView extends DetailView {
   private bodyRows = 0;
   private bodyTop = 1;
   private content = { width: 0, height: 0, top: 0 };
-  private scrollbar: { height: number; content: number } | undefined;
-  private dragging = false;
+  private scrollbar: { top: number; height: number; content: number } | undefined;
+  private grab: number | undefined;
   private unsubscribe: () => void;
 
   constructor(
@@ -107,7 +107,7 @@ class TranscriptView extends DetailView {
     this.shown = undefined;
     this.scroll = undefined;
     this.expanded = false;
-    this.dragging = false;
+    this.grab = undefined;
     this.scrollbar = undefined;
     this.updateWorking();
   }
@@ -200,7 +200,7 @@ class TranscriptView extends DetailView {
     const offset = Math.round(
       ((this.scroll?.scrollTop ?? 0) / (content - track)) * (track - thumb)
     );
-    this.scrollbar = { height: thumb, content };
+    this.scrollbar = { top: offset, height: thumb, content };
 
     return body.map((line, row) => {
       const fitted = truncateToWidth(line, contentWidth, "");
@@ -214,12 +214,12 @@ class TranscriptView extends DetailView {
     });
   }
 
-  private dragScrollbar(row: number): void {
+  private dragScrollbar(row: number, grab: number): void {
     if (!this.scroll || !this.scrollbar) return;
     const { height, content } = this.scrollbar;
     const travel = this.bodyRows - height;
     const maxTop = Math.max(0, content - this.bodyRows);
-    const thumbTop = Math.max(0, Math.min(travel, row - Math.floor(height / 2)));
+    const thumbTop = Math.max(0, Math.min(travel, row - grab));
     this.scroll.scrollTo(travel === 0 ? 0 : Math.round((thumbTop / travel) * maxTop));
   }
 
@@ -246,22 +246,34 @@ class TranscriptView extends DetailView {
   ): ReturnType<NonNullable<Component["handleMouse"]>> {
     const onScrollbar = event.x === this.content.width && row >= 0 && row < this.bodyRows;
 
-    if (this.dragging && event.type === "release") {
-      this.dragging = false;
+    if (this.grab !== undefined && event.type === "release") {
+      this.grab = undefined;
 
       return { handled: true };
     }
 
-    if (this.scrollbar && event.type === "press" && event.button === "left" && onScrollbar)
-      this.dragging = true;
+    if (
+      this.grab === undefined &&
+      this.scrollbar &&
+      event.type === "press" &&
+      event.button === "left" &&
+      onScrollbar
+    ) {
+      const { top, height } = this.scrollbar;
+      const onThumb = row >= top && row < top + height;
+      this.grab = onThumb ? row - top : Math.floor(height / 2);
+      if (onThumb) return { capture: true };
+    }
 
-    if (this.dragging && (event.type === "press" || event.type === "drag")) {
-      this.dragScrollbar(row);
+    if (this.grab !== undefined && (event.type === "press" || event.type === "drag")) {
+      this.dragScrollbar(row, this.grab);
 
       return { capture: true };
     }
 
-    return this.dragging || (onScrollbar && this.scrollbar) ? { handled: true } : undefined;
+    return this.grab !== undefined || (onScrollbar && this.scrollbar)
+      ? { handled: true }
+      : undefined;
   }
 
   invalidate(): void {

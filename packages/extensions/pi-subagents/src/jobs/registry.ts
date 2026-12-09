@@ -210,10 +210,12 @@ export class Jobs extends Observable {
     try {
       this.options.append(JOB_ENTRY, entry);
     } catch (error) {
-      this.records.set(job_id, stoppedJob(entry));
       log.end();
+      if (!hasJobStart(this.options.branch(), job_id))
+        throw new Error(`Job entry could not be saved: ${errorMessage(error)}`);
+      this.records.set(job_id, stoppedJob(entry));
       this.changed();
-      throw new Error(`Job entry could not be saved: ${errorMessage(error)}`);
+      throw new Error(`Job not started: ${errorMessage(error)}`);
     }
 
     this.records.set(job_id, record);

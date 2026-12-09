@@ -315,6 +315,10 @@ it.each([
     );
     if (!projectTrusted) return;
 
+    await fixture.session.prompt("/profile keep");
+    await fixture.session.prompt("three");
+    expect(fixture.requests.at(-1)).toEqual({ append: "EARLIER\n\nKEEP", tools: both });
+
     await fixture.session.prompt("/profile plan");
     const resumed = await host(dirs, {
       mode: "tui",

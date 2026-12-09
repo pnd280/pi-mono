@@ -50,7 +50,6 @@ export class Browser<Item> implements Component, Focusable {
   private searching = false;
   private searchNotice = false;
   private searchGeneration = 0;
-  private searchClosed = false;
   private confirmation: TimedConfirmation<Item>;
   private activation = new AbortController();
   private readonly views = new Map<string, ViewState>();
@@ -174,7 +173,7 @@ export class Browser<Item> implements Component, Focusable {
         }
 
         this.changed();
-      } else await this.filter();
+      } else await this.search();
     } catch (error) {
       if (activation.signal.aborted) return;
       this.preview = false;
@@ -204,18 +203,14 @@ export class Browser<Item> implements Component, Focusable {
     this.searchGeneration++;
     const wasRunning = this.searching;
     this.searching = false;
-    if (wasRunning && !this.searchClosed) this.changed();
+    if (wasRunning && !this.closed) this.changed();
   }
 
-  private async filter(options: { nearby?: number; edited?: boolean } = {}): Promise<void> {
-    await this.search(options);
-  }
-
-  private async search({ nearby = 0, edited = false }): Promise<void> {
+  private async search({ nearby = 0, edited = false } = {}): Promise<void> {
     const state = this.state;
     this.showSearchNotice(edited && this.settled);
     const generation = ++this.searchGeneration;
-    const current = () => !this.searchClosed && generation === this.searchGeneration;
+    const current = () => !this.closed && generation === this.searchGeneration;
     this.searching = true;
     this.changed();
 
@@ -266,7 +261,7 @@ export class Browser<Item> implements Component, Focusable {
   private setQuery(query: string): void {
     this.cancelConfirmation();
     this.state.query = query;
-    void this.filter({ edited: true });
+    void this.search({ edited: true });
   }
 
   private cancelConfirmation(): void {
@@ -277,7 +272,6 @@ export class Browser<Item> implements Component, Focusable {
     if (this.closed) return;
     this.closed = true;
     this.activation.abort();
-    this.searchClosed = true;
     this.cancelSearch();
     this.hideSearchNotice();
     this.confirmation.dispose();
@@ -325,7 +319,7 @@ export class Browser<Item> implements Component, Focusable {
         this.preview = false;
         this.previewScroll = 0;
         this.snapshot = snapshot;
-        await this.filter({ nearby });
+        await this.search({ nearby });
       }
     } catch (error) {
       this.reportError(error);
@@ -436,10 +430,6 @@ export class Browser<Item> implements Component, Focusable {
     this.cancelConfirmation();
   }
 
-  private isClosed() {
-    return this.closed;
-  }
-
   ownsFullscreenInput(data: string): boolean {
     const action = this.controls.browserAction(data);
 
@@ -457,23 +447,18 @@ export class Browser<Item> implements Component, Focusable {
     }
 
     this.action(action, this.pageSize);
-
-    if (
-      action === "search" &&
-      !this.isClosed() &&
-      !this.busy &&
-      !this.preview &&
-      !this.options.inspection
-    ) {
-      this.input.handleInput(data);
-      const value = this.input.getValue();
-      const text = displayText(value);
-      if (text !== value) this.input.setValue(text);
-      const query = searchQuery(text);
-      if (query !== this.query) this.setQuery(query);
-    }
-
+    if (action === "search") this.editQuery(data);
     this.environment.tui.requestRender();
+  }
+
+  private editQuery(data: string): void {
+    if (this.closed || this.busy || this.preview || this.options.inspection) return;
+    this.input.handleInput(data);
+    const value = this.input.getValue();
+    const text = displayText(value);
+    if (text !== value) this.input.setValue(text);
+    const query = searchQuery(text);
+    if (query !== this.query) this.setQuery(query);
   }
 
   dispose(): void {

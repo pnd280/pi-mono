@@ -76,26 +76,26 @@ function shortened(record: unknown, maxBytes: number): unknown {
   );
 }
 
-function jobItem(job: JobRecord) {
-  return {
-    job_id: job.job_id,
-    description: job.description,
-    command: job.command,
-    state: job.state,
-    outcome: job.state === "inactive" ? job.outcome : null,
-    exit_code: job.exit_code,
-    started_at: job.started_at,
-    ended_at: job.ended_at,
-    log_file: job.log_file
-  };
-}
-
 const jobState = (job: JobRecord) => ({
   job_id: job.job_id,
   state: job.state,
   outcome: job.state === "inactive" ? job.outcome : null,
   exit_code: job.exit_code
 });
+
+const jobItem = (job: JobRecord) => {
+  const { job_id, ...state } = jobState(job);
+
+  return {
+    job_id,
+    description: job.description,
+    command: job.command,
+    ...state,
+    started_at: job.started_at,
+    ended_at: job.ended_at,
+    log_file: job.log_file
+  };
+};
 
 async function showJob(job: JobRecord): Promise<unknown> {
   const result = (text: string | null) => ({ ...jobState(job), log_file: job.log_file, text });

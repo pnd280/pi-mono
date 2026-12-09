@@ -15,8 +15,11 @@ export type ParsedPatch = {
 const hunkHeader = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 function headerEnd(lines: readonly string[]): number | undefined {
+  let files = 0;
+
   for (const [index, line] of lines.entries()) {
     if (line.startsWith("Binary files ") && line.endsWith("differ")) return undefined;
+    if (line.startsWith("diff --git ") && ++files > 1) return undefined;
     if (line.startsWith("+++ "))
       return lines[index - 1]?.startsWith("--- ") ? index + 1 : undefined;
   }

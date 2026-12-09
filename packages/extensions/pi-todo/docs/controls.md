@@ -35,9 +35,7 @@ In regular mode the widget is always expanded, and these commands report an erro
 
 While the widget is collapsed, the working message shows the first in-progress todo instead, with a count of any others in progress. Expanding the widget removes it. To change where it appears among other working-message items, run `/working-message`. Changes apply only when you save.
 
-For scopes, controls, and keybinding precedence, see [working-message ordering](../../../libs/src/working-message/coordinator.ts).
-
-A trusted project's `order` replaces the global one. For the file format and recovery from invalid settings, see [working-message persistence](../../../libs/src/working-message/coordinator.ts).
+Use the keys shown in `/working-message` to choose a scope, reorder items and save. A trusted project's saved order replaces the global one.
 
 ## Settings
 

@@ -2,7 +2,7 @@
 
 [pi-read](../README.md)
 
-> Last verified against Pi 1.8.0 with the package checks, e2e host tests that run the native read tool, the display adapter's checks, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: offline probes that compare `validateToolArguments` with the extended schema and the native read results (last run on Pi 1.5.0 and 1.5.1); manual image checks; manual appearance checks; schema checks with live providers; and cancellation of a streamed read.
+> Last verified against Pi 1.8.0 with the package checks, the native-read abort integration test, the display adapter's checks, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: offline probes that compare `validateToolArguments` with the extended schema and the native read results (last run on Pi 1.5.0 and 1.5.1); manual image checks; manual appearance checks; schema checks with live providers; and cancellation of a streamed read.
 
 ## Upgrade procedure
 

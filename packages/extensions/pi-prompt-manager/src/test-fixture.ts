@@ -6,9 +6,8 @@ import { join } from "node:path";
 
 import { onTestFinished, vi } from "vite-plus/test";
 
-import type { Document, Snapshot, StoredEntry } from "./model.ts";
+import type { Document, StoredEntry } from "./model.ts";
 import type { WriteScope } from "./private-files/index.ts";
-import { readCollection } from "./storage/collection.ts";
 import { FileRepository } from "./storage/repository.ts";
 
 export const recordedAt = "2026-01-01T12:00:00.000Z";
@@ -42,14 +41,6 @@ export function entry(text: string, extra: Record<string, unknown> = {}): Stored
 
 export function encode(document: Document): string {
   return JSON.stringify(document, null, 2) + "\n";
-}
-
-export function collection(entries: StoredEntry[]): Snapshot {
-  return readCollection({
-    collection: "drafts",
-    cwd: "/fixture",
-    raw: Buffer.from(encode({ version: 1, cwd: "/fixture", entries }))
-  });
 }
 
 export async function temporaryDirectory(prefix: string): Promise<string> {

@@ -2,7 +2,7 @@
 
 [pi-null-args](../README.md)
 
-> Last verified against Pi 1.8.0 with the package checks, the offline host test, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: the direct `validateToolArguments` probe of the text `"null"`, which last ran on Pi 1.5.1; live providers, including their malformed-argument and `\u` escape repair paths.
+> Last verified against Pi 1.8.0 with the package checks and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: the direct `validateToolArguments` probe of the text `"null"`, which last ran on Pi 1.5.1; live providers, including their malformed-argument and `\u` escape repair paths.
 
 ## Checklist
 

@@ -33,10 +33,10 @@ The extension saves patches only when replay needs them:
 
 A script's nested facts are keyed by the nested call's ID after the script's own ID, such as `1` or `2/1`. Each holds only what Pi's record of the script's calls lacks, and a script with none saves no nested facts:
 
-- the observed file, only when Pi dropped the call's arguments;
+- the observed file, only when Pi's record omits the call or its file;
 - that the call created its file;
 - added and removed line counts of a successful change, unless replay derives them from a created file's content in Pi's record;
-- that the change was applied although Pi's record shows no success.
+- that the change was applied although Pi's record omits the call or shows it unfinished.
 
 Nested facts hold no patches or file text.
 

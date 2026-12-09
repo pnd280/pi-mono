@@ -29,17 +29,6 @@ export async function fixtureProcesses(
   return found.flat();
 }
 
-export function groupAlive(group: number): boolean {
-  try {
-    process.kill(-group, 0);
-
-    return true;
-  } catch (error) {
-    if (hasErrorCode(error, "ESRCH")) return false;
-    throw error;
-  }
-}
-
 export async function processStat(
   pid: number
 ): Promise<{ state: string; ppid: number; pgrp: number } | undefined> {
@@ -54,8 +43,8 @@ export async function processStat(
   }
 }
 
-export async function remainingProcesses(directory: string, timeout = STEP_TIMEOUT_MS) {
-  const deadline = Date.now() + timeout;
+export async function remainingProcesses(directory: string) {
+  const deadline = Date.now() + STEP_TIMEOUT_MS;
   let remaining = await fixtureProcesses(directory);
 
   while (remaining.length > 0 && Date.now() < deadline) {

@@ -20,7 +20,7 @@ const deletion = (raw: Buffer, target: Occurrence) =>
 it("deletes only a unique unchanged occurrence and keeps unrelated own __proto__ metadata", () => {
   const target = { id, text: "same", recordedAt };
   const absent = { id, text: "same" };
-  const inserted = entry("other");
+  const inserted = entry("other", Object.fromEntries([["__proto__", { kept: true }]]));
   const metadata = '"__proto__":{"kept":true},';
   const selected = readCollection({ ...scope, raw: rawText(document([target])) }).entries[0]!;
 

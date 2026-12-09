@@ -18,7 +18,8 @@ This package tests session persistence, parent lookup, the startup flag, and the
 ## Not tested
 
 - Naming cancellation, supersession, deadlines, session stats for title responses, and the cleanliness of print and JSON output during naming are below the severity bar, because naming only changes the session title.
-- Persisting an ephemeral child, creating a child of an unwritten session, combining `--parent-session` with `--continue`, and rejecting oversized parent files are below the bar for automated tests. Invalid `--parent-session` startup in a real process, which exits nonzero before executing the prompt, is no longer automated; parent lookup tests cover the rejection itself.
+- Persisting an ephemeral child, creating a child of an unwritten session, combining `--parent-session` with `--continue`, and rejecting oversized parent files are below the bar for automated tests.
+- The nonzero exit of the CLI before the prompt when `--parent-session` is invalid is not tested; the [parent lookup tests](../src/parent.test.ts) cover the rejection at the lookup boundary.
 - Busy-agent warnings, the command list and its completion, child creation guidance, notification text, title formatting, and request text limits are below the severity bar.
 - Rejection of incomplete or thinking-only title responses, title token budgets for virtual models, and the retry policy after tree navigation are below the severity bar. The token budget is a [compatibility check](pi-compatibility.md#generation).
 - The [settings-file library](../../../libs/src/settings-file/index.ts) owns settings file encoding and the output size limit.

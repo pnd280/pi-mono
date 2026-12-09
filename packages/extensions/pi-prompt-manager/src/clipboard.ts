@@ -77,16 +77,12 @@ function runHelper(helper: NativeHelper, text: string, signal: AbortSignal): Pro
   });
 }
 
-export async function copyNative(
-  text: string,
-  signal: AbortSignal,
-  options: { helpers?: NativeHelper[]; timeoutMs?: number } = {}
-): Promise<void> {
-  const deadline = AbortSignal.timeout(options.timeoutMs ?? 5000);
+export async function copyNative(text: string, signal: AbortSignal): Promise<void> {
+  const deadline = AbortSignal.timeout(5000);
   const operationSignal = AbortSignal.any([signal, deadline]);
 
   try {
-    const helpers = options.helpers ?? nativeHelpers(process.platform, process.env, release());
+    const helpers = nativeHelpers(process.platform, process.env, release());
 
     for (const helper of helpers) {
       operationSignal.throwIfAborted();

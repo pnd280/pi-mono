@@ -34,9 +34,9 @@ Scripts from Pi's built-in `codemode` tool appear as cards with the highlighted 
 
 In summary lines, each script counts once as `ran 1 script`, with failures as `(1 failed)`. Its nested `edit` and `write` calls, at any depth, also count as created or edited files, and join the [changed files](presentation.md#changed-files) list:
 
-- They count only while the session's `edit` and `write` are Pi's verified native tools, also on replay.
+- A call in Pi's record counts only while the session's tool of that name is Pi's verified native tool, also on replay. A call that Pi's record omits counts only when observation saw its change applied and both `edit` and `write` are verified.
 - Each call keeps the outcome in Pi's record of the script's calls. A successful write counts as a success even when the script later fails or is cancelled. A call still running when the script ended counts as cancelled, unless observation saw its change applied before the script's result.
-- Files come from Pi's record of the script's calls, or from native observation when Pi dropped a call's arguments over its size limits. A call that names no file counts once, without a row.
+- Files come from Pi's record of the script's calls, or from native observation when that record omits the call or its file. A call that names no file counts once, without a row.
 - Creations and line counts come from native observation, or for a created file's lines from Pi's record of its content. A call that observation did not see counts as edited, without line counts.
 - Other nested calls, such as reads and shell commands, do not count.
 

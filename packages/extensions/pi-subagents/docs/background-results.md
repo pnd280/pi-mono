@@ -22,7 +22,7 @@ In all modes, a supervisor stays busy after a normal reply while its direct back
 - New input or an abort ends the wait after a normal reply. The tasks and jobs continue, and a later result starts a new turn when the supervisor is idle.
 - The waiting time counts as busy time, for example in `pi-agent-summary`, and commands that need an idle session are blocked until the wait ends.
 
-In TUI mode, the working message shows "Waiting for background results" during the wait. `/working-message` lists it as "Background wait" (saved as `pi-subagents.waiting`). To change its position, run `/working-message` and save; see [working-message ordering](../../../libs/src/working-message/coordinator.ts).
+In TUI mode, the working message shows "Waiting for background results" during the wait. `/working-message` lists it as "Background wait" (saved as `pi-subagents.waiting`). To change its position, run `/working-message` and save.
 
 Edge cases:
 

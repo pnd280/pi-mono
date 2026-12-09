@@ -176,7 +176,6 @@ export class OrderSettingsView<Scope extends string> implements Component {
         const item = this.items.get(id);
 
         return {
-          key: id,
           label: item?.label ?? id,
           description: item?.description ?? "unavailable"
         };

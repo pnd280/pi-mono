@@ -40,7 +40,7 @@ The [tool schema](../src/tool-schema.ts) holds the model-facing descriptions and
 
 ## Limits
 
-The tool refuses a call that would exceed one of these limits and leaves the todos unchanged. Lengths count UTF-16 code units. Pi checks the submitted text against these limits, and the tool checks the stored text again after it cleans it for terminal display.
+The tool refuses a call that would exceed one of these limits and leaves the todos unchanged. Pi checks submitted text in Unicode code points. After terminal cleanup, the tool enforces the text-field limits in UTF-16 code units.
 
 | Limit             | Value                                                                                                    |
 | ----------------- | -------------------------------------------------------------------------------------------------------- |

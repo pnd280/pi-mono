@@ -30,5 +30,5 @@ Users install the workspace through Pi's `pi install git:…` flow with npm, pnp
 
 ### Workflow actions and tag recovery
 
-- [check.yml](../../.github/workflows/check.yml), which runs the checks, and [release.yml](../../.github/workflows/release.yml), which publishes the release tree, pin `actions/checkout` to `11d5960a326750d5838078e36cf38b85af677262` and `actions/setup-node` to `49933ea5288caeca8642d1e84afbd3f7d6820020`, the commits of their `v4.4.0` tags. A tag can move to other code, while a commit always names the same code.
+- [check.yml](../../.github/workflows/check.yml), which runs the checks, and [release.yml](../../.github/workflows/release.yml), which publishes the release tree, pin their actions to commits, so a moved action tag cannot change the code CI runs.
 - When the build tree matches the `release` branch, the `release` job still pushes the version tag if that tag is missing. A rerun then adds a tag that an earlier run did not push, without a new `release` commit.

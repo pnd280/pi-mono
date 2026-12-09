@@ -49,6 +49,7 @@ export class Tasks {
   private claimed = new Set<string>();
   private listeners = new Set<(event: TaskEvent) => void>();
   private closed = false;
+  private unsavedUsage: string[] = [];
   readonly results = new ResultSource(
     () =>
       !this.closed &&
@@ -245,6 +246,8 @@ export class Tasks {
           this.tree.end(report.record);
         }
 
+        if (this.closed && run.usageError !== undefined)
+          this.unsavedUsage.push(`task ${taskId}: saving usage failed: ${run.usageError}`);
         this.processes.delete(run);
         break;
 
@@ -315,10 +318,10 @@ export class Tasks {
     this.relay.shutdown();
     this.listeners.clear();
     const failed = failures.flat();
-    if (!failed.length) return;
+    if (!failed.length && !this.unsavedUsage.length) return;
 
-    if (this.options.depth > 0) await forwardStopFailures(failed);
-    throw new Error(`Task cleanup failed: ${failed.join("; ")}`);
+    if (this.options.depth > 0 && failed.length) await forwardStopFailures(failed);
+    throw new Error(`Task cleanup failed: ${[...failed, ...this.unsavedUsage].join("; ")}`);
   }
 
   find(taskId: string): TaskRecord | undefined {

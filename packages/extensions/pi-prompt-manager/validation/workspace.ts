@@ -6,9 +6,7 @@ import { createPiLaunch, createValidationWorkspace } from "@pi-mono/libs/validat
 
 import { seedPagingCollections } from "./paging.ts";
 
-export async function createWorkspace({
-  paging = false
-}: { paging?: boolean } = {}): Promise<string> {
+export async function createWorkspace(): Promise<string> {
   return createValidationWorkspace("pi-prompt-manager-terminal-", async (directory) => {
     await mkdir(join(directory, "bin"), { mode: 0o700 });
     await writeFile(
@@ -35,7 +33,7 @@ export async function createWorkspace({
 
     for (const name of ["wl-copy", "xclip", "xsel", "pbcopy", "powershell.exe"])
       await writeFile(join(directory, "bin", name), helper, { mode: 0o700 });
-    if (paging) await seedPagingCollections(directory);
+    await seedPagingCollections(directory);
   });
 }
 

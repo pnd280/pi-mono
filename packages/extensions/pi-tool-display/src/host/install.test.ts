@@ -1101,7 +1101,7 @@ it("leaves no partial row hooks and completes disposal when one row's hooks fail
         expect.stringContaining("row hooks unavailable"),
         "warning"
       );
-      expect([Object.hasOwn(rows[0]!, "render"), Object.hasOwn(rows[1]!, "render")]).toEqual([
+      expect([Object.hasOwn(rows[0]!, "invalidate"), Object.hasOwn(rows[1]!, "render")]).toEqual([
         false,
         true
       ]);
@@ -1139,6 +1139,7 @@ it.each([
       ...descriptor,
       ...(change === "missing" ? { value: undefined } : { writable: false })
     };
+    const buildRuntime = Object.getOwnPropertyDescriptor(AgentSession.prototype, "_buildRuntime");
     Object.defineProperty(target, key, changed);
     const warning = key === "_refreshToolRegistry" ? "native observation" : "original rendering";
 
@@ -1150,6 +1151,10 @@ it.each([
           assertNoRegistration();
           expect(Object.getOwnPropertyDescriptor(target, key)).toEqual(changed);
           if (change === "missing") expect(interactivePrototype()[hostHook]).toBeUndefined();
+          else
+            expect(
+              Object.getOwnPropertyDescriptor(AgentSession.prototype, "_buildRuntime")
+            ).toEqual(buildRuntime);
           const tui = createTui();
           tui.renderSessionItems([]);
           expect(notify).toHaveBeenCalledWith(expect.stringContaining(warning), "warning");

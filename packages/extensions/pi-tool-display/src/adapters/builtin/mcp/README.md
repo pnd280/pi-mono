@@ -16,4 +16,4 @@ The [adapter contract](contract.md) lists the accepted result details and the da
 
 ## Validation
 
-Cards are [below the automated test bar](../../../../docs/testing.md#not-tested). No automated test covers discovery through codemode or selection for normalised, collision-suffixed names. Pi upgrades recheck them with the [nested-execution contracts](../../../../docs/pi-compatibility.md#nested-execution). These checks do not establish external-service compatibility.
+Cards are [below the automated test bar](../../../../docs/testing.md#not-tested). Pi upgrades recheck them with the [nested-execution contracts](../../../../docs/pi-compatibility.md#nested-execution). These checks do not establish external-service compatibility.

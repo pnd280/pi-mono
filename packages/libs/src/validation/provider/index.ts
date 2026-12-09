@@ -13,7 +13,7 @@ type FixtureModel = Pick<Model<Api>, "api" | "provider" | "id">;
 
 type CompletionReason = Extract<StopReason, "stop" | "length" | "toolUse">;
 
-export function zeroUsage(): Usage {
+function zeroUsage(): Usage {
   return {
     input: 0,
     output: 0,

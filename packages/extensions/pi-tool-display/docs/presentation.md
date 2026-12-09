@@ -285,7 +285,7 @@ Expanding a completed shell card loads a preview of Pi's temporary output file: 
 
 ### Retrying
 
-After the loading-limit notice appears, collapse and expand the card, by a click in fullscreen mode or with Pi's expansion key (default **Ctrl+O**) in either terminal mode; a free read slot starts a retry and clears the notice. A cached failure is reused until `/reload`, so repair an unreadable file and run `/reload` before you expand the card again.
+After the loading-limit notice appears, collapse and expand the card, by a click in fullscreen mode or with Pi's expansion key (default **Ctrl+O**) in either terminal mode; a free read slot starts a retry and clears the notice.
 
 ## Resource limits
 
