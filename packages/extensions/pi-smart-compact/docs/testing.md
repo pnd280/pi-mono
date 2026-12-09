@@ -2,55 +2,32 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage) · [Compatibility and terms](pi-compatibility.md)
 
-This package tests credential isolation, session ownership of compaction requests, the distinction between cancellation and failure, ownership of the native hooks it replaces, and when a context status reaches the model; Pi owns summarisation and provider behaviour.
+This package tests credential and model isolation of summary requests, session ownership of compaction requests, restoration of the native hooks it replaces, and that a failed or cancelled compaction preserves the conversation. Pi owns summarisation and provider behaviour. All automated tests use the in-process SDK and offline providers; none start the Pi CLI.
 
 ## Must not regress
 
-### Model and credential isolation
-
-- **Critical, e2e:** Only valid settings from global or trusted project scopes select the summary provider and model. Invalid participating settings disable requested compaction.
-- **Critical, e2e:** Configured summary requests use the selected provider's key, headers, environment, and base URL, not conversation-provider credentials.
+- **Critical, e2e:** Only valid settings from global or trusted project scopes select the summary provider and model. A trusted project rule overrides the global rule, and an invalid participating `ext.pi-smart-compact` section disables requested compaction.
+- **Critical, e2e:** Manual and threshold compactions under a matching rule without `applyToManual` or `applyToAuto` send no request to the configured summary provider; the conversation provider summarises.
+- **Critical, e2e:** Configured summary requests use the selected provider's key, headers, environment, and base URL, not conversation-provider credentials, and still receive `before_provider_headers` changes.
 - **Critical, e2e:** A failed model lookup, authentication, or summary generation does not fall back to the conversation model.
 - **Critical, e2e:** Summary model and thinking overrides leave the conversation model and its thinking level unchanged.
-- **Critical, e2e:** An operation with a different abort signal receives neither the owning compaction's focus nor its model and thinking overrides.
-- **Critical, e2e:** Temporary summarisation, event, and stream overrides stop applying when their scoped attempt exits, including on errors.
-- **High, e2e:** Summary requests through Pi's session stream carry no pre-resolved key, headers, or environment, so the model runtime can use a stored OAuth login.
-
-### Failure and abort
-
-- **Critical, e2e:** A requested compaction reported as failed or cancelled before native persistence preserves the existing conversation context, apart from its outcome status.
-- **High, e2e:** Cancelling a requested compaction without aborting the agent run allows continuation with a cancellation status.
-- **High, e2e:** Aborting the whole agent run prevents a further conversation-model request.
-- **High, e2e:** Summary-model metadata is appended only after Pi's final abort check. A late abort leaves the branch unchanged, and another extension's retained `appendCompaction` replacement stays in place.
-- **High, unit:** An unexpected native exception propagates without an extension outcome status.
-
-### Session isolation
-
-- **High, e2e:** Only direct model calls can schedule compaction, after their whole tool batch is persisted.
-- **High, unit:** A pending request can be consumed only by its owning session, and a consumed request is not retried at a later boundary, including after a skip, cancellation, failure, or exception.
-- **High, unit:** Settlement, binding disposal, or an abort detected before the boundary discards the pending request.
-- **High, e2e:** Session replacement and reload dispose the old binding before binding the new session state.
-- **High, e2e:** When an extension that loads earlier turns `context_window` off at session start, it stays off.
-- **High, e2e:** `context_window` returns the current session's usage in its result details, whether Pi knows it, does not know it, or has none, including after session replacement and reload.
-- **High, unit:** Disposing a binding during an attempt prevents late outcome status publication, and outcome listeners are released when the native attempt exits, including on exceptions.
-
-### Context status
-
-- **High, e2e:** When usage passes a `statusStep` boundary, the model's next request carries one status with the session's usage at that point, whether the boundary is found when a run starts or after a completed response, including a run's last. A status starts no request.
-- **High, e2e:** A boundary is reported once on a branch, including after a reload. It is reported again after a compaction, after a model change, and on a branch that does not hold its status. A status with a count from before a compaction is never saved after it.
-
-### Hook ownership
-
-- **High, unit:** Cleanup restores the original function and property ownership only where the extension still owns the hook, and leaves later replacements by other extensions in place.
-- **High, unit:** Disposing one binding leaves other bound sessions' native routing active. Disposing the last binding restores the shared native hooks when all are still owned by this extension.
-- **High, unit:** Binding rejects unsupported Pi versions, unreviewed native implementations, and detected conflicting boundary replacements without overwriting them. A failed installation rolls back hooks it already installed.
+- **Critical, e2e:** A stream call with a different abort signal during a summary, or a call through a retained stream wrapper after the attempt, uses the conversation model, credentials, and thinking level, not the summary overrides.
+- **Critical, e2e:** Temporary summarisation, event, and stream overrides are removed when their attempt exits, including on errors and cancellation, and the prototype hooks are restored when the last session shuts down.
+- **Critical, e2e:** A requested compaction that fails or is cancelled after the summary is generated, before Pi appends it, preserves the existing conversation context and writes neither summary-model metadata nor a compaction entry, apart from its outcome status.
+- **Critical, e2e:** A tool cannot request compaction through a nested tool call; `compact` is absent from the nested tool list and the call fails.
+- **Critical, e2e:** A compaction request pending in one session is not consumed by another session's between-response boundary.
+- **High, e2e:** A thinking-only rule sends the summary through Pi's session stream without a pre-resolved key, headers, or environment, so the model runtime can use a stored OAuth login.
 
 ## Not tested
 
+- Cancellation with **Escape** while the summary streams, retries, and unexpected native exceptions are below the bar for automated tests. The [manual checks](pi-compatibility.md#manual-checks) cover cancellation with **Escape**.
+- Binding disposal across session replacement and reload, and `context_window` activation, are below the severity bar for automated tests.
+- Context statuses and their `statusStep` boundaries are below the severity bar.
+- Rejection of unsupported Pi versions or conflicting replacements, and rollback of a failed installation are below the bar for automated tests. The [supported boundary](pi-compatibility.md#supported-boundary) describes these checks.
+- Virtual-model summary routes and rule-matching precedence within one scope are below the severity bar.
 - Footer status, docs-file loading, and the wording of `context_window` results are below the severity bar.
 - Several `compact` calls in one tool batch and summaries supplied by `session_before_compact` hooks are below the severity bar.
-- How a virtual conversation model's routes affect context statuses is below the severity bar.
-- Whether a real model follows the instructions is not tested because it needs a real provider. The [manual checks](pi-compatibility.md#manual-checks) cover summary quality.
+- Whether a real model follows the instructions, and stored OAuth logins, are not tested because they need a real provider. The [manual checks](pi-compatibility.md#manual-checks) cover summary quality.
 - The [libs settings files](../../../libs/src/settings-file/index.ts) own the parsing and output size limit of settings files, and the exclusion of untrusted-project and parent-directory settings.
 - Pi owns threshold detection and the full overflow retry scheduler.
 - Interactive mounting and terminal appearance are not tested automatically. The [manual checks](pi-compatibility.md#manual-checks) cover them.

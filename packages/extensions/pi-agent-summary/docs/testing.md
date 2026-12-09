@@ -2,23 +2,11 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
 
-This package tests what saved [run summaries](../GLOSSARY.md) contain, when they are saved, and run isolation; libs owns the tree-row layout of wrapped summary lines.
+This package has no automated tests; libs owns the tree-row layout of wrapped summary lines.
 
 ## Must not regress
 
-The e2e [lifecycle scenario](../src/lifecycle.test.ts) drives retried runs, reloads, and shutdown through a real offline host. In Pi 1.5.2 to 1.8.0, reload and session replacement shut down the old extension instance and start a new one, so the scenario resets the session with reload. Following Pi's [lifecycle contracts](pi-compatibility.md#lifecycle), it reloads only after a run settles, and its last step disposes the [shared host fixture](../../../libs/src/validation/interactive-host/index.ts) during a run, as a quit does. Another scenario in the same file saves a summary from a session bound in RPC mode.
-
-The [host lifecycle](pi-compatibility.md#lifecycle) prevents a session reset or shutdown during an active run on demand, so the last scenario in that file emits these events through the host's extension runner. Only it covers the session-reset clause of run isolation and the session-reset and shutdown clauses of stopping the timer.
-
-- **High, e2e:** Appending a summary with `appendEntry` leaves the model's session context unchanged.
-- **High, e2e:** A started run appends exactly one summary at `agent_settled`.
-- **High, e2e:** A run started after settlement or session reset begins without the previous run's accumulated summary data.
-- **High, e2e:** After shutdown, an `agent_start` before the next `session_start` starts no run and saves no summary.
-- **High, e2e:** Settlement, session reset, and shutdown stop the live timer's interval.
-
-## Not tested
-
-- Run timing, answering-model lists, throughput calculations, live-rate formatting, command counts, [milestone](../GLOSSARY.md) limits and deduplication, counter limits and merging, and rendering are below the severity bar. Isolation scenarios use representative accumulated state only to check that it does not carry into another run.
+This package has no invariants: saved [run summaries](../GLOSSARY.md), their timing and run isolation, the live timer, and rendering are display-only behaviour below the severity bar. Use the manual checks.
 
 ## Manual checks
 

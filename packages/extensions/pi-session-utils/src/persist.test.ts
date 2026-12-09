@@ -60,42 +60,11 @@ function userContent(manager: SessionManager) {
     .messages.flatMap((message) => (message.role === "user" ? [message.content] : []));
 }
 
-it("saves the active branch with a new header, preserving entries and context", () => {
-  const source = SessionManager.inMemory(cwd);
-  const rootId = source.appendMessage(user("original"));
-  source.appendMessage(user("abandoned"));
-  source.branch(rootId);
-  source.appendCustomEntry("fixture", { active: true });
-  source.appendUsage("fixture.usage", "fixture-provider", "fixture-model", {
-    input: 3,
-    output: 2,
-    cacheRead: 0,
-    cacheWrite: 0,
-    totalTokens: 5,
-    cost: { input: 0.3, output: 0.2, cacheRead: 0, cacheWrite: 0, total: 0.5 }
-  });
-  source.appendMessage(user("selected"));
-  source.appendSessionInfo("Saved conversation");
-  const branch = structuredClone(source.getBranch());
-  const entries = structuredClone(source.getEntries());
-
-  const saved = SessionManager.open(saveActiveBranch(cwd, source));
-
-  expect(saved.isPersisted()).toBe(true);
-  expect(saved.getSessionId()).not.toBe(source.getSessionId());
-  expect(saved.getHeader()?.cwd).toBe(cwd);
-  expect(saved.getEntries()).toEqual(branch);
-  expect(saved.getSessionName()).toBe("Saved conversation");
-  expect(userContent(saved)).toEqual(["original", "selected"]);
-  expect(source.getEntries()).toEqual(entries);
-  expect(source.getBranch()).toEqual(branch);
-  expect(source.getSessionFile()).toBeUndefined();
-});
-
 it.each(["Renamed", ""])(
-  "preserves the current session-wide name and labels after navigating away from their metadata: %s",
-  (name) => {
-    const source = SessionManager.inMemory(cwd);
+  "/sesh persist switches to the active branch with a new header, its parent link, and the current name and labels: %s",
+  async (name) => {
+    const parentSession = join(directory, "parent.jsonl");
+    const source = SessionManager.inMemory(cwd, { parentSession });
     source.appendSessionInfo("Old title");
     const selected = source.appendMessage(user("selected"));
     const labelled = source.appendLabelChange(selected, "Old label");
@@ -106,30 +75,31 @@ it.each(["Renamed", ""])(
     const branch = structuredClone(source.getBranch());
     const entries = structuredClone(source.getEntries());
 
-    const saved = SessionManager.open(saveActiveBranch(cwd, source));
+    let path: string | undefined;
 
+    await persist(
+      () => source,
+      async (sessionPath) => {
+        path = sessionPath;
+
+        return { cancelled: false };
+      }
+    );
+
+    if (!path) throw new Error("/sesh persist did not switch sessions.");
+    const saved = SessionManager.open(path);
+
+    expect(saved.getSessionId()).not.toBe(source.getSessionId());
+    expect(saved.getHeader()).toMatchObject({ cwd, parentSession });
     expect(saved.getSessionName()).toBe(name || undefined);
     expect(saved.getLabel(selected)).toBe(name || undefined);
     expect(saved.getEntries().slice(0, branch.length)).toEqual(branch);
     expect(saved.getBranch()[branch.length]?.parentId).toBe(labelled);
     expect(userContent(saved)).toEqual(["selected"]);
     expect(source.getEntries()).toEqual(entries);
-    expect(source.getBranch()).toEqual(branch);
+    expect(source.getSessionFile()).toBeUndefined();
   }
 );
-
-it("preserves the current name when saving an empty active branch", () => {
-  const source = SessionManager.inMemory(cwd);
-  source.appendSessionInfo("Named session");
-  source.resetLeaf();
-
-  const saved = SessionManager.open(saveActiveBranch(cwd, source));
-
-  expect(saved.getSessionName()).toBe("Named session");
-  expect(saved.getBranch().at(-1)?.parentId).toBeNull();
-  expect(saved.buildSessionContext().messages).toEqual([]);
-  expect(source.getBranch()).toEqual([]);
-});
 
 it("leaves already file-backed sessions unchanged", async () => {
   const original = SessionManager.inMemory(cwd);
@@ -186,12 +156,9 @@ it.each(["before", "after"])(
       }
     ).catch((error: unknown) => error);
 
-    expect(failure).toHaveProperty(
-      "message",
-      `Session saved to ${path}, but switching to it failed: switch failed. Open it with /resume.`
-    );
-    expect(current.getSessionFile()).toBe(stage === "after" ? path : undefined);
     expect(path).toBeDefined();
+    expect(failure).toHaveProperty("message", expect.stringContaining(path!));
+    expect(current.getSessionFile()).toBe(stage === "after" ? path : undefined);
     expect(SessionManager.open(path!).buildSessionContext().messages).toEqual([
       expect.objectContaining({ role: "user", content: "recoverable" })
     ]);

@@ -2,7 +2,7 @@
 
 [pi-smart-compact](../README.md) · [Testing](testing.md)
 
-> Last verified against Pi 1.8.0 with the package checks, offline API and installed-CLI tests, `vpr fingerprints:check` for this package's hashes, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: terminal or tmux runs, including interactive progress and **Escape**; Windows; live providers, including summary quality, stored OAuth, and GPT-6.2 reasoning removal after compaction; or the Codex `max_output_tokens` request body.
+> Last verified against Pi 1.8.0 with the package checks, offline API and installed-CLI tests at the time, `vpr fingerprints:check` for this package's hashes, and a source review of the Pi 1.7.0 to 1.8.0 changes. The current automated tests use only the in-process SDK; see [test coverage](testing.md). Not covered: terminal or tmux runs, including interactive progress and **Escape**; Windows; live providers, including summary quality, stored OAuth, and GPT-6.2 reasoning removal after compaction; or the Codex `max_output_tokens` request body.
 
 Terms used below:
 

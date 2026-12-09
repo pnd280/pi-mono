@@ -29,5 +29,5 @@ Pi removes a real JSON `null` from an optional argument that the tool schema dec
 
 ## Docs
 
-- [Testing](docs/testing.md): invariants and test placement.
+- [Testing](docs/testing.md): why this package has no automated tests.
 - [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

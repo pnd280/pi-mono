@@ -2,17 +2,15 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
 
-This package tests interrupt routing and confirmation isolation in an offline Pi host. Pi owns the abort itself, the shared [timed confirmation](../../../libs/src/timed-confirmation/index.ts) owns the confirmation window, and the [working-message coordinator](../../../libs/src/working-message/index.ts) owns the hint's display.
+[The host test](../validation/host.test.ts) presses Escape in a real interactive host. Pi owns the abort itself, the shared [timed confirmation](../../../libs/src/timed-confirmation/index.ts) owns the confirmation window, and the [working-message coordinator](../../../libs/src/working-message/index.ts) owns the hint's display.
 
 ## Must not regress
 
-- **High, e2e:** The first interrupt during an active operation arms a hint, and the second delegates once to `CustomEditor.handleInput`.
-- **High, e2e:** A key consumed by a shortcut, paste handler, autocomplete, or dialog does not arm confirmation.
-- **High, e2e:** An armed confirmation cannot affect a later run, manual compaction, tree operation, session, or reload.
+- **High, e2e:** While the agent runs, the first Escape keeps the run active, and a second Escape within the confirmation window aborts it.
 
 ## Not tested
 
-- The exact hint text, its colour, and its replacement of the working message are below the severity bar.
+- Interrupt routing for other keys, consumed keys, confirmation isolation across runs and sessions, and the hint are convenience behaviour below the severity bar. Use the manual checks.
 
 ## Manual checks
 

@@ -4,9 +4,15 @@ import { join } from "node:path";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
-import type { PatchLimits } from "../bounded-diff/index.ts";
+import { useStepPatchDeadline } from "../../validation/bounded-diff/index.ts";
+import { createBoundedPatch } from "../bounded-diff/index.ts";
+import type { DisplayFact } from "../contracts.ts";
+import { parseRetainedPatch } from "../diff.ts";
+import { displayMutationSink } from "../observation/native.ts";
+import { record } from "../values.ts";
 import type { FileMutation } from "./index.ts";
-import { observedMutationTool as fixture } from "./test-fixture.ts";
+import { observeTextFile } from "./source.ts";
+import { observedMutationTool as fixture, temporaryDirectory } from "./test-fixture.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 
@@ -14,184 +20,134 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-const limits: PatchLimits = {
-  maxSourceBytes: 1024 * 1024,
-  maxPatchBytes: 128 * 1024,
-  maxEditLength: 2000,
-  timeoutMs: STEP_TIMEOUT_MS,
-  contextLines: 4
-};
-
-const recorders = (observations: FileMutation[], maxSourceBytes: number) => () =>
-  [0, 1].map(() => ({
-    maxSourceBytes,
-    completed: (change: FileMutation) => {
-      observations.push(change);
-    }
-  }));
-
-it("shares edit I/O and the native patch across consumers, with no observation read", async () => {
-  const observations: FileMutation[] = [];
-  const { directory, run } = await fixture("edit", recorders(observations, limits.maxSourceBytes));
+it("attributes concurrent aliased edits from each call's native patch without rereading the target", async () => {
+  useStepPatchDeadline();
+  const changes = new Map<string, DisplayFact>();
+  const { directory, run } = await fixture("edit", (id) => [
+    displayMutationSink(
+      {
+        started() {},
+        preview() {},
+        fact: (fact) => {
+          if (fact.kind === "change") changes.set(id, fact);
+        }
+      },
+      "edit"
+    )
+  ]);
   const path = join(directory, "file");
-  const before = "unchanged\n".repeat(10000) + "before\n";
-  await fs.writeFile(path, before);
-  const read = vi.mocked(fs.readFile).mockClear();
+  await fs.writeFile(path, "before\nbeta\n");
+  const alias = process.platform === "win32" ? join("linked", "file") : "alias";
+  if (process.platform === "win32")
+    await fs.symlink(directory, join(directory, "linked"), "junction");
+  else await fs.symlink("file", join(directory, "alias"));
   const open = vi.mocked(fs.open).mockClear();
-  const writes = vi.mocked(fs.writeFile).mockClear();
-  const result = await run("edit", { path, edits: [{ oldText: "before", newText: "after" }] });
-  expect(read).toHaveBeenCalledTimes(1);
+  const results = await Promise.all([
+    run("first", { path: "file", edits: [{ oldText: "before", newText: "after" }] }),
+    run("second", { path: alias, edits: [{ oldText: "beta", newText: "BETA" }] })
+  ]);
   expect(open).not.toHaveBeenCalled();
-  expect(writes).toHaveBeenCalledTimes(1);
-  expect(observations.map((change) => change.before)).toEqual([
-    { status: "ready", text: before },
-    { status: "ready", text: before }
+  expect(await fs.readFile(path, "utf8")).toBe("after\nBETA\n");
+
+  const patch = (id: string) => {
+    const change = changes.get(id);
+
+    return change?.kind === "change" ? change.patch : undefined;
+  };
+
+  const changed = (id: string) =>
+    parseRetainedPatch(patch(id) ?? "")?.hunks[0]?.lines.filter((line) => line.kind !== "context");
+  expect(changed("first")).toEqual([
+    { kind: "removed", text: "before", oldLine: 1 },
+    { kind: "added", text: "after", newLine: 1 }
   ]);
-  const pending = observations[0]!.patch(limits);
-  expect(observations[1]!.patch(limits)).toBe(pending);
-  const patch = await pending;
-  const nativePatch: unknown = Reflect.get(result.details ?? {}, "patch");
-  expect(patch).toEqual({ status: "ready", patch: nativePatch });
-  expect(
-    await observations[0]!.patch({ ...limits, maxSourceBytes: 0, maxEditLength: 0, timeoutMs: 0 })
-  ).toEqual(patch);
-  expect(await observations[0]!.patch({ ...limits, maxPatchBytes: 0 })).toEqual({
-    status: "patch-too-large"
-  });
+  expect(changed("second")).toEqual([
+    { kind: "removed", text: "beta", oldLine: 2 },
+    { kind: "added", text: "BETA", newLine: 2 }
+  ]);
+  for (const [index, id] of ["first", "second"].entries())
+    expect(patch(id)).toBe(record(results[index]!.details).patch);
 });
 
-it("shares one pre-write read and preserves alias mutation order", async () => {
-  const observations: FileMutation[] = [];
-  const { directory, run } = await fixture("write", recorders(observations, 1024));
-  await fs.mkdir(join(directory, "real"));
-  await fs.symlink(join(directory, "real"), join(directory, "alias"));
-  const open = vi.mocked(fs.open).mockClear();
-  const read = vi.mocked(fs.readFile).mockClear();
-  await run("create", { path: "alias/nested/file", content: "first\n" });
-  expect(open).toHaveBeenCalledTimes(1);
-  expect(read).not.toHaveBeenCalled();
-  expect(observations[0]?.before.status).toBe("missing");
-  expect(observations[0]?.path).toBe(join(await fs.realpath(directory), "real/nested/file"));
-  await Promise.all([
-    run("one", { path: "alias/nested/file", content: "second\n" }),
-    run("two", { path: "real/nested/file", content: "last\n" })
-  ]);
-  const unique = [...new Set(observations)].sort((a, b) => a.sequence - b.sequence);
-  expect(unique.map((value) => value.before)).toEqual([
-    { status: "missing" },
-    { status: "ready", text: "first\n" },
-    { status: "ready", text: "second\n" }
-  ]);
-});
-
-it("isolates observer errors and reports committed writes even if cancellation hides the result", async () => {
-  const abort = new AbortController();
+it("writes nothing when aborted before commit and reports a committed write despite a later abort", async () => {
   const changes: FileMutation[] = [];
-  const { directory, run } = await fixture("write", () => [
+  const late = new AbortController();
+  const { directory, run } = await fixture("write", (id) => [
     {
       maxSourceBytes: 100,
       started: () => {
-        throw new Error("observer");
+        if (id === "late") late.abort();
       },
-      completed: () => {
-        throw new Error("observer");
-      }
-    },
-    {
-      maxSourceBytes: 100,
-      started: () => abort.abort(),
       completed: (change) => {
         changes.push(change);
       }
     }
   ]);
-  await expect(run("write", { path: "file", content: "written" }, abort.signal)).rejects.toThrow(
-    "aborted"
-  );
-  expect(await fs.readFile(join(directory, "file"), "utf8")).toBe("written");
-  expect(changes[0]?.outcome).toBe("success");
-  expect(changes[0]?.after).toEqual({ status: "ready", text: "written" });
-
-  const capture = new AbortController();
-  vi.mocked(fs.open).mockImplementationOnce(async (path, flags) => {
-    capture.abort();
-
-    return fs.open(path, flags);
-  });
-  await expect(run("capture", { path: "file", content: "never" }, capture.signal)).rejects.toThrow(
-    "aborted"
-  );
-  expect(await fs.readFile(join(directory, "file"), "utf8")).toBe("written");
-});
-
-it("does not report a mutation when an edit fails before attempting a disk write", async () => {
-  const started = vi.fn();
-  const completed = vi.fn<(mutation: FileMutation) => void>();
-  const { directory, run } = await fixture("edit", () => [
-    { maxSourceBytes: 1024, started, completed }
-  ]);
   const path = join(directory, "file");
-  await fs.writeFile(path, "unchanged\n");
-  const write = vi.mocked(fs.writeFile).mockClear();
-  await expect(
-    run("edit", { path, edits: [{ oldText: "absent text", newText: "proposed" }] })
-  ).rejects.toThrow();
-  expect(write).not.toHaveBeenCalled();
-  expect(started).not.toHaveBeenCalled();
-  expect(completed).not.toHaveBeenCalled();
-  expect(await fs.readFile(path, "utf8")).toBe("unchanged\n");
+  const early = new AbortController();
+  vi.mocked(fs.open).mockImplementationOnce(async (target, flags) => {
+    early.abort();
+
+    return fs.open(target, flags);
+  });
+  await expect(run("early", { path: "file", content: "never" }, early.signal)).rejects.toThrow(
+    "aborted"
+  );
+  await expect(fs.access(path)).rejects.toThrow("ENOENT");
+
+  await expect(run("late", { path: "file", content: "written" }, late.signal)).rejects.toThrow(
+    "aborted"
+  );
+  expect(await fs.readFile(path, "utf8")).toBe("written");
+  expect(changes.at(-1)).toMatchObject({
+    outcome: "success",
+    after: { status: "ready", text: "written" }
+  });
 });
 
-it("memoizes shared generated patches, isolates rejected completions, and releases the native queue while awaiting them", async () => {
-  const requested = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const patches: ReturnType<FileMutation["patch"]>[] = [];
-  const changes: FileMutation[] = [];
-  const { run } = await fixture("write", (id) =>
-    [0, 1].map((index) => ({
-      maxSourceBytes: 1024,
-      async completed(mutation) {
-        changes.push(mutation);
-        if (id !== "first") return;
-        const patch = mutation.patch(limits);
-        patches.push(patch);
-        if (index === 1) requested.resolve();
-        await patch;
+it("returns source only when it is complete UTF-8 that did not change during capture", async () => {
+  const directory = await temporaryDirectory();
+  const path = join(directory, "source");
+  const text = "\uFEFFexact\r\n界😀\uFFFD";
+  await fs.writeFile(path, text);
+  expect(await observeTextFile(path, Buffer.byteLength(text))).toEqual({ status: "ready", text });
+  expect(await observeTextFile(path, Buffer.byteLength(text) - 1)).toEqual({ status: "too-large" });
 
-        if (index === 0) {
-          await release.promise;
-          throw new Error("Async observer failure");
-        }
+  vi.mocked(fs.open).mockImplementationOnce(async (target, flags) => {
+    const handle = await fs.open(target, flags);
+    const stat = handle.stat.bind(handle);
+    Object.assign(handle, {
+      stat: async () => {
+        const stats = await stat();
+        await fs.appendFile(path, "x");
+
+        return stats;
       }
-    }))
-  );
-  let finished = false;
-  const first = run("first", { path: "file", content: "first\n" }).then((result) => {
-    finished = true;
+    });
 
-    return result;
+    return handle;
   });
+  expect(await observeTextFile(path, 1024)).toEqual({ status: "changed" });
 
-  const step = <T>(wait: Promise<T>, name: string) =>
-    Promise.race([
-      wait,
-      new Promise<never>((_resolve, reject) =>
-        AbortSignal.timeout(STEP_TIMEOUT_MS).addEventListener("abort", () =>
-          reject(new Error(`${name} did not finish`))
-        )
-      )
-    ]);
+  await fs.writeFile(path, Buffer.from([0xff]));
+  expect(await observeTextFile(path, 1)).toEqual({ status: "invalid-utf8" });
+});
 
-  try {
-    await step(requested.promise, "first completion");
-    expect(patches[0]).toBe(patches[1]);
-    expect((await patches[0])?.status).toBe("ready");
-    await step(run("second", { path: "file", content: "second\n" }), "second write");
-    expect(finished).toBe(false);
-    expect(changes[2]?.before).toEqual({ status: "ready", text: "first\n" });
-    expect(changes[2]?.sequence).toBeGreaterThan(changes[0]!.sequence);
-  } finally {
-    release.resolve();
-    await first;
-  }
+it("rejects oversized sources before diffing and oversized generated patches", async () => {
+  const change = (after: string, limits: { maxSourceBytes: number; maxPatchBytes: number }) =>
+    createBoundedPatch({
+      ...limits,
+      maxEditLength: 2000,
+      timeoutMs: STEP_TIMEOUT_MS,
+      contextLines: 4,
+      path: "file.txt",
+      before: "",
+      after
+    });
+  expect(await change("éé", { maxSourceBytes: 3, maxPatchBytes: 1024 })).toEqual({
+    status: "source-too-large"
+  });
+  expect(await change("界".repeat(50), { maxSourceBytes: 1024, maxPatchBytes: 200 })).toEqual({
+    status: "patch-too-large"
+  });
 });

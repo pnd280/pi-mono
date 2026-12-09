@@ -6,7 +6,6 @@ import { join } from "node:path";
 
 import { onTestFinished, vi } from "vite-plus/test";
 
-import { PromptManager, type ManagerPorts } from "./manager.ts";
 import type { Document, Snapshot, StoredEntry } from "./model.ts";
 import type { WriteScope } from "./private-files/index.ts";
 import { readCollection } from "./storage/collection.ts";
@@ -86,20 +85,4 @@ export async function workspace() {
   } finally {
     if (!ready) await rm(directory, { recursive: true, force: true });
   }
-}
-
-export function managerFixture(ports: Pick<ManagerPorts, "repository"> & Partial<ManagerPorts>) {
-  const notices: string[] = [];
-  const manager = new PromptManager({
-    editor: { read: () => "draft", write: () => {} },
-    copy: async () => {},
-    notify: (message) => {
-      notices.push(message);
-    },
-    open: async () => {},
-    now: () => new Date(recordedAt),
-    ...ports
-  });
-
-  return { manager, notices };
 }

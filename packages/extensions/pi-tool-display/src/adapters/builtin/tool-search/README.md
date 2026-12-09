@@ -14,4 +14,4 @@ The [adapter contract](contract.md) lists the result details behind each card.
 
 ## Validation
 
-The [colocated test](index.test.ts) checks that standalone rendering leaves arguments and results unchanged. It does not verify the registered `tool_search` schema.
+Cards are [below the automated test bar](../../../../docs/testing.md#not-tested), and no test verifies the registered `tool_search` schema. Check them by hand with the [manual checks](../../../../docs/testing.md#manual-checks).

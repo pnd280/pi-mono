@@ -2,7 +2,7 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
 
-This package tests the trust boundary for project settings, what a switch declares and appends, which MCP servers a selection and the active MCP presets connect, which presets a branch saves and restores, `*` patterns, deferral and groups, `deny` against later tool changes, restoration on each branch, and where `--profile` and the default profile apply. Pi owns model and thinking persistence, tool restoration from the transcript, and project-trust resolution.
+This package tests the trust boundary for project settings, which MCP servers a selection with `auth` connects, and which presets a branch saves and restores. Pi owns model and thinking persistence, tool restoration from the transcript, and project-trust resolution.
 
 ## Must not regress
 
@@ -10,73 +10,28 @@ This package tests the trust boundary for project settings, what a switch declar
 
 - **Critical, e2e:** Project settings supply or replace profiles, and choose the default profile, only in trusted projects.
 - **Critical, e2e:** In a trusted project, a project profile replaces the global profile with its name, and the other global profiles stay.
+- **Critical, e2e:** A saved selection of a project profile restores none of its prompts or tools after the project becomes untrusted, also when a global profile has its name.
 - **High, e2e:** In a trusted project, a project `defaultProfile` replaces the global one.
-- **High, e2e:** In a trusted project, an invalid project `defaultProfile` value, also `null`, selects no default profile and does not fall back to the global value.
-- **High, e2e:** A trusted project profile's `defer` list works as a global one does.
-
-### Switching
-
-- **High, e2e:** A switch sets the profile's model and thinking level.
-- **High, e2e:** A switch declares `allow`, or the tools active without the previous profile, minus `deny`.
-- **High, e2e:** A `*` pattern in `deny` matches the registered tools.
-- **High, e2e:** A pattern in `allow` matches the registered `direct` and `model-only` tools and the base tools, so it does not turn on `codemode` or `deferred` tools.
-- **High, e2e:** Later requests add the texts of the profile's prompt files after the existing `appendSystemPrompt` text.
-- **High, e2e:** The next switch, also to no profile, undoes the previous profile's tool changes.
-- **High, e2e:** No profile adds no prompts.
-- **High, e2e:** No request of the selection declares a `deny` tool when an extension that loads earlier turns it on before or during a run, or when a later registration makes `--tools` turn it on again.
-- **High, e2e:** After the branch's first run, a run appends one `pi-profiles.notice` message for the net effective-profile transition (switched, set, cleared, or unavailable) across idle switches, reloads, unavailable-profile runs, and tree navigation, and appends no notice on the first run or when the effective profile did not change.
-
-### Deferral
-
-- **High, e2e:** A `defer` tool of any exposure except `hidden` stops being declared only when the branch has not used it and a declared `tool_search` can load it again.
-- **High, e2e:** A profile that defers `direct` or `model-only` tools declares `tool_search`.
-- **High, e2e:** The extension's `tool_search` loads deferred `direct` and `model-only` tools, but not the profile's `deny` tools of those exposures.
-- **High, e2e:** With another extension's `tool_search`, deferred `direct` and `model-only` tools stay declared, also after restoration.
-- **High, e2e:** Without an available `tool_search`, restoration declares all registered, non-hidden deferred tools again.
-- **High, e2e:** Without deferred tools, the extension's `tool_search` loads the `codemode` and `deferred` tools that Pi's built-in `tool_search` loads, because it replaces the built-in for every user.
-
-### Groups
-
-- **High, e2e:** A tool belongs to the first `defer` entry that matches it.
-- **High, e2e:** A name or pattern entry defers each tool that it matches on its own, so `tool_search` loads that tool alone.
-- **High, e2e:** A `defer` group is deferred only as a whole: when one of its tools is declared and the branch used it, all its tools stay declared.
-- **High, e2e:** When the extension's `tool_search` loads one tool of a group, it loads the others too, also after resume.
-- **High, e2e:** With another extension's `tool_search`, a switch and a restoration declare all tools of a group that has two or more tools.
 
 ### MCP servers
 
 - **Critical, e2e:** A trusted project profile whose MCP server uses `auth` is skipped, so none of its servers connect.
-- **Critical, e2e:** The session file keeps no MCP server entries, which can contain secrets.
-- **High, e2e:** Without active presets, a switch, no profile, tree navigation, and resume connect only the servers of the selected profile. A server whose entry stays the same keeps its connection, and a server with a changed entry connects again.
+- **Critical, e2e:** After a switch to a profile with MCP servers, the session file and its selection entries keep no MCP server entries, which can contain secrets.
 
 ### MCP presets
 
 - **Critical, e2e:** A trusted project MCP preset whose server uses `auth` is skipped, so none of its servers connect.
 - **Critical, e2e:** Each `pi-profiles.mcp-presets` entry contains a `presets` list whose items have only `name` and `scope`, and the session file keeps no MCP server entries or secrets.
-- **Critical, e2e:** A saved preset restores only when the current settings supply it from the same scope, so a saved project preset stays off in an untrusted project even when a global preset has its name.
-- **High, e2e:** The effective servers combine the active profile's `mcpServers` with the active presets. A preset server replaces a profile server with its name or `-`/`_` namespace without an error, and the profile server comes back when the preset is turned off.
-- **High, e2e:** Conflicting presets are never active together: a toggle that turns on a conflicting preset is refused, and restoration drops the preset listed later in the current settings.
-- **High, e2e:** A switch to a profile with `mcpPresets` replaces the active presets, and `[]` turns them all off. A profile without `mcpPresets` and `/profile clear` keep them, and a failed switch leaves them unchanged.
-- **High, e2e:** When Pi starts, `--mcp-presets` replaces the saved presets and the startup profile's `mcpPresets`, without connecting the servers of presets that only the profile lists, also when the startup profile fails. Later sessions keep the branch's saved presets, and at startup `defaultProfile` keeps them too unless a valid `--mcp-presets` overrides them. An invalid `--mcp-presets` value is ignored as a whole.
-- **High, e2e:** Resume, `/fork`, `/tree`, and `/reload` restore the branch's active presets, and `/tree` keeps the `direct` tools of unchanged preset servers declared, except the profile's `deny` tools.
-
-### Restoration
-
-- **High, e2e:** After tree navigation and resume, the branch's latest selection decides the added prompts.
-- **High, e2e:** A switch that waits for its model saves its selection before tree navigation moves to another branch or a same-file resume reads the session.
-- **High, e2e:** Navigation to a branch with neither a selection nor recorded tools undoes the outgoing profile's tool changes.
-- **High, e2e:** The selection decides the declared tools when no request followed it, also after a compaction. Otherwise the tools of the last request stay.
-- **High, e2e:** `/reload` keeps the declared tools, but does not turn on again the tools that the selection turned off.
-
-### Startup
-
-- **High, e2e:** When Pi starts, `--profile` applies in every mode and replaces a resumed branch's selection.
-- **High, e2e:** Without `--profile`, the default profile applies only when an interactive session starts on a branch without a selection.
-- **High, e2e:** A switch to no profile counts as a selection, so the default profile does not apply to that branch.
-- **High, e2e:** Without `--profile`, print, JSON, and RPC sessions apply no default profile, so a branch without a selection keeps the model and tools it was given.
+- **Critical, e2e:** On resume, a saved preset restores only when the current settings supply it from the same scope, so a saved project preset stays off in an untrusted project even when a global preset has its name.
 
 ## Not tested
 
+- What a switch applies and undoes is below the bar for automated tests, because a wrong model, thinking level, tool list, or prompt shows in the switch notice, the profile details, and the next request: the model and thinking level, `allow` and `deny`, the undo on the next switch and on no profile, `deny` against later tool changes by extensions or `--tools`, `*` patterns, `defer` lists and groups, `tool_search`, and invalid project `defaultProfile` values. The [manual checks](#manual-checks) cover them.
+- Restoration of the selection after tree navigation, resume, compaction, and `/reload`, and the ordering of a switch that waits for its model against tree navigation and a same-file resume, are below the bar for automated tests; [sessions](sessions.md#restoration) describes the behaviour. The tests cover only the untrusted-project resume above.
+- Which servers a switch, no profile, tree navigation, and resume connect or keep connected is below the bar for automated tests, because the footer and `/mcp` show the connected servers.
+- Profile-change notices are below the severity bar.
+- How presets combine with profile servers, preset conflicts, preset changes on a switch, `--mcp-presets` at startup, and preset restoration on `/fork`, `/tree`, and `/reload` are below the bar for automated tests; the tests cover restoration on resume only. The footer shows the active presets, and the [manual checks](#manual-checks) cover them.
+- Where `--profile` and the default profile apply at startup is below the bar for automated tests, because the editor border shows the applied profile.
 - The shortcut, its cycle order, the `/profile` menu and its details, the profile name in the editor border, and notice wording are below the severity bar. The menu switches through the tested switch path.
 - Other settings recovery, limits, and warnings are below the severity bar. Warnings contain no supplied values.
 - The error for a profile whose model cannot be selected, and for a `--profile` that names no profile, is below the severity bar, because the user sees the refusal.
@@ -85,13 +40,12 @@ This package tests the trust boundary for project settings, what a switch declar
 - A request started while a switch waits for its model is not tested. pi-profiles holds such a request until the switch completes, so a regression shows only for a prompt sent during the model change.
 - `/profile clear` after all profiles were removed from settings is below the severity bar.
 - Pi owns the [MCP tool cases](tools.md#mcp-tools), which depend on its MCP support and on server timing. The [compatibility checklist](pi-compatibility.md#mcp-tools) covers them.
-- Whether the extension's `tool_search` result lists a `deny` tool is below the severity bar, because the tests check that the search does not load it.
-- The libs [prompt-parts](../../../libs/src/prompt-parts/index.ts) and [lifecycle](../../../libs/src/lifecycle/index.ts) coordinators own the rank order, the holds, the startup barrier, and the shortcut claims, which place the profile's prompts and selection entry relative to other extensions.
+- Whether the extension's `tool_search` result lists or loads a `deny` tool is not tested, because a wrong result shows in the next request's tool list.
+- The libs [prompt-parts](../../../libs/src/prompt-parts/index.ts) and [lifecycle](../../../libs/src/lifecycle/index.ts) coordinators implement the rank order, the holds, the startup barrier, and the shortcut claims, which place the profile's prompts and selection entry relative to other extensions. Libs does not unit-test that rank and hold ordering, and this package does not test it either.
 - The `hidden` exposure cases are below the severity bar, because only an unusual configuration has them: `tool_search` does not offer a deferred tool that later became `hidden`, and a `hidden` `tool_search` does not count as declared or as the extension's.
 - The `/mcp-presets` menu, its notifications, and the footer status are below the severity bar, because the user sees each toggle and the footer lists the active presets.
 - The wording of the warnings for a refused toggle or a dropped saved preset, and of the error for an invalid `--mcp-presets` value, is below the severity bar, because the tests check which servers connect.
 - On a later branch without a saved preset entry, `--mcp-presets` supplies the presets, and the footer shows which presets applied, so that case is below the severity bar.
-- A tool that the selection turned off and a later request declared stays declared on `/reload`. This case is not tested because the tests cover the more common case, in which `/reload` must not turn on a tool that the selection turned off.
 
 ## Manual checks
 

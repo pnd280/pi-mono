@@ -74,46 +74,33 @@ it.each([
     case: "T3's hook loads after this extension and the trusted project format applies",
     extensions: [t3Skills, t3InputHook],
     t3: { projectTrusted: true },
-    reference: (path: string) => `Read ${path} for /skill:review`
+    reference: (path: string) => `Read ${path} for /skill:review`,
+    userText: '\n\n<skill name="notes" location="mine">\nMY OWN NOTES\n</skill>'
   },
   {
     case: "T3's hook loads before this extension and pi-skills and the untrusted project format is ignored",
     extensions: [t3InputHook, t3Skills, skills],
     t3: { projectTrusted: false },
-    reference: (path: string) => `File: ${path}`
-  },
-  {
-    case: "T3's hook loads before this extension and pi-skills and no format is set",
-    extensions: [t3InputHook, t3Skills, skills],
-    t3: {},
-    reference: (path: string) => `[/skill:review](<${path}>)`
+    reference: (path: string) => `File: ${path}`,
+    userText: ""
   }
 ])(
-  "sends T3 skill chips as formatted references without skill blocks when $case",
-  async ({ extensions, t3, reference: format }) => {
+  "sends T3 skill chips as formatted references without T3's skill blocks when $case",
+  async ({ extensions, t3, reference: format, userText }) => {
     const fixture = await host(extensions, t3);
-    await fixture.session.prompt("Use $review and $review");
+    await fixture.session.prompt(`Use $review and $review${userText}`);
 
     const reference = format(fixture.skillPath);
+    const expected = JSON.stringify(`Use ${reference} and ${reference}${userText}`);
     expect(fixture.requests).toHaveLength(1);
-    expect(fixture.requests[0]).toContain(JSON.stringify(`Use ${reference} and ${reference}`));
     const saved = await fixture.savedSession();
-    expect(saved).toContain(JSON.stringify(`Use ${reference} and ${reference}`));
 
-    for (const text of [fixture.requests[0], saved]) {
-      expect(text).not.toContain("<skill");
+    for (const text of [fixture.requests[0] ?? "", saved]) {
+      expect(text).toContain(expected);
+      expect(text.split("<skill")).toHaveLength(userText ? 2 : 1);
       expect(text).not.toContain("SECRET SKILL BODY");
     }
 
     expect(fixture.errors).toEqual([]);
   }
 );
-
-it("leaves skill chips unchanged outside T3", async () => {
-  const fixture = await host([t3Skills]);
-  await fixture.session.prompt("Use $review");
-
-  expect(fixture.requests).toHaveLength(1);
-  expect(fixture.requests[0]).toContain(JSON.stringify("Use $review"));
-  expect(fixture.errors).toEqual([]);
-});

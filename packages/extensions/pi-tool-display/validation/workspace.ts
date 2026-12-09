@@ -6,8 +6,6 @@ import { createPiLaunch, createValidationWorkspace } from "@pi-mono/libs/validat
 
 const marker = ".pi-tool-display-fixture";
 
-export const UNPACED_ENV = "PI_TOOL_DISPLAY_FIXTURE_UNPACED";
-
 export const NAMED_FILES = [
   "space name.txt",
   "unicode-☃.txt",
@@ -66,14 +64,13 @@ export async function createFixtureWorkspace(): Promise<string> {
   });
 }
 
-export async function fixtureLaunch(directory: string, { paced = true }: { paced?: boolean } = {}) {
+export async function fixtureLaunch(directory: string) {
   const content = await readFile(join(directory, "work", marker), "utf8").catch(() => undefined);
   if (content !== "disposable tool-display workspace\n")
     throw new Error("Use the terminal fixture launcher to create a disposable workspace.");
 
   return createPiLaunch({
     directory,
-    ...(paced ? {} : { env: { [UNPACED_ENV]: "1" } }),
     args: [
       "--offline",
       "--no-extensions",

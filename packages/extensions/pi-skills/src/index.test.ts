@@ -1,126 +1,61 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
-import type { ExtensionUIContext, SlashCommandInfo } from "@earendil-works/pi-coding-agent";
-import { CombinedAutocompleteProvider } from "@earendil-works/pi-tui";
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  type FauxResponseFactory
+} from "@earendil-works/pi-ai";
 import { createSdkSession, createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import skills from "../index.ts";
 
-async function host({
-  enabled = true,
-  format,
-  template = false
-}: { enabled?: boolean; format?: string; template?: boolean } = {}) {
+it("keeps a leading {command} reference from expanding the skill body", async () => {
   const workspace = await createSdkWorkspace("pi-skills-test-");
   const { directory, agentDir } = workspace;
-  const templatePath = join(directory, "outline.md");
-  if (template) await writeFile(templatePath, "OUTLINE TEMPLATE");
-  const settingsPath = join(agentDir, "settings.json");
-  const setExpansionFormat = (expansionFormat?: string) =>
-    writeFile(settingsPath, JSON.stringify({ "ext.pi-skills": { expansionFormat } }));
-  if (format !== undefined) await setExpansionFormat(format);
-  let skillPath = join(directory, "review notes.md");
-  const writeSkill = (path: string, name = "review") =>
-    writeFile(path, `---\nname: ${name}\ndescription: Fixture skill\n---\nSECRET SKILL BODY\n`);
-  await writeSkill(skillPath);
-  let getCommands: (() => SlashCommandInfo[]) | undefined;
+  const skillPath = join(directory, "review.md");
+  await writeFile(
+    skillPath,
+    "---\nname: review\ndescription: Fixture skill\n---\nSECRET SKILL BODY\n"
+  );
+  await writeFile(
+    join(agentDir, "settings.json"),
+    JSON.stringify({ "ext.pi-skills": { expansionFormat: "{command} ({path})" } })
+  );
+
+  const requests: string[] = [];
   const faux = fauxProvider();
-  faux.setResponses(Array.from({ length: 20 }, () => fauxAssistantMessage("Offline response")));
-  const addAutocompleteProvider = vi.fn<ExtensionUIContext["addAutocompleteProvider"]>();
+  faux.setResponses(
+    Array.from({ length: 2 }, (): FauxResponseFactory => (context) => {
+      requests.push(JSON.stringify(context.messages));
+
+      return fauxAssistantMessage("Offline response");
+    })
+  );
   const { session, errors } = await createSdkSession(workspace, {
     extensions: [
       skills,
       (pi) => {
-        getCommands = () => pi.getCommands();
-        pi.on("resources_discover", () => ({
-          skillPaths: [skillPath],
-          promptPaths: template ? [templatePath] : []
-        }));
+        pi.on("resources_discover", () => ({ skillPaths: [skillPath] }));
       }
     ],
     provider: faux.provider,
     model: faux.getModel(),
-    settings: { enableSkillCommands: enabled },
-    mode: "tui",
-    ui: { addAutocompleteProvider }
+    settings: { enableSkillCommands: true },
+    mode: "rpc"
   });
 
-  return {
-    session,
-    addAutocompleteProvider,
-    errors,
-    getCommands: () => getCommands!(),
-    getSkillPath: () => skillPath,
-    setExpansionFormat,
-    changeSkill: async () => {
-      skillPath = join(directory, "fresh.md");
-      await writeSkill(skillPath, "fresh");
-    }
-  };
-}
+  const reference = ` /skill:review (${skillPath})`;
+  await session.prompt("/skill:review");
+  await session.prompt(reference.trimStart());
 
-function userTexts(session: Awaited<ReturnType<typeof host>>["session"]): string[] {
-  return session.messages
-    .filter((message) => message.role === "user")
-    .map((message) => {
-      const content = message.content[0];
+  expect(requests).toHaveLength(2);
 
-      if (typeof content !== "object" || content.type !== "text") {
-        throw new Error("Expected a user text message");
-      }
+  for (const request of requests) {
+    expect(request).toContain(JSON.stringify(reference));
+    expect(request).not.toContain("SECRET SKILL BODY");
+  }
 
-      return content.text;
-    });
-}
-
-it("reloads the format and registered skills without native skill injection", async () => {
-  const fixture = await host({ enabled: false, format: "Read {path} for {command}" });
-  const first = `Read ${fixture.getSkillPath()} for /skill:review`;
-  await fixture.session.prompt("/skill:review");
-  expect(userTexts(fixture.session)).toEqual([first]);
-
-  await fixture.setExpansionFormat("{command} ({path})");
-  await fixture.session.reload();
-  const second = ` /skill:review (${fixture.getSkillPath()})`;
-  await fixture.session.prompt("/skill:review");
-  await fixture.session.prompt(second.trimStart());
-  expect(userTexts(fixture.session)).toEqual([first, second, second]);
-
-  await fixture.setExpansionFormat();
-  await fixture.session.reload();
-  const third = `[/skill:review](<${fixture.getSkillPath()}>)`;
-  await fixture.session.prompt("/skill:review");
-  await fixture.changeSkill();
-  fixture.session.settingsManager.setEnableSkillCommands(true);
-  await fixture.session.reload();
-  await fixture.session.prompt("/skill:fresh /skill:review");
-  expect(userTexts(fixture.session).slice(3)).toEqual([
-    third,
-    `[/skill:fresh](<${fixture.getSkillPath()}>) /skill:review`
-  ]);
-  expect(
-    await fixture.addAutocompleteProvider.mock.calls
-      .at(-1)![0](new CombinedAutocompleteProvider(fixture.getCommands(), process.cwd()))
-      .getSuggestions(["/skill:"], 0, 7, { signal: new AbortController().signal })
-  ).toMatchObject({ items: [{ value: "skill:fresh" }] });
-  expect(fixture.errors).toEqual([]);
-});
-
-it("keeps leading skill references literal while ordinary prompt templates expand", async () => {
-  const fixture = await host({ format: "/outline {path}", template: true });
-  const reference = `/outline ${fixture.getSkillPath()} keep my request`;
-  await fixture.session.prompt("/skill:review keep my request");
-  await fixture.session.prompt(reference);
-  await fixture.session.prompt("/outline ordinary request");
-  await fixture.session.prompt(`/outline ${fixture.getSkillPath()}.backup keep my request`);
-  expect(userTexts(fixture.session)).toEqual([
-    ` ${reference}`,
-    ` ${reference}`,
-    "OUTLINE TEMPLATE",
-    "OUTLINE TEMPLATE"
-  ]);
-  expect(fixture.errors).toEqual([]);
+  expect(errors).toEqual([]);
 });

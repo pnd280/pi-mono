@@ -127,3 +127,12 @@ Setup: start Pi in fullscreen with a session that has known token usage. Each cl
 | Click the token widget.                          | Cache read and write totals, cache-hit percentage, cost, and subscription markers show where they apply.     |
 | Click a copy placed elsewhere, then type.        | All token copies switch together, the context widget's mode doesn't change, and the text goes to the editor. |
 | Switch to regular mode, then back to fullscreen. | Regular mode keeps the full display. Fullscreen restores the earlier choice.                                 |
+
+## Outside the TUI
+
+Setup: start workspace Pi with this extension and the faux provider in print mode (`-p`), JSON mode (`--mode json`), and RPC mode (`--mode rpc`), each with an isolated agent directory that has no `settings.json`.
+
+| Do                         | Expect                                                                                                   |
+| -------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Run a prompt in each mode. | No widget, status, or footer output appears from this extension, and no `settings.json` is created.      |
+| Run `/widgets` over RPC.   | Pi reports an error that the command needs the interactive TUI, and still no `settings.json` is created. |

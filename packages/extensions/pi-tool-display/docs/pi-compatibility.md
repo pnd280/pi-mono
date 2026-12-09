@@ -89,7 +89,6 @@ On a mismatch of the `render` or `handleMouse` [fingerprints](../src/host/compat
 - [ ] MCP tools discovered through codemode keep built-in provenance.
 - [ ] MCP tools discovered through codemode keep their unsanitised identity in details, including normalised namespaces and collision-suffixed names.
 - [ ] Selection doesn't depend on direct exposure or on decoding names.
-- [ ] The [built-in MCP fixture](../src/adapters/builtin/mcp/test-fixture.ts) still mirrors Pi's private `createMcpToolDefinition` projection.
 
 ### Transcript
 
@@ -182,5 +181,5 @@ A Markdown transformer changes only Markdown text, not padding, the prose marker
 
 ## Coverage notes
 
-- No automated test covers discovery through the real built-in MCP extension, including codemode discovery, deferred exposure, normalised namespaces, collision-suffixed names, and original identities. Synthetic registrations cover adapter selection and result-identity display.
+- No automated test covers discovery through the real built-in MCP extension, including codemode discovery, deferred exposure, normalised namespaces, collision-suffixed names, and original identities.
 - No automated test covers rows that Pi inserts on `agent_settled`, a cache-warming notice that Pi extends in place, or the shell timeout status that names the shell's exit code.

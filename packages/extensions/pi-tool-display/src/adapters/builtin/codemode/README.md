@@ -14,4 +14,4 @@ The [adapter contract](contract.md) lists the result details behind each card.
 
 ## Validation
 
-The [colocated test](index.test.ts) checks that standalone rendering leaves script arguments unchanged. Check the script time by hand with the [codemode terminal check](../../../../docs/validation.md#codemode).
+Cards are [below the automated test bar](../../../../docs/testing.md#not-tested). Check the script time by hand with the [codemode terminal check](../../../../docs/validation.md#codemode).

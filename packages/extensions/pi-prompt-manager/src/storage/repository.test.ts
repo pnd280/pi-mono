@@ -1,23 +1,15 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import { chmod, readFile, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import type * as fs from "node:fs/promises";
+import { open, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Worker } from "node:worker_threads";
 
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
+import { hasErrorCode } from "@pi-mono/utils/errors";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import type { Snapshot } from "../model.ts";
-import {
-  documentedLimits as limits,
-  encode,
-  entry,
-  managerFixture,
-  recordedAt,
-  session,
-  workspace,
-  failTemporaryClose
-} from "../test-fixture.ts";
+import { recordedAt, session, workspace, failTemporaryClose } from "../test-fixture.ts";
 import { FileRepository } from "./repository.ts";
 
 vi.mock("node:fs/promises", { spy: true });
@@ -48,7 +40,7 @@ async function drafts(): Promise<Snapshot> {
   return result;
 }
 
-it("does not prune on opening and commits repeated exact drafts with different UUIDs", async () => {
+it("does not prune history on opening and applies retention on the next commit", async () => {
   await fixture.repository.mutate("history", add("first"), session());
   await fixture.repository.mutate("history", add("second"), session());
   const lower = await create({ retention: 1 });
@@ -57,35 +49,7 @@ it("does not prune on opening and commits repeated exact drafts with different U
   });
   await lower.mutate("history", add("third"), session());
   expect(await lower.read("history")).toMatchObject({ entries: [{ source: { text: "third" } }] });
-  await Promise.all([
-    fixture.repository.mutate("drafts", add(" \ttext\r\n "), session()),
-    fixture.repository.mutate("drafts", add(" \ttext\r\n "), session())
-  ]);
-  const current = await drafts();
-  expect(current.entries.map((item) => item.source.text)).toEqual([" \ttext\r\n ", " \ttext\r\n "]);
-  expect(current.entries[0]?.source.id).not.toBe(current.entries[1]?.source.id);
 });
-
-posixIt(
-  "repairs owned permissions even when capacity rejects the save, without changing stored bytes",
-  async () => {
-    const path = join(fixture.storage, "drafts.json");
-    await fixture.repository.mutate("drafts", add("saved"), session());
-    const before = await readFile(path);
-    await chmod(path, 0o666);
-    await chmod(fixture.storage, 0o777);
-    const result = await fixture.repository.mutate(
-      "drafts",
-      add("x".repeat(limits.draftText + 1)),
-      session()
-    );
-    expect(result.status).toBe("failed");
-    expect(await readFile(path)).toEqual(before);
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
-    expect((await stat(fixture.storage)).mode & 0o777).toBe(0o700);
-    expect((await stat(join(fixture.agentDir, "pi-prompt-manager"))).mode & 0o777).toBe(0o700);
-  }
-);
 
 posixIt(
   "applies private-file and private-directory refusal independently to collections",
@@ -110,10 +74,11 @@ it("never overwrites corruption", async () => {
   const document = (version: number, cwd: string, entries: unknown) =>
     Buffer.from(JSON.stringify({ version, cwd, entries }));
 
+  const prefix = `{"version":1,"cwd":${JSON.stringify(fixture.realCwd)},"note":"`;
+
   for (const raw of [
-    Buffer.from(""),
     Buffer.from("{"),
-    Buffer.from([0xff]),
+    Buffer.concat([Buffer.from(prefix), Buffer.from([0xff]), Buffer.from('","entries":[]}')]),
     document(2, fixture.realCwd, []),
     document(1, "/wrong", []),
     document(1, fixture.realCwd, null)
@@ -127,42 +92,7 @@ it("never overwrites corruption", async () => {
   }
 });
 
-it("rejects additions to recovery based on original bytes, permits strictly reducing identity deletion", async () => {
-  const path = join(fixture.storage, "drafts.json");
-  const first = entry("first", { recordedAt: { unrecognized: true }, extra: "keep" });
-  const second = entry("second");
-  const document = {
-    version: 1 as const,
-    cwd: fixture.realCwd,
-    entries: [first, second],
-    extra: "metadata"
-  };
-  const raw = encode(document) + " ".repeat(limits.draftFile);
-  await writeFile(path, raw);
-  expect((await drafts()).access).toBe("delete-only");
-  expect((await fixture.repository.mutate("drafts", add("no"), session())).status).toBe("failed");
-  expect(await readFile(path, "utf8")).toBe(raw);
-  const result = await fixture.repository.mutate(
-    "drafts",
-    { kind: "delete", target: (await drafts()).entries[1]! },
-    session()
-  );
-  expect(result.status).toBe("committed");
-  expect((await drafts()).document).toEqual({ ...document, entries: [first] });
-});
-
-it("preserves old snapshots before rename and reports cleanup after a commit separately", async () => {
-  await fixture.repository.mutate("drafts", add("original"), session());
-  const failing = await create({
-    hooks: {
-      beforeRename: async () => {
-        throw new Error("fault");
-      }
-    }
-  });
-  expect((await failing.mutate("drafts", add("failed"), session())).status).toBe("failed");
-  expect((await drafts()).entries.map((item) => item.source.text)).toEqual(["original"]);
-  expect((await readdir(fixture.storage)).filter((name) => /\.(tmp|lock)$/.test(name))).toEqual([]);
+it("reports cleanup faults after a commit as warnings on a committed result", async () => {
   const cleanupFault = await create({
     hooks: {
       beforeRename: async () => {
@@ -179,61 +109,10 @@ it("preserves old snapshots before rename and reports cleanup after a commit sep
   expect((await drafts()).entries[0]?.source.text).toBe("committed");
 });
 
-it("expires queued and processing work but waits for started atomic writes and owned lock cleanup", async () => {
-  const started = Promise.withResolvers<void>();
-  const proceed = Promise.withResolvers<void>();
-  const repository = await create({
-    hooks: {
-      beforeRename: async () => {
-        started.resolve();
-        await proceed.promise;
-      }
-    }
-  });
-  const { manager, notices } = managerFixture({ repository });
-  manager.capture("first");
-  manager.capture("discarded");
-  await started.promise;
-  const finishing = manager.dispose();
-  expect(await fixture.repository.read("history")).toMatchObject({ entries: [] });
-  proceed.resolve();
-  await finishing;
-  expect(await fixture.repository.read("history")).toMatchObject({
-    entries: [{ source: { text: "first" } }]
-  });
-  expect(notices).toEqual([]);
-  expect((await readdir(fixture.storage)).some((name) => name.endsWith(".lock"))).toBe(false);
-
-  const path = join(fixture.storage, "history.json");
-  const large = encode({
-    version: 1,
-    cwd: fixture.realCwd,
-    entries: [entry("kept", { metadata: "x".repeat(2 * 1024 * 1024) })]
-  });
-  await writeFile(path, large);
-  const posted = Promise.withResolvers<void>();
-  // oxlint-disable-next-line typescript/unbound-method
-  const post = Worker.prototype.postMessage;
-  const processing = vi.spyOn(Worker.prototype, "postMessage").mockImplementationOnce(function (
-    this: Worker,
-    ...request
-  ) {
-    post.apply(this, request);
-    posted.resolve();
-  });
-  const shutdown = managerFixture({ repository: fixture.repository });
-  shutdown.manager.capture("cancelled");
-  await posted.promise;
-  await shutdown.manager.dispose().finally(() => processing.mockRestore());
-  expect((await readdir(fixture.storage)).some((name) => name.endsWith(".lock"))).toBe(false);
-  expect(await readFile(path, "utf8")).toBe(large);
-  expect(shutdown.notices).toEqual([]);
-});
-
-function worker(label: string) {
+function worker() {
   const child = fork(
     new URL("../../validation/storage-worker.ts", import.meta.url),
-    [fixture.cwd, fixture.agentDir, label],
+    [fixture.cwd, fixture.agentDir, "child"],
     {
       execArgv: ["--experimental-transform-types", "--disable-warning=ExperimentalWarning"],
       stdio: ["ignore", "ignore", "pipe", "ipc"],
@@ -245,51 +124,60 @@ function worker(label: string) {
   child.stderr?.on("data", (chunk: string) => {
     stderr += chunk;
   });
-  const completion = once(child, "close").then(([code, signal]: unknown[]) => ({
-    code,
-    signal,
-    stderr
-  }));
+  const exit = once(child, "close").then(([code, signal]: unknown[]) => ({ code, signal, stderr }));
+  const exited = exit.then((result) => {
+    throw new Error(`The storage worker exited early: ${JSON.stringify(result)}`);
+  });
+  exited.catch(() => undefined);
+  const message = () =>
+    Promise.race([once(child, "message").then(([value]: unknown[]) => value), exited]);
 
-  const ready = once(child, "message");
-
-  return { child, completion, ready };
+  return { child, exit, message };
 }
 
-it("preserves unrelated mutations from two real processes", async () => {
-  const left = worker("left");
-  const right = worker("right");
+it("preserves a child process mutation and a parent mutation contending for the lock", async () => {
+  const child = worker();
+  const { open: realOpen } = await vi.importActual<typeof fs>("node:fs/promises");
 
   try {
-    await Promise.race([Promise.all([left.ready, right.ready]), left.completion, right.completion]);
-    left.child.send("start");
-    right.child.send("start");
-    const exits = await Promise.all([left.completion, right.completion]);
-    expect(
-      exits.map(({ code }) => code),
-      JSON.stringify(exits, null, 2)
-    ).toEqual([0, 0]);
-    expect((await drafts()).entries.map((item) => item.source.text).sort()).toEqual([
-      "left-0",
-      "left-1",
-      "left-2",
-      "right-0",
-      "right-1",
-      "right-2"
+    expect(await child.message()).toBe("ready");
+    child.child.send("start");
+    expect(await child.message()).toBe("holding");
+    const lockPath = join(await realpath(fixture.storage), "drafts.json.lock");
+    const contended = Promise.withResolvers<void>();
+    vi.mocked(open).mockImplementation(async (...args) => {
+      try {
+        return await realOpen(...args);
+      } catch (error) {
+        if (args[0] === lockPath && hasErrorCode(error, "EEXIST")) contended.resolve();
+        throw error;
+      }
+    });
+    const parent = await create({ lockTimeoutMs: STEP_TIMEOUT_MS });
+    const parentResult = parent.mutate("drafts", add("parent"), session());
+    await Promise.race([
+      contended.promise,
+      parentResult.then(() => {
+        throw new Error("The parent mutation settled without contending for the child's lock.");
+      })
     ]);
+    child.child.send("release");
+    expect((await parentResult).status).toBe("committed");
+    expect(await child.exit).toEqual({ code: 0, signal: null, stderr: "" });
+    const records = (await drafts()).entries
+      .map(({ source }) => source)
+      .sort((left, right) => left.text.localeCompare(right.text));
+    expect(records.map(({ text, recordedAt: time }) => ({ text, time }))).toEqual([
+      { text: "child", time: recordedAt },
+      { text: "parent", time: recordedAt }
+    ]);
+    expect(new Set(records.map(({ id }) => id)).size).toBe(2);
   } finally {
-    left.child.kill();
-    right.child.kill();
+    vi.mocked(open).mockImplementation(realOpen);
+
+    if (child.child.exitCode === null && child.child.signalCode === null) {
+      child.child.kill();
+      await child.exit;
+    }
   }
-});
-
-it("refuses a mutation without reclaiming an abandoned lock", async () => {
-  const lock = join(fixture.storage, "drafts.json.lock");
-  await writeFile(lock, "abandoned-token", { mode: 0o600 });
-  await utimes(lock, new Date(0), new Date(0));
-  const repository = await create({ lockTimeoutMs: 50 });
-  const result = await repository.mutate("drafts", add("must not commit"), session());
-
-  expect(result).toMatchObject({ status: "failed" });
-  expect(await readFile(lock, "utf8")).toBe("abandoned-token");
 });

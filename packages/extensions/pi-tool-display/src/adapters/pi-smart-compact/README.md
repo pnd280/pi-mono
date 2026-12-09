@@ -16,4 +16,4 @@ The [adapter contract](contract.md) lists the result and message details behind 
 
 ## Validation
 
-Colocated tests check that rendering leaves borrowed arguments, results, and messages unchanged. Selection and presentation use the [manual checks](../../../docs/testing.md#manual-checks). The compaction package's SDK and CLI tests own persistence and model-facing content.
+Cards and status rows are [below the automated test bar](../../../docs/testing.md#not-tested). Selection and presentation use the [manual checks](../../../docs/testing.md#manual-checks). The compaction package's SDK and CLI tests own persistence and model-facing content.

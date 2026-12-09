@@ -168,12 +168,13 @@ Setup: fullscreen fixture, compact mode.
 
 Setup: `images` prompt, at wide and narrow widths, with image display on and then off. Account for the [platform limitations](#platform-limitations).
 
-| Do                                                                                                      | Expect                                                                                                   |
-| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| View collapsed in a supported terminal.                                                                 | Each image appears once before the next tool, aligned with the card body and continuing the group guide. |
-| Expand.                                                                                                 | The group guide disappears, with body indentation unchanged. Previews fit the remaining width.           |
-| Use an unsupported protocol.                                                                            | A notice replaces the image.                                                                             |
-| In fullscreen, click image rows, indentation, spacers, and unused columns after scrolling and resizing. | No overlay opens. Card and group expansion, opened runs, and the editor draft stay unchanged.            |
+| Do                                                                                                                                                                               | Expect                                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| View collapsed in a supported terminal.                                                                                                                                          | Each image appears once before the next tool, aligned with the card body and continuing the group guide.                                     |
+| Expand.                                                                                                                                                                          | The group guide disappears, with body indentation unchanged. Previews fit the remaining width.                                               |
+| Use an unsupported protocol.                                                                                                                                                     | A notice replaces the image.                                                                                                                 |
+| In fullscreen, click image rows, indentation, spacers, and unused columns after scrolling and resizing.                                                                          | No overlay opens. Card and group expansion, opened runs, and the editor draft stay unchanged.                                                |
+| In `/model`, select the text-only `scripted-text` fixture model, run `images`, then `/reload`. Check the `image.png` read card live and after `/reload`, collapsed and expanded. | Live and replayed, the image-read card warns that the model saw a placeholder instead of the image. The `a.ts` and `b.ts` reads do not warn. |
 
 ### Saved output
 
@@ -206,7 +207,7 @@ Run these when you change the matching integration.
 
 1. Add the fixed call plan or scoped middleware to [provider.ts](../validation/provider.ts), and prepare disposable inputs in [workspace.ts](../validation/workspace.ts).
 2. Change the disposable files before replay, so patches must come from retained data.
-3. Compare live and replay results with the [host cases](../src/host/install.test.ts). Observed facts stay separate from published outcomes.
+3. Publish a failed tool result after a successful write. In live and replayed cards, check that the result reports failure and that the diff still shows the applied write.
 4. Rename a call that has a generic card, and keep its arguments. The live card and summary line name the final tool, as in replay.
 
 ## Adapter validation

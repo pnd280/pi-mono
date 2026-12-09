@@ -16,12 +16,12 @@ import { createFixtureStream, type FixtureStreamContext } from "@pi-mono/libs/va
 import { quotePosixShellArgument } from "@pi-mono/utils/shell";
 import { createToolDisplayRenderers } from "pi-tool-display/renderers";
 
-import { NAMED_FILES, UNPACED_ENV } from "./workspace.ts";
+import { NAMED_FILES } from "./workspace.ts";
 
 type PlannedCall = { name: string; args: JsonObject };
 
 const pause = (ms: number, signal: AbortSignal | undefined) =>
-  setTimeout(process.env[UNPACED_ENV] === "1" ? 0 : ms, undefined, { signal });
+  setTimeout(ms, undefined, { signal });
 
 const SUMMARY_TURNS: readonly { calls: number; text?: string }[] = [
   { calls: 3, text: "Summary fixture: prose before the first run." },
@@ -270,6 +270,15 @@ function createDisplayFixtureStream(cwd: string): ProviderStreams["stream"] {
 export default function displayFixture(pi: ExtensionAPI): void {
   const cwd = process.cwd();
   const stream = createDisplayFixtureStream(cwd);
+  const model = {
+    api: "display-fixture",
+    provider: "display-fixture",
+    baseUrl: "http://localhost.invalid",
+    reasoning: false,
+    contextWindow: 200000,
+    maxTokens: 4096,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+  };
 
   pi.registerProvider(
     createProvider({
@@ -281,17 +290,12 @@ export default function displayFixture(pi: ExtensionAPI): void {
         }
       },
       models: [
+        { ...model, id: "scripted", name: "Offline display fixture", input: ["text", "image"] },
         {
-          id: "scripted",
-          name: "Offline display fixture",
-          api: "display-fixture",
-          provider: "display-fixture",
-          baseUrl: "http://localhost.invalid",
-          reasoning: false,
-          input: ["text", "image"],
-          contextWindow: 200000,
-          maxTokens: 4096,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+          ...model,
+          id: "scripted-text",
+          name: "Offline display fixture, text only",
+          input: ["text"]
         }
       ],
       api: { stream, streamSimple: stream }

@@ -25,7 +25,7 @@ export async function createFixtureWorkspace(
           ...options.settings,
           extensions: [
             ...(options.earlierExtensions ?? []),
-            fileURLToPath(new URL("./extension.ts", import.meta.url)),
+            fileURLToPath(new URL("../src/index.ts", import.meta.url)),
             fileURLToPath(new URL("./provider.ts", import.meta.url)),
             ...(options.extensions ?? [])
           ]

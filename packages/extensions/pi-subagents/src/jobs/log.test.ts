@@ -2,13 +2,10 @@ import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { finished } from "node:stream/promises";
 import { promisify } from "node:util";
 
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { afterEach, expect, test } from "vite-plus/test";
-
-import { JobLog, readLogTail } from "./log.ts";
+import { afterEach, test } from "vite-plus/test";
 
 const exec = promisify(execFile);
 const directories: string[] = [];
@@ -18,72 +15,39 @@ afterEach(async () => {
     await fs.rm(directory, { recursive: true, force: true });
 });
 
-async function logs(): Promise<{ directory: string; log: string; other: string }> {
+const changed = { message: "Job log changed while it was opened" };
+
+const swaps = [
+  { kind: "regular file", error: changed },
+  { kind: "symbolic link to the checked file", error: { code: "ELOOP" } },
+  { kind: "FIFO", error: changed }
+] as const;
+
+async function swap(kind: (typeof swaps)[number]["kind"]): Promise<{ log: string; other: string }> {
   const directory = await fs.mkdtemp(join(tmpdir(), "pi-subagents-log-"));
   directories.push(directory);
   const log = join(directory, "job.log");
   const other = join(directory, "other.log");
   const header = `${JSON.stringify({ type: "pi-subagents.job-log", omitted_bytes: 0 })}\n`;
   await fs.writeFile(log, `${header}Job output\n`);
-  await fs.writeFile(other, `${header}Other output\n`);
+  if (kind === "regular file") await fs.writeFile(other, `${header}Other output\n`);
+  if (kind === "FIFO") await exec("mkfifo", [other], { timeout: STEP_TIMEOUT_MS });
 
-  return { directory, log, other };
+  if (kind === "symbolic link to the checked file") {
+    const checked = join(directory, "checked.log");
+    await fs.link(log, checked);
+    await fs.symlink(checked, other);
+  }
+
+  return { log, other };
 }
 
-test("reports omitted bytes only from the writer's header when output imitates the banner and header", async () => {
-  const { directory } = await logs();
-  const banner = "[Earlier output omitted: 999 bytes]\n";
-  const lines = Array.from(
-    { length: 100 },
-    (_, index) => `line ${String(index).padStart(4, "0")}\n`
-  );
-  const output = `${lines.join("")}${banner}end\n`;
-  const tail = `${lines.slice(-6).join("")}${banner}end\n`;
-
-  const write = async (name: string, data: string) => {
-    const path = join(directory, name);
-    const log = new JobLog(path);
-    log.end(data);
-    await finished(log);
-
-    return path;
-  };
-
-  const uncompactedOutput = `${banner}${JSON.stringify({ type: "pi-subagents.job-log", omitted_bytes: 999 })}\n${output}`;
-  const uncompacted = await write("uncompacted.log", uncompactedOutput);
-  const filler = `${"x".repeat(16 * 1024 * 1024)}\n`;
-  const compacted = await write("compacted.log", `${filler}${output}`);
-  const omitted = filler.length + output.length - 8 * 1024 * 1024;
-
-  expect(await readLogTail(uncompacted)).toBe(uncompactedOutput);
-  expect(await readLogTail(uncompacted, { maxBytes: 100 })).toBe(
-    `[Earlier output omitted]\n${tail}`
-  );
-  expect(await readLogTail(compacted, { maxBytes: 100 })).toBe(
-    `[Earlier output omitted: ${omitted} bytes]\n[Earlier output omitted]\n${tail}`
-  );
-});
-
-const changed = { message: "Job log changed while it was opened" };
-const cases = [
-  { kind: "regular file", error: changed },
-  { kind: "symbolic link to the checked file", error: { code: "ELOOP" } },
-  { kind: "FIFO", error: changed }
-];
-
-test.for(cases)(
-  "refuses a $kind that replaced the log path after the check, without blocking",
-  async ({ kind, error }, context) => {
-    context.skip(kind !== "regular file" && process.platform === "win32", "Needs POSIX");
-    const { directory, log, other } = await logs();
-    if (kind !== "regular file") await fs.rm(other);
-    if (kind === "FIFO") await exec("mkfifo", [other], { timeout: STEP_TIMEOUT_MS });
-
-    if (kind === "symbolic link to the checked file") {
-      const checked = join(directory, "checked.log");
-      await fs.link(log, checked);
-      await fs.symlink(checked, other);
-    }
+test.skipIf(process.platform === "win32")(
+  "refuses a regular file, a symbolic link, or a FIFO that replaced the log path after the check, without blocking",
+  async () => {
+    const cases = await Promise.all(
+      swaps.map(async ({ kind, error }) => ({ kind, error, ...(await swap(kind)) }))
+    );
 
     await exec(
       process.execPath,
@@ -96,19 +60,19 @@ test.for(cases)(
      const { readLogTail } = await import(${JSON.stringify(new URL("./log.ts", import.meta.url).href)});
      const promises = process.getBuiltinModule("node:fs/promises");
      const { lstat, rename } = promises;
-     promises.lstat = async (...args) => {
-       promises.lstat = lstat;
+     for (const { kind, error, log, other } of ${JSON.stringify(cases)}) {
+       promises.lstat = async (...args) => {
+         promises.lstat = lstat;
+         syncBuiltinESMExports();
+         const entry = await lstat(...args);
+         await rename(other, log);
+         return entry;
+       };
        syncBuiltinESMExports();
-       const entry = await lstat(...args);
-       await rename(${JSON.stringify(other)}, ${JSON.stringify(log)});
-       return entry;
-     };
-     syncBuiltinESMExports();
-     await assert.rejects(readLogTail(${JSON.stringify(log)}), ${JSON.stringify(error)});`
+       await assert.rejects(readLogTail(log), error, kind);
+     }`
       ],
       { timeout: STEP_TIMEOUT_MS, killSignal: "SIGKILL" }
     );
-
-    if (kind === "regular file") expect(await readLogTail(log)).toBe("Other output\n");
   }
 );

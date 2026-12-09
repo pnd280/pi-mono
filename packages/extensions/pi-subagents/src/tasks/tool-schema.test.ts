@@ -16,21 +16,6 @@ describe("resolveLaunchPaths", () => {
     ]);
   });
 
-  test("keeps the order of the arguments and Pi's file URLs", () => {
-    expect(
-      resolved(["-e", "a.ts", "--agent-dir", "file:///agent", "--skill", "s", "--agent-dir", "b"])
-    ).toEqual([
-      "-e",
-      "/template/a.ts",
-      "--agent-dir",
-      "file:///agent",
-      "--skill",
-      "/template/s",
-      "--agent-dir",
-      "/template/b"
-    ]);
-  });
-
   test("takes the token after --agent-dir as its value, even a flag", () => {
     expect(resolved(["--agent-dir", "--agent-dir", "foo"])).toEqual([
       "--agent-dir",

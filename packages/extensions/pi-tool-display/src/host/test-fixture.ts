@@ -1,4 +1,3 @@
-import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -6,7 +5,6 @@ import {
   DefaultResourceLoader,
   ModelRuntime,
   SettingsManager,
-  type AgentSession,
   type SessionManager
 } from "@earendil-works/pi-coding-agent";
 import { expect } from "vite-plus/test";
@@ -14,7 +12,7 @@ import { expect } from "vite-plus/test";
 type LoaderOptions = ConstructorParameters<typeof DefaultResourceLoader>[0];
 
 export async function offlineSession(
-  options: Pick<LoaderOptions, "additionalExtensionPaths" | "extensionFactories"> & {
+  options: Pick<LoaderOptions, "extensionFactories"> & {
     cwd: string;
     agentDir: string;
     settingsManager?: SettingsManager;
@@ -55,21 +53,4 @@ export async function offlineSession(
   });
 
   return { session, resourceLoader, modelRuntime };
-}
-
-export async function reloadDefaultTools(
-  session: AgentSession,
-  directory: string,
-  afterReload?: () => Promise<void>
-) {
-  await session.bindExtensions({});
-
-  for (const defaultTools of [["read", "grep"], ["read"]]) {
-    await writeFile(join(directory, "settings.json"), JSON.stringify({ defaultTools }));
-    await session.reload();
-    expect(session.getActiveToolNames()).toEqual(
-      expect.arrayContaining(["read", "bash", "edit", "write", "grep"])
-    );
-    await afterReload?.();
-  }
 }

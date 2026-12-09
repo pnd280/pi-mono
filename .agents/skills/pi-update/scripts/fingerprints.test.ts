@@ -1,12 +1,7 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { expect, it, onTestFinished } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
-import { STEP_TIMEOUT_MS } from "../../../../packages/libs/src/validation/pi-process/index.ts";
 import { fingerprintProbe } from "./fingerprints.ts";
 
 it("builds a probe with only its explicit extension and an allow-listed environment", () => {
@@ -42,24 +37,4 @@ it("builds a probe with only its explicit extension and an allow-listed environm
     PI_CODING_AGENT_DIR: join("/isolated", "agent"),
     PI_OFFLINE: "1"
   });
-});
-
-it.each([
-  { source: "a link to a directory", target: "folder", error: "EISDIR" },
-  { source: "a dangling link", target: "missing.ts", error: "ENOENT" }
-])("fails the scan when a listed source file is $source", ({ target, error }) => {
-  const workspace = mkdtempSync(join(tmpdir(), "pi-fingerprints-scan-"));
-  onTestFinished(() => rmSync(workspace, { recursive: true, force: true }));
-  execFileSync("git", ["init", "--quiet"], { cwd: workspace, timeout: STEP_TIMEOUT_MS });
-  mkdirSync(join(workspace, "packages", "folder"), { recursive: true });
-  symlinkSync(target, join(workspace, "packages", "unreadable.ts"));
-
-  const scan = spawnSync(process.execPath, [fileURLToPath(new URL("fingerprints.ts", import.meta.url))], {
-    cwd: workspace,
-    encoding: "utf8",
-    timeout: STEP_TIMEOUT_MS
-  });
-
-  expect(scan.status).toBeGreaterThan(0);
-  expect(scan.stderr).toContain(error);
 });

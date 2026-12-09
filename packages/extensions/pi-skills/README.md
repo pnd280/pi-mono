@@ -54,5 +54,5 @@ Only prompt text changes. Pi saves the changed prompt in its normal session stor
 - [Completion](docs/rules.md#completion): picker completion and `enableSkillCommands`.
 - [Expansion format](docs/rules.md#expansion-format): placeholders, settings files, and format limits.
 - [Terminal checks](docs/testing.md#manual-checks): manual checks for completion, formats, and host integration.
-- [Test coverage](docs/testing.md): invariants and test placement.
+- [Test coverage](docs/testing.md): the skill-body invariant and what is left to manual checks.
 - [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

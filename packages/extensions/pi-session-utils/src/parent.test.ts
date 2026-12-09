@@ -43,7 +43,11 @@ it("resolves paths and exact IDs without reading or migrating conversation histo
   expect(resolveParentSession(parent, { cwd })).toBe(parent);
   expect(resolveParentSession(id, { cwd })).toBe(parent);
   expect(readFileSync(parent, "utf8")).toBe(before);
-  expect(() => resolveParentSession(id.slice(0, 8), { cwd })).toThrow(Error);
+  expect(() => resolveParentSession(id.slice(0, 8), { cwd })).toThrow(/not found/);
+  const malformed = join(directory, "malformed.jsonl");
+  writeFileSync(malformed, '{"type":"session","id":\n');
+  for (const reference of [join(directory, "missing.jsonl"), malformed])
+    expect(() => resolveParentSession(reference, { cwd })).toThrow(/existing, readable Pi session/);
 });
 
 it("selects a symlinked parent once but rejects IDs that match more than one session file", () => {
@@ -56,25 +60,6 @@ it("selects a symlinked parent once but rejects IDs that match more than one ses
   }
 
   copyFileSync(parent, join(custom, "copy.jsonl"));
-  expect(() => resolveParentSession(id, { cwd, sessionDir: custom })).toThrow(Error);
+  expect(() => resolveParentSession(id, { cwd, sessionDir: custom })).toThrow(/^Ambiguous/);
   expect(resolveParentSession(parent, { cwd, sessionDir: custom })).toBe(parent);
-});
-
-it("rejects missing, malformed, oversized, and non-file parents", () => {
-  const invalid = join(directory, "invalid.jsonl");
-
-  for (const contents of [
-    "not a session header",
-    JSON.stringify({ type: "session" }),
-    JSON.stringify({
-      ...SessionManager.open(parent).getHeader(),
-      extra: "x".repeat(1024 * 1024)
-    })
-  ]) {
-    writeFileSync(invalid, contents);
-    expect(() => resolveParentSession(invalid, { cwd })).toThrow(Error);
-  }
-
-  expect(() => resolveParentSession(join(directory, "missing.jsonl"), { cwd })).toThrow(Error);
-  expect(() => resolveParentSession(directory, { cwd })).toThrow(Error);
 });

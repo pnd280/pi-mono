@@ -14,10 +14,9 @@ import { expect, it, vi } from "vite-plus/test";
 import modelPrompt from "../index.ts";
 
 const addendum = (text: string) => `<addendum>\n${text}\n</addendum>`;
-const claudeAddendum = addendum("BASE-APPEND\n\nANT-APPEND\n\nSHARED-APPEND");
 const settings = (rules: unknown[]) => JSON.stringify({ "ext.pi-model-prompt": { rules } });
 
-it("selects each model's first global append rule after other append text and sanitises file warnings", async () => {
+it("selects each model's first global append rule after other append text, ignores project rules, and sanitises warnings", async () => {
   const workspace = await createSdkWorkspace("pi-model-prompt-test-");
   const { cwd, agentDir } = workspace;
   await mkdir(join(cwd, ".pi"));
@@ -31,14 +30,16 @@ it("selects each model's first global append rule after other append text and sa
   await write("APPEND_SYSTEM.md", "BASE-APPEND");
   await write("ant.md", "\uFEFFANT-APPEND");
   await write("shared.md", "SHARED-APPEND");
-  await write("fallback.md", "FALLBACK-APPEND");
+  await write("later.md", "LATER-APPEND");
   await write(
     "settings.json",
     settings([
       { match: "^faux/claude-" },
       { match: "^faux/claude-", append: ["ant.md", "shared.md"] },
-      { match: "^faux/gpt-", append: [] },
-      { match: ".", append: ["fallback.md"] }
+      { match: "claude", append: ["later.md"] },
+      { match: "unused", "SENTINEL-KEY": "SENTINEL-VALUE" },
+      { match: "(SENTINEL-REGEX", append: ["later.md"] },
+      { match: "unused", append: ["missing\x1b]52;c;Zml4dHVyZQ==\x07.md"] }
     ])
   );
 
@@ -48,7 +49,7 @@ it("selects each model's first global append rule after other append text and sa
     models: [{ id: "claude-test" }, { id: "gpt-test" }]
   });
   faux.setResponses(
-    Array.from({ length: 7 }, (): FauxResponseFactory => (context) => {
+    Array.from({ length: 3 }, (): FauxResponseFactory => (context) => {
       requests.push(getCurrentSystemPrompt(context.messages));
 
       return fauxAssistantMessage("Offline response");
@@ -56,13 +57,13 @@ it("selects each model's first global append rule after other append text and sa
   );
   const [claude, gpt] = faux.models;
   const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
-  let earlierAppend: string | undefined;
+  const upstream: { text?: string } = {};
   const { session, errors } = await createSdkSession(workspace, {
     extensions: [
       (pi) => {
         pi.on("before_agent_start", (event) => {
-          if (earlierAppend !== undefined)
-            event.systemPromptOptions.appendSystemPrompt = earlierAppend;
+          if (upstream.text !== undefined)
+            event.systemPromptOptions.appendSystemPrompt = upstream.text;
         });
       },
       modelPrompt
@@ -75,48 +76,38 @@ it("selects each model's first global append rule after other append text and sa
   });
 
   await session.prompt("claude");
-  expect(requests[0]).toContain(claudeAddendum);
+  expect(requests[0]).toContain(addendum("BASE-APPEND\n\nANT-APPEND\n\nSHARED-APPEND"));
+  expect(requests[0]).not.toContain("LATER-APPEND");
+  expect(requests[0]).not.toContain("PROJECT-APPEND");
 
-  earlierAppend = "EXPLICIT-APPEND";
-  await session.prompt("claude after earlier-extension text");
-  expect(requests[1]).toContain(addendum("EXPLICIT-APPEND\n\nANT-APPEND\n\nSHARED-APPEND"));
-
-  earlierAppend = "";
-  await session.prompt("claude after empty append text");
-  expect(requests[2]).toContain(addendum("ANT-APPEND\n\nSHARED-APPEND"));
-
-  earlierAppend = undefined;
   await session.setModel(gpt!);
   await session.prompt("gpt");
-  expect(requests[3]).toContain(addendum("BASE-APPEND"));
+  expect(requests[1]).toContain(addendum("BASE-APPEND"));
+
+  for (const absent of ["ANT-APPEND", "LATER-APPEND", "PROJECT-APPEND"]) {
+    expect(requests[1]).not.toContain(absent);
+  }
+
+  const warnings = notify.mock.calls.map(([message]) => message);
+  expect(warnings).toEqual([
+    expect.stringContaining("rules[3]"),
+    expect.stringMatching(/rules\[4\].*regular expression/),
+    expect.stringContaining(join(agentDir, "missing.md"))
+  ]);
+  expect(notify.mock.calls.map(([, level]) => level)).toEqual(["warning", "warning", "warning"]);
+
+  for (const warning of warnings) {
+    expect(warning).not.toContain("SENTINEL");
+    expect(warning).not.toContain("\x1b");
+    expect(warning).not.toContain("\x07");
+  }
 
   await write("ant.md", "ANT-RELOADED");
-  await write(
-    "settings.json",
-    settings([
-      { match: "gpt", append: ["ant.md"] },
-      { match: "unused", append: ["missing\x1b]52;c;Zml4dHVyZQ==\x07.md"] }
-    ])
-  );
-  await session.setModel(claude);
-  await session.prompt("claude before reload");
-  expect(requests[4]).toContain(claudeAddendum);
-  expect(notify).not.toHaveBeenCalled();
-
+  await write("settings.json", settings([{ match: "gpt", append: ["ant.md"] }]));
   await session.reload();
-  await session.prompt("claude after reload");
-  expect(requests[5]).toContain(addendum("BASE-APPEND"));
-
-  await session.setModel(gpt!);
+  upstream.text = "EXPLICIT-APPEND";
   await session.prompt("gpt after reload");
-  expect(requests[6]).toContain(addendum("BASE-APPEND\n\nANT-RELOADED"));
-
-  expect(notify).toHaveBeenCalledExactlyOnceWith(
-    expect.stringContaining(join(agentDir, "missing.md")),
-    "warning"
-  );
-  const [warning] = notify.mock.calls[0]!;
-  expect(warning).not.toContain("\x1b");
-  expect(warning).not.toContain("\x07");
+  expect(requests[2]).toContain(addendum("EXPLICIT-APPEND\n\nANT-RELOADED"));
+  expect(requests[2]).not.toContain("BASE-APPEND");
   expect(errors).toEqual([]);
 });

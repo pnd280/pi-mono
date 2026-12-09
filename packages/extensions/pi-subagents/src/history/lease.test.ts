@@ -1,7 +1,10 @@
+import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
+import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 
 import { WriterLease } from "./lease.ts";
@@ -59,3 +62,52 @@ test("a release that cannot remove its entry blocks no later acquire in the same
   await second.release();
   await expect(fs.readdir(leases)).rejects.toThrow("ENOENT");
 });
+
+const exec = promisify(execFile);
+
+async function leaseEntry(): Promise<{ file: string; leases: string; holder: string }> {
+  const directory = await fs.mkdtemp(join(tmpdir(), "pi-subagents-lease-"));
+  directories.push(directory);
+  const file = join(directory, "child.jsonl");
+  const leases = `${file}.lease`;
+  await fs.mkdir(leases);
+
+  return { file, leases, holder: join(leases, "holder") };
+}
+
+test("rejects an oversized lease entry and keeps it", async () => {
+  const { file, leases, holder } = await leaseEntry();
+  const bytes = "2147483647".padStart(1025, "0");
+  await fs.writeFile(holder, bytes);
+
+  await expect(WriterLease.acquire(file, [process.pid])).rejects.toThrow(
+    "Task is running in another process"
+  );
+  expect(await fs.readdir(leases)).toEqual(["holder"]);
+  expect(await fs.readFile(holder, "utf8")).toBe(bytes);
+});
+
+test.skipIf(process.platform === "win32")(
+  "rejects a FIFO lease entry without blocking and keeps it",
+  async () => {
+    const { file, leases, holder } = await leaseEntry();
+    await exec("mkfifo", [holder], { timeout: STEP_TIMEOUT_MS });
+
+    await exec(
+      process.execPath,
+      [
+        "--experimental-transform-types",
+        "--input-type=module",
+        "-e",
+        `import assert from "node:assert/strict";
+     import { WriterLease } from ${JSON.stringify(new URL("./lease.ts", import.meta.url).href)};
+     await assert.rejects(WriterLease.acquire(${JSON.stringify(file)}, [process.pid]), {
+       message: "Task is running in another process"
+     });`
+      ],
+      { timeout: STEP_TIMEOUT_MS, killSignal: "SIGKILL" }
+    );
+    expect(await fs.readdir(leases)).toEqual(["holder"]);
+    expect((await fs.lstat(holder)).isFIFO()).toBe(true);
+  }
+);

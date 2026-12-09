@@ -34,5 +34,5 @@ The extension holds back the first press by wrapping the input handling of Pi's 
 
 ## Docs
 
-- [Testing](docs/testing.md): invariants and test placement.
+- [Testing](docs/testing.md): the double-Escape invariant and manual checks.
 - [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

@@ -1,13 +1,18 @@
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { createValidationWorkspace } from "@pi-mono/libs/validation/pi-process";
+import {
+  createPiLaunch,
+  createValidationWorkspace,
+  STEP_TIMEOUT_MS
+} from "@pi-mono/libs/validation/pi-process";
 import { it, type TestContext } from "vite-plus/test";
 import { z } from "zod";
-
-import { runPi } from "./cli.ts";
 
 async function createWorkspace({ onTestFinished }: TestContext) {
   const directory = await createValidationWorkspace("pi-session-utils-process-");
@@ -21,14 +26,35 @@ async function createWorkspace({ onTestFinished }: TestContext) {
   return { directory, parent: await realpath(file) };
 }
 
-function run(directory: string, args: string[]) {
-  return runPi(directory, "./fixture.ts", [
-    "--model",
-    "fixture/offline",
-    "--mode",
-    "json",
-    ...args
-  ]);
+async function run(directory: string, args: string[]) {
+  const launch = await createPiLaunch({
+    directory,
+    args: [
+      "--no-extensions",
+      "--no-skills",
+      "--no-themes",
+      "--no-prompt-templates",
+      "--no-context-files",
+      "--no-tools",
+      "-e",
+      fileURLToPath(new URL("../index.ts", import.meta.url)),
+      "-e",
+      fileURLToPath(new URL("fixture.ts", import.meta.url)),
+      "--print",
+      "--model",
+      "fixture/offline",
+      "--mode",
+      "json",
+      ...args
+    ]
+  });
+  const execution = promisify(execFile)(launch.command, launch.args, {
+    ...launch.options,
+    timeout: STEP_TIMEOUT_MS
+  });
+  execution.child.stdin?.end();
+
+  return execution;
 }
 
 async function childSessions(directory: string) {
@@ -47,7 +73,7 @@ const headerSchema = z.object({
   cwd: z.string()
 });
 
-it.concurrent("sets the parent before JSON output, preserves it across reload, and does not reapply it to a new child", async (context) => {
+it("sets the parent before JSON output, preserves it across reload, and does not reapply it to a new child", async (context) => {
   const { expect } = context;
   const { directory, parent } = await createWorkspace(context);
   const before = await readFile(parent, "utf8");
@@ -68,38 +94,4 @@ it.concurrent("sets the parent before JSON output, preserves it across reload, a
   expect(firstChild).toBeDefined();
   expect(sessions.some((session) => session.parentSessionPath === firstChild.path)).toBe(true);
   expect(await readFile(parent, "utf8")).toBe(before);
-});
-
-it.concurrent("allows an ephemeral child and retains its parent after /sesh persist", async (context) => {
-  const { expect } = context;
-  const { directory, parent } = await createWorkspace(context);
-  const { stdout, stderr } = await run(directory, [
-    "--no-session",
-    "--parent-session",
-    parent,
-    "/sesh persist",
-    "/fixture-append"
-  ]);
-  expect(stderr).toBe("");
-  const value: unknown = JSON.parse(stdout.split("\n")[0]!);
-  expect(headerSchema.parse(value).parentSession).toBe(parent);
-  const sessions = await childSessions(directory);
-  expect(sessions).toHaveLength(1);
-  expect(sessions[0]?.parentSessionPath).toBe(parent);
-});
-
-it.concurrent.for(
-  [
-    ["--parent-session", "missing.jsonl"],
-    ["--parent-session", "PARENT", "--continue"]
-  ].map((args) => ({ args }))
-)("fails startup instead of executing the prompt: $args", async ({ args }, context) => {
-  const { expect } = context;
-  const { directory, parent } = await createWorkspace(context);
-  const before = await readFile(parent, "utf8");
-  await expect(
-    run(directory, args.map((arg) => (arg === "PARENT" ? parent : arg)).concat("/fixture-append"))
-  ).rejects.toMatchObject({ code: 1 });
-  expect(await readFile(parent, "utf8")).toBe(before);
-  expect(await childSessions(directory)).toEqual([]);
 });

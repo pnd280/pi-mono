@@ -1,14 +1,13 @@
 import { join } from "node:path";
 
-import { fauxAssistantMessage, type Api, type Model } from "@earendil-works/pi-ai";
 import {
   createAgentSessionFromServices,
-  createAgentSessionRuntime,
   createAgentSessionServices,
   ModelRuntime,
   SessionManager,
   SettingsManager,
-  type ExtensionAPI
+  type ExtensionAPI,
+  type ToolDefinition
 } from "@earendil-works/pi-coding-agent";
 import { createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
 import { Type } from "typebox";
@@ -55,65 +54,18 @@ async function sdkSessionServices({
   return services;
 }
 
-export function sdkRuntime({
-  cwd,
-  agentDir,
-  factories,
-  settings,
-  model,
-  thinkingLevel
-}: {
-  cwd: string;
-  agentDir: string;
-  factories: ((pi: ExtensionAPI) => void)[];
-  settings: Parameters<typeof SettingsManager.inMemory>[0];
-  model: Model<Api>;
-  thinkingLevel: "off" | "high";
-}) {
-  return createAgentSessionRuntime(
-    async ({ cwd: sessionCwd, sessionManager, sessionStartEvent }) => {
-      const services = await sdkSessionServices({
-        cwd: sessionCwd,
-        agentDir,
-        factories,
-        settingsManager: SettingsManager.inMemory(settings)
-      });
-
-      return {
-        ...(await createAgentSessionFromServices({
-          services,
-          sessionManager,
-          model,
-          thinkingLevel,
-          ...(sessionStartEvent ? { sessionStartEvent } : {})
-        })),
-        services,
-        diagnostics: services.diagnostics
-      };
-    },
-    { cwd, agentDir, sessionManager: SessionManager.inMemory(cwd) }
-  );
-}
-
-export function registerWorkTool(pi: ExtensionAPI, text: () => string) {
+export function registerWorkTool(
+  pi: ExtensionAPI,
+  text: (ctx: Parameters<ToolDefinition["execute"]>[4]) => Promise<string>
+) {
   pi.registerTool({
     name: "fixture_work",
     label: "Fixture work",
     description: "Offline fixture",
     parameters: Type.Object({}),
-    async execute() {
-      return { content: [{ type: "text", text: text() }], details: undefined };
+    async execute(_id, _args, _signal, _update, ctx) {
+      return { content: [{ type: "text", text: await text(ctx) }], details: undefined };
     }
-  });
-}
-
-export function seedHistory(manager: SessionManager, payload: string) {
-  manager.appendMessage({ role: "user", content: payload.repeat(1000), timestamp: Date.now() });
-  manager.appendMessage(fauxAssistantMessage("Finished work."));
-  manager.appendMessage({
-    role: "user",
-    content: "CURRENT_REQUEST ".repeat(100),
-    timestamp: Date.now()
   });
 }
 

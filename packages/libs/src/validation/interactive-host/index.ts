@@ -266,23 +266,14 @@ export async function inputHostFixture(tuiMode: TuiMode = "fullscreen") {
       }, options)
   };
   await bindExtensions(fixture.session, ui);
-  fixture.host.documentContainer.addChild({
-    render: () => Array.from({ length: 100 }, (_, index) => `Transcript ${index}`),
-    invalidate() {}
-  });
   fixture.host.ui.setFocus(fixture.host.editor);
   fixture.host.ui.start();
 
   return {
-    ...fixture,
     ui,
-    tui: fixture.host.renderer,
-    editor: fixture.host.editorContainer.children[0],
-    dock: fixture.host.editorContainer,
     get presentation() {
       return presentation;
     },
-    send: (data: string) => input(data),
-    render: () => fixture.host.ui.renderNow()
+    send: (data: string) => input(data)
   };
 }

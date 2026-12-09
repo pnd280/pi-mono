@@ -1,7 +1,9 @@
-import { readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { lstat, readFile, rename, rm, stat, truncate, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
-import { createValidationWorkspace } from "@pi-mono/libs/validation/pi-process";
+import { createValidationWorkspace, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, test } from "vite-plus/test";
 
 import { MARKER_ENTRY } from "../constants.ts";
@@ -49,6 +51,13 @@ const cases: { name: string; bytes?: string | Buffer; replace?: boolean }[] = [
   }
 ];
 
+async function advanceChangeTime(file: string, timestamp: number, cached: number) {
+  for (let attempt = 0; attempt < 10_000; attempt++) {
+    if ((await stat(file)).ctimeMs !== cached) return;
+    await utimes(file, timestamp, timestamp);
+  }
+}
+
 test.for(cases)(
   "rejects $name without changing the child file",
   async ({ bytes: data = replaced, replace }, context) => {
@@ -71,13 +80,14 @@ test.for(cases)(
     } else await writeFile(file, bytes);
     await utimes(file, timestamp, timestamp);
 
+    if (replace === false) await advanceChangeTime(file, timestamp, before.ctimeMs);
+
     if (replace !== undefined) {
       const after = await stat(file);
       expect(after.size).toBe(before.size);
       expect(after.mtimeMs).toBe(before.mtimeMs);
-      expect(after.ctimeMs).not.toBe(before.ctimeMs);
-      if (replace) expect(after.ino).not.toBe(before.ino);
-      else expect(after.ino).toBe(before.ino);
+      expect(after.ino === before.ino).toBe(!replace);
+      expect(replace || after.ctimeMs !== before.ctimeMs).toBe(true);
     }
 
     await expect(checkSession(task, header.cwd)).rejects.toThrow(
@@ -101,3 +111,47 @@ test("reads a file whose unfinished final record ends inside a UTF-8 character w
   ).resolves.toBeUndefined();
   expect(await readFile(file)).toEqual(bytes);
 });
+
+const exec = promisify(execFile);
+
+test("rejects an oversized child file without changing it", async (context) => {
+  const directory = await createValidationWorkspace("pi-subagents-history-");
+  context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, "work", "child.jsonl");
+  await writeFile(file, `${JSON.stringify(header)}\n`);
+  await truncate(file, 64 * 1024 * 1024 + 1);
+  const before = await lstat(file);
+
+  await expect(
+    checkSession({ task_id: "task", session_file: file, session_id: "recorded" }, header.cwd)
+  ).rejects.toThrow("Subagent session history is unavailable");
+  const after = await lstat(file);
+  expect([after.ino, after.size, after.mtimeMs]).toEqual([before.ino, before.size, before.mtimeMs]);
+});
+
+test.skipIf(process.platform === "win32")(
+  "rejects a FIFO child file without blocking",
+  async (context) => {
+    const directory = await createValidationWorkspace("pi-subagents-history-");
+    context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const file = join(directory, "work", "child.jsonl");
+    await exec("mkfifo", [file], { timeout: STEP_TIMEOUT_MS });
+
+    await exec(
+      process.execPath,
+      [
+        "--experimental-transform-types",
+        "--input-type=module",
+        "-e",
+        `import assert from "node:assert/strict";
+     import { checkSession } from ${JSON.stringify(new URL("./sessions.ts", import.meta.url).href)};
+     await assert.rejects(
+       checkSession({ task_id: "task", session_file: ${JSON.stringify(file)}, session_id: "recorded" }, "/fixture"),
+       { message: "Subagent session history is unavailable" }
+     );`
+      ],
+      { timeout: STEP_TIMEOUT_MS, killSignal: "SIGKILL" }
+    );
+    expect((await lstat(file)).isFIFO()).toBe(true);
+  }
+);

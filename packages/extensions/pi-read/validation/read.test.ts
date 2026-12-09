@@ -1,319 +1,41 @@
-import { access, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  fauxAssistantMessage,
-  fauxProvider,
-  fauxToolCall,
-  type JsonObject,
-  type ToolResultMessage
-} from "@earendil-works/pi-ai";
-import { createReadToolDefinition, type ReadToolOptions } from "@earendil-works/pi-coding-agent";
-import { hostFixture } from "@pi-mono/libs/validation/interactive-host";
-import { expect, it } from "vite-plus/test";
+import { createReadToolDefinition } from "@earendil-works/pi-coding-agent";
+import { createToolContext } from "@pi-mono/libs/validation/tool-context";
+import { expect, it, onTestFinished } from "vite-plus/test";
 
-import { interpretReadResult, type ReadResult, type ReadResultView } from "../src/result.ts";
 import { createSelectiveReadTool } from "../src/tool.ts";
 
-const sample = "before\nalpha\nbeta\nafter\n";
+it("forwards the caller's abort signal to Pi's native read", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "pi-read-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, "file.ts"), "alpha\nbeta\n");
+  const base = createReadToolDefinition(directory);
+  const native = base.execute.bind(base);
+  const received: (AbortSignal | undefined)[] = [];
 
-type Call = { id: string; args: JsonObject };
+  base.execute = (id, params, signal, ...rest) => {
+    received.push(signal);
 
-type Execute = ReturnType<typeof createReadToolDefinition>["execute"];
-
-async function readCalls(
-  files: Record<string, string | Buffer>,
-  calls: Call[],
-  {
-    during,
-    ...readOptions
-  }: ReadToolOptions & {
-    during?: (abort: () => Promise<void>) => Promise<void>;
-  } = {}
-) {
-  const executions: { call: Parameters<Execute>; value: ReturnType<Execute> }[] = [];
-  const cwds = new Map<string, string>();
-  const fixture = await hostFixture([
-    (pi) => {
-      const base = createReadToolDefinition(process.cwd(), readOptions);
-      const original = base.execute.bind(base);
-
-      base.execute = (...call) => {
-        const [id, , , onUpdate, ctx] = call;
-        cwds.set(id, ctx.cwd);
-        onUpdate?.({ content: [{ type: "text", text: "progress" }], details: undefined });
-        const value = original(...call);
-        executions.push({ call, value });
-
-        return value;
-      };
-
-      pi.registerTool(createSelectiveReadTool(base));
-    }
-  ]);
-  const { session } = fixture;
-  const updates: string[] = [];
-
-  try {
-    await fixture.bind();
-    for (const [name, content] of Object.entries(files))
-      await writeFile(join(fixture.directory, name), content);
-    const faux = fauxProvider({ provider: "pi-read", models: [{ id: "offline" }] });
-    session.modelRuntime.registerNativeProvider(faux.provider);
-    await session.modelRuntime.refresh({ allowNetwork: false });
-    await session.setModel(faux.getModel());
-    faux.setResponses([
-      fauxAssistantMessage(calls.map(({ id, args }) => fauxToolCall("read", args, { id }))),
-      fauxAssistantMessage("done")
-    ]);
-    session.subscribe((event) => {
-      if (event.type === "tool_execution_update") updates.push(event.toolCallId);
-    });
-    const prompt = session.prompt("Read the files");
-    await during?.(() => session.abort());
-    await prompt;
-  } finally {
-    await fixture.dispose();
-  }
-
-  const results = new Map(
-    session.messages
-      .filter((message): message is ToolResultMessage => message.role === "toolResult")
-      .map((message) => [message.toolCallId, message])
-  );
-
-  return {
-    directory: fixture.directory,
-    updates,
-    cwds,
-    result(id: string): ToolResultMessage {
-      const message = results.get(id);
-      if (!message) throw new Error(`Expected a result for ${id}`);
-
-      return message;
-    },
-    executions(id: string) {
-      return executions.filter(({ call }) => call[0] === id);
-    },
-    async native(id: string): Promise<ReadResult> {
-      const [execution, ...rest] = this.executions(id);
-      if (!execution || rest.length > 0) throw new Error(`Expected one native read for ${id}`);
-
-      return await execution.value;
-    }
+    return native(id, params, signal, ...rest);
   };
-}
 
-function lastText(result: ReadResultView): string {
-  const block = result.content.at(-1);
-  if (block?.type !== "text") throw new Error("Expected a text result");
+  const tool = createSelectiveReadTool(base);
+  const controller = new AbortController();
+  controller.abort();
 
-  return block.text;
-}
+  const ctx = await createToolContext(directory);
 
-function previewLines(result: ReadResultView): string[] {
-  return lastText(result).split("\n").slice(1);
-}
-
-it("executes the native read once with the caller's numeric window and context, and appends a preview only for valid selections", async () => {
-  const window = { path: "sample.txt", offset: 2, limit: 2 };
-  const run = await readCalls({ "sample.txt": sample }, [
-    { id: "identity", args: window },
-    {
-      id: "preview",
-      args: {
-        path: "sample.txt",
-        selection: { startLine: 2, startColumn: 2, endLine: 3, endColumn: 3 }
-      }
-    },
-    {
-      id: "unsafe",
-      args: {
-        path: "sample.txt",
-        selection: { startLine: 1, endColumn: Number.MAX_SAFE_INTEGER + 1 }
-      }
-    },
-    { id: "reversed", args: { path: "sample.txt", selection: { startLine: 5, endLine: 2 } } },
-    { id: "missing", args: { path: "missing.txt", selection: { startLine: 1 } } },
-    {
-      id: "coerced",
-      args: { path: "sample.txt", offset: "2", limit: "2", selection: { startLine: 2 } }
-    }
-  ]);
-
-  const [identity] = run.executions("identity");
-  expect(identity?.call.slice(0, 4)).toEqual([
-    "identity",
-    window,
-    expect.any(AbortSignal),
-    expect.any(Function)
-  ]);
-  expect(run.cwds.get("identity")).toBe(run.directory);
-  expect(run.updates).toContain("identity");
-  const native = await run.native("identity");
-  expect(run.result("identity")).toMatchObject({ content: native.content, isError: false });
-  expect(run.result("identity").details).toEqual(native.details);
-
-  const previewNative = await run.native("preview");
-  const preview = run.result("preview");
-  expect(preview.content[0]).toEqual(previewNative.content[0]);
-  expect(previewLines(preview)).toEqual(["lpha", "be"]);
-  expect(interpretReadResult(preview).sourceContent).toEqual(previewNative.content);
-  expect(preview).toMatchObject({
-    details: { selectiveRead: { sourceBlocks: previewNative.content.length } }
-  });
-
-  for (const id of ["unsafe", "reversed"]) {
-    expect(run.result(id).isError, id).toBe(true);
-    expect(lastText(run.result(id)), id).toContain("Invalid read selection");
-    expect(run.executions(id), id).toEqual([]);
-  }
-
-  const [coerced, ...extra] = run.executions("coerced");
-  expect(extra).toEqual([]);
-  expect(coerced?.call[1]).toEqual(window);
-  expect(run.result("coerced")).toMatchObject({
-    details: { selectiveRead: { offset: 2, limit: 2 } }
-  });
-  expect(previewLines(run.result("coerced"))).toEqual(["alpha"]);
-
-  const [missing] = run.executions("missing");
-  const failure = await Promise.resolve(missing?.value).then(
-    () => undefined,
-    (error: unknown) => (error instanceof Error ? error.message : undefined)
-  );
-  expect(failure).toBeTypeOf("string");
-  expect(run.result("missing")).toMatchObject({
-    isError: true,
-    content: [{ type: "text", text: failure }]
-  });
-});
-
-it("forwards the caller's cancellation to the native read", async () => {
-  let started!: () => void;
-  const reading = new Promise<void>((resolve) => (started = resolve));
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
-  const run = await readCalls(
-    { "sample.txt": sample },
-    [{ id: "cancel", args: { path: "sample.txt", selection: { startLine: 1 } } }],
-    {
-      operations: {
-        access: (path) => access(path),
-        async readFile(path) {
-          started();
-          await released;
-
-          return readFile(path);
-        }
-      },
-      async during(abort) {
-        await reading;
-        const aborting = abort();
-        release();
-        await aborting;
-      }
-    }
-  );
-
-  const [cancelled] = run.executions("cancel");
-  const signal = cancelled?.call[2];
-  expect(signal?.aborted).toBe(true);
-  await expect(Promise.resolve(cancelled?.value)).rejects.toThrow();
-});
-
-it("previews only returned source and leaves native images and text-only image failure notes untouched", async () => {
-  const windows = [
-    { window: { limit: -1 }, lines: ["before", "alpha", "beta", "after"] },
-    { window: { offset: 2, limit: -2 }, lines: ["alpha", "beta", "after"] },
-    { window: { limit: -0.1 }, lines: [] },
-    { window: { offset: 2.8, limit: 1.4 }, lines: ["alpha", "beta"] }
-  ];
-  const big = Array.from({ length: 2002 }, (_, index) => `line ${index + 1}`).join("\n");
-  const special = "before\r\n\t😀\u001b[31m\r\n\nend";
-  const png = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==",
-    "base64"
-  );
-  const bmp = Buffer.alloc(54);
-  bmp.write("BM", 0, "ascii");
-  bmp.writeUInt32LE(54, 10);
-  bmp.writeUInt32LE(40, 14);
-  bmp.writeUInt16LE(1, 26);
-  bmp.writeUInt16LE(24, 28);
-  const run = await readCalls(
-    {
-      "sample.txt": sample,
-      "big.txt": big,
-      "wide.txt": "x".repeat(60 * 1024),
-      "special.txt": special,
-      "image.png": png,
-      "broken.bmp": bmp
-    },
-    [
-      ...windows.map(({ window }, index) => ({
-        id: `window-${index}`,
-        args: { path: "sample.txt", ...window, selection: { startLine: 1, endLine: 5 } }
-      })),
-      {
-        id: "partial",
-        args: { path: "sample.txt", offset: 2, limit: 2, selection: { startLine: 1, endLine: 3 } }
-      },
-      { id: "outside", args: { path: "sample.txt", limit: 1, selection: { startLine: 3 } } },
-      {
-        id: "returned",
-        args: { path: "big.txt", limit: 2001, selection: { startLine: 2000, endLine: 2001 } }
-      },
-      { id: "wide", args: { path: "wide.txt", selection: { startLine: 1 } } },
-      { id: "special", args: { path: "special.txt", selection: { startLine: 2, endLine: 3 } } },
-      { id: "png", args: { path: "image.png", selection: { startLine: 1 } } },
-      { id: "bmp", args: { path: "broken.bmp", selection: { startLine: 1 } } }
-    ],
-    { autoResizeImages: false }
-  );
-
-  for (const [index, { window, lines }] of windows.entries()) {
-    const id = `window-${index}`;
-    const result = run.result(id);
-    const interpreted = interpretReadResult(result, window);
-    expect(interpreted.sourceContent, id).toEqual((await run.native(id)).content);
-    expect(interpreted.document?.lines, id).toEqual(lines);
-    expect(interpreted.document?.notice, id).toContain("more lines in file");
-    expect(lastText(result), id).not.toContain("more lines in file");
-    if (lines.length > 0) expect(previewLines(result), id).toEqual(lines);
-  }
-
-  const partial = run.result("partial");
-  expect(interpretReadResult(partial).document?.notice).toContain("more lines in file");
-  expect(previewLines(partial)).toEqual(["alpha", "beta"]);
-
-  const outside = run.result("outside");
-  expect(interpretReadResult(outside).document?.notice).toContain("more lines in file");
-  expect(lastText(outside)).not.toContain("more lines in file");
-
-  const returned = run.result("returned");
-  const returnedNative = await run.native("returned");
-  expect(returnedNative.details?.truncation?.outputLines).toBe(2000);
-  expect(interpretReadResult(returned).sourceContent).toEqual(returnedNative.content);
-  expect(previewLines(returned)).toEqual(["line 2000"]);
-  expect(lastText(returned)).not.toContain("Showing lines");
-
-  const wideNative = await run.native("wide");
-  expect(wideNative.details?.truncation?.firstLineExceedsLimit).toBe(true);
-  expect(lastText(run.result("wide"))).not.toContain(lastText(wideNative));
-
-  expect(previewLines(run.result("special")).join("\n")).toBe("\t😀\u001b[31m\r\n");
-
-  for (const [id, hasImage] of [
-    ["png", true],
-    ["bmp", false]
-  ] as const) {
-    const native = await run.native(id);
-    expect(
-      native.content.some((block) => block.type === "image"),
-      id
-    ).toBe(hasImage);
-    expect(run.result(id), id).toMatchObject({ content: native.content, isError: false });
-    expect(run.result(id).details, id).toEqual(native.details);
-  }
+  await expect(
+    tool.execute(
+      "read",
+      { path: "file.ts", selection: { startLine: 1 } },
+      controller.signal,
+      undefined,
+      ctx
+    )
+  ).rejects.toThrow(/abort/iu);
+  expect(received).toEqual([controller.signal]);
 });

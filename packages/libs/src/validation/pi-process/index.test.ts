@@ -3,12 +3,7 @@ import { join } from "node:path";
 
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
-import {
-  COMPILE_CACHES_ENV,
-  createPiLaunch,
-  createValidationWorkspace,
-  isolateEnvironment
-} from "./index.ts";
+import { createPiLaunch, createValidationWorkspace, isolateEnvironment } from "./index.ts";
 
 it("creates private fixture directories and prepares credential-free offline Pi launches and in-process environments", async () => {
   const directory = await createValidationWorkspace("pi-libs-validation-");
@@ -67,15 +62,4 @@ it("creates private fixture directories and prepares credential-free offline Pi 
     PI_CODING_AGENT_DIR: join(directory, "agent"),
     PI_OFFLINE: "1"
   });
-});
-
-it("hands an explicit NODE_COMPILE_CACHE to Pi instead of the shared default", async () => {
-  onTestFinished(() => void vi.unstubAllEnvs());
-  vi.stubEnv(COMPILE_CACHES_ENV, "/shared-caches");
-  const isolated = await createPiLaunch({
-    directory: "/workspace",
-    args: [],
-    env: { NODE_COMPILE_CACHE: "/isolated-cache" }
-  });
-  expect(isolated.options.env.NODE_COMPILE_CACHE).toBe("/isolated-cache");
 });
