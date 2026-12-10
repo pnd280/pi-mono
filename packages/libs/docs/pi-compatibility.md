@@ -37,6 +37,14 @@ Check both API and installed-CLI consumers wherever a library depends on Pi's ho
 - [ ] Teardown removes only the adapter's dispatcher, and unrelated listeners stay in `inputListeners`.
 - [ ] Unsupported routing is reported once per opening, without closing the view.
 
+### Codemode notice
+
+- [ ] Codemode scripts cannot call a tool with `model-only` exposure.
+- [ ] The `codemode` tool's description tells the model that scripts can call the tools it is offered, and names no exception for `model-only` tools.
+- [ ] A tool's `prepareLoadout` can replace its own description when `codemode` is declared, and the `codemode` tool's `prepareLoadout` does not replace the description of a `model-only` tool.
+
+The [codemode notice](../src/codemode-notice/index.ts) tells the model that a `model-only` tool, such as `compact`, `todo`, or a pi-subagents tool, is not available inside codemode. It corrects the `codemode` description, which otherwise lets the model call these tools from a script, where the call fails. If scripts can call `model-only` tools, the notice is wrong. If the `codemode` description excludes them itself, the notice repeats it. Remove the notice in either case.
+
 ### Coordinators
 
 - [ ] Event-bus listeners run synchronously during `pi.events.emit`, as the [coordinator protocol](../src/coordination/index.ts) requires.
