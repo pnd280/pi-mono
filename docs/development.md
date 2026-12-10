@@ -24,17 +24,17 @@ The `vpr` commands below run tasks defined in the root [vite.config.ts](../vite.
 
 Workspace commands:
 
-| Command                  | Scope                                                                                                                       |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `vpr check`              | `vp check .` (formatting, linting, and type checking), then `docs:check`, `fingerprints:check`, and `lockfile:check`        |
-| `vpr docs:check`         | Markdown links, anchors, and documentation conventions checked by [check-docs.ts](../.scripts/check-docs.ts)                |
-| `vpr fingerprints:check` | [Host fingerprints](../.agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints) of private Pi methods |
-| `vpr lockfile:check`     | Fails if a Pi host package has multiple lockfile snapshots, or if the workspace lockfile has no Pi host package snapshot    |
-| `vpr test`               | All tests in one Vitest invocation                                                                                          |
-| `vpr test:count`         | The number of tests in each package, without running them                                                                   |
-| `vp check`               | Formatting, linting, and type checking without changing source files                                                        |
-| `vp fmt --check`         | Formatting without writes                                                                                                   |
-| `vp fmt`                 | Apply formatting                                                                                                            |
+| Command                  | Scope                                                                                                                                                                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vpr check`              | `vp check .` (formatting, linting, and type checking), then `docs:check`, `fingerprints:check`, and `lockfile:check`                                                                                                                              |
+| `vpr docs:check`         | Markdown links, anchors, and documentation conventions checked by [check-docs.ts](../.scripts/check-docs.ts). Without file arguments, it skips `changelog/`, because past changelogs are not edited and can link to docs that were removed later. |
+| `vpr fingerprints:check` | [Host fingerprints](../.agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints) of private Pi methods                                                                                                                       |
+| `vpr lockfile:check`     | Fails if a Pi host package has multiple lockfile snapshots, or if the workspace lockfile has no Pi host package snapshot                                                                                                                          |
+| `vpr test`               | All tests in one Vitest invocation                                                                                                                                                                                                                |
+| `vpr test:count`         | The number of tests in each package, without running them                                                                                                                                                                                         |
+| `vp check`               | Formatting, linting, and type checking without changing source files                                                                                                                                                                              |
+| `vp fmt --check`         | Formatting without writes                                                                                                                                                                                                                         |
+| `vp fmt`                 | Apply formatting                                                                                                                                                                                                                                  |
 
 The [fingerprint and lockfile decision](adr/0002-pi-update-fingerprint-and-lockfile-checks.md) gives the reasons for `fingerprints:check` and `lockfile:check`.
 

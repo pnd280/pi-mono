@@ -2,7 +2,7 @@
 
 [pi-abort-guard](../README.md)
 
-> Last verified against Pi 1.8.0 with package checks, offline tests, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: the offline tmux run in fullscreen mode, with pi-editor-widgets and the pi-todo fixture, which last ran on Pi 1.7.0 and covered single and double **Escape** presses during a run, **Escape** with an open autocomplete list, and a double press when idle; a physical terminal; regular mode; **Escape** near the end of a run; the pi-profiles composition; the disposable input probes; live dialogs, including stacked dialogs over a running agent; live compactions, retries, and branch summaries.
+> Last verified against Pi 1.9.0 with package checks, offline tests, and a source review of the Pi 1.8.0 to 1.9.0 changes. Not covered: the offline tmux run in fullscreen mode, with pi-editor-widgets and the pi-todo fixture, which last ran on Pi 1.7.0 and covered single and double **Escape** presses during a run, **Escape** with an open autocomplete list, and a double press when idle; a physical terminal; regular mode; **Escape** near the end of a run; the pi-profiles composition; the disposable input probes; live dialogs, including stacked dialogs over a running agent; live compactions, retries, and branch summaries.
 
 ## Checklist
 
@@ -25,6 +25,6 @@
 ## Limitations
 
 - If Pi adds a setting that requires a double press to interrupt, remove this extension.
-- In Pi 1.8.0, `/tree` reaches `session_before_tree` when the selected user or custom message is the current leaf, so the guard can clear a pending **Escape** confirmation. Pi emits `session_tree` only after successful navigation (`navigateTree` in `agent-session.js`).
-- In Pi 1.5.1 to 1.8.0, Pi calls the replacement editor factory immediately, but shows that editor only after the last inline extension dialog closes. The replacement editor is guarded before it appears.
-- In Pi 1.5.1 to 1.8.0, the docs recommend the injected `keyText()` over the imported one, because an extension's own copy of Pi does not see the configured keys. The hint imports `keyText()` outside a renderer, where no injected copy exists. Pi's extension loader maps that import to Pi's own copy, so the hint names the configured keys.
+- In Pi 1.8.0 and 1.9.0, `/tree` reaches `session_before_tree` when the selected user or custom message is the current leaf, so the guard can clear a pending **Escape** confirmation. Pi emits `session_tree` only after successful navigation (`navigateTree` in `agent-session.js`).
+- In Pi 1.5.1 to 1.9.0, Pi calls the replacement editor factory immediately, but shows that editor only after the last inline extension dialog closes. The replacement editor is guarded before it appears.
+- In Pi 1.5.1 to 1.9.0, the docs recommend the injected `keyText()` over the imported one, because an extension's own copy of Pi does not see the configured keys. The hint imports `keyText()` outside a renderer, where no injected copy exists. Pi's extension loader maps that import to Pi's own copy, so the hint names the configured keys.

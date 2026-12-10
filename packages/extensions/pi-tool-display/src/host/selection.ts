@@ -5,7 +5,6 @@ import { builtinMcpAdapter } from "../adapters/builtin/mcp/index.ts";
 import { builtinToolSearchAdapter } from "../adapters/builtin/tool-search/index.ts";
 import { genericAdapter } from "../adapters/generic.ts";
 import { nativeAdapter } from "../adapters/native/index.ts";
-import { piProfilesAdapter } from "../adapters/pi-profiles/index.ts";
 import { piSelectiveReadAdapter } from "../adapters/pi-read/index.ts";
 import { piSmartCompactAdapter } from "../adapters/pi-smart-compact/index.ts";
 import { piSubagentAdapter } from "../adapters/pi-subagents/index.ts";
@@ -18,7 +17,6 @@ const extensionAdapterResolvers: readonly ToolDisplayAdapterResolver[] = [
   piSubagentAdapter,
   piSelectiveReadAdapter,
   piSmartCompactAdapter,
-  piProfilesAdapter,
   builtinCodemodeAdapter,
   builtinMcpAdapter,
   builtinToolSearchAdapter

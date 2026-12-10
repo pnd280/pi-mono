@@ -5,7 +5,7 @@
 
 # pi-mono
 
-[![Pi 1.8.0](https://img.shields.io/badge/Pi-1.8.0-111111)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
+[![Pi 1.9.0](https://img.shields.io/badge/Pi-1.9.0-111111)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 
 pi-mono is a monorepo of opinionated [extensions](#extensions) for the [Pi coding agent](https://github.com/earendil-works/pi/tree/main/packages/coding-agent). You can use them in two ways:
 
@@ -24,7 +24,7 @@ Only Linux support is guaranteed. Windows and macOS are not thoroughly tested.
 | [pi-t3-skills](packages/extensions/pi-t3-skills/README.md)                     | Turns T3 Code's `$name` skill chips into file links instead of pasted skill contents.                 |
 | [pi-tool-display](packages/extensions/pi-tool-display/README.md)               | Shows tool calls as compact, expandable cards with file diffs.                                        |
 | [pi-nested-instructions](packages/extensions/pi-nested-instructions/README.md) | Loads `AGENTS.md` files and skills from subdirectories when the model starts working in them.         |
-| [pi-profiles](packages/extensions/pi-profiles/README.md)                       | Switches the model, thinking level, tools, instructions, and MCP servers together with one key.       |
+| [pi-profiles](packages/extensions/pi-profiles/README.md)                       | Switches the model, thinking level, instructions, and MCP servers together with one key.              |
 | [pi-null-args](packages/extensions/pi-null-args/README.md)                     | Drops optional tool arguments that a model sent as the text `"null"`, so Pi doesn't reject the call.  |
 | [pi-read](packages/extensions/pi-read/README.md)                               | Lets the model select and highlight an exact span of a file when reading it.                          |
 | [pi-model-prompt](packages/extensions/pi-model-prompt/README.md)               | Appends different system instructions depending on the model.                                         |
@@ -79,7 +79,7 @@ The extensions require the Pi version on the badge at the top of this page. To u
 
 ### Startup warnings
 
-In the interactive terminal, with the default settings, Pi shows two warnings at startup when all extensions are loaded. [Install](#install) describes the Node.js warning. pi-profiles replaces Pi's built-in `tool-search` extension; its [side effects](packages/extensions/pi-profiles/README.md#side-effects) section tells how to stop the warning. With the default settings, pi-prompt-manager takes **Ctrl+R** from session renaming; its [configuration](packages/extensions/pi-prompt-manager/README.md#configuration) sets other keys.
+In the interactive terminal, with the default settings, Pi shows a warning at startup when all extensions are loaded, because pi-prompt-manager takes **Ctrl+R** from session renaming; its [configuration](packages/extensions/pi-prompt-manager/README.md#configuration) sets other keys. [Install](#install) describes the Node.js warning.
 
 ## Clone the workspace
 

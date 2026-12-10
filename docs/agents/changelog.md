@@ -2,7 +2,7 @@
 
 [Release a version](../release.md)
 
-Write `changelog/<version>.md` from the version's commit range, checked against the code. The _primary source_ is the diff of the range and the checked-out code; commit messages only index it. Leave `changelog/<version>.md` uncommitted; Git and GitHub actions require a separate request.
+Write `changelog/<version>.md` from the version's commit range, checked against the code. The _primary source_ is the diff of the range and the checked-out code; commit messages only index it. Leave `changelog/<version>.md` uncommitted; Git and GitHub actions require a separate request. Do not edit the changelogs of past versions.
 
 1. Fix `<version>` and the range. Take `<version>` from the request, or from the root `package.json` when it is above the latest `v*` tag; otherwise ask. Each `v*` tag sits on a `release` build commit whose message `chore(release): build <sha>` names the source commit it built; starting from that commit avoids listing the build history:
 

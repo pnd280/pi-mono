@@ -62,7 +62,7 @@ Limits:
 
 - The resource tools `list_mcp_resources`, `list_mcp_resource_templates`, and `read_mcp_resource` get generic cards.
 - Calls made inside codemode scripts appear only in the [codemode](#codemode) card's call list.
-- In Pi 1.5.2 to 1.8.0, the registered tool names replace every character outside `[A-Za-z0-9_]` with `_` and add a hash suffix to colliding or overlong names. Exact-name [renderer overrides](../README.md#configuration) must use the registered names.
+- In Pi 1.5.2 to 1.9.0, the registered tool names replace every character outside `[A-Za-z0-9_]` with `_` and add a hash suffix to colliding or overlong names. Exact-name [renderer overrides](../README.md#configuration) must use the registered names.
 
 ## Tool search
 
@@ -75,15 +75,7 @@ Calls to Pi's built-in `tool_search` appear as cards that name the tools each se
 
 In [summary lines](presentation.md#summary-mode), loaded tools count once per name (`loaded 1 tool`, `loaded 3 tools`). Calls without a valid, nonempty list of loaded names, including Pi's error results, count as `tool_search ×N`.
 
-A `tool_search` that the SDK registers through `createToolSearchExtension()` gets a generic card. Other replacements keep any supplied renderer, or get a generic card if they have none. The pi-profiles replacement gets the dedicated card.
-
-### Tool search from pi-profiles
-
-The `tool_search` that [pi-profiles](../../pi-profiles/docs/tools.md#tool-search) registers gets the same cards and summary counts as Pi's built-in tool search, because the tool and its result are Pi's.
-
-- The loaded names include the tools that the current profile deferred, such as `bash`.
-- Failure warnings name the adapter `pi-profiles:tool_search`.
-- The card shows neither which loaded tools a profile deferred nor the other tools of a deferred [group](../../pi-profiles/docs/tools.md#groups) that pi-profiles loads with a match, because the result records neither.
+A `tool_search` that the SDK registers through `createToolSearchExtension()` gets a generic card. Other replacements keep any supplied renderer, or get a generic card if they have none.
 
 ## Selective read
 

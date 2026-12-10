@@ -2,19 +2,11 @@
 
 [pi-profiles](../README.md)
 
-## Tool resolution
+## Selection
 
-The [selection](../src/selection.ts) module owns tool resolution, deferral, restoration, and the `deny` enforcement. Each entry point returns a full decision. The switch and the menu's change preview use the same plan, `planSwitch`. The menu only shows state, and it switches through the `/profile <name>` path after it closes.
+The [selection](../src/selection.ts) module owns the selection entry, the profile change notice, and the run record. The [adapter](../src/index.ts) applies each switch, and the menu switches through the same `switchTo` path as `/profile <name>`.
 
-## Tool search
-
-Keep the extension's `tool_search` Pi's own tool from `createToolSearchExtension()`, and change only the tool list that it sees. What it loads, with the rest of a deferred group, is in [tool search](tools.md#tool-search).
-
-## Restoration
-
-Restore only what Pi doesn't. [Pi compatibility](pi-compatibility.md#restoration) lists what Pi restores on resume, `/fork`, `/tree`, and `/reload`; and [sessions](sessions.md#restoration) gives what the extension restores. [Testing](testing.md#not-tested) explains why most restoration has no automated tests.
-
-Set restored tools only when they change. On resume, `/fork`, and `/tree`, when no request followed the selection, restoration starts from `selection.tools` and keeps active `direct` and `model-only` tools that the selection did not know unless the profile denies them, so an unchanged MCP preset server's direct tools stay declared across `/tree`; see [MCP presets](#mcp-presets).
+Restore only what Pi doesn't. Pi restores the model and the thinking level; [Pi compatibility](pi-compatibility.md#restoration) lists when, and [sessions](sessions.md#restoration) gives what the extension restores.
 
 ## MCP presets
 

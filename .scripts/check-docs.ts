@@ -25,7 +25,7 @@ function markdownFiles(): string[] {
 
   return listed
     .split("\0")
-    .filter((file) => file !== "" && existsSync(join(root, file)))
+    .filter((file) => file !== "" && !file.startsWith("changelog/") && existsSync(join(root, file)))
     .map((file) => join(root, file));
 }
 

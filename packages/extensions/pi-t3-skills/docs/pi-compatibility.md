@@ -2,7 +2,7 @@
 
 [pi-t3-skills](../README.md)
 
-> Last verified against Pi 1.8.0 with the offline tests and a source review of the Pi 1.7.0 to 1.8.0 changes to the contracts below. Not covered: terminal runs, and a live T3 Code install, including the hook of a T3 Code commit other than the one the [hook fixture](adr/0001-t3-hook-fixture-provenance.md#hook-fixture-provenance) copies.
+> Last verified against Pi 1.9.0 with the offline tests and a source review of the Pi 1.8.0 to 1.9.0 changes to the contracts below. Not covered: terminal runs, and a live T3 Code install, including the hook of a T3 Code commit other than the one the [hook fixture](adr/0001-t3-hook-fixture-provenance.md#hook-fixture-provenance) copies.
 
 ## Checklist
 
@@ -36,4 +36,4 @@ The [skill-reference settings library](../../../libs/src/skill-reference-setting
 
 The extension uses only public Pi APIs, with no host patches. It reads `T3_PI_MCP_EXTENSION_PATH` in its factory, as the [activation rules](rules.md#activation) describe.
 
-- If two `prompt()` calls reach an idle session in the same tick and one starts a run while the other prepares, Pi 1.8.0 queues the waiting prompt only if it specifies `streamingBehavior` as `"steer"` or `"followUp"`; otherwise it fails with "Agent is already processing". The input hooks run before the prompt is queued (`prompt` and `_preparePrompt` in `agent-session.js`), so the transforms apply to the queued prompt. No test of this package covers it.
+- If two `prompt()` calls reach an idle session in the same tick and one starts a run while the other prepares, Pi 1.8.0 and 1.9.0 queue the waiting prompt only if it specifies `streamingBehavior` as `"steer"` or `"followUp"`; otherwise it fails with "Agent is already processing". The input hooks run before the prompt is queued (`prompt` and `_preparePrompt` in `agent-session.js`), so the transforms apply to the queued prompt. No test of this package covers it.

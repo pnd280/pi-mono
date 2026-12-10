@@ -21,7 +21,7 @@ A resume continues the task's latest run on the selected ancestry. For what the 
 
 ## Model and thinking
 
-An omitted `model` or `thinking` uses the value of the call's [template](#templates) when the template sets one. Otherwise, a new task uses the supervisor's current selection. A model override uses `provider/id`; Pi resolves it and the provider validates availability. The `model` and `thinking` parameter descriptions tell the model to set them only to override these defaults, and to choose another model when the default is unavailable: Pi cannot resolve it, or its provider rejects it or cannot be reached. A call whose model, also one that a template or a resumed run supplies, is `--agent-dir` fails before it starts a task: Pi would read it and the next argument as the child's agent directory.
+An omitted `model` or `thinking` uses the value of the call's [template](#templates) when the template sets one. Otherwise, a new task uses the supervisor's current selection. A model override uses `provider/id`; Pi resolves it and the provider validates availability. Pi also accepts part of a model ID or name under the provider, and picks one of the matching models by rules that a Pi update can change, so give the full ID for a stable choice. The `model` and `thinking` parameter descriptions tell the model to set them only to override these defaults, and to choose another model when the default is unavailable: Pi cannot resolve it, or its provider rejects it or cannot be reached. A call whose model, also one that a template or a resumed run supplies, is `--agent-dir` fails before it starts a task: Pi would read it and the next argument as the child's agent directory.
 
 The child resolves the model with the extensions that it loads itself; see [what a child inherits](children.md#what-a-child-inherits). A [virtual model](https://pi.dev/docs/latest/virtual-models), or another model that an extension registers, is available to a child only when the child loads that extension: through its settings, or through `-e <path>` in [`launch_args`](#launch-arguments). This also applies when the supervisor's current selection is a virtual model. The extension does not forward the supervisor's CLI flags, such as `-e`, or models that SDK code registers. Without one of these loads, such a model is not available to the child:
 
@@ -103,7 +103,7 @@ A call fails before it starts a task in these cases:
   - `--exclude-tools` or `-xt`
   - `--export`
 
-Apart from `--agent-dir`, the check also counts forms with `=`, such as `--tools=read` and `-t=read`, although Pi 1.8.0 reads the long form as an unknown flag, which an extension may register under that name, and rejects the short form. Like Pi, the check reads the other flags after the first pass. It does not cover flags that Pi collects, such as `-e`. Their values add to the template's values.
+Apart from `--agent-dir`, the check also counts forms with `=`, such as `--tools=read` and `-t=read`, although Pi 1.9.0 reads the long form as an unknown flag, which an extension may register under that name, and rejects the short form. Like Pi, the check reads the other flags after the first pass. It does not cover flags that Pi collects, such as `-e`. Their values add to the template's values.
 
 The task has no `template` field; only its label holds the template name. It keeps the resolved model, thinking level, and launch arguments; for where they appear, see [task card details](interface.md#task-card-details) and the fields of [task pages](commands.md#task-pages).
 

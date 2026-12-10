@@ -2,7 +2,7 @@
 
 [pi-skills](../README.md)
 
-> Last verified against Pi 1.8.0 with the package checks, the offline tests, the fingerprint check of this package's editor methods, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: the offline tmux run in regular mode of **Alt+Enter** on an open skill suggestion, idle and while Pi is working, which last ran on Pi 1.7.0; the other manual terminal checks, including page keys in an open skill picker and **Enter** on an inline skill suggestion; and native slash completion after leading whitespace.
+> Last verified against Pi 1.9.0 with the package checks, the offline tests, the fingerprint check of this package's editor methods, and a source review of the Pi 1.8.0 to 1.9.0 changes. Not covered: the offline tmux run in regular mode of **Alt+Enter** on an open skill suggestion, idle and while Pi is working, which last ran on Pi 1.7.0; the other manual terminal checks, including page keys in an open skill picker and **Enter** on an inline skill suggestion; and native slash completion after leading whitespace.
 
 ## Upgrade procedure
 
@@ -54,6 +54,6 @@ The provider closes skill suggestions when the token ends, because Pi would list
 
 ## Limitations
 
-- In Pi 1.7.0 to 1.8.0, **Alt+Enter** (`app.message.followUp`) first applies an open suggestion. Pi-skills suggestions have a slash-less prefix, so Alt+Enter inserts one and sends nothing.
+- In Pi 1.7.0 to 1.9.0, **Alt+Enter** (`app.message.followUp`) first applies an open suggestion. Pi-skills suggestions have a slash-less prefix, so Alt+Enter inserts one and sends nothing.
 - If Pi adds a public way to open completion, replace the private `tryTriggerAutocomplete` call that the [editor trigger](#editor-trigger) depends on.
-- In Pi 1.6.0 to 1.8.0, with the default bindings, **Enter** on a suggestion falls through to submit only when its prefix starts with `/` and the text before the cursor is on the first line, starts with `/` after leading whitespace is removed, and contains no space after that `/`. The list layout follows the prefix alone, so inline skill suggestions keep the slash-less prefix and the default description width.
+- In Pi 1.6.0 to 1.9.0, with the default bindings, **Enter** on a suggestion falls through to submit only when its prefix starts with `/` and the text before the cursor is on the first line, starts with `/` after leading whitespace is removed, and contains no space after that `/`. The list layout follows the prefix alone, so inline skill suggestions keep the slash-less prefix and the default description width.

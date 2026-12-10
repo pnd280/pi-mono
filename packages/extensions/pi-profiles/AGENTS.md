@@ -6,6 +6,5 @@
 
 ## References
 
-- Before changing tool resolution, search, restoration, or the editor label, read [Profiles internals](docs/internals.md).
-- [Order switches against runs, tool changes, and server registrations](docs/adr/0001-order-switches-against-runs-tools-and-servers.md): shutdown, run holds, tool changes before servers, and `deny` timing.
-- [Keep selection entries compatible and restore from branch evidence](docs/adr/0002-keep-selection-entries-compatible-and-restore-from-evidence.md): selection entry compatibility and which request proves a later loadout.
+- Before changing the selection, MCP presets, or the editor label, read [Profiles internals](docs/internals.md).
+- [Order switches against runs and server registrations](docs/adr/0001-order-switches-against-runs-and-server-registrations.md): shutdown, run holds, and the order of server registrations.

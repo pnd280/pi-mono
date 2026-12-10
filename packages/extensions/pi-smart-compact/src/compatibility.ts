@@ -55,7 +55,7 @@ export type NativeHooks = {
   compact: AgentSession["compact"];
 };
 
-export const inspectedPiVersion = "1.8.0";
+export const inspectedPiVersion = "1.9.0";
 
 export const inspectedFingerprints: readonly Readonly<Record<string, string>>[] = [
   {

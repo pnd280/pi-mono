@@ -31,12 +31,7 @@ const DEFAULT_SHORTCUT = "alt+i";
 const MAX_PROFILES = 100;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const MAX_PROMPTS = 32;
-const MAX_TOOLS = 256;
-const MAX_TOOL_NAME_LENGTH = 256;
 const MAX_SERVERS = 32;
-
-const toolNameSchema = z.string().min(1).max(MAX_TOOL_NAME_LENGTH);
-const toolListSchema = z.array(toolNameSchema).max(MAX_TOOLS);
 
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -70,16 +65,6 @@ const profileSchema = z.strictObject({
   model: modelReferenceSchema.optional(),
   thinking: z.enum(MODEL_THINKING_LEVELS).optional(),
   appendSystemPrompts: z.array(z.string().min(1)).max(MAX_PROMPTS).optional(),
-  tools: z
-    .strictObject({
-      allow: toolListSchema.optional(),
-      deny: toolListSchema.optional(),
-      defer: z
-        .array(z.union([toolNameSchema, toolListSchema.min(1)]))
-        .max(MAX_TOOLS)
-        .optional()
-    })
-    .optional(),
   mcpServers: mcpServersSchema.optional(),
   mcpPresets: z.array(presetNameSchema).max(MAX_MERGED_PRESETS).optional()
 });

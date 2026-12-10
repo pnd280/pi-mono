@@ -20,11 +20,9 @@ import {
   type AgentSession,
   type ExtensionAPI,
   type ExtensionContext,
-  type McpTransportFactory,
-  type ToolExposure
+  type McpTransportFactory
 } from "@earendil-works/pi-coding-agent";
 import { isolateEnvironment, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { Type } from "typebox";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
 import profiles from "../index.ts";
@@ -42,24 +40,7 @@ const settles = (read: () => unknown, expected: unknown) =>
 
 const addendum = (prompt: string) => /<addendum>\n([\s\S]*)\n<\/addendum>/u.exec(prompt)?.[1];
 
-const testTools: [string, ToolExposure][] = [
-  ["alpha", "direct"],
-  ["beta", "direct"]
-];
-
 function earlierExtension(pi: ExtensionAPI) {
-  for (const [name, exposure] of testTools) {
-    pi.registerTool({
-      name,
-      label: name,
-      description: `Test tool ${name}`,
-      parameters: Type.Object({}),
-      exposure,
-      execute: () =>
-        Promise.resolve({ content: [{ type: "text", text: `${name} ran` }], details: undefined })
-    });
-  }
-
   pi.on("before_agent_start", (event) => {
     event.systemPromptOptions.appendSystemPrompt = "EARLIER";
   });
@@ -258,28 +239,14 @@ async function mcpHost(dirs: Awaited<ReturnType<typeof workspace>>, options: Hos
   return { ...fixture, mcp };
 }
 
-const both = ["alpha", "beta"];
+const appended = (requests: readonly Request[]) => requests.map(({ append }) => append);
 
 it.each([
-  [
-    true,
-    [
-      ["PROJECT", both],
-      ["PROJECT-PLAN", ["alpha"]],
-      ["PROJECT", both]
-    ]
-  ],
-  [
-    false,
-    [
-      ["KEEP", both],
-      ["GLOBAL-PLAN", both],
-      ["GLOBAL-PLAN", both]
-    ]
-  ]
+  [true, ["PROJECT", "PROJECT-PLAN", "PROJECT"]],
+  [false, ["KEEP", "GLOBAL-PLAN", "GLOBAL-PLAN"]]
 ] as const)(
   "lets only trusted project settings add profiles, replace global profiles by name, and choose the default (trusted: %s)",
-  async (projectTrusted, requests) => {
+  async (projectTrusted, prompts) => {
     const profile = (name: string) => ({
       name,
       description: name,
@@ -288,7 +255,7 @@ it.each([
     const dirs = await workspace(
       { profiles: [profile("plan"), profile("keep")], defaultProfile: "keep" },
       {
-        profiles: [{ ...profile("plan"), tools: { deny: ["beta"] } }, profile("project")],
+        profiles: [profile("plan"), profile("project")],
         defaultProfile: "project"
       },
       {
@@ -310,14 +277,12 @@ it.each([
     await fixture.session.prompt("/profile project");
     await fixture.session.prompt("two");
 
-    expect(fixture.requests).toEqual(
-      requests.map(([prompt, tools]) => ({ append: `EARLIER\n\n${prompt}`, tools }))
-    );
+    expect(appended(fixture.requests)).toEqual(prompts.map((prompt) => `EARLIER\n\n${prompt}`));
     if (!projectTrusted) return;
 
     await fixture.session.prompt("/profile keep");
     await fixture.session.prompt("three");
-    expect(fixture.requests.at(-1)).toEqual({ append: "EARLIER\n\nKEEP", tools: both });
+    expect(fixture.requests.at(-1)?.append).toBe("EARLIER\n\nKEEP");
 
     await fixture.session.prompt("/profile plan");
     const resumed = await host(dirs, {
@@ -326,7 +291,7 @@ it.each([
     });
     await resumed.session.prompt("resumed untrusted");
 
-    expect(resumed.requests).toEqual([{ append: "EARLIER", tools: both }]);
+    expect(appended(resumed.requests)).toEqual(["EARLIER"]);
   }
 );
 

@@ -43,7 +43,7 @@ export type Host = {
   switchTuiMode?: (this: Host, ...args: unknown[]) => boolean;
 };
 
-export const inspectedPiVersion = "1.8.0";
+export const inspectedPiVersion = "1.9.0";
 
 export const hostHookHashes = {
   getRegisteredToolDefinition: new Set([

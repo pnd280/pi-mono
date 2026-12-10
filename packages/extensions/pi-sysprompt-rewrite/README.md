@@ -24,11 +24,12 @@ Pi builds its system prompt from named sections, and each rule rewrites the sect
 | `skills`          | The list of available skills.                                                                  |
 | `cwd`             | The working directory.                                                                         |
 
-Extensions can add sections of their own, such as `mcp_servers`. A custom `SYSTEM.md` or `--system-prompt` replaces the `tools`, `rules`, and `docs` sections.
+Extensions can add sections of their own, such as `mcp_servers` and `codemode`. A custom `SYSTEM.md` or `--system-prompt` replaces the `tools`, `rules`, and `docs` sections.
 
 - Rules run in list order, and each rule receives the text that the rules before it produced.
 - A rule sees the body of one section at a time, without the `<docs>` and `</docs>` tags around it. A match can't span two sections.
 - Without the `m` flag, `^` and `$` match the start and the end of the section body.
+- Pi can list an MCP server in `mcp_servers`, in the `codemode` section, or in both. A rule that rewrites the text of MCP servers should therefore list both sections, with a pattern that matches the text of each.
 - Rules also rewrite the section updates that Pi sends when a section changes during a session.
 - With no rules and the docs collapse off, the extension changes nothing.
 

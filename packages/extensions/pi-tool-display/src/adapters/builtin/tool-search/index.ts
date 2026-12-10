@@ -8,7 +8,7 @@ const TOOL_NAME = "tool_search";
 
 const argsSchema = z.strictObject({ query: z.string(), limit: z.number().optional() });
 
-export const toolSearchParametersSchema = z.object({
+const toolSearchParametersSchema = z.object({
   type: z.literal("object"),
   required: z.tuple([z.literal("query")]),
   properties: z.strictObject({
@@ -24,7 +24,7 @@ const loadedCategory: SummaryCategory = {
   count: { one: "loaded {n} tool", other: "loaded {n} tools" }
 };
 
-export const toolSearchDisplayAdapter: ToolDisplayAdapter = {
+const toolSearchDisplayAdapter: ToolDisplayAdapter = {
   id: "builtin:tool-search",
   family: "invocation",
   supports: (args) => argsSchema.safeParse(args).success,

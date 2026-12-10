@@ -2,7 +2,7 @@
 
 [pi-editor-widgets](../README.md) · [Testing](testing.md)
 
-> Last verified against Pi 1.8.0 with a source review of the Pi 1.7.0 to 1.8.0 changes, the fingerprint check of this package's hooks, and the offline package checks and host tests including reload. Not covered: the offline tmux run with the pi-todo fixture in regular and fullscreen mode, in which widgets and the footer render at startup, after a turn, after a resize to 50×20 and back, and after `/reload`, and `/widgets` opens and closes in fullscreen before Pi exits, which last ran on Pi 1.7.0; physical-terminal checks, including fullscreen scrolling with live widgets; image widgets; `/reload` and a `SIGTERM` shutdown with `/widgets` open in a terminal; mouse clicks; and the remapping, save-failure, and other manual checks.
+> Last verified against Pi 1.9.0 with a source review of the Pi 1.8.0 to 1.9.0 changes, the fingerprint check of this package's hooks, and the offline package checks and host tests. Not covered: the offline host tests of `/reload`, which last ran on Pi 1.8.0; the offline tmux run with the pi-todo fixture in regular and fullscreen mode, in which widgets and the footer render at startup, after a turn, after a resize to 50×20 and back, and after `/reload`, and `/widgets` opens and closes in fullscreen before Pi exits, which last ran on Pi 1.7.0; physical-terminal checks, including fullscreen scrolling with live widgets; image widgets; `/reload` and a `SIGTERM` shutdown with `/widgets` open in a terminal; physical-terminal mouse clicks; and the remapping, save-failure, and other manual checks.
 
 Pi's public footer data exposes other extensions' status text, but no public API exposes native widget instances, status changes, or row placement, so this extension uses narrowly scoped runtime hooks. The _coordinator_ ([`WidgetCoordinator`](../src/coordinator.ts)) installs the region, footer, mode, and renderer hooks and takes over the widget regions and the footer for a session.
 
@@ -14,7 +14,7 @@ Besides the host checks below, do the [terminal checks](validation.md).
 
 The [host boundary](../src/host.ts) exports `inspectedPiVersion` and applies the [shared provenance and version policy](../../../../.agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints) before the discovery probe. It checks the discovered receiver again before acquiring the coordinator.
 
-Each gate unwraps recorded hook predecessors. Pi 1.8.0 has no complete public replacement for these hooks; the last two columns give the parity of Pi's public API and the public API that Pi would need.
+Each gate unwraps recorded hook predecessors. Pi 1.9.0 has no complete public replacement for these hooks; the last two columns give the parity of Pi's public API and the public API that Pi would need.
 
 | Method                                               | Why it needs a gate                                                                                                                                                | Parity                              | Public API that Pi would need                             |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- | --------------------------------------------------------- |
@@ -114,9 +114,9 @@ The label shows the selected model, and, under a virtual selection, the routed m
 - Components expose `render(width)`, not a preferred size. Each placement renders once at terminal width, and the output it occupies sets its row width. Whole widgets wrap in order without shrinking, and a full-width component takes its own row. Widgets control wrapping inside their own output.
 - While `/widgets` is open, the menu sizes itself from the unclipped region height, so tall regions still clip on short terminals.
 - Shared rows trim only literal trailing spaces known not to paint or carry metadata. Backgrounds, decorated spaces, and unknown escape sequences keep their width. Leading indentation and singleton padding are kept.
-- In Pi 1.4.0 to 1.8.0, the renderer expands visible tabs to the three columns `visibleWidth()` uses.
-- In Pi 1.5.2, fullscreen mode turns off iTerm2 images, so native `Image` widgets show their text fallback there.
-- In Pi 1.5.0 to 1.8.0, an inline extension dialog keeps the editor slot until the last inline dialog closes. Pi creates a replacement editor immediately. While `/widgets` is open inline, `editorContainer` keeps the menu, so the region budget keeps measuring the menu.
+- In Pi 1.4.0 to 1.9.0, the renderer expands visible tabs to the three columns `visibleWidth()` uses.
+- In Pi 1.5.2 to 1.9.0, fullscreen mode turns off iTerm2 images, so native `Image` widgets show their text fallback there.
+- In Pi 1.5.0 to 1.9.0, an inline extension dialog keeps the editor slot until the last inline dialog closes. Pi creates a replacement editor immediately. While `/widgets` is open inline, `editorContainer` keeps the menu, so the region budget keeps measuring the menu.
 - The shared responsive host does not pass the [`blocked` option](../../../libs/docs/pi-compatibility.md#limitations) of `ctx.ui.custom()`, so `/widgets` does not report Pi as blocked on input.
-- In Pi 1.5.0 to 1.8.0, `tui.select.pageUp` and `tui.select.pageDown` move Pi lists that support paging. The `/widgets` menu has no paging controls and does not set `capturesViewportInput`, so with the default bindings **PageUp** and **PageDown** still scroll the fullscreen transcript while the menu is open inline.
+- In Pi 1.5.0 to 1.9.0, `tui.select.pageUp` and `tui.select.pageDown` move Pi lists that support paging. The `/widgets` menu has no paging controls and does not set `capturesViewportInput`, so with the default bindings **PageUp** and **PageDown** still scroll the fullscreen transcript while the menu is open inline.
 - Automated fixtures use real Pi renderers and the native fullscreen dock, without startup downloads, process signal handlers, or a physical terminal. They don't establish visual quality for every component or terminal emulator.

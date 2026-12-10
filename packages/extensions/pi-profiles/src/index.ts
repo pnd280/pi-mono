@@ -1,11 +1,9 @@
 import {
-  createToolSearchExtension,
   CustomEditor,
   type ExtensionAPI,
   type ExtensionContext,
   type McpServerConfig,
-  type SessionStartEvent,
-  type ToolInfo
+  type SessionStartEvent
 } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
@@ -16,7 +14,7 @@ import { errorMessage } from "@pi-mono/utils/errors";
 import { findModelReference } from "@pi-mono/utils/model-reference";
 
 import { labelBorder } from "./editor-label.ts";
-import type { MenuData } from "./menu.ts";
+import type { ProfileChoice } from "./menu.ts";
 import {
   CLEAR,
   effectiveServers,
@@ -32,19 +30,13 @@ import {
   type PresetsEntry
 } from "./presets.ts";
 import {
-  enforcedTools,
   latestSelection,
-  planRestore,
-  planSwitch,
   profileNotice,
-  reportTools,
   RUN_ENTRY,
   runRecord,
-  searchableTools,
   selectedProfile,
   SELECTION_ENTRY,
-  withGroups,
-  type Rules,
+  selectionOf,
   type Selection
 } from "./selection.ts";
 import { loadProfiles, type McpPreset, type Profile, type ProfileConfig } from "./settings.ts";
@@ -86,27 +78,14 @@ function reportError(ctx: ExtensionContext, message: string): void {
   else console.error(text);
 }
 
-export default async function profiles(pi: ExtensionAPI): Promise<void> {
+export default function profiles(pi: ExtensionAPI): void {
   const prompt = joinPromptParts(pi, { id: ID });
   const lifecycle = joinLifecycle(pi, { id: ID });
   let config: ProfileConfig | undefined;
-  let rules: Rules = { deferred: [], deny: [] };
-  let searchReach: ToolInfo["reachesTools"];
   let session = new AbortController();
   let switching: Promise<void> | undefined;
-  let treeSelection: Selection | undefined;
   const servers = new Map<string, McpServerConfig>();
   let presets: McpPreset[] = [];
-
-  await createToolSearchExtension()({
-    ...pi,
-    getAllTools: () => searchableTools(pi.getAllTools(), rules),
-    setActiveTools: (names) => pi.setActiveTools(withGroups(names, pi.getActiveTools(), rules)),
-    registerTool: (tool) => {
-      searchReach = tool.reachesTools;
-      pi.registerTool(tool);
-    }
-  });
 
   pi.registerFlag("profile", {
     description: `Profile for this run, or ${CLEAR} for no profile`,
@@ -116,13 +95,6 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
   pi.registerFlag("mcp-presets", {
     description: `MCP presets for this run (comma-separated), or ${CLEAR} for none`,
     type: "string"
-  });
-
-  const toolState = (ctx: ExtensionContext) => ({
-    branch: ctx.sessionManager.getBranch(),
-    active: pi.getActiveTools(),
-    tools: pi.getAllTools(),
-    searchReach
   });
 
   let label: string | undefined;
@@ -272,11 +244,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
 
     if (profile?.thinking) pi.setThinkingLevel(profile.thinking);
 
-    const plan = planSwitch(profile, toolState(ctx));
-    pi.setActiveTools(plan.tools);
-    const result = plan.settle(pi.getActiveTools());
-    rules = result.rules;
-    pi.appendEntry<Selection>(SELECTION_ENTRY, result.entry);
+    pi.appendEntry<Selection>(SELECTION_ENTRY, selectionOf(profile));
     let active: McpPreset[] | undefined;
     if (presetPolicy.kind === "set") active = presetPolicy.presets;
     else if (presetPolicy.kind === "profile")
@@ -285,27 +253,16 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     selectServers(profile, ctx);
     showLabel(profile?.name);
     const title = profile ? `Profile ${profile.name}` : "No profile";
-    ctx.ui.notify(displayText(`${source}${title}: ${result.change}`), "info");
+    ctx.ui.notify(displayText(`${source}${title}`), "info");
 
     return true;
   }
 
-  function restoreTools(
-    ctx: ExtensionContext,
-    reload: boolean,
-    previous?: Selection
-  ): Selection | undefined {
-    const plan = planRestore(toolState(ctx), {
-      reload,
-      previous,
-      profiles: config?.profiles ?? [],
-      messages: () => ctx.sessionManager.buildSessionProjection().messages
-    });
-    rules = plan.rules;
-    showLabel(selected(plan.selection)?.name);
-    if (plan.tools) pi.setActiveTools(plan.tools);
+  function restoreSelection(ctx: ExtensionContext): Selection | undefined {
+    const selection = currentSelection(ctx);
+    showLabel(selected(selection)?.name);
 
-    return plan.selection;
+    return selection;
   }
 
   function flagPresets(
@@ -357,7 +314,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     loaded: ProfileConfig,
     ctx: ExtensionContext
   ): Promise<void> {
-    const selection = restoreTools(ctx, reason === "reload");
+    const selection = restoreSelection(ctx);
     const saved = latestPresets(ctx.sessionManager.getBranch());
     const savedPresets = saved !== undefined;
     const presetWarnings = restorePresetsOf(ctx, saved);
@@ -401,14 +358,12 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     arrival.commit(STARTUP_RANK, () => startProfile(event.reason, loaded, ctx));
   });
 
-  pi.on("session_before_tree", async (_event, ctx) => {
+  pi.on("session_before_tree", async () => {
     await switching;
-    treeSelection = latestSelection(ctx.sessionManager.getBranch());
   });
 
   pi.on("session_tree", (_event, ctx) => {
-    const selection = restoreTools(ctx, false, treeSelection);
-    treeSelection = undefined;
+    const selection = restoreSelection(ctx);
     warn(ctx, restorePresetsOf(ctx));
     selectServers(selected(selection), ctx);
   });
@@ -427,21 +382,14 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
 
   prompt.part(PROMPT_RANK, (ctx) => selected(currentSelection(ctx))?.prompts.join("\n\n"));
 
-  function enforceTools(): void {
-    const tools = enforcedTools(pi.getActiveTools(), rules);
-    if (tools) pi.setActiveTools(tools);
-  }
-
   pi.on("before_agent_start", async (_event, ctx) => {
     await switching;
-    enforceTools();
     const message = profileNotice(ctx.sessionManager.getBranch(), config?.profiles ?? []);
 
     return message && { message };
   });
 
   pi.on("turn_end", (event, ctx) => {
-    enforceTools();
     const data = runRecord(ctx.sessionManager.getBranch(), config?.profiles ?? []);
 
     return data && { entries: [...event.entries, { type: "custom", customType: RUN_ENTRY, data }] };
@@ -456,19 +404,15 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     { name: CLEAR, description: "No profile", profile: undefined }
   ];
 
-  function menuData(ctx: ExtensionContext): MenuData {
-    const state = toolState(ctx);
-    const selection = latestSelection(state.branch);
-    const profile = selected(selection);
-    const choices = [...(config?.profiles ?? []), undefined].map((choice) => ({
+  function menuChoices(ctx: ExtensionContext): ProfileChoice[] {
+    const selection = currentSelection(ctx);
+
+    return [...(config?.profiles ?? []), undefined].map((choice) => ({
       name: choice?.name ?? CLEAR,
       profile: choice,
       current: isCurrent(choice, selection),
-      change: planSwitch(choice, state).change,
       modelAvailable: !choice?.model || profileModel(choice.model, ctx) !== undefined
     }));
-
-    return { choices, profile, tools: reportTools(state, rules, profile) };
   }
 
   pi.registerCommand("profile", {
@@ -491,7 +435,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
         await openMenu({
           ui,
           signal,
-          data: menuData(ctx),
+          choices: menuChoices(ctx),
           onSwitch: async (profile) => {
             await switchTo(profile, ctx);
           }
