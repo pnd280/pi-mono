@@ -25,7 +25,7 @@ This package tests credential and model isolation of summary requests, session o
 - Context statuses and their `statusStep` boundaries are below the severity bar.
 - Rejection of unsupported Pi versions or conflicting replacements, and rollback of a failed installation are below the bar for automated tests. The [supported boundary](pi-compatibility.md#supported-boundary) describes these checks.
 - Virtual-model summary routes and rule-matching precedence within one scope are below the severity bar.
-- Footer status, docs-file loading, and the wording of `context_window` results are below the severity bar.
+- Footer status, docs-file loading, and the wording and structured output of `context_window` results are below the severity bar.
 - Several `compact` calls in one tool batch and summaries supplied by `session_before_compact` hooks are below the severity bar.
 - Whether a real model follows the instructions, and stored OAuth logins, are not tested because they need a real provider. The [manual checks](pi-compatibility.md#manual-checks) cover summary quality.
 - The [libs settings files](../../../libs/src/settings-file/index.ts) own the parsing and output size limit of settings files, and the exclusion of untrusted-project and parent-directory settings.

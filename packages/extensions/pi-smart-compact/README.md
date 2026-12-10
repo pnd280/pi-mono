@@ -8,7 +8,7 @@ _Compaction_ replaces older conversation history with a summary that a model wri
 
 | Control                     | Effect                                                                                                                                                                       |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `context_window` model tool | Returns Pi's context usage as JSON: `tokens`, `contextWindow`, and `percent`. Code that other tools run can also call it.                                                    |
+| `context_window` model tool | Returns Pi's context usage as JSON: `tokens`, `contextWindow`, and `percent`. Codemode scripts can also call it, and receive the usage as an object.                         |
 | `compact` model tool        | Asks Pi to compact before the model's next response, and the task then continues. The optional `instructions` add focus to the summary. Only the model can call it directly. |
 | `/compact`                  | Pi's command. With `applyToManual`, it uses the summary model of the matching rule; see [configuration](#configuration).                                                     |
 
@@ -25,7 +25,7 @@ compact({ instructions: "Preserve decisions, modified files, and remaining tests
 ### `context_window`
 
 - When usage is unknown, `tokens` and `percent` are `null`.
-- When usage is unavailable, the tool returns `Context usage unavailable.`
+- When usage is unavailable, the tool returns `Context usage unavailable.`, and a codemode script receives `null`.
 - Configured [docs](docs/configuration.md#docs) follow its description.
 
 ### `compact`

@@ -37,6 +37,16 @@ function updateCompactionStatus(ctx: ExtensionContext) {
 
 const contextWindowParameters = toToolSchema(z.object({}));
 
+const contextWindowOutput = toToolSchema(
+  z
+    .object({
+      tokens: z.number().nullable(),
+      contextWindow: z.number(),
+      percent: z.number().nullable()
+    })
+    .nullable()
+);
+
 const compactInput = z.object({
   instructions: z.string().describe("What to preserve or emphasize in the summary.").optional()
 });
@@ -50,6 +60,7 @@ function contextWindowTool(docs: string) {
     label: "Context window",
     description: ["Inspect the session context", ...(docs ? [docs] : [])].join("\n\n"),
     parameters: contextWindowParameters,
+    outputSchema: contextWindowOutput,
     async execute(_id, _args, _signal, _onUpdate, ctx) {
       const usage = ctx.getContextUsage();
 
@@ -60,7 +71,8 @@ function contextWindowTool(docs: string) {
             text: usage === undefined ? "Context usage unavailable." : JSON.stringify(usage)
           }
         ],
-        details: usage
+        details: usage,
+        structuredContent: usage === undefined ? null : { ...usage }
       };
     }
   } satisfies ToolDefinition<

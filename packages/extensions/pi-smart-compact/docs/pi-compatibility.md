@@ -26,6 +26,7 @@ Unknown versions, unknown fingerprints, and conflicting replacements of the boun
 - [ ] With a `--tools` list that replaces the defaults (no `+`/`-` modifiers), any registration activates every registered declarable tool that the list names.
 - [ ] Pi emits `resources_discover`, where [lifecycle](../../../libs/src/lifecycle/index.ts) startup commits run, after every `session_start` handler.
 - [ ] The public `ctx.getContextUsage()` returns `{ tokens: number | null, contextWindow: number, percent: number | null }` or `undefined`.
+- [ ] A codemode script that calls a tool with an `outputSchema` receives the result's `structuredContent` instead of its text.
 - [ ] `AgentSession.compact()` is the shared entry point for `/compact`, RPC, and SDK manual compaction.
 
 ### Outcomes, status messages, and metadata
