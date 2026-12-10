@@ -6,7 +6,7 @@ This decision covers the release build and its verification, the workflows' acti
 
 ## Problem
 
-Users install the workspace through Pi's `pi install git:…` flow with npm, pnpm, or Bun. Pi maps host packages differently in the bundled CLI than in the SDK, and does not run worker threads through its extension loader. A release check inside the workspace or through the SDK alone would miss broken inter-package links, pruned runtime imports, incompatible package-manager installs, or worker threads that fail to start in a user's copy. A release run that fails to push its tag, or an action whose tag moves, could also break or lose a release.
+Users install the workspace through Pi's `pi install git:…` flow with npm, pnpm, or Bun. Pi maps host packages differently in the bundled CLI than in the SDK. A release check inside the workspace or through the SDK alone would miss broken inter-package links, pruned runtime imports, or incompatible package-manager installs in a user's copy. A release run that fails to push its tag, or an action whose tag moves, could also break or lose a release.
 
 ## Decision
 
@@ -22,11 +22,7 @@ Users install the workspace through Pi's `pi install git:…` flow with npm, pnp
 ### Isolated install and CLI load check
 
 - After writing `.tmp/release`, [build-release.ts](../../.scripts/build-release.ts) copies the tree to a temporary directory outside the workspace and starts the workspace's Pi CLI binary (`node_modules/.bin/pi`) on it rather than the SDK, because the CLI maps host packages for extensions differently from the SDK and exits non-zero when any extension fails to load.
-
-### Worker thread probes
-
-- The check passes [release-check-provider.ts](../../.scripts/release-check-provider.ts) as a second `-e` extension alongside the installed release tree. In the [release branch verification step](../development.md#release-branch), its `releaseCheckProvider` registers an offline `fauxProvider` model so that the Pi CLI can load every release extension and complete a print-mode turn without credentials or network access. It answers `"ok"` only after both the `bounded-diff` and `pi-prompt-manager` collection worker threads start and return `{ status: "ready" }` in the installed tree, because Node loads worker files directly without Pi's loader or host packages and Pi's print mode never starts those workers on its own.
-- `probeWorkers` passes `readCollectionAsync` the empty history document `{ version: 1, cwd, entries: [] }` (the same document that `readCollection` returns for a missing file) padded with spaces to 2 MiB (`2 * 1024 * 1024` bytes). The payload must be at least `workerThreshold` (1 MiB) in [processing.ts](../../packages/extensions/pi-prompt-manager/src/storage/processing.ts), because `readCollectionAsync` runs inputs below that size on the main thread, where they would not exercise the collection worker.
+- The check passes [release-check-provider.ts](../../.scripts/release-check-provider.ts) as a second `-e` extension alongside the installed release tree and runs a print-mode turn. Its `releaseCheckProvider` registers an offline `fauxProvider` model that answers `"ok"`, because `--help` and `--list-models` exit zero before the CLI checks for extension-load errors, and print mode, which does reach that check, also exits non-zero when it has no model, so a good release would fail without credentials.
 
 ### Workflow actions and tag recovery
 

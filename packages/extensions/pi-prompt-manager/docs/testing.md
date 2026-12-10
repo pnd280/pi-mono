@@ -41,7 +41,7 @@ This package tests collection formats, retention, activation, and its [private-f
 ## Not tested
 
 - Clipboard helper transport, deadlines, and process groups, collection processing in the worker, session-expiry cancellation, transaction cancellation, and recovery of oversized collections are below the bar for automated tests. The [manual validation checks](validation.md) cover clipboard and storage behaviour.
-- Installed-CLI loading and process exit in print mode are not tested here; the [release check](../../../../docs/development.md#release-branch) owns worker loading in the installed tree.
+- Installed-CLI loading and process exit in print mode are not tested here; the [release check](../../../../docs/release-testing.md) owns them. Collection-worker loading in the installed tree is below the severity bar, because a failed worker leaves collections of 1 MiB or more unavailable with a visible error and stored data unchanged.
 - History deduplication, search preparation and ranking, browser rows, command syntax, and editor restore timing are below the severity bar. The [manual validation checks](validation.md) cover browser rows, command syntax, and editor restoration; history deduplication and ranking order have no dedicated check. The live-input scenario also checks capture ordering as part of the capture invariant.
 - Settings parsing and fallback are below the severity bar.
 - Unlocked reads during an atomic replacement on POSIX are not tested, because the race shows only under many concurrent replacements. The [storage permissions and writes check](validation.md#storage-permissions-and-writes) covers it.

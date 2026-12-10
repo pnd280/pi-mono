@@ -52,7 +52,7 @@ Runtime code can import only the host entry points that Pi supplies to installed
 - the roots of `@earendil-works/pi-agent-core`, `@earendil-works/pi-tui`, and `@earendil-works/pi-coding-agent`
 - `typebox` with `/compile` and `/value`
 
-Inside the workspace, other subpaths resolve to the development copy in `node_modules`, so lint rejects value imports of them in runtime code. Type imports are allowed, because TypeScript removes them before Pi runs the code. Worker entries get none of these entry points. Lint checks only the entry files, not the modules that they import; the [release check](#release-branch) finds those failures.
+Inside the workspace, other subpaths resolve to the development copy in `node_modules`, so lint rejects value imports of them in runtime code. Type imports are allowed, because TypeScript removes them before Pi runs the code. Worker entries get none of these entry points. Lint checks only the entry files, not the modules that they import, and no automated check covers those modules.
 
 Use `vp add --save-catalog`, `vp remove`, or `vp update`; include pnpm lockfile changes.
 
@@ -90,10 +90,6 @@ The build includes every package under `packages/` and `packages/extensions/`, s
 2. Remove tests, `validation/` fixtures, `AGENTS.md`, `tsconfig.json`, scripts, development dependencies, and the `exports` entries that point at removed files.
 3. Copy [node-engine-notice.ts](../.scripts/node-engine-notice.ts) to the release root and list it first among the extensions. It shows the [Node.js warning](../README.md#install), because npm only warns about the minimum, unless `engine-strict` is set and the install fails, and Pi does not check it.
 4. Install a copy outside the workspace with Pi's npm command.
-5. Start the Pi CLI with every extension and an offline model. An extension that fails to load fails the job, and so does a worker thread that does not start and answer in the installed copy.
+5. Start the Pi CLI with every extension and an offline model. An extension that fails to load fails the job.
 
-Must not regress ([testing policy](agents/testing.md#coverage)):
-
-- **High, e2e:** In an installed copy of the release tree, the bounded-diff and pi-prompt-manager collection workers start and return a result. Otherwise, pi-tool-display shows diffs only from native edit patches: `write` calls and edits without a valid patch show none. pi-prompt-manager can't read or write collections of 1 MiB or more.
-
-To inspect the tree, run `node .scripts/build-release.ts`. It writes `.tmp/release` and needs network access for npm. The [release build decision](adr/0001-release-branch-build-and-verification.md) gives the reasons for these steps.
+To inspect the tree, run `node .scripts/build-release.ts`. It writes `.tmp/release` and needs network access for npm. The [release build decision](adr/0001-release-branch-build-and-verification.md) gives the reasons for these steps, and the [release test coverage](release-testing.md) lists what the check protects.

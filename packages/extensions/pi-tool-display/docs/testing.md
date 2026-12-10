@@ -60,7 +60,7 @@ This package tests the safety of its settings, execution, [saved call facts](../
 - Live MCP requests are not tested because they need paid or live services.
 - Pi and the producing extensions own upstream tool execution matrices, and Pi owns native persistence internals.
 - A FIFO source that could block a native write, and a diff worker that misses the parent deadline, are not tested because no observed failure has made either reach a broken session.
-- The [release check](../../../../docs/development.md#release-branch) owns worker loading in the installed `release` tree, where workers get no Pi host packages.
+- Diff-worker loading in the installed `release` tree, where workers get no Pi host packages, is below the severity bar: a failed worker only replaces the diff with a notice. The [release check](../../../../docs/release-testing.md) covers extension loading.
 
 ## Manual checks
 
