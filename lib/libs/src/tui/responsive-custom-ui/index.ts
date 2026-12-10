@@ -85,16 +85,13 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
           const checkLayout = () => {
             presentation.nextOverlay = options.useOverlay(tui);
 
-            if (presentation.nextOverlay === overlay) {
-              routing?.reconcile();
-
-              return;
+            if (presentation.nextOverlay === overlay) routing?.reconcile();
+            else {
+              presentation.remount = true;
+              routing?.dispose();
+              options.onTransition?.();
+              queueMicrotask(finish);
             }
-
-            presentation.remount = true;
-            routing?.dispose();
-            options.onTransition?.();
-            queueMicrotask(finish);
           };
 
           checkLayout();
@@ -110,12 +107,10 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
             handleInput: (data) => {
               if (!settled && !closed && !presentation.remount) currentView.handleInput?.(data);
             },
-            handleMouse: (event) => {
-              if (!settled && !closed && !presentation.remount)
-                return currentView.handleMouse?.(event);
-
-              return;
-            },
+            handleMouse: (event) =>
+              settled || closed || presentation.remount
+                ? undefined
+                : currentView.handleMouse?.(event),
             invalidate: () => {
               if (!settled && !closed) currentView.invalidate();
             },

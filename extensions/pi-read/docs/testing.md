@@ -2,22 +2,15 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
 
-This package tests selection validation, the guard around Pi's native `read`, preview bounds, and the [`pi-read/result` contract](result.md). [Tool display](../../pi-tool-display/docs/testing.md) owns adapter recognition and grouped rendering, and Pi owns file access and images.
+[The read test](../validation/read.test.ts) covers the guard around Pi's native `read`. [Tool display](../../pi-tool-display/docs/testing.md) owns adapter recognition and grouped rendering, and Pi owns file access and images.
 
 ## Must not regress
 
-- **High, e2e:** Selections require positive safe integers and ordered ranges, and reject unknown fields, before native execution.
-- **High, unit:** Selections use absolute one-based lines and one-based Unicode code-point columns with exclusive ends for preview text and corresponding UTF-16 highlight ranges.
-- **High, e2e:** The native tool executes once with the independent read window and the caller's cancellation signal and update callback, without a second read.
-- **High, e2e:** Native failures propagate to the caller.
-- **High, e2e:** Adding a preview preserves native content blocks and unrelated details.
-- **High, e2e:** Preview bounds come from the source actually returned, not the requested limits, and exclude native continuation and truncation notices.
-- **High, unit:** Only validated preview provenance hides an appended preview, so unmarked source and literal preview lookalikes stay visible.
-- **High, unit:** Malformed counts, preview positions, mixed images, and invalid native details preserve borrowed content while reporting invalidity.
+- **High, integration:** The replacement `read` forwards the caller's `AbortSignal` to Pi's native `read`, so an aborted call stops instead of reading the file.
 
 ## Not tested
 
-- Schema projection, preview formatting, empty-selection notices, highlight rendering, and native rendering of errors, partial results, and images are below the severity bar.
+- Selection validation, preview bounds, and the [`pi-read/result` contract](result.md) are below the severity bar. Use the manual checks.
 
 ## Manual checks
 

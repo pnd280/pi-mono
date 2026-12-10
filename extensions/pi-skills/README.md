@@ -16,12 +16,12 @@ Use [/skill:review](</skills/review/SKILL.md>) then [/skill:review](</skills/rev
 
 ## Controls
 
-| Control                                    | Effect                                                                                                                                                       |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/skill:<name>` in a prompt                | Becomes a link to the skill's file in the configured format, anywhere in the prompt, including at its start, instead of Pi pasting in the skill.             |
-| Type `/` at the start of a token           | Open the skill picker, except at the start of the first line. The text after `/` filters the skills.                                                         |
-| **Tab** after `/skill:` at a token start   | Complete the skill name, also mid-prompt or on a later line. With the picker closed, **Tab** on other tokens, such as `/usr/lo`, keeps Pi's file completion. |
-| **Up** after `/reload` or a session switch | Recall only the prompts sent since then, because the extension's editor starts with an empty prompt history.                                                 |
+| Control                                                                 | Effect                                                                                                                                                       |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/skill:<name>` in a prompt                                             | Becomes a link to the skill's file in the configured format, anywhere in the prompt, including at its start, instead of Pi pasting in the skill.             |
+| Type `/` at the start of a token                                        | Open the skill picker, except at the start of the first line. The text after `/` filters the skills.                                                         |
+| **Tab** after `/skill:` at a token start                                | Complete the skill name, also mid-prompt or on a later line. With the picker closed, **Tab** on other tokens, such as `/usr/lo`, keeps Pi's file completion. |
+| **Up** after `/reload` or a session switch, such as `/new` or `/resume` | Recall only the prompts sent since then, because the extension's editor starts with an empty prompt history.                                                 |
 
 ## Usage
 
@@ -44,13 +44,9 @@ This example shows every field. Remove the comments before you copy it, because 
 }
 ```
 
-For the placeholders, invalid settings, and the rules for leading references, read [expansion format](docs/rules.md#expansion-format).
-
 ## Side effects
 
-Only prompt text changes. Pi saves the changed prompt in its normal session storage. The extension writes no files and makes no network requests.
-
-The extension wraps Pi's editor, so the prompt history is empty after `/reload` or a session switch, such as `/new` or `/resume`.
+Only prompt text changes. Pi saves the changed prompt in its normal session storage. The extension writes no files and makes no network requests. It wraps Pi's editor, which empties the prompt history (see **Up** in [Controls](#controls)).
 
 ## Docs
 
@@ -58,5 +54,5 @@ The extension wraps Pi's editor, so the prompt history is empty after `/reload` 
 - [Completion](docs/rules.md#completion): picker completion and `enableSkillCommands`.
 - [Expansion format](docs/rules.md#expansion-format): placeholders, settings files, and format limits.
 - [Terminal checks](docs/testing.md#manual-checks): manual checks for completion, formats, and host integration.
-- [Test coverage](docs/testing.md): invariants and test placement.
+- [Test coverage](docs/testing.md): the skill-body invariant and what is left to manual checks.
 - [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

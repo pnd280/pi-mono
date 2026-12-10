@@ -21,11 +21,9 @@ In a conversation started with `pi --no-session`, wait until the agent is idle, 
 
 ## Usage
 
-The extension has three parts: session operations, child sessions from the CLI, and automatic session names. They work independently, and only session names need settings.
-
 ### Session operations
 
-An _ephemeral_ session is one that isn't saved to a file, such as one started with `--no-session`. `persist` copies the active branch of an ephemeral session into a new file, with a new session ID, and switches to it. `create-empty-child` switches to an empty session that records the current saved session as its parent; for an ephemeral session, run `persist` first. Both commands work only while the agent is idle. If it's busy they fail straight away instead of queueing.
+`persist` saves an _ephemeral_ session, one that isn't saved to a file, such as one started with `--no-session`. `create-empty-child` starts an empty child of a saved session. Both work only while the agent is idle; [session operations](docs/sessions.md) gives the rules.
 
 ### Start a child from the CLI
 
@@ -33,17 +31,13 @@ With the extension loaded:
 
 ```sh
 pi --parent-session /path/to/parent.jsonl
-pi --parent-session SESSION_ID
-pi --no-session --parent-session /path/to/parent.jsonl
 ```
 
-The child starts empty, in the launch directory. With `--no-session` the child is ephemeral; saving it later with `/sesh persist` keeps its parent link.
+The child starts empty, in the launch directory. [Parent lookup](docs/sessions.md#parent-lookup-from-the-cli) gives the rules, including session IDs and `--no-session`.
 
 ### Automatic session names
 
-With `autoTitle` turned on, an unnamed session gets one silent naming attempt per load, when Pi prepares the model request after saving a user message with non-empty text. Ephemeral sessions, such as those started with `--no-session`, get no automatic attempt. `/sesh auto-name` generates a new title at any time, even while the agent is running. Setting or clearing a name yourself stops automatic naming.
-
-Naming sends at most 4,000 characters of user and assistant text from the current branch's saved conversation, after context edits and compaction, to the chosen model, and titles are at most 80 characters. Images, tool output, and thinking are never sent.
+With `autoTitle` turned on, unnamed saved sessions are named automatically, and `/sesh auto-name` generates a new title at any time. [Automatic naming](docs/naming.md) gives the rules and what text is sent.
 
 ## Configuration
 

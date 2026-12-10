@@ -10,7 +10,7 @@ With the configuration below, Claude models get `~/.pi/agent/prompts/ant.md` and
 2. List them for each model in the [settings](#configuration).
 3. Switch models as usual. The matching files apply from the next prompt.
 
-Only the first matching rule that sets `append` adds its files. The files come before the text of [pi-profiles](../pi-profiles/README.md). With no matching rule, pi-model-prompt adds nothing; Pi's append text and other extensions' additions still apply. To give each model its own instructions instead of a shared `APPEND_SYSTEM.md`, follow [replace shared instructions](docs/rules.md#replace-shared-instructions).
+With no matching rule, pi-model-prompt adds nothing. To give each model its own instructions instead of a shared `APPEND_SYSTEM.md`, follow [replace shared instructions](docs/rules.md#replace-shared-instructions).
 
 ## Configuration
 
@@ -45,7 +45,7 @@ This example shows every field. Remove the comments before you copy it, because 
 - pi-model-prompt adds only to the append section of the system prompt.
 - Pi records the change in the session transcript.
 - Switching models mid-conversation changes the prompt, so prompt-cache reuse depends on the provider.
-- In modes with a UI, pi-model-prompt shows a warning at session start for invalid settings or a prompt file that it cannot read; see [errors](docs/rules.md#errors).
+- pi-model-prompt warns at session start about invalid settings or a prompt file that it cannot read; see [errors](docs/rules.md#errors).
 - pi-model-prompt writes no files and makes no network requests.
 
 ## Docs

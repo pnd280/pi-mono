@@ -16,13 +16,11 @@ Use [/skill:review](</skills/review/SKILL.md>) on the parser
 
 ## Usage
 
-Install the extension in the Pi that T3 Code starts. It works only in Pi sessions where T3 Code loads its own Pi extension, which T3 Code shows by setting the `T3_PI_MCP_EXTENSION_PATH` environment variable. In other Pi sessions, the extension does nothing, and `$<name>` stays as you typed it.
+Install the extension in the Pi that T3 Code starts. It works only in Pi sessions where T3 Code sets the `T3_PI_MCP_EXTENSION_PATH` environment variable ([activation](docs/rules.md#activation)). In other Pi sessions, `$<name>` stays as you typed it.
 
-Pick skills with T3 Code's composer as usual. Every chip that matches a registered skill becomes a reference, and T3 Code's `<skill>` blocks with the skill contents are removed.
+Pick skills with T3 Code's composer as usual; skills picked from its `$` or `/` menu become `$<name>` chips. Every chip that matches a registered skill becomes a reference ([matching](docs/rules.md#matching)), and T3 Code's `<skill>` blocks with the skill contents are removed. The reference stays plain prompt text, so the model isn't guaranteed to read the file.
 
-The reference stays plain prompt text. The model isn't guaranteed to read the file. A chip changes only when it is separated by whitespace and matches a registered skill exactly.
-
-Skills picked from T3 Code's `$` or `/` menu become `$<name>` chips and work. pi-t3-skills changes only the chips. Pi still pastes the skill contents when a typed `/skill:<name>` starts the prompt. Install [pi-skills](../pi-skills/README.md) to use file links for those tokens.
+Pi still pastes the skill contents when a typed `/skill:<name>` starts the prompt. Install [pi-skills](../pi-skills/README.md) to use file links for those tokens.
 
 ## Configuration
 
@@ -38,8 +36,6 @@ This example shows every field. Remove the comments before you copy it, because 
   }
 }
 ```
-
-For file locations, limits, and the rules for leading references, read [expansion format](docs/rules.md#expansion-format).
 
 ## Side effects
 

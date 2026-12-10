@@ -13,7 +13,6 @@ import type {
   BorrowedToolResult,
   HeadingVerbs,
   InvocationPart,
-  Outcome,
   ToolDisplayAdapter
 } from "../../contracts.ts";
 import { registeredBy } from "../provenance.ts";
@@ -65,18 +64,6 @@ const actionVerbs = {
   clear: { action: "Clear", pending: "Clearing", complete: "Cleared" }
 } satisfies Record<TaskAction, HeadingVerbs>;
 
-function titledVerbs(action: TaskAction): HeadingVerbs {
-  const verb = actionVerbs[action];
-
-  return {
-    action: `${TOOL_TITLE} · ${verb.action}`,
-    pending: `${TOOL_TITLE} · ${verb.pending}`,
-    complete: `${TOOL_TITLE} · ${verb.complete}`
-  };
-}
-
-const GROUP_SCOPE = "pi-todo:todo";
-
 function parseArgs(args: unknown) {
   return argsSchema.safeParse(args).data;
 }
@@ -93,15 +80,6 @@ function subjectPart(subject: string | undefined): InvocationPart {
   return subject
     ? { kind: "value", text: presentCompactTaskText(subject) }
     : { kind: "annotation", text: "…" };
-}
-
-function taskSubject(
-  result: BorrowedToolResult | undefined,
-  id: number | undefined
-): string | undefined {
-  if (id === undefined) return undefined;
-
-  return parseDetails(result)?.tasks?.find((task) => task.id === id)?.subject;
 }
 
 function changeSummary(args: z.infer<typeof argsSchema>): string {
@@ -125,7 +103,10 @@ function idSubjectParts(
   result: BorrowedToolResult | undefined,
   id: number | undefined
 ): InvocationPart[] {
-  const subject = taskSubject(result, id);
+  const subject =
+    id === undefined
+      ? undefined
+      : parseDetails(result)?.tasks?.find((task) => task.id === id)?.subject;
 
   return subject === undefined
     ? [idPart(id)]
@@ -141,11 +122,10 @@ function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[
       const parts = [subjectPart(parsed.subject)];
       if (parsed.parentId !== undefined && parsed.parentId !== null)
         parts.push({ kind: "annotation", text: " under " }, idPart(parsed.parentId));
-      const blockedBy = parsed.blockedBy;
-      if (blockedBy !== undefined && blockedBy.length > 0)
+      if (parsed.blockedBy !== undefined && parsed.blockedBy.length > 0)
         parts.push({
           kind: "annotation",
-          text: ` blocked by ${blockedBy.map((id) => `#${id}`).join(",")}`
+          text: ` blocked by ${parsed.blockedBy.map((id) => `#${id}`).join(",")}`
         });
 
       return parts;
@@ -187,25 +167,22 @@ export const todoDisplayAdapter: ToolDisplayAdapter = {
   supports: (args) => parseArgs(args) !== undefined,
   headingVerbs(args) {
     const action = parseArgs(args)?.action;
+    if (action === undefined) return undefined;
+    const verb = actionVerbs[action];
 
-    return action === undefined ? undefined : titledVerbs(action);
+    return {
+      action: `${TOOL_TITLE} · ${verb.action}`,
+      pending: `${TOOL_TITLE} · ${verb.pending}`,
+      complete: `${TOOL_TITLE} · ${verb.complete}`
+    };
   },
   invocation,
   omitFromSummary: true,
-  exploration(args, result) {
-    const parsed = parseArgs(args);
-    if (!parsed) return undefined;
-
-    return [
-      {
-        parts: invocation(args, result),
-        scope: { kind: "filter" as const, value: GROUP_SCOPE }
-      }
-    ];
-  },
-  outcome(result): Outcome | undefined {
-    return parseDetails(result)?.error ? "failure" : undefined;
-  },
+  exploration: (args, result) =>
+    parseArgs(args) && [
+      { parts: invocation(args, result), scope: { kind: "filter", value: "pi-todo:todo" } }
+    ],
+  outcome: (result) => (parseDetails(result)?.error ? "failure" : undefined),
   summary(result, { args, outcome }) {
     if (outcome !== "success") return undefined;
     const details = parseDetails(result);

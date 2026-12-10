@@ -63,34 +63,22 @@ export function pathRows(
     used = 0;
   };
 
+  const put = (text: string, color: "dim" | "text") => {
+    const size = visibleWidth(text);
+    if (used + size > width) flush();
+    if (size > width) return;
+    row += theme.fg(color, text);
+    used += size;
+  };
+
   const appendLine = (text: string, color: "dim" | "text") => {
     if (!text) return;
-    const size = visibleWidth(text);
+    const chunks =
+      visibleWidth(text) <= width ? [text] : (text.match(/[^\s_-]*[\s_-]|[^\s_-]+$/gu) ?? []);
 
-    if (size <= width) {
-      if (used && used + size > width) flush();
-      row += theme.fg(color, text);
-      used += size;
-
-      return;
-    }
-
-    for (const chunk of text.match(/[^\s_-]*[\s_-]|[^\s_-]+$/gu) ?? []) {
-      const size = visibleWidth(chunk);
-
-      if (size <= width) {
-        if (used + size > width) flush();
-        row += theme.fg(color, chunk);
-        used += size;
-      } else {
-        for (const { segment } of graphemes.segment(chunk)) {
-          const size = visibleWidth(segment);
-          if (used + size > width) flush();
-          if (size > width) continue;
-          row += theme.fg(color, segment);
-          used += size;
-        }
-      }
+    for (const chunk of chunks) {
+      if (visibleWidth(chunk) <= width) put(chunk, color);
+      else for (const { segment } of graphemes.segment(chunk)) put(segment, color);
     }
   };
 
@@ -106,22 +94,18 @@ export function pathRows(
     }
   };
 
-  const appendWithRange = (text: string) => {
-    if (used + visibleWidth(text + suffix) > width) flush();
+  const appendWithRange = (text: string, tail = suffix) => {
+    if (used + visibleWidth(text + tail) > width) flush();
     append(text, "text");
-    append(suffix, "dim");
+    append(tail, "dim");
   };
 
   for (const component of directory.match(/[^/]*\//gu) ?? []) append(component, "text");
   const tailStart =
     Math.max(basename.lastIndexOf("-"), basename.lastIndexOf("_"), basename.lastIndexOf(" ")) + 1;
 
-  const together = visibleWidth(basename + suffix + note);
-
-  if (note && together <= width) {
-    if (used + together > width) flush();
-    append(basename, "text");
-    append(suffix + note, "dim");
+  if (note && visibleWidth(basename + suffix + note) <= width) {
+    appendWithRange(basename, suffix + note);
     note = "";
   } else if (visibleWidth(basename + suffix) <= width) appendWithRange(basename);
   else if (visibleWidth(basename.slice(tailStart) + suffix) <= width) {

@@ -2,10 +2,6 @@
 
 [pi-prompt-manager](../README.md)
 
-## Automated checks
-
-Tests cover prompt policy, storage, editor effects, and SDK integration without visuals. They use temporary directories and captured clipboard input, never your settings, collections, or clipboard.
-
 ## Terminal launcher
 
 From the repository root:
@@ -81,7 +77,7 @@ Setup: use the fullscreen fixture, and submit `pages` before opening the browser
 | In the fixture's `agent/keybindings.json` only, bind `tui.select.pageUp` and `tui.altScreen.pageUp` to `ctrl+pageUp`, and both `pageDown` actions to `ctrl+pageDown`. Run `/reload` and repeat. | The new keys page only the focused view, as the default keys did.           |
 | Close and reopen several times, then repeat after `/reload` and after `/new` (submit `pages` again).                                                                                            | The editor gets focus back, and restoring never submits or repeats effects. |
 
-Diagnostics for unsupported hosts and interference with other listeners are covered by the [shared routing tests](../../../libs/src/tui/responsive-custom-ui/fullscreen-input.test.ts).
+The [shared routing](../../../libs/src/tui/responsive-custom-ui/fullscreen-input.ts) in libs owns diagnostics for unsupported hosts and interference with other listeners.
 
 ### Commands, keys, or editor integration
 
@@ -109,7 +105,6 @@ Setup: edit only the fixture's `agent/keybindings.json` and `agent/settings.json
 | Submit steering and follow-up input, then withdraw it.        | The captures remain.                                                                    |
 | Reload several times, then run `/prompts` and both shortcuts. | Nothing is captured twice.                                                              |
 | Run two sessions of one fixture at once.                      | They share collections.                                                                 |
-| Switch collections.                                           | Searches and selections are kept.                                                       |
 
 ### Storage, recovery, or exact text
 

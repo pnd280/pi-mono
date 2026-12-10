@@ -10,10 +10,10 @@ The adapter matches MCP server tools registered by Pi's built-in MCP extension: 
 
 The extension's resource tools (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`) have no namespace and stay unmatched; they use generic cards. Renderer overrides still apply; see [automatic selection](../../../../docs/adapters.md#automatic-selection).
 
-Pi sanitises the registered tool names; [MCP tool cards](../../../../docs/tools.md#mcp-tools) gives the rule and the names that override keys need. Default MCP exposure is `codemode`, with tool discovery through `searchTools()` or `ALL_TOOLS` rather than inline declarations.
+Pi sanitises the registered tool names; [MCP tool cards](../../../../docs/tools.md#mcp-tools) gives the rule and the names that override keys need. Default MCP exposure is `codemode`, with tool discovery through `api()`, `searchTools()`, or `ALL_TOOLS` rather than inline declarations.
 
 The [adapter contract](contract.md) lists the accepted result details and the data behind each card.
 
 ## Validation
 
-The [colocated fixture](test-fixture.ts) mirrors Pi 1.8.0's private `createMcpToolDefinition` projection without opening a connection, and the [adapter tests](index.test.ts) check that rendering leaves arguments and results unchanged. No automated test covers discovery through codemode or selection for normalised, collision-suffixed names. Pi upgrades recheck them and the fixture's projection with the [nested-execution contracts](../../../../docs/pi-compatibility.md#nested-execution). These checks do not establish external-service compatibility.
+Cards are [below the automated test bar](../../../../docs/testing.md#not-tested). Pi upgrades recheck them with the [nested-execution contracts](../../../../docs/pi-compatibility.md#nested-execution). These checks do not establish external-service compatibility.

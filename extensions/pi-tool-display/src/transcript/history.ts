@@ -11,8 +11,7 @@ export type HistorySource = Pick<SessionManager, "getBranch" | "getLeafId" | "ge
 
 export class DisplayHistory {
   private messageEntries = new Map<number, Map<string, string>>();
-  private records = new Map<string, unknown>();
-  private parsed = new Map<string, CallRecord | undefined>();
+  private records = new Map<string, { data: unknown; parsed?: [CallRecord | undefined] }>();
   private indexedLeaf: string | null | undefined;
 
   constructor(private source: HistorySource) {}
@@ -22,9 +21,7 @@ export class DisplayHistory {
       const data = record(entry.data);
 
       if (typeof data.entry === "string" && typeof data.toolCallId === "string") {
-        const key = recordKey(data.entry, data.toolCallId);
-        this.records.set(key, entry.data);
-        this.parsed.delete(key);
+        this.records.set(recordKey(data.entry, data.toolCallId), { data: entry.data });
       }
     }
 
@@ -44,22 +41,20 @@ export class DisplayHistory {
   }
 
   private sync(): void {
-    const manager = this.source;
-
     if (this.indexedLeaf === undefined) {
-      for (const entry of manager.getBranch()) this.index(entry);
-      this.indexedLeaf = manager.getLeafId();
+      for (const entry of this.source.getBranch()) this.index(entry);
+      this.indexedLeaf = this.source.getLeafId();
 
       return;
     }
 
-    const leaf = manager.getLeafId();
+    const leaf = this.source.getLeafId();
     if (leaf === this.indexedLeaf) return;
     const added: SessionEntry[] = [];
     let id = leaf;
 
     while (id && id !== this.indexedLeaf) {
-      const entry = manager.getEntry(id);
+      const entry = this.source.getEntry(id);
       if (!entry) break;
       added.push(entry);
       id = entry.parentId;
@@ -68,7 +63,6 @@ export class DisplayHistory {
     if (id !== this.indexedLeaf) {
       this.messageEntries.clear();
       this.records.clear();
-      this.parsed.clear();
     }
 
     for (const entry of added.reverse()) this.index(entry);
@@ -83,11 +77,9 @@ export class DisplayHistory {
 
   callRecord(entry: string, toolCallId: string): CallRecord | undefined {
     this.sync();
-    const key = recordKey(entry, toolCallId);
-    if (this.parsed.has(key)) return this.parsed.get(key);
-    const parsed = this.records.has(key) ? parseCallRecord(this.records.get(key)) : undefined;
-    this.parsed.set(key, parsed);
+    const stored = this.records.get(recordKey(entry, toolCallId));
+    if (stored) stored.parsed ??= [parseCallRecord(stored.data)];
 
-    return parsed;
+    return stored?.parsed?.[0];
   }
 }

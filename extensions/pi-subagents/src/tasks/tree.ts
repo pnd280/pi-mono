@@ -13,7 +13,6 @@ type Listing = { list: readonly TaskRecord[]; byId: ReadonlyMap<string, TaskReco
 
 async function fileDescendants(roots: readonly TaskRecord[]): Promise<TaskRecord[]> {
   const seen = new Set(roots.map((task) => task.task_id));
-  const found: TaskRecord[] = [];
   const pending = [...roots];
 
   for (const task of pending) {
@@ -28,12 +27,11 @@ async function fileDescendants(roots: readonly TaskRecord[]): Promise<TaskRecord
     for (const child of taskHistory(entries, task.task_id).values()) {
       if (seen.has(child.task_id)) continue;
       seen.add(child.task_id);
-      found.push(child);
       pending.push(child);
     }
   }
 
-  return found;
+  return pending.slice(roots.length);
 }
 
 export class TaskTree {
@@ -189,20 +187,18 @@ export class TaskTree {
       else children.set(record.parent_task_id, [record]);
     }
 
-    const list: TaskRecord[] = [];
     const byId = new Map<string, TaskRecord>();
 
     const visit = (parent: string | null) => {
       for (const record of children.get(parent) ?? []) {
         if (byId.has(record.task_id)) continue;
         byId.set(record.task_id, record);
-        list.push(record);
         visit(record.task_id);
       }
     };
 
     visit(this.parent);
-    this.order = { list, byId };
+    this.order = { list: [...byId.values()], byId };
 
     return this.order;
   }

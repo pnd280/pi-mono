@@ -37,35 +37,24 @@ const callRecordSchema = z.object({
   timedOut: z.literal(true).optional(),
   applied: z.literal(true).optional(),
   change: z
-    .union([
-      z.object({
-        kind: z.literal("creation"),
-        patch: patchSchema.optional(),
-        unavailable: z.undefined().optional()
-      }),
-      z.object({
-        kind: z.literal("modification"),
-        patch: patchSchema,
-        unavailable: z.undefined().optional()
-      }),
-      z.object({
-        kind: z.enum(["creation", "modification"]),
-        patch: z.undefined().optional(),
-        unavailable: z.custom<ChangeUnavailableReason>(isChangeUnavailableReason)
-      })
-    ])
+    .object({
+      kind: z.enum(["creation", "modification"]),
+      patch: patchSchema.optional(),
+      unavailable: z.custom<ChangeUnavailableReason>(isChangeUnavailableReason).optional()
+    })
+    .refine(({ kind, patch, unavailable }) =>
+      unavailable === undefined ? kind === "creation" || patch !== undefined : patch === undefined
+    )
     .optional(),
   nested: z.record(nestedKeySchema, nestedChangeSchema).optional()
 });
 
 export type CallRecord = z.infer<typeof callRecordSchema>;
 
-function bounded(value: unknown): boolean {
-  return Buffer.byteLength(JSON.stringify(value)) <= MAX_RECORD_BYTES;
-}
-
 export function parseCallRecord(value: unknown): CallRecord | undefined {
   const parsed = callRecordSchema.safeParse(value);
 
-  return parsed.success && bounded(value) ? parsed.data : undefined;
+  return parsed.success && Buffer.byteLength(JSON.stringify(value)) <= MAX_RECORD_BYTES
+    ? parsed.data
+    : undefined;
 }

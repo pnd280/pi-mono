@@ -1,10 +1,10 @@
 import type { CustomEntry, EntryRenderOptions, Theme } from "@earendil-works/pi-coding-agent";
-import { MouseRegion, Text, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { MouseRegion, Text, type Component } from "@earendil-works/pi-tui";
 import { renderTreeContinuation } from "@pi-mono/libs/tui/components/tree";
 import { formatDuration } from "@pi-mono/libs/tui/duration";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
-import { wrapHangingRows } from "@pi-mono/libs/tui/text-budget";
+import { wrapHangingRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import { summarySchema, type RunSummary } from "./summary.ts";
 
@@ -18,17 +18,6 @@ const finishTimeFormatter = new Intl.DateTimeFormat("en-US", {
   second: "2-digit",
   hour12: true
 });
-
-function countSegment(
-  { verb, singular, plural, count }: Omit<NonNullable<RunSummary["counters"]>[number], "id">,
-  theme: SummaryTheme
-): string {
-  return [
-    theme.fg("dim", verb),
-    theme.bold(theme.fg("dim", String(count))),
-    theme.fg("dim", count === 1 ? singular : plural)
-  ].join(" ");
-}
 
 function summaryLine(summary: RunSummary, expanded: boolean, theme: SummaryTheme): string {
   const parts: string[] = [];
@@ -59,24 +48,17 @@ function summaryLine(summary: RunSummary, expanded: boolean, theme: SummaryTheme
 
   if (!summary.models && rate) parts.push(throughput(rate, "", ""));
 
-  if (summary.bashCalls)
+  const commands = { verb: "ran", singular: "command", plural: "commands" };
+  for (const { verb, singular, plural, count } of [
+    ...(summary.bashCalls ? [{ ...commands, count: summary.bashCalls }] : []),
+    ...(summary.counters ?? [])
+  ])
     parts.push(
-      countSegment(
-        { verb: "ran", singular: "command", plural: "commands", count: summary.bashCalls },
-        theme
-      )
-    );
-  for (const { verb, singular, plural, count } of summary.counters ?? [])
-    parts.push(
-      countSegment(
-        {
-          verb: compactDisplayText(verb),
-          singular: compactDisplayText(singular),
-          plural: compactDisplayText(plural),
-          count
-        },
-        theme
-      )
+      [
+        theme.fg("dim", compactDisplayText(verb)),
+        theme.bold(theme.fg("dim", String(count))),
+        theme.fg("dim", compactDisplayText(count === 1 ? singular : plural))
+      ].join(" ")
     );
 
   return parts.join(theme.fg("dim", " · "));
@@ -117,7 +99,7 @@ export function createSummaryRenderer() {
             new Text(text, 0, 0).render(Math.max(1, width - 2)).map((line, index) => {
               const prefix = index === 0 ? `${glyph} ` : "  ";
 
-              return truncateToWidth(prefix + line, width, "");
+              return clipToWidth(prefix + line, width, "");
             });
 
           const lines = [
@@ -127,7 +109,7 @@ export function createSummaryRenderer() {
                 theme.fg("accent", milestoneMarker)
               )
             ),
-            truncateToWidth(`${theme.fg("dim", marker)} ${first}`, width, ""),
+            clipToWidth(`${theme.fg("dim", marker)} ${first}`, width, ""),
             ...renderTreeContinuation(wrapped, { width, indent: 2, style })
           ];
           cache = { width, expanded: expansion.expanded, lines };

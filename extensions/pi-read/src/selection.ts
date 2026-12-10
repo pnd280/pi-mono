@@ -28,14 +28,8 @@ export const selectionSchema = selectionInputSchema
 
 export type Selection = z.output<typeof selectionSchema>;
 
-export type SelectedLine = {
-  index: number;
-  before: string;
-  text: string;
-};
-
 export type SelectedSource = {
-  lines: SelectedLine[];
+  lines: { index: number; before: string; text: string }[];
   partial: boolean;
 };
 
@@ -44,7 +38,7 @@ export function selectSource(
   firstLine: number,
   span: Selection
 ): SelectedSource {
-  const selected: SelectedLine[] = [];
+  const selected: SelectedSource["lines"] = [];
   const from = Math.max(0, span.startLine - firstLine);
   const to = Math.min(lines.length - 1, span.endLine - firstLine);
 
@@ -94,10 +88,9 @@ export function selectionPreview(source: SelectedSource): string {
 
     return points.slice(0, 250).join("") + "…" + points.slice(-249).join("");
   });
-  const qualifiers = [source.partial ? "partial" : "", truncated ? "truncated" : ""].filter(
-    Boolean
-  );
-  const suffix = qualifiers.length > 0 ? ` (${qualifiers.join(", ")})` : "";
+  const qualifiers = [source.partial ? "partial" : "", truncated ? "truncated" : ""]
+    .filter(Boolean)
+    .join(", ");
 
-  return `Selected source preview${suffix}:\n${bounded.join("\n")}`;
+  return `Selected source preview${qualifiers && ` (${qualifiers})`}:\n${bounded.join("\n")}`;
 }

@@ -56,6 +56,8 @@ export default function nestedInstructions(pi: ExtensionAPI) {
       });
     }
 
+    if (!calls.length) return;
+
     const discovered = await discover(calls, ctx.cwd, event.context.contextEntries, skillFolders);
 
     return { entries: [...event.entries, ...discovered] };

@@ -4,8 +4,8 @@ import type {
   ToolDefinition
 } from "@earendil-works/pi-coding-agent";
 import { codemodeNoticeHook } from "@pi-mono/libs/codemode-notice";
+import { notice } from "@pi-mono/libs/notices";
 import { toToolSchema } from "@pi-mono/libs/tool-schema";
-import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { z } from "zod";
 
 import { loadCompactConfig, selectRule, type CompactConfig } from "./config.ts";
@@ -37,6 +37,16 @@ function updateCompactionStatus(ctx: ExtensionContext) {
 
 const contextWindowParameters = toToolSchema(z.object({}));
 
+const contextWindowOutput = toToolSchema(
+  z
+    .object({
+      tokens: z.number().nullable(),
+      contextWindow: z.number(),
+      percent: z.number().nullable()
+    })
+    .nullable()
+);
+
 const compactInput = z.object({
   instructions: z.string().describe("What to preserve or emphasize in the summary.").optional()
 });
@@ -50,6 +60,7 @@ function contextWindowTool(docs: string) {
     label: "Context window",
     description: ["Inspect the session context", ...(docs ? [docs] : [])].join("\n\n"),
     parameters: contextWindowParameters,
+    outputSchema: contextWindowOutput,
     async execute(_id, _args, _signal, _onUpdate, ctx) {
       const usage = ctx.getContextUsage();
 
@@ -60,7 +71,8 @@ function contextWindowTool(docs: string) {
             text: usage === undefined ? "Context usage unavailable." : JSON.stringify(usage)
           }
         ],
-        details: usage
+        details: usage,
+        structuredContent: usage === undefined ? null : { ...usage }
       };
     }
   } satisfies ToolDefinition<
@@ -83,11 +95,15 @@ export default function smartCompact(pi: ExtensionAPI) {
       ? contextStatus(ctx.sessionManager, ctx.getContextUsage(), ctx.model, statusStep)
       : undefined;
 
-  pi.on("session_start", (_event, ctx) => {
+  const reset = () => {
     binding?.dispose();
     binding = undefined;
     config = {};
     statusStep = 0;
+  };
+
+  pi.on("session_start", (_event, ctx) => {
+    reset();
     let docs = "";
     updateCompactionStatus(ctx);
 
@@ -109,7 +125,7 @@ export default function smartCompact(pi: ExtensionAPI) {
       unavailable = message.startsWith("pi-smart-compact: ")
         ? message
         : `pi-smart-compact: ${message}`;
-      if (ctx.hasUI) ctx.ui.notify(displayText(unavailable), "error");
+      notice(ctx, unavailable, "error");
     }
 
     pi.registerTool(contextWindowTool(docs));
@@ -134,10 +150,7 @@ export default function smartCompact(pi: ExtensionAPI) {
     updateCompactionStatus(ctx);
   });
   pi.on("session_shutdown", (_event, ctx) => {
-    binding?.dispose();
-    binding = undefined;
-    config = {};
-    statusStep = 0;
+    reset();
     if (ctx.mode === "tui") ctx.ui.setStatus(compactionStatusKey, undefined);
   });
   pi.registerTool({
@@ -154,12 +167,11 @@ export default function smartCompact(pi: ExtensionAPI) {
       binding.request(parsed.data.instructions, signal);
       const { model } = ctx;
       const rule = model && selectRule(config, model);
-      const modelOverride = rule?.model;
       const details: CompactDetails =
-        model && modelOverride
+        model && rule?.model
           ? {
               scheduled: true,
-              modelOverride,
+              modelOverride: rule.model,
               thinkingLevel: selectSummaryModel(rule, ctx.modelRegistry, {
                 model,
                 thinkingLevel: pi.getThinkingLevel()

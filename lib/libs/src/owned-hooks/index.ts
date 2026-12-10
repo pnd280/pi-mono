@@ -21,11 +21,21 @@ export function unwrapHook(value: unknown): unknown {
   return value;
 }
 
+const sourceHashes = new WeakMap<object, string>();
+
+function sourceHash(method: object): string {
+  let hash = sourceHashes.get(method);
+
+  if (hash === undefined) {
+    hash = createHash("sha256").update(Function.prototype.toString.call(method)).digest("hex");
+    sourceHashes.set(method, hash);
+  }
+
+  return hash;
+}
+
 export function inspectedSource(method: unknown, hashes: ReadonlySet<string>): boolean {
-  return (
-    typeof method === "function" &&
-    hashes.has(createHash("sha256").update(Function.prototype.toString.call(method)).digest("hex"))
-  );
+  return typeof method === "function" && hashes.has(sourceHash(method));
 }
 
 export function hookCompatible(

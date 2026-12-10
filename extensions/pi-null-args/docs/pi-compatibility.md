@@ -2,7 +2,7 @@
 
 [pi-null-args](../README.md)
 
-> Last verified against Pi 1.8.0 with the package checks, the offline host test, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: the direct `validateToolArguments` probe of the text `"null"`, which last ran on Pi 1.5.1; live providers, including their malformed-argument and `\u` escape repair paths.
+> Last verified against Pi 1.9.0 with the package checks and a source review of the Pi 1.8.0 to 1.9.0 changes. Not covered: the direct `validateToolArguments` probe of the text `"null"`, which last ran on Pi 1.5.1; live providers, including their malformed-argument and `\u` escape repair paths.
 
 ## Checklist
 
@@ -20,5 +20,5 @@
 ## Limitations
 
 - If Pi's argument validation starts to treat the text `"null"` in optional arguments like a real `null`, remove this extension.
-- Pi 1.5.0 to 1.8.0 validate tool arguments with `@earendil-works/pi-schema` coercion. The first pass drops a real `null` under the conditions that the [README](../README.md#usage) describes, and also walks pattern and additional properties. The conversion turns the text `"null"` into `null` only for a `type: "null"` schema, alone or as an `anyOf` or `oneOf` branch; the tool then receives `null`, not its default. In Pi 1.5.1 to 1.8.0, a schema with `type: "undefined"` can also convert the text `"null"` to `undefined`, including through a union branch. A string field keeps the text, as does an enum that lists `"null"` as a string. An enum that does not accept that text, a number field, or a boolean field fails validation.
-- Pi 1.5.0 to 1.8.0 validate a copy of the arguments, so the coercion does not change the saved tool call. The cleaning in `message_end` is the only change that the saved session records.
+- Pi 1.5.0 to 1.9.0 validate tool arguments with `@earendil-works/pi-schema` coercion. The first pass drops a real `null` under the conditions that the [README](../README.md#usage) describes, and also walks pattern and additional properties. The conversion turns the text `"null"` into `null` only for a `type: "null"` schema, alone or as an `anyOf` or `oneOf` branch; the tool then receives `null`, not its default. In Pi 1.5.1 to 1.9.0, a schema with `type: "undefined"` can also convert the text `"null"` to `undefined`, including through a union branch. A string field keeps the text, as does an enum that lists `"null"` as a string. An enum that does not accept that text, a number field, or a boolean field fails validation.
+- Pi 1.5.0 to 1.9.0 validate a copy of the arguments, so the coercion does not change the saved tool call. The cleaning in `message_end` is the only change that the saved session records.

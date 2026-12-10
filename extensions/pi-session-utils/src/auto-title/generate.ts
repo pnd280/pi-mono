@@ -25,8 +25,6 @@ const titleUsageKind = "pi-session-utils.title";
 
 export class TitleError extends Error {}
 
-type TitleRegistry = Pick<ModelRegistry, "find" | "streamSimple">;
-
 function cleanTitle(text: string): string {
   const title = displayText(text)
     .replace(/\s+/gu, " ")
@@ -41,7 +39,7 @@ function cleanTitle(text: string): string {
 
 export type GenerationRequest = {
   settings: TitleSettings;
-  registry: TitleRegistry;
+  registry: Pick<ModelRegistry, "find" | "streamSimple">;
   source: string;
   signal: AbortSignal;
   recordUsage: (record: UsageRecord) => void;

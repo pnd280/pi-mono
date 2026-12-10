@@ -1,7 +1,5 @@
 # pi-tool-display
 
-pi-tool-display presents Pi tool calls in the transcript as cards, exploration groups, and run summaries without changing tool execution or saved results.
-
 ## Language
 
 Adapters interpret individual calls; transcript groups and runs determine how those interpretations appear together.
@@ -30,13 +28,12 @@ _Avoid_: persisted call, call metadata
 
 **Saved output**:
 Pi's temporary full-output file for a call, which an expanded card previews. See [saved-output previews](docs/presentation.md#saved-output-previews).
-_Avoid_: saved call (a different concept), archive
+_Avoid_: saved call (a different concept)
 
 ### Transcript structure
 
 **Exploration group**:
 Adjacent exploration calls sharing one scope and title, shown under a single heading. See [groups](docs/presentation.md#groups).
-_Avoid_: batch, cluster
 
 **Run**:
 A maximal sequence of this extension's calls between visible non-thinking boundaries. See [what a run is](docs/presentation.md#what-a-run-is).
@@ -48,4 +45,3 @@ _Avoid_: collapsed run, summary card
 
 **Row chrome**:
 Everything the host draws around or instead of a call's card in its Pi row: the summary line, hidden members, joined margins, and collapse controls. See [opening and closing a run](docs/presentation.md#opening-and-closing-a-run).
-_Avoid_: frame, decoration, shell

@@ -90,16 +90,39 @@ export async function findSkillFolders(cwd: string): Promise<SkillFolders> {
   let rules = ignore();
   for (const directory of above) rules = await withRules(rules, directory, base);
 
-  const search = async (directory: string, inherited: Ignore): Promise<void> => {
+  const probe = async (
+    directory: string,
+    lexical: string,
+    lowerCaseNames?: ReadonlySet<string>
+  ): Promise<void> => {
+    const folders: string[] = [];
+
+    for (const name of folderNames)
+      if (
+        (!lowerCaseNames || lowerCaseNames.has(name.split(path.sep)[0] ?? name)) &&
+        (await skillFolder(path.join(directory, name), root))
+      )
+        folders.push(path.join(lexical, name));
+
+    if (folders.length) found.set(lexical, folders);
+  };
+
+  const search = async (directory: string, inherited: Ignore, lexical?: string): Promise<void> => {
     let entries;
 
     try {
       entries = await readdir(directory, { withFileTypes: true });
     } catch {
+      if (lexical !== undefined) await probe(directory, lexical);
+
       return;
     }
 
+    const lowerCaseNames = entries.every((entry) => /^\p{ASCII}*$/u.test(entry.name))
+      ? new Set(entries.map((entry) => entry.name.toLowerCase()))
+      : undefined;
     const rules = await withRules(inherited, directory, base);
+    if (lexical !== undefined) await probe(directory, lexical, lowerCaseNames);
 
     await Promise.all(
       entries.map(async (entry) => {
@@ -107,15 +130,7 @@ export async function findSkillFolders(cwd: string): Promise<SkillFolders> {
           return;
         const child = path.join(directory, entry.name);
         if (rules.ignores(`${posixRelative(base, child)}/`)) return;
-        const lexical = path.join(cwd, path.relative(root, child));
-        const folders: string[] = [];
-
-        for (const name of folderNames)
-          if (await skillFolder(path.join(child, name), root))
-            folders.push(path.join(lexical, name));
-
-        if (folders.length) found.set(lexical, folders);
-        await search(child, rules);
+        await search(child, rules, path.join(cwd, path.relative(root, child)));
       })
     );
   };

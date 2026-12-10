@@ -1,19 +1,13 @@
 import type { ExtensionWidgetOptions } from "@earendil-works/pi-coding-agent";
-import {
-  truncateToWidth,
-  type Component,
-  type TUI,
-  type TuiMode,
-  type TuiMouseEvent
-} from "@earendil-works/pi-tui";
+import { type Component, type TUI, type TuiMode, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
+import { clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import type { TodoController } from "../state/controller.ts";
 import {
   deriveTaskHierarchy,
   projectTaskTreeEntries,
-  type TaskHierarchyEntry,
-  type TaskTreeEntry
+  type TaskHierarchyEntry
 } from "../state/hierarchy.ts";
 import type { Task, TaskStatus } from "../state/model.ts";
 import { presentCompactTaskText } from "../text.ts";
@@ -28,13 +22,10 @@ const WIDGET_KEY = "pi-todo";
 
 const MAX_WIDGET_LINES = 12;
 
-type WidgetSuppression = {
-  release(): void;
-};
-
-export type TodoWidgetTui = Pick<TUI, "requestRender" | "mode">;
-
-export type TodoWidgetFactory = (tui: TodoWidgetTui, theme: TaskTheme) => Component;
+export type TodoWidgetFactory = (
+  tui: Pick<TUI, "requestRender" | "mode">,
+  theme: TaskTheme
+) => Component;
 
 export type TodoWidgetUI = {
   setWidget(
@@ -46,7 +37,7 @@ export type TodoWidgetUI = {
 };
 
 export class TodoWidget {
-  private tui: TodoWidgetTui | undefined;
+  private tui: Parameters<TodoWidgetFactory>[0] | undefined;
   private uiCtx: TodoWidgetUI | undefined;
   private widgetRegistered = false;
   private collapsed = false;
@@ -165,7 +156,7 @@ export class TodoWidget {
     this.tui?.requestRender();
   }
 
-  suppress(): WidgetSuppression {
+  suppress(): { release(): void } {
     const token = Symbol("todo-widget-suppression");
     const generation = this.generation;
     this.suppressions.add(token);
@@ -197,15 +188,15 @@ export class TodoWidget {
 
   private refreshPresentation() {
     const revision = this.controller.getRevision();
-    const cached = this.presentation;
-    if (cached?.revision === revision) return cached;
-    const presentation = {
-      revision,
-      snapshot: prepareTodoPresentation(this.controller.getTodos())
-    };
-    this.presentation = presentation;
 
-    return presentation;
+    if (this.presentation?.revision !== revision) {
+      this.presentation = {
+        revision,
+        snapshot: prepareTodoPresentation(this.controller.getTodos())
+      };
+    }
+
+    return this.presentation;
   }
 
   private probeMode(): void {
@@ -244,11 +235,8 @@ function prepareTodoPresentation(tasks: readonly Task[]) {
   if (all.length === 0) return undefined;
 
   const completedCount = all.filter((entry) => entry.task.status === "completed").length;
-  const totalVisible = all.length;
   const inProgress = all.filter((entry) => entry.task.status === "in_progress");
-  let overallStatus: TaskStatus = all.some((entry) => entry.task.status === "pending")
-    ? "pending"
-    : "completed";
+  let overallStatus: TaskStatus = completedCount === all.length ? "completed" : "pending";
   if (inProgress.length > 0) overallStatus = "in_progress";
   const showIds = tasks.some(
     (task) => task.parentId !== undefined || (task.blockedBy?.length ?? 0) > 0
@@ -263,47 +251,37 @@ function prepareTodoPresentation(tasks: readonly Task[]) {
   const maxBody = MAX_WIDGET_LINES - 1;
   const overflowing = all.length > maxBody;
   const visible = overflowing ? selectOverflowEntries(all, maxBody - 1) : all;
-  const visibleIds = new Set(visible.map((entry) => entry.task.id));
-  const hidden = all.filter((entry) => !visibleIds.has(entry.task.id));
-  const hiddenCompleted = hidden.filter((entry) => entry.task.status === "completed").length;
-  const hiddenActive = hidden.length - hiddenCompleted;
+  const hiddenCount = all.length - visible.length;
+  const hiddenCompleted =
+    completedCount - visible.filter((entry) => entry.task.status === "completed").length;
+  const hiddenActive = hiddenCount - hiddenCompleted;
   const overflowParts: string[] = [];
   if (hiddenCompleted > 0) overflowParts.push(`${hiddenCompleted} completed`);
   if (hiddenActive > 0) overflowParts.push(`${hiddenActive} active`);
-  const overflowText = `+${hidden.length} more (${overflowParts.join(", ")})`;
-
-  const entries = projectTaskTreeEntries(visible, { hasTrailingRoot: overflowing }).map((entry) => {
-    const task: Task = {
-      id: entry.task.id,
-      subject: presentCompactTaskText(entry.task.subject),
-      status: entry.task.status
-    };
-
-    if (entry.task.inProgressLabel !== undefined) {
-      task.inProgressLabel = presentCompactTaskText(entry.task.inProgressLabel);
-    }
-
-    if (entry.task.blockedBy !== undefined) task.blockedBy = [...entry.task.blockedBy];
-
-    return { ...entry, task };
-  });
+  const overflowText = `+${hiddenCount} more (${overflowParts.join(", ")})`;
+  const entries = projectTaskTreeEntries(visible, { hasTrailingRoot: overflowing });
 
   return {
     activity,
     render(theme: TaskTheme, width: number, options: { collapsed: boolean }): string[] {
-      const truncate = (line: string) => truncateToWidth(line, width);
+      const truncate = (line: string) => clipToWidth(line, width);
       const lines = [
         truncate(
           theme.fg(
             TASK_STATUS_COLOR[overallStatus],
-            `${TUI_GLYPHS.taskStatus[overallStatus]} Todos (${completedCount}/${totalVisible} completed)`
+            `${TUI_GLYPHS.taskStatus[overallStatus]} Todos (${completedCount}/${all.length} completed)`
           )
         )
       ];
       if (options.collapsed) return lines;
 
       for (const entry of entries) {
-        lines.push(renderWidgetEntry({ entry, theme, showIds, truncate }));
+        const indentation = entry.ancestorHasFollowingSibling
+          .map((next) => (next ? `${theme.fg("dim", TODO_TREE_GLYPH.guide)}  ` : "   "))
+          .join("");
+        const branch = entry.isLastSibling ? TODO_TREE_GLYPH.lastBranch : TODO_TREE_GLYPH.branch;
+        const line = formatTaskLine(entry.task, theme, { showId: showIds });
+        lines.push(truncate(`${indentation}${theme.fg("dim", branch)} ${line}`));
       }
 
       if (overflowing) {
@@ -323,63 +301,20 @@ function selectOverflowEntries(
   entries: readonly TaskHierarchyEntry[],
   budget: number
 ): readonly TaskHierarchyEntry[] {
-  const selectedIds = new Set<number>();
   const unfinished = [
     ...entries.filter((entry) => entry.task.status === "in_progress"),
     ...entries.filter((entry) => entry.task.status === "pending")
   ];
-  const requiredIds = new Set<number>();
+  const requiredIds = new Set(
+    unfinished.flatMap(({ ancestorIds, task }) => [...ancestorIds, task.id])
+  );
+  const fits = requiredIds.size <= budget;
+  const selectedIds = new Set(fits ? requiredIds : []);
 
-  for (const entry of unfinished) {
-    for (const ancestorId of entry.ancestorIds) requiredIds.add(ancestorId);
-    requiredIds.add(entry.task.id);
-  }
-
-  if (requiredIds.size <= budget) {
-    for (const taskId of requiredIds) selectedIds.add(taskId);
-
-    for (const entry of entries) {
-      if (selectedIds.size >= budget) break;
-
-      if (!selectedIds.has(entry.task.id)) {
-        addCompletePath(entry, selectedIds, budget);
-      }
-    }
-  } else {
-    for (const entry of unfinished) {
-      addCompletePath(entry, selectedIds, budget);
-    }
+  for (const entry of fits ? entries : unfinished) {
+    const missing = [...entry.ancestorIds, entry.task.id].filter((id) => !selectedIds.has(id));
+    if (selectedIds.size + missing.length <= budget) for (const id of missing) selectedIds.add(id);
   }
 
   return entries.filter((entry) => selectedIds.has(entry.task.id));
-}
-
-function addCompletePath(
-  entry: TaskHierarchyEntry,
-  selectedIds: Set<number>,
-  budget: number
-): void {
-  const path = [...entry.ancestorIds, entry.task.id];
-  const missing = path.filter((taskId) => !selectedIds.has(taskId));
-  if (selectedIds.size + missing.length > budget) return;
-  for (const taskId of missing) selectedIds.add(taskId);
-}
-
-function renderWidgetEntry(input: {
-  entry: TaskTreeEntry;
-  theme: TaskTheme;
-  showIds: boolean;
-  truncate: (line: string) => string;
-}): string {
-  const { entry, theme, showIds, truncate } = input;
-  const indentation = entry.ancestorHasFollowingSibling
-    .map((hasFollowingSibling) =>
-      hasFollowingSibling ? `${theme.fg("dim", TODO_TREE_GLYPH.guide)}  ` : "   "
-    )
-    .join("");
-  const branch = entry.isLastSibling ? TODO_TREE_GLYPH.lastBranch : TODO_TREE_GLYPH.branch;
-
-  return truncate(
-    `${indentation}${theme.fg("dim", branch)} ${formatTaskLine(entry.task, theme, { showId: showIds })}`
-  );
 }

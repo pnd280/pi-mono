@@ -10,6 +10,7 @@ import type {
   UsageRecord
 } from "@earendil-works/pi-coding-agent";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
+import { errorMessage } from "@pi-mono/utils/errors";
 
 import type { PiInvocation } from "../child/invocation.ts";
 import type { ChildResult, ChildRun, ChildStart, ModelIdentity } from "../child/run.ts";
@@ -25,6 +26,7 @@ import {
   applyEvent,
   endRecord,
   endRun,
+  physicalModel,
   startRun,
   type RunRecord,
   type TaskRecord
@@ -48,10 +50,6 @@ export type Selection = {
   launchArgs: string[];
 };
 
-function launchArgsDetails(launchArgs: string[]): Pick<ToolDetails, "launch_args"> {
-  return launchArgs.length ? { launch_args: launchArgs } : {};
-}
-
 type DialogHandler = (
   request: RpcExtensionUIRequest,
   description: string,
@@ -64,13 +62,13 @@ export type CallHandlers = {
   onUIRequest: DialogHandler;
 };
 
-export type RunCall = CallHandlers & { request: ToolInput; selection: Selection };
+type RunCall = CallHandlers & { request: ToolInput; selection: Selection };
 
 export type RunReturn =
   | { kind: "background"; details: ToolDetails; interrupted: boolean }
   | { kind: "result"; details: ToolDetails; text: string; interrupted: boolean };
 
-export type RunCompletion = {
+type RunCompletion = {
   details: ToolDetails;
   text: string;
   outcome: ChildResult["outcome"];
@@ -78,18 +76,12 @@ export type RunCompletion = {
   callReturned: boolean;
 };
 
-export type RunEnd = RunCompletion & { stopError?: string };
-
-type Ended = RunEnd & { result: ChildResult };
-
 export type RunReport =
   | { kind: "spawned" }
   | { kind: "message"; message: ChildMessage }
   | { kind: "began"; record: TaskRecord; interrupted: boolean }
-  | { kind: "changed" }
-  | { kind: "event"; record: TaskRecord }
-  | { kind: "promoted"; record?: TaskRecord }
-  | { kind: "ended"; record?: TaskRecord }
+  | { kind: "update"; record?: TaskRecord | undefined; urgency?: "debounced" }
+  | { kind: "ended"; record: TaskRecord | undefined }
   | { kind: "completed"; completion: RunCompletion };
 
 export type RunHost = {
@@ -110,19 +102,25 @@ export type RunHost = {
 
 type Resumed = { record: TaskRecord; lease: WriterLease };
 
-function queuedDetails(
+function callDetails(
+  identity: Pick<ToolDetails, "task_id" | "binding_id">,
   request: ToolInput,
-  { model, thinking, launchArgs }: Selection
+  {
+    model,
+    thinking,
+    launchArgs
+  }: Pick<ToolDetails, "model" | "thinking"> & { launchArgs: string[] },
+  state: "queued" | "running"
 ): ToolDetails {
   return {
-    ...(request.task_id === undefined ? {} : { task_id: request.task_id }),
+    ...identity,
     description: request.description,
-    model: boundedText(model),
-    thinking: boundedText(thinking),
-    ...launchArgsDetails(launchArgs),
+    model,
+    thinking,
+    ...(launchArgs.length ? { launch_args: launchArgs } : {}),
     background: request.background ?? false,
     delivery: request.delivery ?? "follow_up",
-    state: "queued",
+    state,
     started_at: Date.now(),
     ended_at: null,
     activity: "",
@@ -164,10 +162,11 @@ export class Run {
   readonly taskId: string;
   readonly child: ChildRun;
   readonly details: ToolDetails;
+  usageError: string | undefined;
   private readonly runId = randomUUID();
   private readonly previous: TaskRecord | undefined;
   private lease: WriterLease | undefined;
-  private readonly ended: Promise<Ended>;
+  readonly done: Promise<ChildResult>;
   private record: TaskRecord | undefined;
   private started: TaskRecord | undefined;
   private usageStart: SessionStats | undefined;
@@ -185,7 +184,17 @@ export class Run {
     let reservation: Slot | undefined;
     let resumed: Resumed | undefined;
     let run: Run | undefined;
-    let details = queuedDetails(call.request, call.selection);
+    const { request, selection } = call;
+    let details = callDetails(
+      request.task_id === undefined ? {} : { task_id: request.task_id },
+      request,
+      {
+        model: boundedText(selection.model),
+        thinking: boundedText(selection.thinking),
+        launchArgs: selection.launchArgs
+      },
+      "queued"
+    );
 
     const change = () => {
       if (!open || host.lifetime.aborted) return;
@@ -204,7 +213,7 @@ export class Run {
       const { ChildRun } = await loadChild();
       reservation = await host.capacity.acquire(signal);
       if (signal?.aborted) throw new Error("Cancelled by turn abort");
-      resumed = await resume(host, call.request.task_id, call.selection.launch.cwd);
+      resumed = await resume(host, request.task_id, selection.launch.cwd);
       if (signal?.aborted) throw new Error("Cancelled by turn abort");
       details = { ...details, state: "running", started_at: Date.now() };
       run = new Run(ChildRun, host, call, reservation, resumed, change);
@@ -245,20 +254,7 @@ export class Run {
     this.previous = resumed?.record;
     this.lease = resumed?.lease;
     this.taskId = resumed?.record.task_id ?? randomUUID();
-    this.details = {
-      binding_id: host.bindingId,
-      description: request.description,
-      model,
-      thinking,
-      ...launchArgsDetails(launchArgs),
-      background: request.background ?? false,
-      delivery: request.delivery ?? "follow_up",
-      state: "running",
-      started_at: Date.now(),
-      ended_at: null,
-      activity: "",
-      usage: detailsUsage()
-    };
+    this.details = callDetails({ binding_id: host.bindingId }, request, call.selection, "running");
     this.child = new Child({
       invocation: host.invocation,
       cwd: launch.cwd,
@@ -294,13 +290,9 @@ export class Run {
     });
     this.child.events((event) => this.event(event));
     this.child.listen((message) => host.report(this, { kind: "message", message }));
-    this.ended = this.child.done.then((result) => this.end(result));
+    this.done = this.child.done.then((result) => this.end(result));
     host.report(this, { kind: "spawned" });
     if (this.details.background) this.promotion.resolve();
-  }
-
-  get done(): Promise<RunEnd> {
-    return this.ended;
   }
 
   promote(): void {
@@ -314,14 +306,14 @@ export class Run {
     }
 
     this.promotion.resolve();
-    this.host.report(this, { kind: "promoted", ...(record ? { record } : {}) });
+    this.host.report(this, { kind: "update", record });
   }
 
   async input(prompt: string, delivery: ToolDetails["delivery"]): Promise<boolean> {
     return Boolean(await this.child.input(prompt, delivery === "steer" ? "steer" : "followUp"));
   }
 
-  cancel(reason: string, { drop = false }: { drop?: boolean } = {}): Promise<RunEnd> {
+  cancel(reason: string, { drop = false }: { drop?: boolean } = {}): Promise<ChildResult> {
     if (drop) this.drop = true;
     this.dialogs.abort();
     void this.child.cancel(reason);
@@ -329,7 +321,7 @@ export class Run {
     return this.done;
   }
 
-  terminate(reason: string): Promise<RunEnd> {
+  terminate(reason: string): Promise<ChildResult> {
     this.dialogs.abort();
     void this.child.terminate(reason);
 
@@ -340,8 +332,8 @@ export class Run {
     const started = await this.child.started;
     const interrupted = started?.interrupted ?? false;
     const ended = started
-      ? await Promise.race([this.ended, this.promotion.promise.then(() => undefined)])
-      : await this.ended;
+      ? await Promise.race([this.done, this.promotion.promise.then(() => undefined)])
+      : await this.done;
 
     if (!ended && started) {
       this.callReturned = true;
@@ -362,7 +354,7 @@ export class Run {
       };
     }
 
-    const { result } = ended ?? (await this.ended);
+    const result = ended ?? (await this.done);
     const usage =
       result.usageStart && result.usageEnd
         ? usageDifference(result.usageStart, result.usageEnd)
@@ -419,20 +411,20 @@ export class Run {
     details.thinking = boundedText(record.thinking);
     host.report(this, { kind: "began", record, interrupted: start.interrupted });
     this.change();
-    host.report(this, { kind: "changed" });
+    host.report(this, { kind: "update" });
   }
 
   private activity(activity: string): void {
     if (this.host.lifetime.aborted) return;
     this.details.activity = activity;
     this.change();
-    this.host.report(this, { kind: "changed" });
+    this.host.report(this, { kind: "update" });
   }
 
   private event(event: JsonAgentSessionEvent): void {
     const message = event.type === "message_end" ? event.message : undefined;
     if (message?.role === "assistant" && message.stopReason !== "error")
-      this.model = { provider: message.provider, model: message.responseModel ?? message.model };
+      this.model = { provider: message.provider, model: physicalModel(message) };
     const { record } = this;
     if (this.host.lifetime.aborted || record?.state !== "active") return;
     if (
@@ -451,7 +443,7 @@ export class Run {
       this.details.thinking = boundedText(next.thinking);
     }
 
-    this.host.report(this, { kind: "event", record: next });
+    this.host.report(this, { kind: "update", record: next, urgency: "debounced" });
   }
 
   private dialog(request: RpcExtensionUIRequest): void {
@@ -476,7 +468,7 @@ export class Run {
       });
   }
 
-  private async end(result: ChildResult): Promise<Ended> {
+  private async end(result: ChildResult): Promise<ChildResult> {
     const { host, details } = this;
     this.dialogs.abort();
     await this.starting.catch(() => {});
@@ -494,7 +486,13 @@ export class Run {
       this.call.request.description
     );
 
-    if (spent) host.appendUsage(spent);
+    if (spent)
+      try {
+        host.appendUsage(spent);
+      } catch (error) {
+        this.usageError = errorMessage(error);
+        host.warn(`saving the usage of task ${this.taskId} failed; session totals may omit it`);
+      }
 
     let finished: TaskRecord | undefined;
 
@@ -514,21 +512,19 @@ export class Run {
     await this.lease?.release().catch(() => {});
     if (finished) this.record = finished;
     this.finished = true;
-    host.report(this, { kind: "ended", ...(finished ? { record: finished } : {}) });
+    host.report(this, { kind: "ended", record: finished });
     this.reservation();
-    const completion: RunCompletion = {
-      details: { ...details },
-      text: result.text,
-      outcome: result.outcome,
-      dropped: this.drop && result.outcome === "cancelled",
-      callReturned: this.callReturned
-    };
-    host.report(this, { kind: "completed", completion });
+    host.report(this, {
+      kind: "completed",
+      completion: {
+        details: { ...details },
+        text: result.text,
+        outcome: result.outcome,
+        dropped: this.drop && result.outcome === "cancelled",
+        callReturned: this.callReturned
+      }
+    });
 
-    return {
-      ...completion,
-      ...(result.stopError === undefined ? {} : { stopError: result.stopError }),
-      result
-    };
+    return result;
   }
 }

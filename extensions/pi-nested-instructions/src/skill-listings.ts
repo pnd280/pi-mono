@@ -21,7 +21,7 @@ export const listingSchema = z.strictObject({
   messageDigest: z.string().length(64)
 });
 
-export type Listing = z.infer<typeof listingSchema>;
+type Listing = z.infer<typeof listingSchema>;
 
 type ListedSkills = { skills: Listing["skills"]; list: string };
 

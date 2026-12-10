@@ -33,10 +33,10 @@ The extension saves patches only when replay needs them:
 
 A script's nested facts are keyed by the nested call's ID after the script's own ID, such as `1` or `2/1`. Each holds only what Pi's record of the script's calls lacks, and a script with none saves no nested facts:
 
-- the observed file, only when Pi dropped the call's arguments;
+- the observed file, only when Pi's record omits the call or its file;
 - that the call created its file;
 - added and removed line counts of a successful change, unless replay derives them from a created file's content in Pi's record;
-- that the change was applied although Pi's record shows no success.
+- that the change was applied although Pi's record omits the call or shows it unfinished.
 
 Nested facts hold no patches or file text.
 
@@ -50,12 +50,8 @@ When the display generates a patch, it allows up to 2,000 line edits and 50 ms o
 
 ## Replay
 
-Reopening a session restores matching facts for calls on the selected branch, without rerunning tools or observing source files again. Published results still supply their outcomes and durations. Missing facts are never guessed from output text.
+Reopening a session restores matching facts for calls on the selected branch, without rerunning tools or observing source files again; only the bounded [saved-output previews](presentation.md#saved-output-previews) of expanded shell cards read files. Published results still supply their outcomes and durations. Missing facts are never guessed from output text.
 
 - Durations come from the `durationMs` that Pi saves with each tool result, so forks, copies, and other machines show them too. Pi measures the whole tool execution, including setup and any file observation or patch generation. Results without a duration, such as a call that never ran, show none.
 - Replay rebuilds an operation status only when the call's entry records an observed operation, using Pi's outcome and the saved facts. Pi's duration shows only that the tool ran, so a call that stopped before its operation, such as an edit whose text did not match, shows none.
 - Relative targets resolve against the session cwd, as Pi's own rows do, including for calls that ran in another directory.
-
-### Saved output
-
-For saved-output paths, expansion, reload, and retry, see [saved-output previews](presentation.md#saved-output-previews).

@@ -5,6 +5,7 @@ import type { SettingsScope } from "@pi-mono/libs/settings-file";
 import {
   defaultLayout,
   isWidget,
+  placedIds,
   regions,
   resolveLayout,
   type Layout,
@@ -42,10 +43,6 @@ type Draft = { value: Layout | undefined; saved: Layout | undefined; views: Navi
 
 type Choice = { id: string; key: string; disabled?: boolean };
 
-function placedIds(layout: Layout): string[] {
-  return [...new Set(regions.flatMap((region) => layout[region].flat().filter(isWidget)))];
-}
-
 function hideUnplaced(layout: Layout, ids: readonly string[]): void {
   const placed = new Set(placedIds(layout));
 
@@ -76,20 +73,15 @@ export class WidgetDrafts {
     return this.activeScope;
   }
   draft(scope: SettingsScope): Readonly<Pick<Draft, "value" | "saved">> {
-    const { value, saved } = this.drafts[scope];
-
-    return { value, saved };
+    return this.drafts[scope];
   }
   get current(): Readonly<Pick<Draft, "value" | "saved">> {
     return this.draft(this.scope);
   }
   get view(): View {
-    const view = this.currentView;
-    if (view.kind === "root") return { kind: view.kind, selected: view.selected };
-    if (view.kind === "rows")
-      return { kind: view.kind, region: view.region, selected: view.selected };
+    const { selection: _selection, rowAnchor: _rowAnchor, ...view } = this.currentView;
 
-    return { kind: view.kind, region: view.region, row: view.row, selected: view.selected };
+    return view;
   }
   private get currentView(): NavigationView {
     return this.drafts[this.scope].views.at(-1) ?? { kind: "root", selected: 0 };
@@ -166,10 +158,6 @@ export class WidgetDrafts {
     if (changed) this.drafts[this.scope].value = layout;
   }
 
-  private picker(layout: Layout): string[] {
-    return ["separator", "flex", ...layout.hidden, ...placedIds(layout)];
-  }
-
   private add(id: string): void {
     const view = this.currentView;
     if (view.kind !== "picker") return;
@@ -198,7 +186,7 @@ export class WidgetDrafts {
       let preceding: string | undefined;
       choices =
         view.kind === "picker"
-          ? this.picker(layout).map((id) => ({
+          ? ["separator", "flex", ...layout.hidden, ...placedIds(layout)].map((id) => ({
               id,
               key: id,
               disabled: id !== "separator" && row.includes(id)

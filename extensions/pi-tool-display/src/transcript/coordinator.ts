@@ -37,15 +37,6 @@ type RowHandle = {
   setExpanded(expanded: boolean): void;
 };
 
-const clock = {
-  start(tick: () => void): () => void {
-    const timer = setInterval(tick, 600);
-    timer.unref();
-
-    return () => clearInterval(timer);
-  }
-};
-
 type MutableCall = { -readonly [Key in keyof DisplayCall]: DisplayCall[Key] };
 
 export type ValidatedArgs = (name: string, args: unknown) => unknown;
@@ -54,8 +45,6 @@ type CallInput = Pick<DisplayCall, "reference" | "name" | "args" | "adapter" | "
   Partial<Pick<DisplayCall, "expanded">> & { validated?: ValidatedArgs };
 
 export type ResultStatus = { outcome: Outcome; partial?: boolean; durationMs?: number | undefined };
-
-const withoutRegistry: ValidatedArgs = (_name, args) => args;
 
 type MutableGroup = {
   members: MutableCall[];
@@ -90,16 +79,12 @@ function mergeRanges(ranges: readonly (readonly [number, number])[]): [number, n
   return merged;
 }
 
-function liveIdentity(reference: DisplayCall["reference"]): string {
-  return JSON.stringify([reference.messageTimestamp, reference.toolCallId]);
-}
-
 export class TranscriptCoordinator implements TranscriptView {
   private state = new Map<string, MutableCall>();
   get calls(): ReadonlyMap<string, DisplayCall> {
     return this.state;
   }
-  private sequence: string[] = [];
+  private sequence: MutableCall[] = [];
   private positions = new Map<string, number>();
   private explorable = new Map<string, GroupKey>();
   private cwd: string;
@@ -123,7 +108,7 @@ export class TranscriptCoordinator implements TranscriptView {
     { inputs: readonly unknown[]; value: CallInterpretation }
   >();
   private evaluators = new WeakMap<DisplayCall, AdapterEvaluator>();
-  private stopAnimation: (() => void) | undefined;
+  private animation: ReturnType<typeof setInterval> | undefined;
   phase = 0;
   mode: DisplayMode = "compact";
   summaries = true;
@@ -144,10 +129,10 @@ export class TranscriptCoordinator implements TranscriptView {
     adapter,
     origin,
     expanded = false,
-    validated = withoutRegistry
+    validated = (_name, args) => args
   }: CallInput): DisplayCall {
     const key = callKey(this.runtime, reference);
-    const identity = liveIdentity(reference);
+    const identity = JSON.stringify([reference.messageTimestamp, reference.toolCallId]);
     const existing =
       this.state.get(key) ?? (origin === "live" ? this.liveIdentities.get(identity) : undefined);
 
@@ -159,12 +144,7 @@ export class TranscriptCoordinator implements TranscriptView {
         existing.adapter = adapter;
       }
 
-      const referenceChanged =
-        existing.reference.messageTimestamp !== reference.messageTimestamp ||
-        existing.reference.contentIndex !== reference.contentIndex ||
-        existing.reference.toolCallId !== reference.toolCallId ||
-        existing.reference.messageEntryId !== reference.messageEntryId;
-      if (referenceChanged) existing.reference = reference;
+      existing.reference = reference;
       if (this.validate(existing, validated, args) || renamed) this.changed(existing);
 
       return existing;
@@ -186,9 +166,9 @@ export class TranscriptCoordinator implements TranscriptView {
     this.state.set(key, call);
     this.latestById.set(reference.toolCallId, call);
     if (origin === "live") this.liveIdentities.set(identity, call);
-    const previous = this.sequence.at(-1);
+    const previous = this.sequence.at(-1)?.key;
     this.positions.set(key, this.sequence.length);
-    this.sequence.push(key);
+    this.sequence.push(call);
 
     const grouping = this.interpretation(call).group;
 
@@ -223,25 +203,30 @@ export class TranscriptCoordinator implements TranscriptView {
     return true;
   }
   batch<T>(update: () => T): T {
-    this.groupingDepth++;
+    return this.deferInvalidations(() => {
+      this.groupingDepth++;
+
+      try {
+        return update();
+      } finally {
+        this.groupingDepth--;
+        if (!this.groupingDepth && this.regroupPending)
+          this.regroup([[0, this.sequence.length - 1]]);
+      }
+    });
+  }
+  private deferInvalidations<T>(update: () => T): T {
     this.invalidationDepth++;
 
     try {
       return update();
     } finally {
-      this.groupingDepth--;
-
-      try {
-        if (!this.groupingDepth && this.regroupPending)
-          this.regroup([[0, this.sequence.length - 1]]);
-      } finally {
-        this.invalidationDepth--;
-        if (!this.invalidationDepth) this.flushInvalidations();
-      }
+      this.invalidationDepth--;
+      if (!this.invalidationDepth) this.flushInvalidations();
     }
   }
   boundary(after?: DisplayCall): void {
-    const key = after?.key ?? this.sequence.at(-1);
+    const key = after?.key ?? this.sequence.at(-1)?.key;
     if (!key || !this.state.has(key) || this.separators.has(key)) return;
     const separated = this.separated(key);
     const runSeparated = this.separated(key, "run");
@@ -304,8 +289,7 @@ export class TranscriptCoordinator implements TranscriptView {
     const cached = this.interpretations.get(call);
     if (cached?.inputs.every((input, index) => Object.is(input, inputs[index])))
       return cached.value;
-    const run = this.runs.get(call.key);
-    if (run) delete run.summary;
+    delete this.runs.get(call.key)?.summary;
     const value = interpret(call, this.cwd, this.evaluator(call));
     this.interpretations.set(call, { inputs, value });
 
@@ -333,9 +317,7 @@ export class TranscriptCoordinator implements TranscriptView {
     return this.latestById.get(id);
   }
   last(): DisplayCall | undefined {
-    const key = this.sequence.at(-1);
-
-    return key === undefined ? undefined : this.state.get(key);
+    return this.sequence.at(-1);
   }
   group(call: DisplayCall): DisplayGroup | undefined {
     const group = this.groups.get(call.key);
@@ -348,9 +330,7 @@ export class TranscriptCoordinator implements TranscriptView {
   addSummaryNotice(after: DisplayCall, notice: SummaryNotice): void {
     const call = this.mutable(after);
     if (!call) return;
-    const notices = this.notices.get(call.key) ?? [];
-    notices.push(notice);
-    this.notices.set(call.key, notices);
+    this.notices.set(call.key, [...(this.notices.get(call.key) ?? []), notice]);
     const run = this.runs.get(call.key);
     if (run) delete run.summary;
     for (const member of run?.members ?? [call]) this.invalidate(member);
@@ -386,14 +366,9 @@ export class TranscriptCoordinator implements TranscriptView {
   }
   private rerender(): void {
     for (const run of new Set(this.runs.values())) run.opened = false;
-    this.invalidationDepth++;
-
-    try {
+    this.deferInvalidations(() => {
       for (const call of this.state.values()) this.invalidate(call);
-    } finally {
-      this.invalidationDepth--;
-      if (!this.invalidationDepth) this.flushInvalidations();
-    }
+    });
   }
   activate(view: DisplayCall, target: "card" | "notice" | "collapse"): boolean {
     const call = this.mutable(view);
@@ -401,47 +376,36 @@ export class TranscriptCoordinator implements TranscriptView {
     if (!call || !run) return false;
 
     if (target === "collapse") {
-      this.closeRun(run);
+      if (this.closable(run)) {
+        run.opened = false;
+        for (const member of run.members) this.invalidate(member);
+      }
 
       return true;
     }
 
     const summarized = this.summarized(run);
-    this.openRun(run);
+
+    if (!run.opened && this.mode === "summary" && this.summaries) {
+      run.opened = true;
+      if (summarized) for (const member of run.members) this.invalidate(member);
+    }
+
     if (summarized) return true;
     if (target === "notice" || !this.group(call)) return false;
     this.expand(call, !call.expanded);
 
     return true;
   }
-  private openRun(run: MutableRun): void {
-    if (run.opened || this.mode !== "summary" || !this.summaries) return;
-    const summarized = this.summarized(run);
-    run.opened = true;
-    if (summarized) for (const member of run.members) this.invalidate(member);
-  }
   collapsible(call: DisplayCall): boolean {
-    const run = this.runs.get(call.key);
-
-    return this.closable(run);
+    return this.closable(this.runs.get(call.key));
   }
   private closable(run: MutableRun | undefined): boolean {
     const first = run?.members[0];
 
     return (
-      !!run &&
-      !!first &&
-      run.opened &&
-      run.ended &&
-      this.mode === "summary" &&
-      this.summaries &&
-      this.summary(first).segments.length > 0
+      !!run && !!first && run.opened && this.headed(run) && this.summary(first).segments.length > 0
     );
-  }
-  private closeRun(run: MutableRun): void {
-    if (!this.closable(run)) return;
-    run.opened = false;
-    for (const member of run.members) this.invalidate(member);
   }
   update(view: DisplayCall, lifecycle: Lifecycle): void {
     const call = this.mutable(view);
@@ -486,8 +450,7 @@ export class TranscriptCoordinator implements TranscriptView {
     if (!call) return;
     if (changes.length) call.nestedChanges = changes;
     else delete call.nestedChanges;
-    const run = this.runs.get(call.key);
-    if (run) delete run.summary;
+    delete this.runs.get(call.key)?.summary;
     this.changed(call);
   }
   preview(view: DisplayCall, output: OutputText): void {
@@ -520,7 +483,7 @@ export class TranscriptCoordinator implements TranscriptView {
   }
   settle(): void {
     const last = this.sequence.at(-1);
-    const run = last === undefined ? undefined : this.runs.get(last);
+    const run = last && this.runs.get(last.key);
     if (run) run.closed = true;
 
     for (const call of this.activeCalls) {
@@ -548,20 +511,14 @@ export class TranscriptCoordinator implements TranscriptView {
     const group = this.groups.get(call.key);
     if (group) group.expanded = expanded;
 
-    for (const member of group?.members ?? [call]) {
-      member.expanded = expanded;
-      member.revision++;
-      for (const row of this.rows.get(member.key) ?? []) row.setExpanded(expanded);
-      this.options.onSavedOutputChange?.(member);
-    }
+    for (const member of group?.members ?? [call])
+      this.synchronizeExpansion(member, expanded, true);
   }
   private mutable(view: DisplayCall): MutableCall | undefined {
     return this.state.get(view.key);
   }
   private changed(call: MutableCall): void {
-    this.invalidationDepth++;
-
-    try {
+    this.deferInvalidations(() => {
       this.refreshGrouping(call);
       this.invalidate(call);
       const first = this.groups.get(call.key)?.members[0];
@@ -577,11 +534,7 @@ export class TranscriptCoordinator implements TranscriptView {
         this.refreshEnded(run);
         this.invalidateLeader(run, call);
       }
-    } finally {
-      this.invalidationDepth--;
-      if (!this.invalidationDepth) this.flushInvalidations();
-    }
-
+    });
     this.schedule();
   }
   private headed(run: MutableRun): boolean {
@@ -590,18 +543,18 @@ export class TranscriptCoordinator implements TranscriptView {
   private summarized(run: MutableRun): boolean {
     return this.headed(run) && !run.opened;
   }
-  private invalidateLeader(run: MutableRun | undefined, except?: MutableCall): void {
-    const leader = run?.members[0];
-    if (run && leader && leader !== except && this.headed(run)) this.invalidate(leader);
+  private invalidateLeader(run: MutableRun, except: MutableCall): void {
+    const leader = run.members[0];
+    if (leader && leader !== except && this.headed(run)) this.invalidate(leader);
   }
   private newRun(): MutableRun {
     return { members: [], liveMembers: 0, opened: false, closed: false, ended: false };
   }
   private appendRun(call: MutableCall, previous: string | undefined): void {
-    const before = previous === undefined ? undefined : this.runs.get(previous);
-    const run =
-      before && previous !== undefined && !this.separated(previous, "run") ? before : undefined;
-    const current = run ?? this.newRun();
+    const current =
+      (previous !== undefined && !this.separated(previous, "run")
+        ? this.runs.get(previous)
+        : undefined) ?? this.newRun();
     current.members.push(call);
     current.liveMembers += Number(this.activeCalls.has(call));
     delete current.summary;
@@ -634,7 +587,7 @@ export class TranscriptCoordinator implements TranscriptView {
     for (const key of keys) {
       const run = this.runs.get(key);
       const next = this.sequence[this.position(key) + 1];
-      const following = next === undefined ? undefined : this.runs.get(next);
+      const following = next && this.runs.get(next.key);
       const first = run?.members[0];
       const last = following?.members.at(-1) ?? run?.members.at(-1);
       if (!first || !last) continue;
@@ -643,16 +596,8 @@ export class TranscriptCoordinator implements TranscriptView {
 
     for (const [start, end] of mergeRanges(ranges)) this.rebuildRuns(start, end);
   }
-  private callsBetween(start: number, end: number): MutableCall[] {
-    return this.sequence.slice(start, end + 1).map((key) => {
-      const call = this.state.get(key);
-      if (!call) throw new Error("Transcript call state is unavailable.");
-
-      return call;
-    });
-  }
   private rebuildRuns(start: number, end: number): void {
-    const calls = this.callsBetween(start, end);
+    const calls = this.sequence.slice(start, end + 1);
     const previous = new Map(calls.map((call) => [call.key, this.runs.get(call.key)]));
     const partition: MutableCall[][] = [];
     let members: MutableCall[] = [];
@@ -754,9 +699,10 @@ export class TranscriptCoordinator implements TranscriptView {
     for (const member of new Set([first, last]))
       if (member && !member.expanded) this.invalidate(member);
   }
-  private synchronizeExpansion(call: MutableCall, expanded: boolean): void {
-    if (call.expanded === expanded) return;
+  private synchronizeExpansion(call: MutableCall, expanded: boolean, user = false): void {
+    if (!user && call.expanded === expanded) return;
     call.expanded = expanded;
+    if (user) call.revision++;
     for (const row of this.rows.get(call.key) ?? []) row.setExpanded(expanded);
     this.options.onSavedOutputChange?.(call);
   }
@@ -767,8 +713,8 @@ export class TranscriptCoordinator implements TranscriptView {
     if (grouping) this.explorable.set(call.key, grouping);
     else this.explorable.delete(call.key);
     const position = this.position(call.key);
-    const previous = this.sequence[position - 1];
-    const next = this.sequence[position + 1];
+    const previous = this.sequence[position - 1]?.key;
+    const next = this.sequence[position + 1]?.key;
 
     if (grouping && !previousGrouping && !next && !this.groupingDepth) {
       this.appendGroup(call, previous, grouping);
@@ -791,7 +737,7 @@ export class TranscriptCoordinator implements TranscriptView {
     const ranges: [number, number][] = [];
 
     for (const key of keys) {
-      const next = this.sequence[this.position(key) + 1];
+      const next = this.sequence[this.position(key) + 1]?.key;
       if (!next || !this.explorable.has(key) || !this.explorable.has(next)) continue;
       ranges.push([this.groupRange(key)[0], this.groupRange(next)[1]]);
     }
@@ -812,7 +758,7 @@ export class TranscriptCoordinator implements TranscriptView {
   }
   private rebuildGroups(start: number, end: number): void {
     const previous = new Map<string, MutableGroup>();
-    const calls = this.callsBetween(start, end);
+    const calls = this.sequence.slice(start, end + 1);
 
     for (const { key } of calls) {
       const group = this.groups.get(key);
@@ -848,7 +794,7 @@ export class TranscriptCoordinator implements TranscriptView {
         continue;
       }
 
-      if (group && !sameGroupKey({ scope: group.scope, title: group.title }, grouping)) finish();
+      if (group && !sameGroupKey(group, grouping)) finish();
       group ??= this.newGroup(call, grouping);
       group.members.push(call);
       if (this.separated(call.key)) finish();
@@ -866,30 +812,24 @@ export class TranscriptCoordinator implements TranscriptView {
     }
   }
   private schedule(): void {
-    const active = this.activeCalls.size > 0;
-    if (active && !this.stopAnimation)
-      this.stopAnimation = clock.start(() => {
+    if (!this.activeCalls.size) {
+      clearInterval(this.animation);
+      this.animation = undefined;
+    } else if (!this.animation) {
+      this.animation = setInterval(() => {
         this.phase = 1 - this.phase;
         const affected = new Set<DisplayCall>();
-
-        for (const call of this.activeCalls) {
-          const first = !call.expanded ? this.groups.get(call.key)?.members[0] : undefined;
-
-          affected.add(first ?? call);
-        }
-
+        for (const call of this.activeCalls)
+          affected.add((!call.expanded && this.groups.get(call.key)?.members[0]) || call);
         for (const call of affected)
           for (const row of this.rows.get(call.key) ?? []) row.requestRender();
-      });
-
-    if (!active) {
-      this.stopAnimation?.();
-      this.stopAnimation = undefined;
+      }, 600);
+      this.animation.unref();
     }
   }
   dispose(): void {
-    this.stopAnimation?.();
-    this.stopAnimation = undefined;
+    clearInterval(this.animation);
+    this.animation = undefined;
     this.rows.clear();
     this.state.clear();
     this.groups.clear();

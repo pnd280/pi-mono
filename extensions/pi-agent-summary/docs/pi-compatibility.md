@@ -2,13 +2,11 @@
 
 [pi-agent-summary](../README.md)
 
-> Last verified against Pi 1.8.0 with package checks, offline tests, and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: a tmux run on Pi 1.8.0 in regular mode with an offline fixture, for the live timer and the summary line after a run settled; the other [manual checks](testing.md#manual-checks), and these checks in fullscreen mode; counting of `bash` calls skipped by an abort in a real host; live-provider usage reporting; nested `bash` counting and virtual-model attribution in a real host; and a quit during a run through Pi's own runtime, whose order the offline host fixture copies.
-
-## Upgrade procedure
-
-Run the [manual checks](testing.md#manual-checks).
+> Last verified against Pi 1.9.0 with package checks and a source review of the Pi 1.8.0 to 1.9.0 changes. Not covered: a tmux run in regular mode with an offline fixture, for the live timer and the summary line after a run settled; the other [manual checks](testing.md#manual-checks), and these checks in fullscreen mode; counting of `bash` calls skipped by an abort in a real host; live-provider usage reporting; nested `bash` counting and virtual-model attribution in a real host; and a quit during a run through Pi's own runtime.
 
 ## Checklist
+
+Run the [manual checks](testing.md#manual-checks), then confirm the items below.
 
 ### Lifecycle
 
@@ -47,7 +45,6 @@ Confirm these items against [src/throughput.ts](../src/throughput.ts):
 - [ ] Reported output usage from cancelled and failed responses contributes to throughput.
 - [ ] Tool and nested usage is excluded from throughput.
 - [ ] Throughput combines output tokens and response times across continuations.
-- [ ] Summaries save throughput outside the TUI.
 
 ### Persistence and rendering
 
@@ -57,14 +54,14 @@ Confirm persistence and rendering in [src/index.ts](../src/index.ts):
 - [ ] Resuming a session restores its summaries.
 - [ ] The tool-output shortcut expands and collapses all summaries.
 - [ ] In fullscreen mode, a mouse click expands and collapses one summary.
-- [ ] Outside the TUI, `appendEntry` still saves summaries.
+- [ ] Outside the TUI, `appendEntry` still saves summaries, including their throughput.
 
 ## Limitations
 
-In Pi 1.5.2 to 1.8.0, Pi records the time for a streamed assistant response in `AssistantMessage.durationMs`. Legacy messages and deferred results fetched later can lack this field. Saved [output throughput](summary-fields.md#output-throughput) uses responses with a positive duration and depends on the output usage the provider reports.
+In Pi 1.5.2 to 1.9.0, Pi records the time for a streamed assistant response in `AssistantMessage.durationMs`. Legacy messages and deferred results fetched later can lack this field. Saved [output throughput](summary-fields.md#output-throughput) uses responses with a positive duration and depends on the output usage the provider reports.
 
-In Pi 1.6.0 to 1.8.0, Pi emits `tool_execution_start` for each call in a tool batch, including calls that an abort prevents from running. A skipped call gets an "Operation aborted" result, so [`ran N commands`](summary-fields.md#commands) counts these `bash` calls.
+In Pi 1.6.0 to 1.9.0, Pi emits `tool_execution_start` for each call in a tool batch, including calls that an abort prevents from running. A skipped call gets an "Operation aborted" result, so [`ran N commands`](summary-fields.md#commands) counts these `bash` calls.
 
-In Pi 1.7.0 and 1.8.0, Ctrl+Break in a Windows console follows the signal shutdown path, which waits for the run to settle before it emits `session_shutdown`. The offline tests do not cover closing a terminal or Ctrl+Break on Windows.
+In Pi 1.7.0 to 1.9.0, Ctrl+Break in a Windows console follows the signal shutdown path, which waits for the run to settle before it emits `session_shutdown`. Closing a terminal and Ctrl+Break on Windows were not verified.
 
 After [terminal loss without `SIGHUP`](../../../libs/docs/pi-compatibility.md#limitations), Pi starts shutdown, but the exit timeout can expire before the run settles and the summary is saved.

@@ -43,20 +43,14 @@ const templateSchema = z.strictObject({
   model: z.string().min(1).optional(),
   thinking: z.enum(MODEL_THINKING_LEVELS).optional(),
   background: z.boolean().optional(),
-  launchArgs: launchArgsSchema.optional(),
+  launchArgs: launchArgsSchema.default([]),
   appendSystemPrompts: z
     .array(z.string().trim().min(1).max(LAUNCH_ARG_MAX_LENGTH))
     .max(LAUNCH_ARGS_MAX_ITEMS)
-    .optional()
+    .default([])
 });
 
-export type Template = Omit<
-  z.output<typeof templateSchema>,
-  "name" | "launchArgs" | "appendSystemPrompts"
-> & {
-  launchArgs: string[];
-  appendSystemPrompts: string[];
-};
+export type Template = Omit<z.output<typeof templateSchema>, "name">;
 
 export type SubagentsConfig = {
   maxDepth: number;
@@ -70,8 +64,7 @@ export type SubagentsConfig = {
 
 type ScopeSettings = Omit<z.output<typeof sectionSchema>, "docs" | "templates"> & {
   docPaths?: string[];
-  templates: Map<string, Template>;
-  warnings: string[];
+  templates?: Map<string, Template>;
 };
 
 function readFile(path: string): string | undefined {
@@ -111,7 +104,7 @@ function readTemplate(value: unknown, path: string): TemplateRead {
     return { ...(name === undefined ? {} : { name }), reason };
   }
 
-  const { name, launchArgs = [], appendSystemPrompts = [], ...values } = parsed.data;
+  const { name, launchArgs, appendSystemPrompts, ...values } = parsed.data;
 
   try {
     checkLaunchArgs(launchArgs, "launchArgs");
@@ -185,13 +178,10 @@ function readTemplates(value: unknown, path: string, warnings: string[]): Map<st
   return templates;
 }
 
-const unset = (): ScopeSettings => ({ templates: new Map(), warnings: [] });
-
-function readSection(section: ScopedSection): ScopeSettings {
-  if (section.status === "unreadable") return unset();
+function readSection(section: ScopedSection | undefined, warnings: string[]): ScopeSettings {
+  if (section?.status !== "read") return {};
   const { path } = section;
   const { docs, templates, ...limits } = sectionSchema.safeParse(section.value).data ?? {};
-  const warnings: string[] = [];
   const paths = docs === undefined ? undefined : docsSchema.safeParse(docs);
   if (paths?.success === false)
     warnings.push(`ext.pi-subagents.docs in ${path} is invalid; expected an array of file paths`);
@@ -199,11 +189,7 @@ function readSection(section: ScopedSection): ScopeSettings {
   return {
     ...limits,
     ...(paths?.success ? { docPaths: paths.data.map((entry) => settingsPath(entry, path)) } : {}),
-    templates:
-      templates === undefined
-        ? new Map<string, Template>()
-        : readTemplates(templates, path, warnings),
-    warnings
+    ...(templates === undefined ? {} : { templates: readTemplates(templates, path, warnings) })
   };
 }
 
@@ -227,9 +213,9 @@ export function loadConfig(
     { cwd, projectTrusted },
     "ext.pi-subagents"
   );
-  const global = readSection(globalSection);
-  const project = projectSection ? readSection(projectSection) : unset();
-  const warnings = [...global.warnings, ...project.warnings];
+  const warnings: string[] = [];
+  const global = readSection(globalSection, warnings);
+  const project = readSection(projectSection, warnings);
   const docs = readDocs(project.docPaths ?? global.docPaths ?? [], warnings);
 
   return {
@@ -239,7 +225,7 @@ export function loadConfig(
     jobs: project.jobs ?? global.jobs ?? false,
     resultDelivery: project.resultDelivery ?? global.resultDelivery ?? "turn_end",
     shortcut: project.shortcut ?? global.shortcut ?? "ctrl+alt+s",
-    templates: new Map([...global.templates, ...project.templates]),
+    templates: new Map([...(global.templates ?? []), ...(project.templates ?? [])]),
     docs,
     warnings
   };

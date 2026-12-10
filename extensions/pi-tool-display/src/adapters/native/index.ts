@@ -1,12 +1,7 @@
 import { formatDuration } from "@pi-mono/libs/tui/duration";
 import { z } from "zod";
 
-import type {
-  SummaryItem,
-  SummaryItemContext,
-  ToolDisplayAdapter,
-  ToolFamily
-} from "../../contracts.ts";
+import type { ToolDisplayAdapter, ToolFamily } from "../../contracts.ts";
 import { pathSummaryItem, writeCategory } from "../../run-summary.ts";
 import { nativeFilePath, nativeInvocationParts, normalizeNativePathSpaces } from "./invocation.ts";
 import { nativeReadAdapter } from "./read.ts";
@@ -39,28 +34,26 @@ export function nativeAdapter(name: string): ToolDisplayAdapter | undefined {
   const family = nativeFamilies[name];
   if (family === "read") return nativeReadAdapter;
 
-  const summaryItems = (args: unknown, context: SummaryItemContext): SummaryItem[] | undefined => {
-    if (family === "shell" || family === "search") return undefined;
-
-    if (family === "list") {
-      const list = directoryArgsSchema.safeParse(args);
-
-      return list.success
-        ? [pathSummaryItem(family, list.data.path || ".", context.cwd)]
-        : undefined;
-    }
-
-    const path = nativeFilePath(args);
-    const category = family === "write" ? writeCategory(context.change) : family;
-
-    return path === undefined ? undefined : [pathSummaryItem(category, path, context.cwd)];
-  };
-
   return {
     id: `pi:${name}`,
     family,
     invocation: (args) => nativeInvocationParts(name, args, family),
-    summaryItems,
+    summaryItems(args, context) {
+      if (family === "shell" || family === "search") return undefined;
+
+      if (family === "list") {
+        const list = directoryArgsSchema.safeParse(args);
+
+        return list.success
+          ? [pathSummaryItem(family, list.data.path || ".", context.cwd)]
+          : undefined;
+      }
+
+      const path = nativeFilePath(args);
+      const category = family === "write" ? writeCategory(context.change) : family;
+
+      return path === undefined ? undefined : [pathSummaryItem(category, path, context.cwd)];
+    },
     savedOutput: family === "shell",
     patch: family === "edit",
     summary(_result, { operation, durationMs }) {

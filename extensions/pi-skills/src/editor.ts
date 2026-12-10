@@ -20,7 +20,11 @@ export const fingerprints = [
   }
 ];
 
-function findTrigger(editor: EditorComponent): (() => void) | undefined {
+function isInlineEditor(editor: EditorComponent): editor is InlineEditor {
+  return inlineMethods.every((name) => typeof Reflect.get(editor, name) === "function");
+}
+
+export function completeInlineSlash(editor: EditorComponent): boolean {
   const reviewed = fingerprints.some((expected) =>
     Object.entries(expected).every(([name, hash]) =>
       inspectedSource(Reflect.get(editor, name), new Set([hash]))
@@ -28,27 +32,7 @@ function findTrigger(editor: EditorComponent): (() => void) | undefined {
   );
   const trigger: unknown = Reflect.get(editor, "tryTriggerAutocomplete");
 
-  if (!reviewed || typeof trigger !== "function") return undefined;
-
-  return () => {
-    Reflect.apply(trigger, editor, []);
-  };
-}
-
-function startsInlineCompletion(lines: string[], cursorLine: number, cursorCol: number): boolean {
-  const beforeCursor = (lines[cursorLine] ?? "").slice(0, cursorCol);
-
-  return /(?:^|\s)\/$/u.test(beforeCursor) && !(cursorLine === 0 && beforeCursor.trim() === "/");
-}
-
-function isInlineEditor(editor: EditorComponent): editor is InlineEditor {
-  return inlineMethods.every((name) => typeof Reflect.get(editor, name) === "function");
-}
-
-export function completeInlineSlash(editor: EditorComponent): boolean {
-  const trigger = findTrigger(editor);
-
-  if (!trigger || !isInlineEditor(editor)) return false;
+  if (!reviewed || typeof trigger !== "function" || !isInlineEditor(editor)) return false;
 
   const handleInput = editor.handleInput.bind(editor);
 
@@ -61,14 +45,20 @@ export function completeInlineSlash(editor: EditorComponent): boolean {
 
     if (showing) return;
 
-    const lines = editor.getLines();
+    const current = editor.getLines();
     const after = editor.getCursor();
-    const insertedSlash =
-      after.line === before.line &&
-      after.col === before.col + 1 &&
-      lines[after.line] === `${line.slice(0, before.col)}/${line.slice(before.col)}`;
 
-    if (insertedSlash && startsInlineCompletion(lines, after.line, after.col)) trigger();
+    if (
+      after.line !== before.line ||
+      after.col !== before.col + 1 ||
+      current[after.line] !== `${line.slice(0, before.col)}/${line.slice(before.col)}`
+    )
+      return;
+
+    const beforeCursor = (current[after.line] ?? "").slice(0, after.col);
+
+    if (/(?:^|\s)\/$/u.test(beforeCursor) && !(after.line === 0 && beforeCursor.trim() === "/"))
+      Reflect.apply(trigger, editor, []);
   };
 
   return true;

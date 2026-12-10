@@ -10,15 +10,13 @@ When the agent finishes, the transcript shows a summary such as:
 
 ## Controls
 
-| Control            | Effect                                                                                                                                                                                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Click a summary    | In fullscreen mode only, expand or collapse that summary to show its local finish time.                                                                                                                                                                                                    |
-| **Ctrl+O**         | Pi's tool-output shortcut (the default key) also expands or collapses all summaries, in regular and fullscreen modes.                                                                                                                                                                      |
-| `/working-message` | Reorder the live timer and rate among the other working-message contributions, and save the order. Interactive TUI mode only. This extension or another extension that uses the working message registers the command; see [menu controls](../../libs/src/working-message/coordinator.ts). |
+| Control            | Effect                                                                                                                                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Click a summary    | In fullscreen mode only, expand or collapse that summary to show its local finish time.                                                                                                                                |
+| **Ctrl+O**         | Pi's tool-output shortcut (the default key) also expands or collapses all summaries, in regular and fullscreen modes.                                                                                                  |
+| `/working-message` | Reorder the live timer and rate among the other working-message contributions, and save the order. Interactive TUI mode only. This extension or another extension that uses the working message registers the command. |
 
 ## Usage
-
-pi-agent-summary saves summaries in the session but never sends them to the model.
 
 A _run_ lasts from the prompt or extension message that starts the agent, such as a pi-subagents background result, until the agent settles, including retries, follow-ups, and time spent waiting for your input. Cancelled and failed runs get summaries too, so a summary doesn't mean the run succeeded.
 
@@ -72,5 +70,5 @@ Other extensions can add to a _counter_, such as delegated tasks, during the act
 
 - [Summary fields](docs/summary-fields.md): how each summary value is measured and when it is left out.
 - [Milestones and counters for extension authors](docs/milestones-and-counters.md): event channels, payload limits, and which run an emit joins.
-- [Test coverage](docs/testing.md): invariants, test placement, and manual TUI checks.
+- [Test coverage](docs/testing.md): why there are no automated tests, and manual TUI checks.
 - [Pi compatibility](docs/pi-compatibility.md): run observation contracts to verify when upgrading Pi.

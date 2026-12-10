@@ -2,7 +2,7 @@
   "name": "pi-profiles",
   "version": "0.1.0",
   "private": true,
-  "description": "Switchable model, thinking, prompt, and tool profiles for Pi",
+  "description": "Switchable model, thinking, prompt, and MCP server profiles for Pi",
   "keywords": [
     "pi-package"
   ],

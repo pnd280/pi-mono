@@ -16,7 +16,7 @@ import { builtinText, gitChangesId } from "./builtins.ts";
 import { GitChanges } from "./git-changes.ts";
 import { inspectedPiVersion, widgetRendererCompatible, type WidgetHost } from "./host.ts";
 import { regions, resolveLayout, type Layout, type Placement, type Region } from "./layout.ts";
-import { clip, renderRows, type Rendered } from "./render.ts";
+import { clip, RegionRenderer, type Rendered } from "./render.ts";
 
 type Registered = Placement & { component: Component; available: boolean };
 
@@ -26,16 +26,35 @@ const nativeRegions = ["aboveEditor", "belowEditor"] as const;
 
 type NativeRegion = (typeof nativeRegions)[number];
 
-const textComponent = (text: string): Component => ({
-  render: (width) => wrapTextWithAnsi(text, width),
-  invalidate() {}
-});
+function textComponent(text: string): Component {
+  let wrapped: { width: number; lines: string[] } | undefined;
+
+  return {
+    render: (width) => {
+      if (wrapped?.width !== width) wrapped = { width, lines: wrapTextWithAnsi(text, width) };
+
+      return wrapped.lines;
+    },
+    invalidate() {
+      wrapped = undefined;
+    }
+  };
+}
+
+const emptyComponent = textComponent("");
 
 export class WidgetCoordinator {
   private readonly hooks = new OwnedHooks();
   private readonly rendererHooks = new OwnedHooks();
   private renderer: WidgetHost["renderer"] | undefined;
   private readonly registry = new Map<string, Registered>();
+  private readonly texts = new Map<string, { key: string; component: Component }>();
+  private resolved: { base: Layout | undefined; signature: string; layout: Layout } | undefined;
+  private readonly regionRenderers: Record<Region, RegionRenderer> = {
+    aboveEditor: new RegionRenderer(),
+    belowEditor: new RegionRenderer(),
+    footer: new RegionRenderer()
+  };
   private readonly components: Record<Region, Component>;
   private measured: { width: number; rendered: Record<Region, Rendered> } | undefined;
   private cache: { width: number; height: number; rendered: Record<Region, Rendered> } | undefined;
@@ -48,24 +67,13 @@ export class WidgetCoordinator {
   private active = true;
   private readonly nativeFooter: WidgetHost["setExtensionFooter"];
   private unsubscribe: (() => void) | undefined;
-  private readonly host: WidgetHost;
-  private readonly theme: () => Theme;
-  private readonly warn: (message: string) => void;
 
-  constructor({
-    host,
-    theme,
-    warn,
-    exec
-  }: {
-    host: WidgetHost;
-    theme: () => Theme;
-    warn: (message: string) => void;
-    exec: ExtensionAPI["exec"];
-  }) {
-    this.host = host;
-    this.theme = theme;
-    this.warn = warn;
+  constructor(
+    private readonly host: WidgetHost,
+    private readonly theme: () => Theme,
+    private readonly warn: (message: string) => void,
+    exec: ExtensionAPI["exec"]
+  ) {
     if (host.customFooter)
       throw new Error(
         "pi-editor-widgets: footer conflict. Disable the other footer extension and /reload; native widgets and statuses remain supported."
@@ -205,17 +213,29 @@ export class WidgetCoordinator {
           .trim()
       );
 
-    for (const source of this.registry.values())
-      if (!source.available) source.component = textComponent("");
+    for (const [id, source] of this.registry)
+      if (!source.available) {
+        source.component = emptyComponent;
+        this.texts.delete(id);
+      }
   }
 
   private setText(id: string, value: string): void {
+    const clickable =
+      (id === "builtin:context" || id === "builtin:tokens") &&
+      this.host.renderer.mode === "fullscreen";
+    const key = `${clickable ? "m" : "t"}${value}`;
+    const cached = this.texts.get(id);
+
+    if (cached?.key === key) {
+      this.registry.set(id, { id, region: "footer", component: cached.component, available: true });
+
+      return;
+    }
+
     let component = textComponent(value);
 
-    if (
-      (id === "builtin:context" || id === "builtin:tokens") &&
-      this.host.renderer.mode === "fullscreen"
-    ) {
+    if (clickable) {
       const widget = id === "builtin:context" ? "context" : "tokens";
       component = new MouseRegion(component, (event) => {
         if (!this.active || event.button !== "left") return undefined;
@@ -228,6 +248,7 @@ export class WidgetCoordinator {
       });
     }
 
+    this.texts.set(id, { key, component });
     this.registry.set(id, { id, region: "footer", component, available: true });
   }
 
@@ -317,24 +338,41 @@ export class WidgetCoordinator {
   private measure(width: number): NonNullable<WidgetCoordinator["measured"]> {
     if (this.measured?.width === width) return this.measured;
     this.sync();
-    const layout = resolveLayout(this.draft ?? this.saved, [...this.registry.values()]);
-    this.git.setPlaced(regions.some((region) => layout[region].flat().includes(gitChangesId)));
+    const layout = this.layout();
     const sources = new Map(
       [...this.registry].flatMap(([id, source]) =>
         source.available ? [[id, source.component] as const] : []
       )
     );
     const options = { sources, width, separator: this.theme().fg("dim", " • ") };
+    const renderers = this.regionRenderers;
     this.measured = {
       width,
       rendered: {
-        aboveEditor: renderRows(layout.aboveEditor, { ...options, align: "bottom" }),
-        belowEditor: renderRows(layout.belowEditor, options),
-        footer: renderRows(layout.footer, options)
+        aboveEditor: renderers.aboveEditor.render(layout.aboveEditor, {
+          ...options,
+          align: "bottom"
+        }),
+        belowEditor: renderers.belowEditor.render(layout.belowEditor, options),
+        footer: renderers.footer.render(layout.footer, options)
       }
     };
 
     return this.measured;
+  }
+
+  private layout(): Layout {
+    const base = this.draft ?? this.saved;
+    const placements = [...this.registry.values()];
+    const signature = placements.map(({ id, region }) => `${region}\0${id}`).join("\n");
+    const resolved = this.resolved;
+    if (resolved && resolved.base === base && resolved.signature === signature)
+      return resolved.layout;
+    const layout = resolveLayout(base, placements);
+    this.git.setPlaced(regions.some((region) => layout[region].flat().includes(gitChangesId)));
+    this.resolved = { base, signature, layout };
+
+    return layout;
   }
 
   private regionComponent(region: Region): Component {
@@ -420,6 +458,9 @@ export class WidgetCoordinator {
     }
 
     this.registry.clear();
+    this.texts.clear();
+    this.resolved = undefined;
+    for (const region of regions) this.regionRenderers[region].reset();
     this.invalidateCache();
     this.frame = undefined;
     this.host.ui.requestRender();

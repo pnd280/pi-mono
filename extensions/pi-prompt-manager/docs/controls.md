@@ -6,7 +6,7 @@
 
 The `shortcuts` [setting](../README.md#configuration) holds the keys that open "History" and save a draft.
 
-- Shortcuts must be valid Pi keys. Pi 1.8.0 can't dispatch modified **Escape**, so these keys are invalid. Modified function keys **F1** to **F12** are valid.
+- Shortcuts must be valid Pi keys. Pi 1.9.0 can't dispatch modified **Escape**, so these keys are invalid. Modified function keys **F1** to **F12** are valid.
 - When keys can match the same keypress, such as `tab` and `ctrl+i`, only the first is used. `history` keys come before `saveDraft` keys, so `history` wins a shared key, with a warning.
 - Pi may warn about conflicts with built-in keys, such as **Ctrl+R** for session renaming.
 - If a shortcut can match the same keypress as a shortcut of another [pi-mono](../../../../README.md) extension, such as pi-profiles, neither extension registers it, and a warning names the conflict.
@@ -129,13 +129,7 @@ Copy, save, deletion, and numbered commands report through Pi notifications. Suc
 
 Numbers start at 1, newest first, across the full collection. Each command reloads the collection, so another session can change the order. Use a positive decimal number, without leading zeros or extra arguments.
 
-| Command                                  | Action                                      |
-| ---------------------------------------- | ------------------------------------------- |
-| `/prompts drafts show <n>`               | Inspect without restoring.                  |
-| `/prompts drafts copy <n>`               | Copy.                                       |
-| `/prompts drafts restore <n>`            | Replace the editor text and keep the draft. |
-| `/prompts drafts restore-and-delete <n>` | Restore, then try to delete.                |
-| `/prompts drafts delete <n>`             | Delete without the browser's confirmation.  |
+The [Controls table](../README.md#controls) lists the commands.
 
 `show` opens a standalone inspection view. Scrolling and copying work, and confirm or cancel closes it. There are no tabs, restoring, deletion, or collection switching.
 

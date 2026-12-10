@@ -35,7 +35,6 @@ const configSchema = z.strictObject({
   docs: z.array(z.string().trim().min(1)).optional(),
   statusStep: z.union([z.literal(0), z.null(), z.number().int().min(50_000)]).optional()
 });
-const sectionSchema = configSchema.optional();
 
 export type CompactSettings = z.input<typeof configSchema>;
 
@@ -56,7 +55,8 @@ export function selectRule(
 }
 
 function readSection(section: ScopedSection): ParsedSettings {
-  const parsed = section.status === "read" ? sectionSchema.safeParse(section.value) : undefined;
+  const parsed =
+    section.status === "read" ? configSchema.optional().safeParse(section.value) : undefined;
 
   if (!parsed?.success)
     throw new Error(

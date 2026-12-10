@@ -2,28 +2,7 @@
 
 [pi-editor-widgets](../README.md)
 
-For most layout changes, use `/widgets`. To edit layouts as JSON, add an `ext.pi-editor-widgets` key to one of these files:
-
-| Scope   | File                                                                                                     |
-| ------- | -------------------------------------------------------------------------------------------------------- |
-| Global  | `~/.pi/agent/settings.json`, or `$PI_CODING_AGENT_DIR/settings.json` when set.                           |
-| Project | `.pi/settings.json` in the current directory, in a trusted project. Parent directories are not searched. |
-
-```json
-{
-  "ext.pi-editor-widgets": {
-    "layout": {
-      "aboveEditor": [],
-      "belowEditor": [],
-      "footer": [
-        ["builtin:cwd", "separator", "builtin:git-branch"],
-        ["builtin:tokens", "separator", "builtin:context", "flex", "builtin:model"]
-      ],
-      "hidden": ["builtin:session-title", "builtin:git-changes"]
-    }
-  }
-}
-```
+For most layout changes, use `/widgets`. To edit layouts as JSON, add an `ext.pi-editor-widgets` key to the global or project settings file named in the [configuration example](../README.md#configuration). Parent directories of the project are not searched.
 
 ## Layouts and scope
 
@@ -90,9 +69,9 @@ A part with nothing to report is left out, and a clean repository shows nothing.
 
 Invalid layouts warn and fall back to the next scope, then defaults. Saves can replace an invalid layout inside a valid section, but do not overwrite malformed files or sections. Failed saves keep the draft.
 
-| Message                                                                                                                                                                                                                                                             | What to do                                                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `pi-editor-widgets: cannot load layout settings from <path>. Check access, syntax, and the 1 MiB regular-file limit. Layout IDs must be unique per row and in hidden, hidden IDs cannot be placed, and a row has at most one flex. Falling back to the next scope.` | Fix the named file, then reopen `/widgets`.                                             |
-| `Cannot save this layout: too many or invalid entries.`                                                                                                                                                                                                             | Correct the draft, then press **Ctrl+S**.                                               |
-| `Check access, JSON, size and locks.`                                                                                                                                                                                                                               | Repair the file at the path shown, or wait for the other writer, then press **Ctrl+S**. |
-| `Resolve the host/footer diagnostic and /reload.` `Widget coordinator is inactive.`                                                                                                                                                                                 | Resolve the footer or host warning, then run `/reload`. The draft is not saved.         |
+| Message                                                                             | What to do                                                                              |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Cannot load layout settings                                                         | Fix the named file, then reopen `/widgets`.                                             |
+| `Cannot save this layout: too many or invalid entries.`                             | Correct the draft, then press **Ctrl+S**.                                               |
+| `Check access, JSON, size and locks.`                                               | Repair the file at the path shown, or wait for the other writer, then press **Ctrl+S**. |
+| `Resolve the host/footer diagnostic and /reload.` `Widget coordinator is inactive.` | Resolve the footer or host warning, then run `/reload`. The draft is not saved.         |

@@ -2,8 +2,6 @@
 
 [Built-in MCP adapter](README.md) · [Adapter development](../../../../docs/adapters.md)
 
-Adapter maintainers use this contract when they change result handling. [MCP tool cards](../../../../docs/tools.md#mcp-tools) describes what users see.
-
 ## Arguments and results
 
 - Results and progress updates carry `details.server` and `details.tool`, which supply the unsanitised `server.tool` heading.

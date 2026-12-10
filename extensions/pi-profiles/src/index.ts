@@ -1,22 +1,21 @@
 import {
-  createToolSearchExtension,
   CustomEditor,
   type ExtensionAPI,
   type ExtensionContext,
   type McpServerConfig,
-  type SessionStartEvent,
-  type ToolInfo
+  type SessionStartEvent
 } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
+import { notice } from "@pi-mono/libs/notices";
 import { joinPromptParts } from "@pi-mono/libs/prompt-parts";
 import { compactDisplayText, displayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 import { findModelReference } from "@pi-mono/utils/model-reference";
 
 import { labelBorder } from "./editor-label.ts";
-import type { MenuData } from "./menu.ts";
+import type { ProfileChoice } from "./menu.ts";
 import {
   CLEAR,
   effectiveServers,
@@ -32,19 +31,13 @@ import {
   type PresetsEntry
 } from "./presets.ts";
 import {
-  enforcedTools,
   latestSelection,
-  planRestore,
-  planSwitch,
   profileNotice,
-  reportTools,
   RUN_ENTRY,
   runRecord,
-  searchableTools,
   selectedProfile,
   SELECTION_ENTRY,
-  withGroups,
-  type Rules,
+  selectionOf,
   type Selection
 } from "./selection.ts";
 import { loadProfiles, type McpPreset, type Profile, type ProfileConfig } from "./settings.ts";
@@ -53,6 +46,10 @@ const ID = "pi-profiles";
 const PRESETS_STATUS = "pi-profiles.mcp-presets";
 const PROMPT_RANK = 200;
 const STARTUP_RANK = 200;
+const SWITCH_REFUSAL =
+  "Profiles cannot change while the agent runs or another switch is in progress";
+const PRESETS_REFUSAL =
+  "MCP presets cannot change while the agent runs or a profile switch is in progress";
 
 const loadMenu = lazyImport(() => import("./menu.ts"));
 
@@ -72,33 +69,18 @@ function nameCompletions(
     .map(({ name, description }) => ({ value: name, label: name, description }));
 }
 
-function reportError(ctx: ExtensionContext, message: string): void {
-  const text = displayText(message);
-  if (ctx.hasUI) ctx.ui.notify(text, "error");
-  else console.error(text);
+function warn(ctx: ExtensionContext, warnings: readonly string[]): void {
+  for (const warning of warnings) notice(ctx, `pi-profiles: ${warning}`, "warning");
 }
 
-export default async function profiles(pi: ExtensionAPI): Promise<void> {
+export default function profiles(pi: ExtensionAPI): void {
   const prompt = joinPromptParts(pi, { id: ID });
   const lifecycle = joinLifecycle(pi, { id: ID });
   let config: ProfileConfig | undefined;
-  let rules: Rules = { deferred: [], deny: [] };
-  let searchReach: ToolInfo["reachesTools"];
   let session = new AbortController();
   let switching: Promise<void> | undefined;
-  let treeSelection: Selection | undefined;
   const servers = new Map<string, McpServerConfig>();
   let presets: McpPreset[] = [];
-
-  await createToolSearchExtension()({
-    ...pi,
-    getAllTools: () => searchableTools(pi.getAllTools(), rules),
-    setActiveTools: (names) => pi.setActiveTools(withGroups(names, pi.getActiveTools(), rules)),
-    registerTool: (tool) => {
-      searchReach = tool.reachesTools;
-      pi.registerTool(tool);
-    }
-  });
 
   pi.registerFlag("profile", {
     description: `Profile for this run, or ${CLEAR} for no profile`,
@@ -108,13 +90,6 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
   pi.registerFlag("mcp-presets", {
     description: `MCP presets for this run (comma-separated), or ${CLEAR} for none`,
     type: "string"
-  });
-
-  const toolState = (ctx: ExtensionContext) => ({
-    branch: ctx.sessionManager.getBranch(),
-    active: pi.getActiveTools(),
-    tools: pi.getAllTools(),
-    searchReach
   });
 
   let label: string | undefined;
@@ -151,14 +126,12 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     latestSelection(ctx.sessionManager.getBranch());
   const isCurrent = (choice: Profile | undefined, selection: Selection | undefined) =>
     choice ? selectedProfile(selection, [choice]) !== undefined : selection?.name === undefined;
-  const findProfile = (name: string | undefined) =>
-    config?.profiles.find((profile) => profile.name === name);
   const selected = (selection: Selection | undefined) =>
     selectedProfile(selection, config?.profiles ?? []);
 
   const choose = (name: string): { profile: Profile | undefined } | undefined => {
     if (name === CLEAR) return { profile: undefined };
-    const profile = findProfile(name);
+    const profile = config?.profiles.find((candidate) => candidate.name === name);
 
     return profile && { profile };
   };
@@ -207,9 +180,21 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
         pi.registerMcpServer(name, config);
         servers.set(name, config);
       } catch (error) {
-        reportError(ctx, `pi-profiles: MCP server ${name} not registered: ${errorMessage(error)}`);
+        notice(
+          ctx,
+          `pi-profiles: MCP server ${name} not registered: ${errorMessage(error)}`,
+          "error"
+        );
       }
     }
+  }
+
+  function canChange(ctx: ExtensionContext, refusal: string): boolean {
+    if (session.signal.aborted) return false;
+    if (ctx.isIdle() && !switching) return true;
+    ctx.ui.notify(refusal, "warning");
+
+    return false;
   }
 
   async function switchTo(
@@ -218,16 +203,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     source = "",
     presetPolicy = PROFILE_PRESETS
   ): Promise<boolean> {
-    if (session.signal.aborted) return false;
-
-    if (!ctx.isIdle() || switching) {
-      ctx.ui.notify(
-        "Profiles cannot change while the agent runs or another switch is in progress",
-        "warning"
-      );
-
-      return false;
-    }
+    if (!canChange(ctx, SWITCH_REFUSAL)) return false;
 
     let applied = false;
     switching = apply(profile, ctx, source, presetPolicy)
@@ -256,9 +232,10 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
         model !== undefined && (current || (await pi.setModel(model).catch(() => false)));
 
       if (!usable) {
-        reportError(
+        notice(
           ctx,
-          `${source}Profile ${profile.name} not applied: ${profile.model} is unavailable or has no credentials`
+          `${source}Profile ${profile.name} not applied: ${profile.model} is unavailable or has no credentials`,
+          "error"
         );
 
         return false;
@@ -267,11 +244,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
 
     if (profile?.thinking) pi.setThinkingLevel(profile.thinking);
 
-    const plan = planSwitch(profile, toolState(ctx));
-    pi.setActiveTools(plan.tools);
-    const result = plan.settle(pi.getActiveTools());
-    rules = result.rules;
-    pi.appendEntry<Selection>(SELECTION_ENTRY, result.entry);
+    pi.appendEntry<Selection>(SELECTION_ENTRY, selectionOf(profile));
     let active: McpPreset[] | undefined;
     if (presetPolicy.kind === "set") active = presetPolicy.presets;
     else if (presetPolicy.kind === "profile")
@@ -280,27 +253,16 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     selectServers(profile, ctx);
     showLabel(profile?.name);
     const title = profile ? `Profile ${profile.name}` : "No profile";
-    ctx.ui.notify(displayText(`${source}${title}: ${result.change}`), "info");
+    ctx.ui.notify(displayText(`${source}${title}`), "info");
 
     return true;
   }
 
-  function restoreTools(
-    ctx: ExtensionContext,
-    reload: boolean,
-    previous?: Selection
-  ): Selection | undefined {
-    const plan = planRestore(toolState(ctx), {
-      reload,
-      previous,
-      profiles: config?.profiles ?? [],
-      messages: () => ctx.sessionManager.buildSessionProjection().messages
-    });
-    rules = plan.rules;
-    showLabel(selected(plan.selection)?.name);
-    if (plan.tools) pi.setActiveTools(plan.tools);
+  function restoreSelection(ctx: ExtensionContext): Selection | undefined {
+    const selection = currentSelection(ctx);
+    showLabel(selected(selection)?.name);
 
-    return plan.selection;
+    return selection;
   }
 
   function flagPresets(
@@ -313,9 +275,10 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     const parsed = parsePresetsFlag(flag, loaded.mcpPresets);
     if ("presets" in parsed) return parsed.presets;
     if (reason === "startup")
-      reportError(
+      notice(
         ctx,
-        `--mcp-presets ignored: ${parsed.error}; use comma-separated preset names or ${CLEAR}`
+        `--mcp-presets ignored: ${parsed.error}; use comma-separated preset names or ${CLEAR}`,
+        "error"
       );
 
     return undefined;
@@ -330,7 +293,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     const flag = pi.getFlag("profile");
     const requested = typeof flag === "string" ? choose(flag) : undefined;
     if (typeof flag === "string" && !requested && reason === "startup")
-      reportError(ctx, `--profile names no configured profile; use a profile name or ${CLEAR}`);
+      notice(ctx, `--profile names no configured profile; use a profile name or ${CLEAR}`, "error");
 
     if (requested && (reason === "startup" || !selection))
       return { profile: requested.profile, source: "", replacesSaved: reason === "startup" };
@@ -342,7 +305,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     }
 
     if (selection.name !== undefined && !selected(selection))
-      ctx.ui.notify("pi-profiles: the selected profile is no longer configured", "warning");
+      notice(ctx, "pi-profiles: the selected profile is no longer configured", "warning");
 
     return undefined;
   }
@@ -352,7 +315,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     loaded: ProfileConfig,
     ctx: ExtensionContext
   ): Promise<void> {
-    const selection = restoreTools(ctx, reason === "reload");
+    const selection = restoreSelection(ctx);
     const saved = latestPresets(ctx.sessionManager.getBranch());
     const savedPresets = saved !== undefined;
     const presetWarnings = restorePresetsOf(ctx, saved);
@@ -368,8 +331,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     const replaced =
       flagged !== undefined ||
       (applied && policy.kind === "profile" && target?.profile?.mcpPresets !== undefined);
-    if (!replaced)
-      for (const warning of presetWarnings) ctx.ui.notify(`pi-profiles: ${warning}`, "warning");
+    if (!replaced) warn(ctx, presetWarnings);
 
     if (!applied) selectServers(selected(selection), ctx);
   }
@@ -379,7 +341,7 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     const loaded = loadProfiles({ cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() });
     config = loaded;
 
-    for (const warning of loaded.warnings) ctx.ui.notify(`pi-profiles: ${warning}`, "warning");
+    warn(ctx, loaded.warnings);
 
     if (loaded.profiles.length > 0) {
       arrival.claimShortcut(loaded.shortcut, {
@@ -397,16 +359,13 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     arrival.commit(STARTUP_RANK, () => startProfile(event.reason, loaded, ctx));
   });
 
-  pi.on("session_before_tree", async (_event, ctx) => {
+  pi.on("session_before_tree", async () => {
     await switching;
-    treeSelection = latestSelection(ctx.sessionManager.getBranch());
   });
 
   pi.on("session_tree", (_event, ctx) => {
-    const selection = restoreTools(ctx, false, treeSelection);
-    treeSelection = undefined;
-    for (const warning of restorePresetsOf(ctx))
-      ctx.ui.notify(`pi-profiles: ${warning}`, "warning");
+    const selection = restoreSelection(ctx);
+    warn(ctx, restorePresetsOf(ctx));
     selectServers(selected(selection), ctx);
   });
 
@@ -424,21 +383,14 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
 
   prompt.part(PROMPT_RANK, (ctx) => selected(currentSelection(ctx))?.prompts.join("\n\n"));
 
-  function enforceTools(): void {
-    const tools = enforcedTools(pi.getActiveTools(), rules);
-    if (tools) pi.setActiveTools(tools);
-  }
-
   pi.on("before_agent_start", async (_event, ctx) => {
     await switching;
-    enforceTools();
     const message = profileNotice(ctx.sessionManager.getBranch(), config?.profiles ?? []);
 
     return message && { message };
   });
 
   pi.on("turn_end", (event, ctx) => {
-    enforceTools();
     const data = runRecord(ctx.sessionManager.getBranch(), config?.profiles ?? []);
 
     return data && { entries: [...event.entries, { type: "custom", customType: RUN_ENTRY, data }] };
@@ -453,19 +405,15 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     { name: CLEAR, description: "No profile", profile: undefined }
   ];
 
-  function menuData(ctx: ExtensionContext): MenuData {
-    const state = toolState(ctx);
-    const selection = latestSelection(state.branch);
-    const profile = selected(selection);
-    const choices = [...(config?.profiles ?? []), undefined].map((choice) => ({
+  function menuChoices(ctx: ExtensionContext): ProfileChoice[] {
+    const selection = currentSelection(ctx);
+
+    return [...(config?.profiles ?? []), undefined].map((choice) => ({
       name: choice?.name ?? CLEAR,
       profile: choice,
       current: isCurrent(choice, selection),
-      change: planSwitch(choice, state).change,
       modelAvailable: !choice?.model || profileModel(choice.model, ctx) !== undefined
     }));
-
-    return { choices, profile, tools: reportTools(state, rules, profile) };
   }
 
   pi.registerCommand("profile", {
@@ -483,13 +431,12 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
       if (name === "" && ctx.mode === "tui") {
         const { ui } = ctx;
         const { signal } = session;
-
         const { openMenu } = await loadMenu();
         if (signal.aborted) return;
         await openMenu({
           ui,
           signal,
-          data: menuData(ctx),
+          choices: menuChoices(ctx),
           onSwitch: async (profile) => {
             await switchTo(profile, ctx);
           }
@@ -520,24 +467,12 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     }
   });
 
-  function canChangePresets(ctx: ExtensionContext): boolean {
-    if (session.signal.aborted) return false;
-    if (ctx.isIdle() && !switching) return true;
-    ctx.ui.notify(
-      "MCP presets cannot change while the agent runs or a profile switch is in progress",
-      "warning"
-    );
-
-    return false;
-  }
+  const canChangePresets = (ctx: ExtensionContext) => canChange(ctx, PRESETS_REFUSAL);
 
   function changePresets(active: McpPreset[], ctx: ExtensionContext): void {
     savePresets(active, ctx);
     selectServers(selected(currentSelection(ctx)), ctx);
   }
-
-  const activeNames = () =>
-    presets.length > 0 ? presets.map(({ name }) => name).join(", ") : "none";
 
   function toggle(preset: McpPreset, ctx: ExtensionContext): void {
     if (!canChangePresets(ctx)) return;
@@ -558,16 +493,10 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
     changePresets(result.active, ctx);
     ctx.ui.notify(
       displayText(
-        `MCP preset ${preset.name} ${result.enabled ? "on" : "off"}; active presets: ${activeNames()}`
+        `MCP preset ${preset.name} ${result.enabled ? "on" : "off"}; active presets: ${presets.map(({ name }) => name).join(", ") || "none"}`
       ),
       "info"
     );
-  }
-
-  function clearPresets(ctx: ExtensionContext): void {
-    if (!canChangePresets(ctx)) return;
-    changePresets([], ctx);
-    ctx.ui.notify("MCP presets cleared", "info");
   }
 
   const presetChoices = () => [
@@ -595,7 +524,6 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
       if (name === "" && ctx.mode === "tui") {
         const { ui } = ctx;
         const { signal } = session;
-
         const { openPresetMenu } = await loadMenu();
         await openPresetMenu({
           ui,
@@ -621,7 +549,9 @@ export default async function profiles(pi: ExtensionAPI): Promise<void> {
       }
 
       if (name === CLEAR) {
-        clearPresets(ctx);
+        if (!canChangePresets(ctx)) return;
+        changePresets([], ctx);
+        ctx.ui.notify("MCP presets cleared", "info");
 
         return;
       }

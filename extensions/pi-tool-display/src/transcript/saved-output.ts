@@ -27,12 +27,7 @@ export class SavedOutputs {
     if (!path || !call.expanded || call.lifecycle !== "complete") return;
 
     if (call.savedOutput?.path === path && !call.savedOutput.retryable) {
-      const cached = this.cache.get(path);
-
-      if (cached) {
-        this.cache.delete(path);
-        this.cache.set(path, cached);
-      }
+      this.touch(path);
 
       return;
     }
@@ -46,15 +41,20 @@ export class SavedOutputs {
       .catch(() => {});
   }
 
-  private load(path: string): Promise<SavedOutput> {
+  private touch(path: string): SavedOutput | undefined {
     const cached = this.cache.get(path);
 
     if (cached) {
       this.cache.delete(path);
       this.cache.set(path, cached);
-
-      return Promise.resolve(cached);
     }
+
+    return cached;
+  }
+
+  private load(path: string): Promise<SavedOutput> {
+    const cached = this.touch(path);
+    if (cached) return Promise.resolve(cached);
 
     const pending = this.pending.get(path);
     if (pending) return pending;
@@ -72,20 +72,19 @@ export class SavedOutputs {
 
   private async loadOutput(path: string): Promise<SavedOutput> {
     const output = await (await loadReader()).readSavedOutput(path);
-    if (this.cache.size >= CACHE_ENTRIES) this.evictOldest();
+    const oldest = this.cache.size >= CACHE_ENTRIES ? this.cache.entries().next() : undefined;
+
+    if (oldest && !oldest.done) {
+      const [evicted, retired] = oldest.value;
+      this.cache.delete(evicted);
+      this.evicted.add(retired);
+      for (const call of this.coordinator.calls.values())
+        if (call.savedOutput?.path === evicted) this.coordinator.setSavedOutput(call, undefined);
+    }
+
     this.cache.set(path, output);
 
     return output;
-  }
-
-  private evictOldest(): void {
-    const oldest = this.cache.entries().next();
-    if (oldest.done) return;
-    const [path, output] = oldest.value;
-    this.cache.delete(path);
-    this.evicted.add(output);
-    for (const call of this.coordinator.calls.values())
-      if (call.savedOutput?.path === path) this.coordinator.setSavedOutput(call, undefined);
   }
 
   dispose(): void {

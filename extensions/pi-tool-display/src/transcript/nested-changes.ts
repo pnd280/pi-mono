@@ -17,7 +17,7 @@ const piNestedCallSchema = z.object({
   status: z.enum(["ok", "error", "unfinished"])
 });
 
-export type PiNestedCall = z.infer<typeof piNestedCallSchema>;
+type PiNestedCall = z.infer<typeof piNestedCallSchema>;
 
 export function piNestedCalls(result: unknown, toolCallId: string): Map<string, PiNestedCall> {
   const calls = record(record(result).nestedCalls).calls;

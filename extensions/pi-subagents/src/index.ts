@@ -1,10 +1,14 @@
 import { isAbsolute } from "node:path";
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ToolDefinition
+} from "@earendil-works/pi-coding-agent";
 import { codemodeNoticeHook } from "@pi-mono/libs/codemode-notice";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
-import { displayText } from "@pi-mono/libs/tui/terminal-text";
+import { notice } from "@pi-mono/libs/notices";
 import { registerWorkingMessage } from "@pi-mono/libs/working-message";
 import { counterChannel, type Counter } from "pi-agent-summary/counters";
 import { z } from "zod";
@@ -82,19 +86,15 @@ export default function subagents(
   const emitOpenJob = (job_id: string, binding_id?: string) =>
     pi.events.emit(OPEN_EVENT, { job_id, binding_id });
 
-  const currentTasks = async () => {
-    const bound = await binding.current();
-    if (!bound) throw new Error("Subagent session ended");
+  const bound = async (ended: string) => {
+    const current = await binding.current();
+    if (!current) throw new Error(ended);
 
-    return bound.tasks;
+    return current;
   };
 
-  const currentJobs = async () => {
-    const bound = await binding.current();
-    if (!bound) throw new Error("Job session ended");
-
-    return bound.jobs;
-  };
+  const currentTasks = async () => (await bound("Subagent session ended")).tasks;
+  const currentJobs = async () => (await bound("Job session ended")).jobs;
 
   let jobsOn = false;
   const foreignBash = () =>
@@ -140,8 +140,7 @@ export default function subagents(
     const { docs, warnings, ...config } = loadConfig(ctx.cwd, {
       projectTrusted: ctx.isProjectTrusted()
     });
-    for (const warning of warnings)
-      ctx.ui.notify(displayText(`pi-subagents: ${warning}`), "warning");
+    for (const warning of warnings) notice(ctx, `pi-subagents: ${warning}`, "warning");
     const extension = pi
       .getCommands()
       .find((command) => command.source === "extension" && command.name === "subagents")
@@ -177,7 +176,7 @@ export default function subagents(
         foreignBash
       },
       append: (type, data) => pi.appendEntry(type, data),
-      warn: (message) => ctx.ui.notify(displayText(message), "warning"),
+      warn: (message) => notice(ctx, message, "warning"),
       delivery: new Delivery(pi, ctx, depth, waiting, config.resultDelivery),
       ui: ctx
     };
@@ -203,38 +202,28 @@ export default function subagents(
     const previous = registered;
     registered = { key, tasks, jobs };
     const active = previous ? pi.getActiveTools() : [];
-    const taskExposure = tasks ? "model-only" : "hidden";
-    const jobExposure = jobs ? "model-only" : "hidden";
-    const subagent = createSubagentTool({
-      current: currentTasks,
-      open: emitOpen,
-      delegated: () => pi.events.emit(counterChannel, delegated),
-      docs,
-      templates
-    });
-    const abort = createAbortTool(currentTasks, emitOpen);
-    const job = createJobTool(currentJobs, emitOpenJob, delivers);
-    const jobAbort = createJobAbortTool(currentJobs, emitOpenJob);
-    pi.registerTool({
-      ...subagent,
-      prepareLoadout: codemodeNoticeHook(subagent.name, subagent.description),
-      exposure: taskExposure
-    });
-    pi.registerTool({
-      ...abort,
-      prepareLoadout: codemodeNoticeHook(abort.name, abort.description),
-      exposure: taskExposure
-    });
-    pi.registerTool({
-      ...job,
-      prepareLoadout: codemodeNoticeHook(job.name, job.description),
-      exposure: jobExposure
-    });
-    pi.registerTool({
-      ...jobAbort,
-      prepareLoadout: codemodeNoticeHook(jobAbort.name, jobAbort.description),
-      exposure: jobExposure
-    });
+    const register = <Params extends ToolDefinition["parameters"], Details, State>(
+      tool: ToolDefinition<Params, Details, State>,
+      on: boolean
+    ) =>
+      pi.registerTool({
+        ...tool,
+        prepareLoadout: codemodeNoticeHook(tool.name, tool.description),
+        exposure: on ? "model-only" : "hidden"
+      });
+    register(
+      createSubagentTool({
+        current: currentTasks,
+        open: emitOpen,
+        delegated: () => pi.events.emit(counterChannel, delegated),
+        docs,
+        templates
+      }),
+      tasks
+    );
+    register(createAbortTool(currentTasks, emitOpen), tasks);
+    register(createJobTool(currentJobs, emitOpenJob, delivers), jobs);
+    register(createJobAbortTool(currentJobs, emitOpenJob), jobs);
     if (!previous) return;
     const turnedOn = [
       ...(tasks && !previous.tasks ? ["subagent", "subagent_abort"] : []),
@@ -251,7 +240,7 @@ export default function subagents(
     await binding.open(opened);
     const { maxDepth, jobs, templates } = opened.config;
     const foreign = jobs && foreignBash();
-    if (foreign) ctx.ui.notify(FOREIGN_BASH_WARNING, "warning");
+    if (foreign) notice(ctx, FOREIGN_BASH_WARNING, "warning");
     jobsOn = jobs && !foreign;
     const delivers = depth === 0 && ctx.mode !== "print" && ctx.mode !== "json";
     registerTools({
@@ -284,14 +273,14 @@ export default function subagents(
     if (event.oldLeafId !== event.newLeafId) await open(ctx);
     else await binding.current();
   });
-  pi.on("session_before_fork", async () => {
+
+  const beforeChange = async () => {
     if (currentRun() !== undefined) return { cancel: true };
     await binding.beforeChange();
-  });
-  pi.on("session_before_switch", async () => {
-    if (currentRun() !== undefined) return { cancel: true };
-    await binding.beforeChange();
-  });
+  };
+
+  pi.on("session_before_fork", beforeChange);
+  pi.on("session_before_switch", beforeChange);
   lifecycle.onAgentStart(() => binding.runStarted());
   pi.on("turn_end", (event) => binding.delivery?.turn(event));
   pi.on("agent_end", (event, ctx) => binding.delivery?.end(event, ctx));

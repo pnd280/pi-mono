@@ -85,36 +85,34 @@ export class WidgetMenu implements Component {
       if (!this.options.coordinator.available(id)) description += " · unavailable";
     }
 
-    return { key: id, label: itemLabel(id), description };
+    return { label: itemLabel(id), description };
   }
 
   private items({ layout, view, choices }: ReturnType<WidgetDrafts["snapshot"]>): Item[] {
     if (view.kind === "root")
-      return choices.map(({ id, key }) => {
+      return choices.map(({ id }) => {
         const region = regions.find((candidate) => candidate === id);
 
         return region
           ? {
-              key,
               label: regionLabel[region],
               description: layout[region].length === 1 ? "1 row" : `${layout[region].length} rows`,
               action: "open"
             }
-          : { key, label: "Reset to defaults", gapBefore: true, action: "reset" };
+          : { label: "Reset to defaults", gapBefore: true, action: "reset" };
       });
     if (view.kind === "rows")
-      return choices.map(({ key }, index) => ({
-        key,
+      return choices.map((_choice, index) => ({
         label: `Row ${index + 1}`,
         description: rowSummary(layout[view.region][index] ?? []),
         editable: true,
         action: "open"
       }));
     if (view.kind === "contents")
-      return choices.map(({ id, key }) => ({ ...this.contribution(id), key, editable: true }));
+      return choices.map(({ id }) => ({ ...this.contribution(id), editable: true }));
 
-    return choices.map(({ id, key, disabled }) => {
-      const item = { ...this.contribution(id), key };
+    return choices.map(({ id, disabled }) => {
+      const item = this.contribution(id);
       if (disabled) return { ...item, disabled: true, description: "Already in row" };
 
       return { ...item, action: "add" };
@@ -135,9 +133,12 @@ export class WidgetMenu implements Component {
     if (this.closed) return;
     const scope = this.drafts.scope;
     const value = this.drafts.current.value;
-    this.handleMenuInput(data);
+    const action = this.actionFor(data);
+    const effect = action && this.drafts.navigate(action);
+    if (effect === "save") this.save();
+    else if (effect === "close") this.close();
     const edited =
-      this.actionFor(data) !== "save" &&
+      action !== "save" &&
       scope === this.drafts.scope &&
       !isDeepStrictEqual(value, this.drafts.current.value);
 
@@ -145,14 +146,6 @@ export class WidgetMenu implements Component {
       this.setFeedback(undefined);
     this.showDraft();
     this.options.requestRender();
-  }
-
-  private handleMenuInput(data: string): void {
-    const action = this.actionFor(data);
-    if (!action) return;
-    const effect = this.drafts.navigate(action);
-    if (effect === "save") this.save();
-    else if (effect === "close") this.close();
   }
 
   dispose(): void {

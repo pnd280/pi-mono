@@ -2,9 +2,7 @@
 
 [pi-subagents](../README.md) · [Glossary](../GLOSSARY.md)
 
-A [background result](../GLOSSARY.md#results) delivers a finished background task or [job](jobs.md) to its supervisor.
-
-The decisions are in [ADR 0001](adr/0001-hold-run-for-background-results.md) and [ADR 0006](adr/0006-deliver-background-results-at-turn-end.md).
+A [background result](../GLOSSARY.md#results) delivers a finished background task or [job](jobs.md) to its supervisor. The decisions are in [ADR 0001](adr/0001-hold-run-for-background-results.md) and [ADR 0006](adr/0006-deliver-background-results-at-turn-end.md).
 
 ## Delivery timing
 
@@ -19,21 +17,17 @@ With `resultDelivery` set to `turn_end`, a result is part of more model requests
 
 ## Waiting for background results
 
-In all modes, a supervisor stays busy after a normal reply while its direct background tasks or its [held jobs](jobs.md#held-jobs) run. Each time one of them finishes, its result continues the same run before the supervisor waits for the next one.
+In all modes, a supervisor stays busy after a normal reply while its direct background tasks or its [held jobs](jobs.md#held-jobs) run; other jobs do not hold it ([job results](jobs.md#job-results)). Each time one of them finishes, its result continues the same run before the supervisor waits for the next one. So a child consumes these results before returning, and print and JSON supervisors before exiting.
 
 - New input or an abort ends the wait after a normal reply. The tasks and jobs continue, and a later result starts a new turn when the supervisor is idle.
-- A child consumes the results of its background descendants before returning.
-- Print and JSON supervisors wait before exiting.
 - The waiting time counts as busy time, for example in `pi-agent-summary`, and commands that need an idle session are blocked until the wait ends.
 
-In TUI mode, the working message shows "Waiting for background results" during the wait. `/working-message` lists it as "Background wait" (saved as `pi-subagents.waiting`). To change its position, run `/working-message` and save; see [working-message ordering](../../../libs/src/working-message/coordinator.ts).
+In TUI mode, the working message shows "Waiting for background results" during the wait. `/working-message` lists it as "Background wait" (saved as `pi-subagents.waiting`). To change its position, run `/working-message` and save.
 
 Edge cases:
 
 - A reply that fails and that Pi retries does not wait.
 - If Pi does not recover an error or length-truncated reply, children and print or JSON supervisors still wait for background results. An abort cannot interrupt this wait.
-
-Supervisors do not wait for jobs without `hold_run`; see [job results](jobs.md#job-results).
 
 ## Usage accounting
 

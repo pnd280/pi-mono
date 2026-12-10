@@ -35,18 +35,11 @@ import type {
   TranscriptMessage
 } from "../history/transcript.ts";
 
-export type ViewerOptions = {
+type ViewerOptions = {
   ui: TUI;
   cwd: string;
   tools: ReadonlyMap<string, ToolRenderers>;
 };
-
-type Expandable =
-  | ToolExecutionComponent
-  | BashExecutionComponent
-  | CustomMessageComponent
-  | CompactionSummaryMessageComponent
-  | BranchSummaryMessageComponent;
 
 type Row =
   | { kind: "message"; component: Component; message: TranscriptMessage; streaming: boolean }
@@ -59,14 +52,16 @@ type Row =
       partial: boolean;
     };
 
-function expandable(component: Component): component is Expandable {
-  return (
-    component instanceof ToolExecutionComponent ||
-    component instanceof BashExecutionComponent ||
-    component instanceof CustomMessageComponent ||
-    component instanceof CompactionSummaryMessageComponent ||
-    component instanceof BranchSummaryMessageComponent
-  );
+const EXPANDABLE = [
+  ToolExecutionComponent,
+  BashExecutionComponent,
+  CustomMessageComponent,
+  CompactionSummaryMessageComponent,
+  BranchSummaryMessageComponent
+];
+
+function expandable(component: Component): component is InstanceType<(typeof EXPANDABLE)[number]> {
+  return EXPANDABLE.some((type) => component instanceof type);
 }
 
 type Renderers = ConstructorParameters<typeof ToolExecutionComponent>[4];
@@ -105,38 +100,6 @@ function displayAssistant(message: AssistantMessage): AssistantMessage {
       ? {}
       : { errorMessage: displayText(message.errorMessage) })
   };
-}
-
-function displayMessage(message: TranscriptMessage): TranscriptMessage {
-  switch (message.role) {
-    case "assistant":
-      return displayAssistant(message);
-    case "bashExecution":
-      return {
-        ...message,
-        command: displayText(message.command),
-        output: displayText(message.output),
-        ...(message.fullOutputPath === undefined
-          ? {}
-          : { fullOutputPath: displayText(message.fullOutputPath) }),
-        ...(message.fullOutputError === undefined
-          ? {}
-          : { fullOutputError: displayText(message.fullOutputError) })
-      };
-    case "user":
-      return { ...message, content: displayContent(message.content) };
-    case "custom":
-      return {
-        ...message,
-        customType: displayText(message.customType),
-        content: displayContent(message.content)
-      };
-    case "compactionSummary":
-    case "branchSummary":
-      return { ...message, summary: displayText(message.summary) };
-    default:
-      return message;
-  }
 }
 
 function builtInRenderers(cwd: string): Map<string, Renderers> {
@@ -217,7 +180,7 @@ export class TranscriptViewer extends Container {
       }
     }
 
-    const component = messageComponent(item.message, item.streaming, this.options);
+    const component = messageComponent(item.message, item.streaming, this.options.ui);
     if (!component) return;
     if (expandable(component)) component.setExpanded(this.expanded);
 
@@ -291,46 +254,61 @@ export class TranscriptViewer extends Container {
 }
 
 function messageComponent(
-  recorded: TranscriptMessage,
+  message: TranscriptMessage,
   streaming: boolean,
-  { ui }: ViewerOptions
+  ui: TUI
 ): Component | undefined {
-  const message = displayMessage(recorded);
-
   switch (message.role) {
     case "assistant": {
       const component = new AssistantMessageComponent(undefined, true);
-      component.updateContent(message, streaming);
+      component.updateContent(displayAssistant(message), streaming);
 
       return component;
     }
 
     case "bashExecution": {
-      const component = new BashExecutionComponent(message.command, ui, message.excludeFromContext);
-      if (message.output) component.appendOutput(message.output);
+      const command = displayText(message.command);
+      const output = displayText(message.output);
+      const component = new BashExecutionComponent(command, ui, message.excludeFromContext);
+      if (output) component.appendOutput(output);
       component.setComplete(
         message.exitCode,
         message.cancelled,
-        message.truncated ? { ...truncateTail(message.output), truncated: true } : undefined,
-        message.fullOutputPath,
-        message.fullOutputError
+        message.truncated ? { ...truncateTail(output), truncated: true } : undefined,
+        message.fullOutputPath === undefined ? undefined : displayText(message.fullOutputPath),
+        message.fullOutputError === undefined ? undefined : displayText(message.fullOutputError)
       );
 
       return component;
     }
 
     case "user": {
-      const text = contentText(message.content);
+      const text = contentText(displayContent(message.content));
 
       return text ? new UserMessageComponent(text) : undefined;
     }
 
     case "custom":
-      return message.display ? new CustomMessageComponent(message, undefined) : undefined;
+      return message.display
+        ? new CustomMessageComponent(
+            {
+              ...message,
+              customType: displayText(message.customType),
+              content: displayContent(message.content)
+            },
+            undefined
+          )
+        : undefined;
     case "compactionSummary":
-      return new CompactionSummaryMessageComponent(message);
+      return new CompactionSummaryMessageComponent({
+        ...message,
+        summary: displayText(message.summary)
+      });
     case "branchSummary":
-      return new BranchSummaryMessageComponent(message);
+      return new BranchSummaryMessageComponent({
+        ...message,
+        summary: displayText(message.summary)
+      });
     default:
       return;
   }

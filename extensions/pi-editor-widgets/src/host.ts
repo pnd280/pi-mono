@@ -42,7 +42,7 @@ export type WidgetHost = {
 
 type StatusPrototype = { setExtensionStatus: ExtensionContext["ui"]["setStatus"] };
 
-export const inspectedPiVersion = "1.8.0";
+export const inspectedPiVersion = "1.9.0";
 
 export const hostHashes = {
   switchTuiMode: new Set([
@@ -152,7 +152,5 @@ export function findWidgetHost(ui: ExtensionContext["ui"]) {
     hooks.restore();
   }
 
-  if (!compatible(found)) return undefined;
-
-  return { host: found, theme: () => ui.theme };
+  return compatible(found) ? found : undefined;
 }

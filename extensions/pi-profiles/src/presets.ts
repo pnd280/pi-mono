@@ -26,32 +26,18 @@ type PresetRef = PresetsEntry["presets"][number];
 
 export const mcpNamespace = (name: string) => name.replace(/-/g, "_");
 
-type ServerClash = { server: string; other: string };
-
-function serverClash(
-  servers: Readonly<Record<string, McpServerConfig>>,
-  others: Readonly<Record<string, McpServerConfig>>
-): ServerClash | undefined {
-  const names = new Map(Object.keys(others).map((name) => [mcpNamespace(name), name]));
-
-  for (const server of Object.keys(servers)) {
-    const other = names.get(mcpNamespace(server));
-    if (other !== undefined) return { server, other };
-  }
-
-  return undefined;
-}
-
-export type PresetConflict = ServerClash & { preset: McpPreset };
-
 export function presetConflict(
   preset: McpPreset,
   presets: readonly McpPreset[]
-): PresetConflict | undefined {
+): { server: string; other: string; preset: McpPreset } | undefined {
   for (const other of presets) {
     if (other === preset) continue;
-    const clash = serverClash(preset.mcpServers, other.mcpServers);
-    if (clash) return { ...clash, preset: other };
+    const names = new Map(Object.keys(other.mcpServers).map((name) => [mcpNamespace(name), name]));
+
+    for (const server of Object.keys(preset.mcpServers)) {
+      const clash = names.get(mcpNamespace(server));
+      if (clash !== undefined) return { server, other: clash, preset: other };
+    }
   }
 
   return undefined;
@@ -72,12 +58,9 @@ export function presetRefsProblem(
   profile: Pick<Profile, "mcpPresets" | "mcpServers">,
   presets: readonly McpPreset[]
 ): string | undefined {
-  const names = profile.mcpPresets ?? [];
-  if (new Set(names).size !== names.length) return "mcpPresets lists a preset twice";
-  const listed = names.map((name) => presets.find((preset) => preset.name === name));
-  if (listed.some((preset) => preset === undefined))
-    return "mcpPresets names a preset that is not configured";
-  const resolved = listed.filter((preset) => preset !== undefined);
+  const resolved = namedPresets(profile.mcpPresets ?? [], presets);
+  if (resolved === "twice") return "mcpPresets lists a preset twice";
+  if (resolved === "missing") return "mcpPresets names a preset that is not configured";
   if (resolved.some((preset) => presetConflict(preset, resolved)))
     return "two of its MCP presets define servers whose names differ at most in - and _";
   if (overriddenServers(resolved, profile.mcpServers).length > 0)
@@ -86,10 +69,20 @@ export function presetRefsProblem(
   return undefined;
 }
 
+function namedPresets(
+  names: readonly string[],
+  presets: readonly McpPreset[]
+): McpPreset[] | "twice" | "missing" {
+  if (new Set(names).size !== names.length) return "twice";
+  const listed = names.map((name) => presets.find((preset) => preset.name === name));
+
+  return listed.every((preset) => preset !== undefined) ? listed : "missing";
+}
+
 export const presetSummary = (preset: McpPreset) =>
   preset.description ?? `Servers: ${Object.keys(preset.mcpServers).join(", ")}`;
 
-export const inDeclarationOrder = (
+const inDeclarationOrder = (
   chosen: readonly McpPreset[],
   presets: readonly McpPreset[]
 ): McpPreset[] => presets.filter((preset) => chosen.includes(preset));
@@ -133,15 +126,11 @@ export function planServers(
   };
 }
 
-export type Toggle =
-  | { active: McpPreset[]; enabled: boolean }
-  | { conflict: PresetConflict; active?: undefined };
-
 export function togglePreset(
   preset: McpPreset,
   active: readonly McpPreset[],
   presets: readonly McpPreset[]
-): Toggle {
+) {
   if (active.includes(preset))
     return { active: active.filter((other) => other !== preset), enabled: false };
   const conflict = presetConflict(preset, active);
@@ -206,15 +195,10 @@ export function parsePresetsFlag(
     return names.length === 1
       ? { presets: [] }
       : { error: `${CLEAR} cannot be combined with presets` };
-  if (new Set(names).size !== names.length) return { error: "a preset is listed twice" };
-
-  const listed = names.map((name) => presets.find((preset) => preset.name === name));
-  if (listed.some((preset) => preset === undefined))
-    return { error: "an entry names no configured preset" };
-  const chosen = inDeclarationOrder(
-    listed.filter((preset) => preset !== undefined),
-    presets
-  );
+  const listed = namedPresets(names, presets);
+  if (listed === "twice") return { error: "a preset is listed twice" };
+  if (listed === "missing") return { error: "an entry names no configured preset" };
+  const chosen = inDeclarationOrder(listed, presets);
 
   for (const preset of chosen) {
     const conflict = presetConflict(preset, chosen);

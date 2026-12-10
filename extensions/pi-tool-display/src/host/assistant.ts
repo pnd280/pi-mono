@@ -6,11 +6,11 @@ import {
   MouseRegion,
   sliceByColumn,
   Spacer,
-  truncateToWidth,
   type Component
 } from "@earendil-works/pi-tui";
 import { inspectedSource, OwnedHooks } from "@pi-mono/libs/owned-hooks";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
+import { clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 export const updateHashes = new Set([
   "459e35194d5d6a0c57f2014f286adf578e3c846b63472bf3b2f394c89d8817fb",
@@ -126,11 +126,7 @@ function markProse(component: AssistantMessageComponent): void {
         const rows = source.map((row, index) => {
           const prefix = index === 0 ? `${TUI_GLYPHS.bullet} ` : "  ";
 
-          return truncateToWidth(
-            `${prefix}${sliceByColumn(row, padding, contentWidth)}`,
-            width,
-            ""
-          );
+          return clipToWidth(`${prefix}${sliceByColumn(row, padding, contentWidth)}`, width, "");
         });
         cached = { width, source, rows };
 

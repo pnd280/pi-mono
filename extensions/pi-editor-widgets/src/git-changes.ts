@@ -25,13 +25,12 @@ function lineCounts(numstat: string): LineCounts {
 }
 
 export class GitChanges {
-  private stats: GitStats | undefined;
+  current: GitStats | undefined;
   private placed = false;
   private pending = false;
   private disposed = false;
   private timer: NodeJS.Timeout | undefined;
-  private watcher: FSWatcher | undefined;
-  private watched: string | undefined;
+  private watching: { watcher: FSWatcher; identity: string } | undefined;
   private refreshing: AbortController | undefined;
 
   constructor(
@@ -39,10 +38,6 @@ export class GitChanges {
     private readonly cwd: () => string,
     private readonly changed: () => void
   ) {}
-
-  get current(): GitStats | undefined {
-    return this.stats;
-  }
 
   setPlaced(placed: boolean): void {
     if (placed === this.placed) return;
@@ -77,32 +72,30 @@ export class GitChanges {
     clearTimeout(this.timer);
     this.timer = undefined;
     this.pending = false;
-    this.stats = undefined;
+    this.current = undefined;
     this.unwatch();
     this.refreshing?.abort();
   }
 
   private unwatch(): void {
-    this.watcher?.close();
-    this.watcher = undefined;
-    this.watched = undefined;
+    this.watching?.watcher.close();
+    this.watching = undefined;
   }
 
   private watch(gitDir: string): void {
     try {
       const { dev, ino } = statSync(gitDir);
       const identity = `${dev}:${ino}:${gitDir}`;
-      if (this.watched === identity) return;
+      if (this.watching?.identity === identity) return;
       this.unwatch();
       const watcher = watch(gitDir, (_event, file) => {
         if (file === null || file === "index") this.refresh();
       });
       watcher.on("error", () => {
-        if (this.watcher === watcher) this.unwatch();
+        if (this.watching?.watcher === watcher) this.unwatch();
       });
       watcher.unref();
-      this.watcher = watcher;
-      this.watched = identity;
+      this.watching = { watcher, identity };
     } catch {
       this.unwatch();
     }
@@ -121,8 +114,8 @@ export class GitChanges {
 
     this.refreshing = undefined;
 
-    if (!refreshing.signal.aborted && !isDeepStrictEqual(next, this.stats)) {
-      this.stats = next;
+    if (!refreshing.signal.aborted && !isDeepStrictEqual(next, this.current)) {
+      this.current = next;
       this.changed();
     }
 

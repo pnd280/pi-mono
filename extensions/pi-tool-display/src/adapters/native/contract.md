@@ -2,7 +2,7 @@
 
 [Native adapter](README.md) · [Adapter development](../../../docs/adapters.md)
 
-Adapter maintainers use this contract when they change native argument or result handling. [Native tool cards](../../../docs/tools.md#native-tools) describes what users see, and the shared exploration-group, target-formatting, and result rules of [tool card presentation](../../../docs/presentation.md) apply.
+The shared exploration-group, target-formatting, and result rules of [tool card presentation](../../../docs/presentation.md) apply.
 
 ## Arguments and results
 

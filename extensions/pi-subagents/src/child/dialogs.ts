@@ -7,12 +7,12 @@ import { displayText } from "@pi-mono/libs/tui/terminal-text";
 
 import { boundedText } from "../result.ts";
 
-const DIALOG_METHODS: ReadonlySet<RpcExtensionUIRequest["method"]> = new Set([
-  "select",
-  "confirm",
-  "input",
-  "editor"
-]);
+type Dialog = Extract<RpcExtensionUIRequest, { method: "select" | "confirm" | "input" | "editor" }>;
+
+const DIALOG_METHODS: ReadonlySet<string> = new Set(["select", "confirm", "input", "editor"]);
+
+const isDialog = (request: RpcExtensionUIRequest): request is Dialog =>
+  DIALOG_METHODS.has(request.method);
 
 function editorText(text: string): string {
   return text.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").trim();
@@ -24,15 +24,14 @@ export async function forwardDialog(
   ui: Pick<ExtensionUIContext, "select" | "confirm" | "input" | "editor">,
   signal: AbortSignal
 ): Promise<RpcExtensionUIResponse | undefined> {
-  if (!DIALOG_METHODS.has(request.method)) return undefined;
-  const cancelled: RpcExtensionUIResponse = {
-    type: "extension_ui_response",
-    id: request.id,
-    cancelled: true
-  };
+  if (!isDialog(request)) return undefined;
+  const respond = (
+    answer: { cancelled: true } | { confirmed: boolean } | { value: string }
+  ): RpcExtensionUIResponse => ({ type: "extension_ui_response", id: request.id, ...answer });
+  const cancelled = respond({ cancelled: true });
   if (signal.aborted) return cancelled;
   const clean = (text: string) => displayText(boundedText(text));
-  const title = "title" in request ? clean(`[subagent: ${description}] ${request.title}`) : "";
+  const title = clean(`[subagent: ${description}] ${request.title}`);
   const options = {
     signal,
     ...("timeout" in request ? { timeout: request.timeout } : {})
@@ -55,9 +54,7 @@ export async function forwardDialog(
       const answer = await ui.select(title, labels, options);
       const original = answer === undefined ? undefined : request.options[labels.indexOf(answer)];
 
-      return original === undefined
-        ? cancelled
-        : { type: "extension_ui_response", id: request.id, value: original };
+      return original === undefined ? cancelled : respond({ value: original });
     }
 
     case "input": {
@@ -67,9 +64,7 @@ export async function forwardDialog(
         options
       );
 
-      return answer === undefined
-        ? cancelled
-        : { type: "extension_ui_response", id: request.id, value: answer };
+      return answer === undefined ? cancelled : respond({ value: answer });
     }
 
     case "editor": {
@@ -82,10 +77,7 @@ export async function forwardDialog(
         shown !== undefined &&
         (answer === shown || answer === editorText(shown));
 
-      return { type: "extension_ui_response", id: request.id, value: unchanged ? prefill : answer };
+      return respond({ value: unchanged ? prefill : answer });
     }
-
-    default:
-      return undefined;
   }
 }

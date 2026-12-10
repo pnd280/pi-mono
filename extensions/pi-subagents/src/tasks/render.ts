@@ -1,9 +1,9 @@
 import type { KeybindingHints, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { MouseRegion, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { MouseRegion, type Component } from "@earendil-works/pi-tui";
 import { formatDuration, formatRunningDuration } from "@pi-mono/libs/tui/duration";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
-import { displayLine, pack, wrapRows } from "@pi-mono/libs/tui/text-budget";
+import { displayLine, pack, wrapRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 import { parseTaskEnvelope } from "@pi-mono/utils/task-envelope";
 import { z } from "zod";
 
@@ -115,7 +115,7 @@ export function clickable(
 const phrase = (text: string, preposition: string, time: string) =>
   time ? `${text} ${preposition} ${time}` : text;
 
-function lastLine(result: Result | undefined): string {
+function firstLineOfLastTextBlock(result: Result | undefined): string {
   return (
     result?.content
       .filter((block) => block.type === "text" && block.text !== undefined && block.text !== "")
@@ -124,7 +124,16 @@ function lastLine(result: Result | undefined): string {
   );
 }
 
-function taskStatus(details: ToolDetails, time: string): Pick<Facts, "status" | "color"> {
+function taskStatus(
+  details: ToolDetails,
+  time: string,
+  failed: boolean
+): Pick<Facts, "status" | "color"> {
+  const failure = {
+    status: phrase(`${TUI_GLYPHS.outcome.failure} failed`, "after", time),
+    color: "error" as const
+  };
+  if (failed && details.state !== "cancelled") return failure;
   if (details.returned === "background")
     return {
       status: `${TUI_GLYPHS.returned.background} returned; task continues in background`,
@@ -153,7 +162,7 @@ function taskStatus(details: ToolDetails, time: string): Pick<Facts, "status" | 
       color: "warning"
     };
 
-  return { status: phrase(`${TUI_GLYPHS.outcome.failure} failed`, "after", time), color: "error" };
+  return failure;
 }
 
 function options(background?: boolean, delivery?: string): Array<[string, string]> {
@@ -166,6 +175,18 @@ function options(background?: boolean, delivery?: string): Array<[string, string
 
 type Args = z.infer<typeof argsSchema>;
 
+const quiet: Omit<Facts, "description" | "status" | "color" | "taskId" | "failed"> = {
+  activity: "",
+  identity: "",
+  launchArgs: [],
+  usage: "",
+  error: undefined,
+  options: [],
+  prompt: "",
+  cancelled: false,
+  preview: false
+};
+
 function pendingFacts(abort: boolean, view: View, args: Args, failed: boolean): Facts {
   let status = view.complete
     ? `${TUI_GLYPHS.queued} ${view.started ? "starting" : "waiting to run"}`
@@ -173,19 +194,20 @@ function pendingFacts(abort: boolean, view: View, args: Args, failed: boolean): 
   if (failed) status = `${TUI_GLYPHS.outcome.failure} failed`;
 
   return {
+    ...quiet,
+    ...(abort
+      ? {}
+      : {
+          identity: [args.model, args.thinking].filter(Boolean).join(":"),
+          launchArgs: args.launch_args ?? [],
+          options: options(args.background, args.delivery),
+          prompt: args.prompt ?? ""
+        }),
     description: (abort ? args.task_id : args.description) ?? "",
     status,
     color: failed ? "error" : "dim",
-    activity: "",
-    identity: abort ? "" : [args.model, args.thinking].filter(Boolean).join(":"),
-    launchArgs: abort ? [] : (args.launch_args ?? []),
-    usage: "",
-    error: undefined,
     taskId: args.task_id,
-    options: abort ? [] : options(args.background, args.delivery),
-    prompt: abort ? "" : (args.prompt ?? ""),
     failed,
-    cancelled: false,
     preview: true
   };
 }
@@ -201,20 +223,6 @@ function detailFacts(details: ToolDetails, failed: boolean) {
   };
 }
 
-function abortFacts(details: ToolDetails, failed: boolean, time: string): Facts {
-  return {
-    ...detailFacts(details, failed),
-    status: phrase(`${TUI_GLYPHS.outcome.cancelled} aborted`, "after", time),
-    color: "success",
-    activity: "",
-    error: undefined,
-    options: [],
-    prompt: "",
-    cancelled: false,
-    preview: false
-  };
-}
-
 function facts(kind: Kind, view: View, details: ToolDetails | undefined, time: string): Facts {
   const args = argsSchema.safeParse(view.args).data ?? {};
   const abort = kind === "subagent_abort";
@@ -223,29 +231,20 @@ function facts(kind: Kind, view: View, details: ToolDetails | undefined, time: s
     (view.error || (!abort && (details?.state === "failed" || details?.state === "cancelled")));
 
   if (!details) return pendingFacts(abort, view, args, failed);
-  if (abort) return abortFacts(details, failed, time);
+  if (abort)
+    return {
+      ...quiet,
+      ...detailFacts(details, failed),
+      status: phrase(`${TUI_GLYPHS.outcome.cancelled} aborted`, "after", time),
+      color: "success"
+    };
 
-  return taskFacts(view, args, details, failed, time);
-}
-
-function taskFacts(
-  view: View,
-  args: Args,
-  details: ToolDetails,
-  failed: boolean,
-  time: string
-): Facts {
   const cancelled = details.state === "cancelled";
-  const reason = details.error || (failed ? lastLine(view.result) : "");
+  const reason = details.error || (failed ? firstLineOfLastTextBlock(view.result) : "");
 
   return {
     ...detailFacts(details, failed),
-    ...(failed && !cancelled
-      ? {
-          status: phrase(`${TUI_GLYPHS.outcome.failure} failed`, "after", time),
-          color: "error" as const
-        }
-      : taskStatus(details, time)),
+    ...taskStatus(details, time, failed),
     activity:
       view.partial && !details.returned && details.state === "running" ? details.activity : "",
     error: reason ? { text: reason, color: cancelled ? "warning" : "error" } : undefined,
@@ -307,54 +306,44 @@ class CardRow {
       ...wrapRows(title, width),
       ...labelled("status", theme.fg(card.color, displayLine(card.status)) + activity)
     ];
-    const identity = displayLine(card.identity);
-    if (identity) rows.push(...labelled("model", theme.fg("muted", identity)));
-    if (view.expanded && card.launchArgs.length)
-      pack(launchArgItems(card.launchArgs).map(displayText), " ", valueWidth).forEach(
-        (row, index) =>
-          rows.push(
-            ...(index
-              ? [`${pad}${theme.fg("muted", row)}`]
-              : labelled("args", theme.fg("muted", row)))
-          )
-      );
-    if (card.usage) rows.push(...labelled("usage", theme.fg("muted", card.usage)));
-    if (card.error)
-      rows.push(...labelled("error", theme.fg(card.error.color, displayLine(card.error.text))));
+    const add = (label: string, value: string, color: Parameters<Theme["fg"]>[0] = "muted") =>
+      rows.push(...labelled(label, theme.fg(color, value)));
 
-    if (card.taskId) {
-      const id = displayLine(card.taskId);
-      rows.push(...labelled("task", theme.fg("muted", shortId(id, view.expanded))));
-    }
+    const hang = (label: string, [first, ...rest]: string[]) => {
+      if (first !== undefined)
+        rows.push(...labelled(label, first), ...rest.map((row) => pad + row));
+    };
+
+    const identity = displayLine(card.identity);
+    if (identity) add("model", identity);
+    if (view.expanded && card.launchArgs.length)
+      hang(
+        "args",
+        pack(launchArgItems(card.launchArgs).map(displayText), " ", valueWidth).map((row) =>
+          theme.fg("muted", row)
+        )
+      );
+    if (card.usage) add("usage", card.usage);
+    if (card.error) add("error", displayLine(card.error.text), card.error.color);
+    if (card.taskId) add("task", shortId(displayLine(card.taskId), view.expanded));
 
     if (view.expanded) {
-      for (const [name, value] of card.options)
-        rows.push(...labelled(name, theme.fg("muted", displayLine(value))));
+      for (const [name, value] of card.options) add(name, displayLine(value));
 
       if (card.prompt) {
         const retained = sliceTerminalText(card.prompt, 0, 16 * 1024).text;
-        const lines = displayText(retained).split("\n");
-        lines
-          .slice(0, PROMPT_LINES)
-          .forEach((line, index) =>
-            rows.push(
-              ...(index
-                ? (line ? wrapRows(line, valueWidth) : [""]).map(
-                    (row) => `${pad}${theme.fg("toolOutput", row)}`
-                  )
-                : labelled("prompt", line && theme.fg("toolOutput", line)))
-            )
-          );
-        if (retained.length < card.prompt.length || lines.length > PROMPT_LINES)
-          rows.push(
-            ...wrapRows(theme.fg("dim", "… (prompt truncated)"), valueWidth).map(
-              (row) => `${pad}${row}`
-            )
-          );
+        const [first = "", ...lines] = displayText(retained).split("\n");
+        const rest = lines
+          .slice(0, PROMPT_LINES - 1)
+          .flatMap((line) => (line ? wrapRows(line, valueWidth) : [""]))
+          .map((row) => theme.fg("toolOutput", row));
+        if (retained.length < card.prompt.length || lines.length >= PROMPT_LINES)
+          rest.push(...wrapRows(theme.fg("dim", "… (prompt truncated)"), valueWidth));
+        hang("prompt", [first && theme.fg("toolOutput", first), ...rest]);
       }
     }
 
-    return rows.map((row) => truncateToWidth(row, width, ""));
+    return rows.map((row) => clipToWidth(row, width, ""));
   }
 
   private resultRows(
@@ -404,7 +393,7 @@ class CardRow {
         );
     }
 
-    return ["", ...rows].map((row) => truncateToWidth(row, width, ""));
+    return ["", ...rows].map((row) => clipToWidth(row, width, ""));
   }
 }
 

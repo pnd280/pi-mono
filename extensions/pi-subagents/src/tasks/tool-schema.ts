@@ -81,20 +81,17 @@ function takeAgentDirs(args: readonly string[]): {
 } {
   const agentDirs: [number, string | undefined][] = [];
   const rest: [number, string][] = [];
-  let taking = false;
   let ended = false;
 
-  for (const [index, arg] of args.entries()) {
-    if (taking) {
-      taking = false;
-      agentDirs.push([index, arg]);
-    } else if (ended || arg !== "--agent-dir") {
+  const tokens = args.entries();
+
+  for (const [index, arg] of tokens) {
+    if (!ended && arg === "--agent-dir") agentDirs.push([index + 1, tokens.next().value?.[1]]);
+    else {
       ended ||= arg === "--";
       rest.push([index, arg]);
-    } else taking = true;
+    }
   }
-
-  if (taking) agentDirs.push([args.length, undefined]);
 
   return { agentDirs, rest };
 }
@@ -119,9 +116,22 @@ const VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--theme"
 ]);
 
+const flagName = (arg: string) => arg.split("=", 1)[0] ?? arg;
+
+function options(args: readonly string[]) {
+  const { agentDirs, rest } = takeAgentDirs(args);
+  const pairs: [flag: string, value: [number, string] | undefined][] = [];
+
+  const tokens = rest.values();
+  for (const [, arg] of tokens)
+    pairs.push([arg, VALUE_FLAGS.has(arg) ? tokens.next().value : undefined]);
+
+  return { agentDirs, pairs };
+}
+
 export function checkLaunchArgs(args: readonly string[], field = "launch_args"): void {
   for (const arg of args) {
-    const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
+    const flag = flagName(arg);
     const owner = OWNED_FLAGS.get(flag);
     if (owner) throw new Error(`${field} cannot contain ${flag}: use the ${owner} parameter`);
     if (arg === "--")
@@ -154,36 +164,24 @@ export function resolveLaunchPaths(
   resolvePath: (path: string) => string
 ): string[] {
   const resolved = [...args];
-  const { agentDirs, rest } = takeAgentDirs(args);
+  const { agentDirs, pairs } = options(args);
 
   for (const [index, dir] of agentDirs) {
     if (dir !== undefined && !dir.startsWith("file://")) resolved[index] = resolvePath(dir);
   }
 
-  let flag: string | undefined;
-
-  for (const [index, arg] of rest) {
-    const owner = flag;
-    flag = undefined;
-
-    if (owner !== undefined) {
-      const remote = (owner === "-e" || owner === "--extension") && REMOTE_SOURCE.test(arg);
-      const local = !remote && !arg.startsWith("file://");
-      if (PATH_FLAGS.has(owner) && local) resolved[index] = resolvePath(arg);
-    } else if (VALUE_FLAGS.has(arg)) flag = arg;
+  for (const [owner, value] of pairs) {
+    if (!value) continue;
+    const [index, arg] = value;
+    const remote = (owner === "-e" || owner === "--extension") && REMOTE_SOURCE.test(arg);
+    const local = !remote && !arg.startsWith("file://");
+    if (PATH_FLAGS.has(owner) && local) resolved[index] = resolvePath(arg);
   }
 
   return resolved;
 }
 
-const LIST_FLAGS: ReadonlySet<string> = new Set([
-  "--extension",
-  "-e",
-  "--skill",
-  "--prompt-template",
-  "--theme",
-  "--append-system-prompt"
-]);
+const LIST_FLAGS: ReadonlySet<string> = new Set([...PATH_FLAGS, "--append-system-prompt"]);
 
 const FLAG_ALIASES: ReadonlyMap<string, string> = new Map([
   ["-t", "--tools"],
@@ -191,27 +189,13 @@ const FLAG_ALIASES: ReadonlyMap<string, string> = new Map([
   ["-n", "--name"]
 ]);
 
-function singleValueFlag(arg: string): string | undefined {
-  const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
-  const name = FLAG_ALIASES.get(flag) ?? flag;
-
-  return VALUE_FLAGS.has(name) && !LIST_FLAGS.has(name) ? name : undefined;
-}
-
 function singleValueFlags(args: readonly string[]): string[] {
-  const { agentDirs, rest } = takeAgentDirs(args);
+  const { agentDirs, pairs } = options(args);
   const flags: string[] = agentDirs.length ? ["--agent-dir"] : [];
-  let isValue = false;
 
-  for (const [, arg] of rest) {
-    if (isValue) {
-      isValue = false;
-      continue;
-    }
-
-    const flag = singleValueFlag(arg);
-    if (flag !== undefined) flags.push(flag);
-    isValue = VALUE_FLAGS.has(arg);
+  for (const [arg] of pairs) {
+    const flag = FLAG_ALIASES.get(flagName(arg)) ?? flagName(arg);
+    if (VALUE_FLAGS.has(flag) && !LIST_FLAGS.has(flag)) flags.push(flag);
   }
 
   return flags;
@@ -223,11 +207,9 @@ export function checkTemplateArgs(
   name: string
 ): void {
   const templateFlags = new Set(singleValueFlags(template));
-
-  for (const flag of singleValueFlags(call)) {
-    if (templateFlags.has(flag))
-      throw new Error(`launch_args cannot contain ${flag}: template ${name} sets it`);
-  }
+  const flag = singleValueFlags(call).find((item) => templateFlags.has(item));
+  if (flag !== undefined)
+    throw new Error(`launch_args cannot contain ${flag}: template ${name} sets it`);
 }
 
 export type ToolInput = z.infer<typeof toolInputSchema>;

@@ -2,8 +2,6 @@
 
 [pi-read adapter](README.md) · [Adapter development](../../../docs/adapters.md)
 
-Adapter maintainers use this contract when they change argument or result handling. [Selective read cards](../../../docs/tools.md#selective-read) describes what users see.
-
 ## Arguments and results
 
 Use [read arguments](../../../../pi-read/README.md#usage); optional `null` values, including selection coordinates, count as omitted, and numeric `offset` and `limit` strings count as numbers, to match Pi normalisation. Unknown top-level fields are ignored for display, matching read execution, without changing retained arguments. Known fields and nested `selection` remain validated; unknown selection fields are rejected.

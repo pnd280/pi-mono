@@ -2,11 +2,9 @@
 
 [pi-tool-display](../README.md)
 
-> Last verified against Pi 1.8.0 with a source review of the Pi 1.7.0 to 1.8.0 changes, the fingerprint check, and the offline package checks with the API and CLI suites on Linux. No tmux or terminal run was made on Pi 1.8.0. Not covered: any terminal run on Pi 1.8.0, including usage entries from `pi.appendUsage`; a physical terminal; suspending with **Ctrl+Z** after a mode switch; an abort that leaves calls of a batch unstarted; user `!` rows that Pi moves into the chat when a run settles; the `diff`, output expansion, `images`, `filenames`, and nested-instruction scenarios, the light theme, and the other manual [terminal checks](validation.md); idle cache-warming and dropped-reasoning notices, which need a live provider; a shell timeout whose background processes outlive the shell; a `bash` result whose full output could not be saved; mouse clicks and image protocols, including Kitty image rows in regular mode; a terminal that sets `OSC7577_TOKEN` itself; the Rex terminal; a live `registerToolRenderer` resolver; live MCP services; the randomised probe that parses native `edit` patches with `parsePatch`, which last ran on Pi 1.5.1; shutdown cleanup on **Ctrl+Break** in a Windows console; the Pi 1.8.0 Git Bash command transport on Windows; and other platforms.
+> Last verified against Pi 1.9.0 with a source review of the Pi 1.8.0 to 1.9.0 changes, the fingerprint check, and the offline package checks with the API suite on Linux. Not covered: the offline installed-CLI suite, which last ran on Pi 1.8.0; any tmux or terminal run, including usage entries from `pi.appendUsage`; a physical terminal; suspending with **Ctrl+Z** after a mode switch; an abort that leaves calls of a batch unstarted; user `!` rows that Pi moves into the chat when a run settles; the `diff`, output expansion, `images`, `filenames`, and nested-instruction scenarios, the light theme, and the other manual [terminal checks](validation.md); idle cache-warming and dropped-reasoning notices, which need a live provider; a shell timeout whose background processes outlive the shell; a `bash` result whose full output could not be saved; mouse clicks and image protocols, including Kitty image rows in regular mode; a terminal that sets `OSC7577_TOKEN` itself; the Rex terminal; a live `registerToolRenderer` resolver; live MCP services; the randomised probe that parses native `edit` patches with `parsePatch`, which last ran on Pi 1.5.1; shutdown cleanup on **Ctrl+Break** in a Windows console; the Git Bash command transport through an environment variable on Windows; and other platforms.
 
 A _fingerprint_ is a hash of an inspected private Pi method's source. The [host compatibility owner](../src/host/compatibility.ts) exports the inspected Pi version as `inspectedPiVersion`. Host integration follows the [shared provenance and version policy](../../../../.agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints) so recorded wrappers can compose across reload and restoration.
-
-For host integration, a failed gate leaves the affected feature disabled as described in the [README](../README.md#pi-version-fallbacks).
 
 ## Contracts to verify
 
@@ -26,13 +24,9 @@ Adapter selection treats the `resolveToolRenderers` chain as the owner's rendere
 
 ### Settings warnings
 
-[Settings warnings](../src/host/configuration.ts) take their file labels from a private field.
-
-- [ ] `SettingsManager.create` stores the global and project settings file paths as strings in `settingsPaths.global` and `settingsPaths.project`.
+- [ ] `SettingsManager.create` stores the global and project settings file paths as strings in `settingsPaths.global` and `settingsPaths.project`, the private field that gives [settings warnings](../src/host/configuration.ts) their file labels.
 
 ### Assistant presentation
-
-[Host binding, thinking, and prose markers](../src/host/assistant.ts) rely on these contracts.
 
 - [ ] `updateContent` creates direct `Markdown` children only for prose.
 - [ ] Those prose children have symmetric `outputPad`.
@@ -45,7 +39,7 @@ Adapter selection treats the `resolveToolRenderers` chain as the owner's rendere
 - [ ] Streaming completion uses event content indices, not shared mutable partials.
 - [ ] Pi rebuilds the row after it records the event.
 
-The `updateContent` [fingerprint](../src/host/assistant.ts) is checked at installation. A mismatch triggers the [assistant presentation fallback](../README.md#pi-version-fallbacks).
+The `updateContent` [fingerprint](../src/host/assistant.ts), which host binding, thinking, and prose markers rely on, is checked at installation. A mismatch triggers the [assistant presentation fallback](../README.md#pi-version-fallbacks).
 
 ### Mode cycling
 
@@ -59,7 +53,7 @@ The two expansion methods and their called-only private dependencies, `getStartu
 
 ### Row chrome
 
-[row-layout.ts](../src/host/row-layout.ts) implements this layout. The [glossary](../GLOSSARY.md#transcript-structure) defines row chrome.
+[Row chrome](../GLOSSARY.md#transcript-structure), which [row-layout.ts](../src/host/row-layout.ts) draws, needs these contracts:
 
 - [ ] `ToolExecutionComponent.render` draws a margin, then `selfRenderHeight` rows, then images.
 - [ ] Self-rendered rows get no `outputPad` padding from Pi.
@@ -73,9 +67,7 @@ On a mismatch of the `render` or `handleMouse` [fingerprints](../src/host/compat
 
 ### Native tools
 
-[Native tools](../src/host/native-tools/README.md) depend on these Pi host contracts:
-
-- [ ] Wrapped native tools keep their provenance.
+- [ ] Wrapped [native tools](../src/host/native-tools/README.md) keep their provenance.
 - [ ] The local Bash and PowerShell backends reject an abort with an `Error` whose message is `aborted`, and a timeout with `timeout:<seconds>`.
 - [ ] Reload activates newly added `defaultTools`.
 - [ ] Reload keeps existing active tools when defaults are removed.
@@ -83,29 +75,22 @@ On a mismatch of the `render` or `handleMouse` [fingerprints](../src/host/compat
 
 ### Native observation
 
-Verify [native observation](../GLOSSARY.md#interpretation) against [native tools](../src/host/native-tools/README.md).
-
 - [ ] `createEditToolDefinition` and `createWriteToolDefinition` call the injected `readFile` and `writeFile` operations of the shared [file mutation](../src/file-mutations/README.md) source capture inside Pi's per-path mutation queue, and keep the queue locked until an in-flight operation settles after an abort.
 - [ ] Pi's native `edit` results still supply one unified patch that [`parsePatch`](../src/patch.ts) accepts.
 - [ ] A nonzero Bash exit resolves an error result with its exit code.
 - [ ] Cancellation and timeout stay distinct.
-- [ ] Session-scoped collection runs in TUI, RPC, print, and JSON modes, independently of row mounting.
+- [ ] Session-scoped collection of [native observation](../GLOSSARY.md#interpretation) runs in TUI, RPC, print, and JSON modes, independently of row mounting.
 
 ### Nested execution
 
 - [ ] Calls of Pi's built-in [codemode](../src/adapters/builtin/codemode/README.md) and [MCP](../src/adapters/builtin/mcp/README.md) tools get their dedicated cards.
-- [ ] Child execution events create no transcript rows.
-- [ ] Child execution events create no orphan [saved call entries](../GLOSSARY.md#interpretation).
-- [ ] Child execution events create no duplicate summaries.
+- [ ] Child execution events create no transcript rows, orphan [saved call entries](../GLOSSARY.md#interpretation), or duplicate summaries.
 - [ ] Only persisted parent calls own replay rows.
 - [ ] MCP tools discovered through codemode keep built-in provenance.
 - [ ] MCP tools discovered through codemode keep their unsanitised identity in details, including normalised namespaces and collision-suffixed names.
 - [ ] Selection doesn't depend on direct exposure or on decoding names.
-- [ ] The [built-in MCP fixture](../src/adapters/builtin/mcp/test-fixture.ts) still mirrors Pi's private `createMcpToolDefinition` projection.
 
 ### Transcript
-
-Source: [session.ts](../src/transcript/session.ts) and [saved-calls.ts](../src/transcript/saved-calls.ts).
 
 - [ ] Pi's public `sessionEntryToContextMessages` converts appended custom messages before boundary detection.
 - [ ] Visible notices and boundary custom messages from other owners split groups and runs.
@@ -124,7 +109,7 @@ Source: [session.ts](../src/transcript/session.ts) and [saved-calls.ts](../src/t
 - [ ] A saved `toolResult` keeps that `durationMs`.
 - [ ] `ToolRenderContext.durationMs` supplies the final result's duration and is undefined for partial results.
 
-The [lifecycle](../../../libs/src/lifecycle/coordinator.ts) shutdown revoke stops collection without awaiting. Call facts are [saved only with Pi's final result](recording.md#session-history), so they depend on the quit, session-change, and `reload()` contracts above.
+[session.ts](../src/transcript/session.ts) and [saved-calls.ts](../src/transcript/saved-calls.ts) implement these contracts. The [lifecycle](../../../libs/src/lifecycle/coordinator.ts) shutdown revoke stops collection without awaiting. Call facts are [saved only with Pi's final result](recording.md#session-history), so they depend on the quit, session-change, and `reload()` contracts above.
 
 ### Extension notifications
 
@@ -132,9 +117,7 @@ The [lifecycle](../../../libs/src/lifecycle/coordinator.ts) shutdown revoke stop
 
 ### Nested-instruction messages
 
-See the [adapter](../src/adapters/pi-nested-instructions/README.md).
-
-- [ ] `registerMessageRenderer` supplies the expansion state.
+- [ ] `registerMessageRenderer` supplies the expansion state to the [nested-instruction adapter](../src/adapters/pi-nested-instructions/README.md).
 - [ ] `registerMessageRenderer` keeps the message identity across rebuilds.
 - [ ] In fullscreen, `MouseRegion` receives header-relative clicks.
 - [ ] Pi's global tool-output expansion updates custom messages.
@@ -148,13 +131,11 @@ See the [adapter](../src/adapters/pi-nested-instructions/README.md).
 - [ ] [Adapters](adapters.md#recognise-tool-contracts) still match their tools on provenance and schemas, including for MCP consumers.
 - [ ] Pi tool metadata still supplies the source and path forms that [`registeredBy`](../src/adapters/provenance.ts) recognises.
 - [ ] Adapters still handle cancellation, saved-output references, and image ownership in Pi's results.
-- [ ] `validateToolArguments` is still a public `@earendil-works/pi-ai` export.
-- [ ] `validateToolArguments` still clones its input.
+- [ ] `validateToolArguments` is still a public `@earendil-works/pi-ai` export that clones its input.
 - [ ] `validateToolArguments` still removes optional nulls that the schema rejects, and converts values to the schema.
 - [ ] Pi's execution still validates with `validateToolArguments` after `prepareArguments`.
 - [ ] `tool_call` handlers still receive the validated copy.
 - [ ] Saved assistant messages and `tool_execution_start` still carry the raw arguments.
-- [ ] A `tool_search` that pi-profiles registers with `createToolSearchExtension()` has the pi-profiles entry point as its source path, so the [pi-profiles adapter](../src/adapters/pi-profiles/README.md) matches it, and the built-in adapter does not.
 - [ ] Pi's public `formatReadLineRange` returns an empty string when both values are missing or `null`, or when a value is malformed.
 - [ ] Pi's own read renderer uses `formatReadLineRange`, as read targets do.
 
@@ -165,21 +146,21 @@ The `validateToolArguments` items keep [callback arguments](adapters.md#callback
 - Row and assistant fingerprints also guard the tool-row and assistant child layouts that display changes; the custom-message layout is checked under [nested-instruction messages](#nested-instruction-messages).
 - When a `message_end` handler changes a streamed call from a tool that this extension displays to one that keeps its original renderer, or the reverse, the row keeps the rendering it had while streaming.
 - The host hooks belong to one extension runtime per process: a second runtime replaces the first one's hooks. Until Pi announces a session with `session_start`, collection accepts any session manager; after that, it ignores every other one.
-- In Pi 1.5.1 to 1.8.0, `renderSessionItems` takes `(items, messageMeta, options)`. `messageMeta` maps each message object to its saved entry ID and timestamp, and Pi passes them to `addMessageToChat`. The reconstruction wrapper forwards every argument and the same item objects, so these lookups still match, and the `addMessageToChat` wrapper forwards its options unchanged.
-- In Pi 1.5.1 to 1.8.0, `handleEvent` moves the user's deferred `!` shell rows from the pending-message area into the chat on `agent_settled`. The `handleEvent` wrapper sets a boundary before each row that Pi inserts during `agent_settled` or `compaction_end`.
-- In Pi 1.5.1 to 1.8.0, a TUI quit during a run stops the terminal, then cancels the run and waits for it to settle, then emits `session_shutdown`. A warning that the extension raises while that run settles goes to a Pi notification, which the stopped terminal never draws, instead of to stderr.
-- In Pi 1.5.1 to 1.8.0, `addCacheWarmingUsage` adds a repeated warming cost to the previous notice while that notice is the last chat row and has the same note. Pi inserts no row then, so the insertion observer sets no boundary.
-- In Pi 1.5.1 to 1.8.0, `ToolExecutionComponent.updateArgs` records partial arguments and requests a render. The next `render` applies the latest arguments unless another method refreshes the row first. Summary chrome skips Pi's `render`, but `invalidate`, `setExpanded`, execution start, argument completion, and result updates can still refresh the row.
-- In Pi 1.5.1 to 1.8.0, `updateContent` reuses its prose and thinking `Markdown` instances across updates through a private slot list. Prose decoration wraps those instances in new children and leaves the slots unchanged. With an empty hidden-thinking label, Pi omits hidden thinking runs and their spacers itself; thinking suppression then finds fewer regions than runs and changes nothing.
-- In Pi 1.5.1 to 1.8.0, regular mode strips the OSC 133 markers that assistant and user rows add to their first line. Prose decoration wraps only `Markdown` children, so the markers stay at the start of the row.
-- In Pi 1.5.1 to 1.8.0, tool render contexts and message and entry renderer options supply `keyText` and `keyHint`, and the subagent result renderer forwards them. Card expansion hints use the render context's `keyText` and omit the shortcut when `app.tools.expand` has no key. The mode-cycling warning still imports `keyText`. Pi's extension loader resolves that import to the host copy, as the host hooks also require.
-- In Pi 1.4.0 to 1.8.0, `registerToolRenderer` can replace only the lookup hook, not the row, expansion, thinking, reload, or event hooks. The extension keeps its lookup hook because Pi also calls resolvers for HTML export, resolvers run in extension load order, and a resolver receives no host to claim the row's call.
-- In Pi 1.5.1 to 1.8.0, a shell timeout status also names the shell's exit code when the shell exited but its background processes kept writing output until the timeout. The [native adapter](../src/adapters/native/README.md) styles that whole status as Pi's trailer. The observed fact stays a timeout without an exit code.
-- In Pi 1.5.1 to 1.8.0, `edit` diffs only the lines around each replacement, so `details.patch` can align runs of repeated lines differently from a whole-file diff. When its hunks differ from the observed patch, the extension saves its own patch, as [session history](recording.md#session-history) describes.
-- In Pi 1.5.1 to 1.8.0, a codemode script that cannot get a worker fails with Pi's `Script failed` header and empty `details.calls`.
-- In Pi 1.6.0 to 1.8.0, each call that starts after an abort gets an `Operation aborted` error result without argument preparation, validation, or `tool_call` handlers, and Pi still emits its `tool_execution_start` and `tool_execution_end`. Its card reads cancelled, and the extension saves a cancellation fact for replay.
-- In Pi 1.6.1, a truncated `bash` result whose full output could not be saved has `details.fullOutputError` instead of `details.fullOutputPath`, and its trailer ends with `Could not save the full output: <reason>` instead of `Full output: <path>`. The [native adapter](../src/adapters/native/README.md) styles both trailers. Progress updates can name the path before the file closes. [Output paths](presentation.md#output-paths) describes how the card treats that path, and [native tools](tools.md#native-tools) describes the warning.
-- In Pi 1.8.0, `handleEvent` requests a render for every `usage` entry that `entry_appended` reports, and adds a chat row only for cache warming. A `pi.appendUsage` entry with a kind other than `cache_warm` inserts no chat row, so it splits no group. The separate `addCacheWarmingUsage` hook observes any notice row that Pi inserts.
+- In Pi 1.5.1 to 1.9.0, `renderSessionItems` takes `(items, messageMeta, options)`. `messageMeta` maps each message object to its saved entry ID and timestamp, and Pi passes them to `addMessageToChat`. The reconstruction wrapper forwards every argument and the same item objects, so these lookups still match, and the `addMessageToChat` wrapper forwards its options unchanged.
+- In Pi 1.5.1 to 1.9.0, `handleEvent` moves the user's deferred `!` shell rows from the pending-message area into the chat on `agent_settled`. The `handleEvent` wrapper sets a boundary before each row that Pi inserts during `agent_settled` or `compaction_end`.
+- In Pi 1.5.1 to 1.9.0, a TUI quit during a run stops the terminal, then cancels the run and waits for it to settle, then emits `session_shutdown`. A warning that the extension raises while that run settles goes to a Pi notification, which the stopped terminal never draws, instead of to stderr.
+- In Pi 1.5.1 to 1.9.0, `addCacheWarmingUsage` adds a repeated warming cost to the previous notice while that notice is the last chat row and has the same note. Pi inserts no row then, so the insertion observer sets no boundary.
+- In Pi 1.5.1 to 1.9.0, `ToolExecutionComponent.updateArgs` records partial arguments and requests a render. The next `render` applies the latest arguments unless another method refreshes the row first. Summary chrome skips Pi's `render`, but `invalidate`, `setExpanded`, execution start, argument completion, and result updates can still refresh the row.
+- In Pi 1.5.1 to 1.9.0, `updateContent` reuses its prose and thinking `Markdown` instances across updates through a private slot list. Prose decoration wraps those instances in new children and leaves the slots unchanged. With an empty hidden-thinking label, Pi omits hidden thinking runs and their spacers itself; thinking suppression then finds fewer regions than runs and changes nothing.
+- In Pi 1.5.1 to 1.9.0, regular mode strips the OSC 133 markers that assistant and user rows add to their first line. Prose decoration wraps only `Markdown` children, so the markers stay at the start of the row.
+- In Pi 1.5.1 to 1.9.0, tool render contexts and message and entry renderer options supply `keyText` and `keyHint`, and the subagent result renderer forwards them. Card expansion hints use the render context's `keyText` and omit the shortcut when `app.tools.expand` has no key. The mode-cycling warning still imports `keyText`. Pi's extension loader resolves that import to the host copy, as the host hooks also require.
+- In Pi 1.4.0 to 1.9.0, `registerToolRenderer` can replace only the lookup hook, not the row, expansion, thinking, reload, or event hooks. The extension keeps its lookup hook because Pi also calls resolvers for HTML export, resolvers run in extension load order, and a resolver receives no host to claim the row's call.
+- In Pi 1.5.1 to 1.9.0, a shell timeout status also names the shell's exit code when the shell exited but its background processes kept writing output until the timeout. The [native adapter](../src/adapters/native/README.md) styles that whole status as Pi's trailer. The observed fact stays a timeout without an exit code.
+- In Pi 1.5.1 to 1.9.0, `edit` diffs only the lines around each replacement, so `details.patch` can align runs of repeated lines differently from a whole-file diff. When its hunks differ from the observed patch, the extension saves its own patch, as [session history](recording.md#session-history) describes.
+- In Pi 1.5.1 to 1.9.0, a codemode script that cannot get a worker fails with Pi's `Script failed` header and empty `details.calls`.
+- In Pi 1.6.0 to 1.9.0, each call that starts after an abort gets an `Operation aborted` error result without argument preparation, validation, or `tool_call` handlers, and Pi still emits its `tool_execution_start` and `tool_execution_end`. Its card reads cancelled, and the extension saves a cancellation fact for replay.
+- In Pi 1.6.1 to 1.9.0, a truncated `bash` result whose full output could not be saved has `details.fullOutputError` instead of `details.fullOutputPath`, and its trailer ends with `Could not save the full output: <reason>` instead of `Full output: <path>`. The [native adapter](../src/adapters/native/README.md) styles both trailers. Progress updates can name the path before the file closes. [Output paths](presentation.md#output-paths) describes how the card treats that path, and [native tools](tools.md#native-tools) describes the warning.
+- In Pi 1.8.0 and 1.9.0, `handleEvent` requests a render for every `usage` entry that `entry_appended` reports, and adds a chat row only for cache warming. A `pi.appendUsage` entry with a kind other than `cache_warm` inserts no chat row, so it splits no group. The separate `addCacheWarmingUsage` hook observes any notice row that Pi inserts.
 - Recheck the [image-row limitation](validation.md#platform-limitations) for finalised-message image updates against each new Pi version. Compare live and replay, with and without this extension.
 
 A Markdown transformer changes only Markdown text, not padding, the prose marker, or thinking rows. No public API replaces a private hook yet:
@@ -199,5 +180,5 @@ A Markdown transformer changes only Markdown text, not padding, the prose marker
 
 ## Coverage notes
 
-- No automated test covers discovery through the real built-in MCP extension, including codemode discovery, deferred exposure, normalised namespaces, collision-suffixed names, and original identities. Synthetic registrations cover adapter selection and result-identity display.
+- No automated test covers discovery through the real built-in MCP extension, including codemode discovery, deferred exposure, normalised namespaces, collision-suffixed names, and original identities.
 - No automated test covers rows that Pi inserts on `agent_settled`, a cache-warming notice that Pi extends in place, or the shell timeout status that names the shell's exit code.

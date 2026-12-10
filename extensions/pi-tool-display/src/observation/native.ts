@@ -9,13 +9,7 @@ import {
 import { OutputBuffer, type OutputBufferOptions } from "@pi-mono/libs/output-buffer";
 import { joinOutputText, outputOmission, type OutputText } from "@pi-mono/utils/output-text";
 
-import type {
-  DisplayFact,
-  NativeSettings,
-  NestedFact,
-  OperationFact,
-  Outcome
-} from "../contracts.ts";
+import type { DisplayFact, NativeSettings, NestedFact, Outcome } from "../contracts.ts";
 import { changedLines, mutationChange, OBSERVATION_BYTES } from "../diff.ts";
 import type { MutationSink } from "../file-mutations/index.ts";
 import { record } from "../values.ts";
@@ -26,10 +20,12 @@ export type ObservationSink = {
   preview(output: OutputText): void;
 };
 
-const ignoreFailure = (action: () => void): void => {
+const ignoreFailure = <T>(action: () => T): T | undefined => {
   try {
-    action();
-  } catch {}
+    return action();
+  } catch {
+    return undefined;
+  }
 };
 
 const PREVIEW_UPDATE_INTERVAL_MS = 100;
@@ -114,38 +110,6 @@ export function nestedMutationSink(report: (fact: NestedFact) => void): Mutation
   };
 }
 
-async function executeWithSavedReference(
-  definition: Pick<ToolDefinition, "execute">,
-  [id, args, signal, onUpdate, context]: Parameters<ToolDefinition["execute"]>,
-  fact: (fact: DisplayFact) => void
-) {
-  let savedPath: string | undefined;
-
-  const update: NonNullable<typeof onUpdate> = (value) => {
-    const details = record(value.details);
-    if (typeof details.fullOutputPath === "string") savedPath = details.fullOutputPath;
-    else if (typeof details.fullOutputError === "string") savedPath = undefined;
-    onUpdate?.(value);
-  };
-
-  try {
-    const result = await definition.execute(
-      id,
-      args,
-      signal,
-      onUpdate ? update : undefined,
-      context
-    );
-    const details = record(result.details);
-    if (details.fullOutputPath === savedPath || typeof details.fullOutputError === "string")
-      savedPath = undefined;
-
-    return result;
-  } finally {
-    if (savedPath) fact({ kind: "saved-output", path: savedPath });
-  }
-}
-
 export function observeNativeDefinition(
   original: ToolDefinition,
   settings: NativeSettings,
@@ -154,18 +118,9 @@ export function observeNativeDefinition(
   return {
     ...original,
     async execute(id, args, signal, onUpdate, context) {
-      let sink: ObservationSink | undefined;
-      ignoreFailure(() => {
-        sink = begin(id);
-      });
-      if (!sink) return original.execute(id, args, signal, onUpdate, context);
-      const observer = sink;
+      const observer = ignoreFailure(() => begin(id));
+      if (!observer) return original.execute(id, args, signal, onUpdate, context);
       const fact = (value: DisplayFact) => ignoreFailure(() => observer.fact(value));
-
-      const terminal = (
-        outcome: Outcome,
-        extra: Pick<OperationFact, "exitCode" | "timedOut"> = {}
-      ) => fact({ kind: "operation", outcome, ...extra });
       const local =
         original.name === "bash"
           ? createLocalBashOperations(settings.shellPath ? { shellPath: settings.shellPath } : {})
@@ -187,21 +142,25 @@ export function observeNativeDefinition(
             let outcome: Outcome = "failure";
             if (result.exitCode === null) outcome = "unavailable";
             else if (result.exitCode === 0) outcome = "success";
-            terminal(outcome, { exitCode: result.exitCode });
+            fact({ kind: "operation", outcome, exitCode: result.exitCode });
 
             return result;
           } catch (error) {
             const aborted = error instanceof Error && error.message === "aborted";
             const timedOut =
               error instanceof Error && error.message === `timeout:${options.timeout}`;
-            terminal(aborted ? "cancelled" : "failure", timedOut ? { timedOut: true } : {});
+            fact({
+              kind: "operation",
+              outcome: aborted ? "cancelled" : "failure",
+              ...(timedOut ? { timedOut: true } : {})
+            });
             throw error;
           } finally {
             previews.finish();
           }
         }
       };
-      const definition =
+      const definition: Pick<ToolDefinition, "execute"> =
         original.name === "bash"
           ? createBashToolDefinition(settings.cwd, {
               operations,
@@ -210,7 +169,31 @@ export function observeNativeDefinition(
             })
           : createPowerShellToolDefinition(settings.cwd, { operations });
 
-      return executeWithSavedReference(definition, [id, args, signal, onUpdate, context], fact);
+      let savedPath: string | undefined;
+
+      const update: NonNullable<typeof onUpdate> = (value) => {
+        const details = record(value.details);
+        if (typeof details.fullOutputPath === "string") savedPath = details.fullOutputPath;
+        else if (typeof details.fullOutputError === "string") savedPath = undefined;
+        onUpdate?.(value);
+      };
+
+      try {
+        const result = await definition.execute(
+          id,
+          args,
+          signal,
+          onUpdate ? update : undefined,
+          context
+        );
+        const details = record(result.details);
+        if (details.fullOutputPath === savedPath || typeof details.fullOutputError === "string")
+          savedPath = undefined;
+
+        return result;
+      } finally {
+        if (savedPath) fact({ kind: "saved-output", path: savedPath });
+      }
     }
   };
 }

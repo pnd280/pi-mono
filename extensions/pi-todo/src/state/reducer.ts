@@ -2,12 +2,7 @@ import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 
 import { matchesTodoList } from "../result.ts";
 import { presentTaskMetadata, sanitizeTaskDescription } from "../text.ts";
-import {
-  deriveTaskHierarchy,
-  isTaskId,
-  subtreeHeight,
-  type TaskHierarchyEntry
-} from "./hierarchy.ts";
+import { deriveTaskHierarchy, isTaskId, type TaskHierarchyEntry } from "./hierarchy.ts";
 import {
   MAX_LIST_CHARACTERS,
   MAX_LIST_LINES,
@@ -48,74 +43,72 @@ export function emptyTodoState(): TodoState {
 }
 
 export function cloneTask(task: TaskCloneSource): Task {
-  const cloned: Task = {
+  const { description, inProgressLabel, parentId, blockedBy, owner, metadata } = task;
+
+  return {
     id: task.id,
     subject: compactDisplayText(task.subject),
-    status: task.status
+    status: task.status,
+    ...(description === undefined ? {} : { description: sanitizeTaskDescription(description) }),
+    ...(inProgressLabel === undefined
+      ? {}
+      : { inProgressLabel: compactDisplayText(inProgressLabel) }),
+    ...(parentId === undefined ? {} : { parentId }),
+    ...(blockedBy === undefined ? {} : { blockedBy: [...new Set(blockedBy)] }),
+    ...(owner === undefined ? {} : { owner: compactDisplayText(owner) }),
+    ...(metadata === undefined ? {} : { metadata: structuredClone(metadata) })
   };
-
-  if (task.description !== undefined) {
-    cloned.description = sanitizeTaskDescription(task.description);
-  }
-
-  if (task.inProgressLabel !== undefined) {
-    cloned.inProgressLabel = compactDisplayText(task.inProgressLabel);
-  }
-
-  if (task.parentId !== undefined) cloned.parentId = task.parentId;
-  if (task.blockedBy !== undefined) cloned.blockedBy = [...new Set(task.blockedBy)];
-  if (task.owner !== undefined) cloned.owner = compactDisplayText(task.owner);
-  if (task.metadata !== undefined) cloned.metadata = structuredClone(task.metadata);
-
-  return cloned;
-}
-
-function isTransitionValid(from: TaskStatus, to: TaskStatus): boolean {
-  if (from === to) return true;
-
-  return VALID_TRANSITIONS[from].has(to);
-}
-
-function detectCycle(
-  taskList: readonly Task[],
-  taskId: number,
-  nextBlockedBy: readonly number[]
-): boolean {
-  const dependencies = new Map<number, readonly number[]>();
-
-  for (const task of taskList) {
-    dependencies.set(task.id, task.id === taskId ? nextBlockedBy : (task.blockedBy ?? []));
-  }
-
-  return dependencyGraphHasCycle(dependencies);
 }
 
 export function hasDependencyCycle(taskList: readonly Task[]): boolean {
-  const dependencies = new Map<number, readonly number[]>();
-  for (const task of taskList) dependencies.set(task.id, task.blockedBy ?? []);
+  const dependencies = new Map(taskList.map((task) => [task.id, task.blockedBy ?? []]));
+  const visitState = new Map<number, "visiting" | "visited">();
 
-  return dependencyGraphHasCycle(dependencies);
+  const visit = (taskId: number): boolean => {
+    const state = visitState.get(taskId);
+    if (state !== undefined) return state === "visiting";
+    const blockedBy = dependencies.get(taskId);
+    if (blockedBy === undefined) return false;
+    visitState.set(taskId, "visiting");
+    if (blockedBy.some(visit)) return true;
+    visitState.set(taskId, "visited");
+
+    return false;
+  };
+
+  return [...dependencies.keys()].some(visit);
 }
 
-export function deriveBlocks(taskList: readonly Task[]): Map<number, number[]> {
-  const blocks = new Map<number, number[]>();
+export function blockedTaskIds(taskList: readonly Task[], id: number): number[] {
+  return taskList.filter((task) => task.blockedBy?.includes(id)).map((task) => task.id);
+}
 
-  for (const task of taskList) {
-    for (const dependency of task.blockedBy ?? []) {
-      const blockedTasks = blocks.get(dependency) ?? [];
-      blockedTasks.push(task.id);
-      blocks.set(dependency, blockedTasks);
-    }
-  }
+function invalidIdError(label: string, ids: readonly number[]): string | undefined {
+  const invalid = ids.find((value) => !isTaskId(value));
 
-  return blocks;
+  return invalid === undefined ? undefined : `${label}: invalid todo id ${invalid}`;
+}
+
+function referenceError(state: TodoState, label: string, id: number): string | undefined {
+  const task = state.tasks.find((candidate) => candidate.id === id);
+  if (!task) return `${label}: #${id} not found`;
+
+  return task.status === "deleted" ? `${label}: #${id} is deleted` : undefined;
+}
+
+function references(ids: readonly number[], separator = ", "): string {
+  return ids.map((id) => `#${id}`).join(separator);
+}
+
+function validHierarchy(tasks: readonly Task[]) {
+  const hierarchy = deriveTaskHierarchy(tasks);
+  if (!hierarchy) throw new Error("todo hierarchy is invalid");
+
+  return hierarchy;
 }
 
 function taskListResultText(taskList: readonly Task[], params: TaskMutationParams): string {
-  const hierarchy = deriveTaskHierarchy(taskList);
-  if (!hierarchy) throw new Error("todo hierarchy is invalid");
-
-  const visibleEntries = hierarchy.entries.filter(({ task }) =>
+  const visibleEntries = validHierarchy(taskList).entries.filter(({ task }) =>
     matchesTodoList(task.status, params)
   );
 
@@ -142,33 +135,26 @@ function boundedListLines(
 
   let omitted = entries.length - lines.length;
   if (omitted === 0) return lines;
-  let notice = omittedTasksNotice(omitted);
+  const notice = () => `… ${omitted} more todos omitted (narrow with status or get #id)`;
 
   while (
     lines.length > 1 &&
-    (lines.length >= MAX_LIST_LINES || characters + 1 + notice.length > MAX_LIST_CHARACTERS)
+    (lines.length >= MAX_LIST_LINES || characters + 1 + notice().length > MAX_LIST_CHARACTERS)
   ) {
-    const removed = lines.pop();
-    if (removed === undefined) break;
-    characters -= removed.length + 1;
+    characters -= (lines.pop() ?? "").length + 1;
     omitted += 1;
-    notice = omittedTasksNotice(omitted);
   }
 
-  lines.push(notice);
+  lines.push(notice());
 
   return lines;
-}
-
-function omittedTasksNotice(omitted: number): string {
-  return `… ${omitted} more todos omitted (narrow with status or get #id)`;
 }
 
 function renderListEntry(entry: TaskHierarchyEntry, statusFilter: TaskStatus | undefined): string {
   const { task } = entry;
   const dependencies =
     task.blockedBy !== undefined && task.blockedBy.length > 0
-      ? ` blockedBy: ${task.blockedBy.map((id) => `#${id}`).join(",")}`
+      ? ` blockedBy: ${references(task.blockedBy, ",")}`
       : "";
   const inProgressLabel =
     task.status === "in_progress" && task.inProgressLabel
@@ -177,39 +163,31 @@ function renderListEntry(entry: TaskHierarchyEntry, statusFilter: TaskStatus | u
   const prefix = statusFilter === undefined ? "  ".repeat(entry.depth - 1) : "";
   const path =
     statusFilter !== undefined && entry.ancestorIds.length > 0
-      ? ` path: ${entry.ancestorIds.map((id) => `#${id}`).join("/")}`
+      ? ` path: ${references(entry.ancestorIds, "/")}`
       : "";
 
   return `${prefix}[${task.status}] #${task.id} ${compactDisplayText(task.subject)}${inProgressLabel}${dependencies}${path}`;
 }
 
 function taskDetailResultText(taskList: readonly Task[], task: Task): string {
-  const blocks = deriveBlocks(taskList).get(task.id) ?? [];
-  const hierarchy = deriveTaskHierarchy(taskList);
-  if (!hierarchy) throw new Error("todo hierarchy is invalid");
-  const children = (hierarchy.childrenByParentId.get(task.id) ?? []).filter(
+  const blocks = blockedTaskIds(taskList, task.id);
+  const children = (validHierarchy(taskList).childrenByParentId.get(task.id) ?? []).filter(
     (child) => child.status !== "deleted"
   );
   const lines = [`#${task.id} [${task.status}] ${compactDisplayText(task.subject)}`];
   if (task.parentId !== undefined) lines.push(`  parent: #${task.parentId}`);
-
-  if (children.length > 0) {
-    lines.push(`  children: ${children.map((child) => `#${child.id}`).join(", ")}`);
-  }
-
-  if (task.description) {
-    lines.push(`  description: ${sanitizeTaskDescription(task.description)}`);
-  }
+  if (children.length > 0) lines.push(`  children: ${references(children.map(({ id }) => id))}`);
+  if (task.description) lines.push(`  description: ${sanitizeTaskDescription(task.description)}`);
 
   if (task.inProgressLabel) {
     lines.push(`  inProgressLabel: ${compactDisplayText(task.inProgressLabel)}`);
   }
 
   if (task.blockedBy !== undefined && task.blockedBy.length > 0) {
-    lines.push(`  blockedBy: ${task.blockedBy.map((id) => `#${id}`).join(", ")}`);
+    lines.push(`  blockedBy: ${references(task.blockedBy)}`);
   }
 
-  if (blocks.length > 0) lines.push(`  blocks: ${blocks.map((id) => `#${id}`).join(", ")}`);
+  if (blocks.length > 0) lines.push(`  blocks: ${references(blocks)}`);
   if (task.owner) lines.push(`  owner: ${compactDisplayText(task.owner)}`);
 
   if (task.metadata !== undefined && Object.keys(task.metadata).length > 0) {
@@ -219,45 +197,7 @@ function taskDetailResultText(taskList: readonly Task[], task: Task): string {
   return lines.join("\n");
 }
 
-function dependencyGraphHasCycle(
-  dependenciesByTask: ReadonlyMap<number, readonly number[]>
-): boolean {
-  const visitState = new Map<number, "visiting" | "visited">();
-
-  for (const startTaskId of dependenciesByTask.keys()) {
-    if (visitState.has(startTaskId)) continue;
-
-    const stack: Array<{ taskId: number; nextDependencyIndex: number }> = [
-      { taskId: startTaskId, nextDependencyIndex: 0 }
-    ];
-    visitState.set(startTaskId, "visiting");
-
-    while (stack.length > 0) {
-      const frame = stack.at(-1);
-      if (!frame) break;
-      const dependencies = dependenciesByTask.get(frame.taskId) ?? [];
-      const dependency = dependencies[frame.nextDependencyIndex];
-
-      if (dependency === undefined) {
-        visitState.set(frame.taskId, "visited");
-        stack.pop();
-        continue;
-      }
-
-      frame.nextDependencyIndex += 1;
-      const dependencyState = visitState.get(dependency);
-      if (dependencyState === "visiting") return true;
-      if (dependencyState === "visited" || !dependenciesByTask.has(dependency)) continue;
-
-      visitState.set(dependency, "visiting");
-      stack.push({ taskId: dependency, nextDependencyIndex: 0 });
-    }
-  }
-
-  return false;
-}
-
-function detailsFor(state: TodoState, error?: string): TaskDetails {
+function textResult(state: TodoState, text: string, error?: string): TaskMutationResult {
   if (!stateFitsCurrentLimits(state)) {
     throw new Error("todo result details cannot be emitted as a valid version 2 snapshot");
   }
@@ -265,49 +205,22 @@ function detailsFor(state: TodoState, error?: string): TaskDetails {
   const details: TaskDetails = {
     version: TASK_DETAILS_VERSION,
     tasks: state.tasks.map(cloneTask),
-    nextId: state.nextId
+    nextId: state.nextId,
+    ...(error === undefined ? {} : { error })
   };
-  if (error !== undefined) details.error = error;
 
-  return details;
+  return { state, details, content: [{ type: "text", text }] };
 }
 
 function errorResult(state: TodoState, error: string): TaskMutationResult {
-  return {
-    state,
-    details: detailsFor(state, error),
-    content: [{ type: "text", text: `Error: ${error}` }]
-  };
+  return textResult(state, `Error: ${error}`, error);
 }
 
-function unchangedResult(state: TodoState, text: string): TaskMutationResult {
-  return {
-    state,
-    details: detailsFor(state),
-    content: [{ type: "text", text }]
-  };
-}
-
-function mutationResult({
-  previousState,
-  nextState,
-  text
-}: {
-  previousState: TodoState;
-  nextState: TodoState;
-  text: string;
-}): TaskMutationResult {
+function mutationResult(previous: TodoState, next: TodoState, text: string): TaskMutationResult {
   try {
-    return {
-      state: nextState,
-      details: detailsFor(nextState),
-      content: [{ type: "text", text }]
-    };
+    return textResult(next, text);
   } catch {
-    return errorResult(
-      previousState,
-      `result snapshot exceeds ${MAX_SNAPSHOT_BYTES} serialized bytes`
-    );
+    return errorResult(previous, `result snapshot exceeds ${MAX_SNAPSHOT_BYTES} serialized bytes`);
   }
 }
 
@@ -329,285 +242,165 @@ export function applyTaskInput(
   return errorResult(state, limitError ?? "metadata must be JSON-serializable");
 }
 
-function sanitizeTaskMutationParams(params: TaskMutationParams): TaskMutationParams {
-  const sanitized = { ...params };
-  if (params.subject !== undefined) sanitized.subject = compactDisplayText(params.subject);
-  if (params.description !== undefined)
-    sanitized.description = sanitizeTaskDescription(params.description);
-  if (params.inProgressLabel !== undefined)
-    sanitized.inProgressLabel = compactDisplayText(params.inProgressLabel);
-  if (params.owner !== undefined) sanitized.owner = compactDisplayText(params.owner);
-
-  return sanitized;
-}
+const TEXT_FIELDS = ["subject", "description", "inProgressLabel", "owner"] as const;
 
 function applyTaskMutation(
   state: TodoState,
   action: TaskAction,
   rawParams: TaskMutationParams
 ): TaskMutationResult {
-  const params = sanitizeTaskMutationParams(rawParams);
-  const ingressFailure = fieldLimitFailure(params);
+  const params = { ...rawParams };
 
-  if (ingressFailure !== undefined) {
-    return errorResult(state, ingressFailure);
+  for (const field of TEXT_FIELDS) {
+    const value = rawParams[field];
+    if (value === undefined) continue;
+    params[field] =
+      field === "description" ? sanitizeTaskDescription(value) : compactDisplayText(value);
   }
+
+  const ingressFailure = fieldLimitFailure(params);
+  if (ingressFailure !== undefined) return errorResult(state, ingressFailure);
 
   switch (action) {
     case "create":
       return applyCreateTaskMutation(state, params);
-
     case "update":
       return applyUpdateTaskMutation(state, params);
-
     case "list":
-      return unchangedResult(state, taskListResultText(state.tasks, params));
+      return textResult(state, taskListResultText(state.tasks, params));
 
-    case "get":
-      return applyGetTaskMutation(state, params);
+    case "get": {
+      const found = findTask(state, params.id, action);
+      if ("error" in found) return errorResult(state, found.error);
+
+      return textResult(state, taskDetailResultText(state.tasks, found.task));
+    }
 
     case "delete":
       return applyDeleteTaskMutation(state, params);
-
-    case "clear": {
-      const count = state.tasks.length;
-      const nextState = emptyTodoState();
-
-      return mutationResult({
-        previousState: state,
-        nextState,
-        text: `Cleared ${count} todos`
-      });
-    }
+    case "clear":
+      return mutationResult(state, emptyTodoState(), `Cleared ${state.tasks.length} todos`);
   }
 }
 
-type MutationValidation<Value> =
-  | { ok: true; value: Value }
-  | { ok: false; result: TaskMutationResult };
+function findTask(
+  state: TodoState,
+  id: number | undefined,
+  action: TaskAction
+): { error: string } | { index: number; task: Task } {
+  if (id === undefined) return { error: `id required for ${action}` };
+  if (!isTaskId(id)) return { error: `invalid todo id ${id}` };
+  const index = state.tasks.findIndex((task) => task.id === id);
+  const task = state.tasks[index];
+
+  return task ? { index, task } : { error: `#${id} not found` };
+}
 
 function applyCreateTaskMutation(state: TodoState, params: TaskMutationParams): TaskMutationResult {
   if (state.tasks.length >= MAX_TASKS) {
     return errorResult(state, `todo limit of ${MAX_TASKS} reached`);
   }
 
-  if (state.nextId >= Number.MAX_SAFE_INTEGER) {
-    return errorResult(state, "todo id limit reached");
-  }
-
+  if (state.nextId >= Number.MAX_SAFE_INTEGER) return errorResult(state, "todo id limit reached");
   const subject = params.subject;
+  if (!subject || !subject.trim()) return errorResult(state, "subject required for create");
+  const error =
+    parentError(state, { id: state.nextId, status: "pending" }, params.parentId) ??
+    createDependencyError(state, params.blockedBy);
+  if (error !== undefined) return errorResult(state, error);
 
-  if (!subject || !subject.trim()) {
-    return errorResult(state, "subject required for create");
-  }
+  const newTask: Task = { id: state.nextId, subject, status: "pending" };
+  if (params.parentId !== undefined && params.parentId !== null) newTask.parentId = params.parentId;
+  if (params.description) newTask.description = params.description;
+  if (params.inProgressLabel) newTask.inProgressLabel = params.inProgressLabel;
+  if (params.blockedBy && params.blockedBy.length > 0)
+    newTask.blockedBy = [...new Set(params.blockedBy)];
+  if (params.owner) newTask.owner = params.owner;
+  if (params.metadata) newTask.metadata = structuredClone(params.metadata);
 
-  const parent = validateCreatedParent(state, params);
-  if (!parent.ok) return parent.result;
-  const dependencyError = createDependencyError(state.tasks, params.blockedBy);
-
-  if (dependencyError !== undefined) {
-    return errorResult(state, dependencyError);
-  }
-
-  const newTask = buildCreatedTask({ id: state.nextId, subject, params, parentId: parent.value });
-  const nextState: TodoState = {
-    tasks: [...state.tasks.map(cloneTask), newTask],
-    nextId: state.nextId + 1
-  };
-
-  return mutationResult({
-    previousState: state,
-    nextState,
-    text:
-      newTask.parentId === undefined
-        ? `Created #${newTask.id}: ${newTask.subject} (pending)`
-        : `Created #${newTask.id} under #${newTask.parentId}: ${newTask.subject} (pending)`
-  });
-}
-
-function validateCreatedParent(
-  state: TodoState,
-  params: TaskMutationParams
-): MutationValidation<number | undefined> {
-  if (params.parentId === undefined || params.parentId === null) {
-    return { ok: true, value: undefined };
-  }
-
-  if (!isTaskId(params.parentId)) {
-    return {
-      ok: false,
-      result: errorResult(state, `parentId: invalid todo id ${params.parentId}`)
-    };
-  }
-
-  if (params.parentId === state.nextId) {
-    return {
-      ok: false,
-      result: errorResult(state, `cannot parent #${state.nextId} on itself`)
-    };
-  }
-
-  const parent = state.tasks.find((task) => task.id === params.parentId);
-
-  if (!parent) {
-    return {
-      ok: false,
-      result: errorResult(state, `parentId: #${params.parentId} not found`)
-    };
-  }
-
-  if (parent.status === "deleted") {
-    return {
-      ok: false,
-      result: errorResult(state, `parentId: #${params.parentId} is deleted`)
-    };
-  }
-
-  const hierarchy = deriveTaskHierarchy(state.tasks);
-  const parentDepth = hierarchy?.depthById.get(parent.id);
-
-  if (!hierarchy || parentDepth === undefined) {
-    return {
-      ok: false,
-      result: errorResult(state, "todo hierarchy is invalid")
-    };
-  }
-
-  if (parentDepth >= MAX_TASK_DEPTH) {
-    return {
-      ok: false,
-      result: errorResult(state, `parentId would exceed maximum todo depth of ${MAX_TASK_DEPTH}`)
-    };
-  }
-
-  return { ok: true, value: parent.id };
+  return mutationResult(
+    state,
+    { tasks: [...state.tasks.map(cloneTask), newTask], nextId: state.nextId + 1 },
+    newTask.parentId === undefined
+      ? `Created #${newTask.id}: ${newTask.subject} (pending)`
+      : `Created #${newTask.id} under #${newTask.parentId}: ${newTask.subject} (pending)`
+  );
 }
 
 function createDependencyError(
-  tasks: readonly Task[],
+  state: TodoState,
   blockedBy: readonly number[] | undefined
 ): string | undefined {
-  if (!blockedBy || blockedBy.length === 0) return undefined;
-  const invalidDependency = firstInvalidTaskId(blockedBy);
+  const ids = blockedBy ?? [];
 
-  if (invalidDependency !== undefined) {
-    return `blockedBy: invalid todo id ${invalidDependency}`;
-  }
-
-  for (const dependency of blockedBy) {
-    const dependencyTask = tasks.find((task) => task.id === dependency);
-    if (!dependencyTask) return `blockedBy: #${dependency} not found`;
-    if (dependencyTask.status === "deleted") return `blockedBy: #${dependency} is deleted`;
-  }
-
-  return undefined;
+  return (
+    invalidIdError("blockedBy", ids) ??
+    ids.map((id) => referenceError(state, "blockedBy", id)).find((error) => error !== undefined)
+  );
 }
-
-function buildCreatedTask({
-  id,
-  subject,
-  params,
-  parentId
-}: {
-  id: number;
-  subject: string;
-  params: TaskMutationParams;
-  parentId: number | undefined;
-}): Task {
-  const task: Task = { id, subject, status: "pending" };
-  if (parentId !== undefined) task.parentId = parentId;
-  if (params.description) task.description = params.description;
-  if (params.inProgressLabel) task.inProgressLabel = params.inProgressLabel;
-  if (params.blockedBy && params.blockedBy.length > 0)
-    task.blockedBy = [...new Set(params.blockedBy)];
-  if (params.owner) task.owner = params.owner;
-  if (params.metadata) task.metadata = structuredClone(params.metadata);
-
-  return task;
-}
-
-type ParentPlacement = {
-  changed: boolean;
-  parentId: number | undefined;
-};
 
 function applyUpdateTaskMutation(state: TodoState, params: TaskMutationParams): TaskMutationResult {
-  if (params.id === undefined) return errorResult(state, "id required for update");
-
-  if (!isTaskId(params.id)) {
-    return errorResult(state, `invalid todo id ${params.id}`);
-  }
-
-  const index = state.tasks.findIndex((task) => task.id === params.id);
-  const current = state.tasks[index];
-
-  if (index === -1 || current === undefined) {
-    return errorResult(state, `#${params.id} not found`);
-  }
-
+  const found = findTask(state, params.id, "update");
+  if ("error" in found) return errorResult(state, found.error);
+  const { index, task: current } = found;
   const shapeError = updateShapeError(params);
   if (shapeError !== undefined) return errorResult(state, shapeError);
+  const nextStatus = params.status ?? current.status;
 
-  let nextStatus = current.status;
-
-  if (params.status !== undefined) {
-    if (!isTransitionValid(current.status, params.status)) {
-      return errorResult(state, `illegal transition ${current.status} → ${params.status}`);
-    }
-
-    nextStatus = params.status;
+  if (nextStatus !== current.status && !VALID_TRANSITIONS[current.status].has(nextStatus)) {
+    return errorResult(state, `illegal transition ${current.status} → ${nextStatus}`);
   }
 
-  const parent = validateUpdatedParent(state, current, params);
-  if (!parent.ok) return parent.result;
+  const invalidParent = parentError(state, current, params.parentId);
+  if (invalidParent !== undefined) return errorResult(state, invalidParent);
+  const parentId =
+    params.parentId === undefined ? current.parentId : (params.parentId ?? undefined);
+  const moved = parentId !== current.parentId;
 
   if (params.status === "deleted") {
     const descendantError = liveDescendantDeletionError(state.tasks, current.id);
-
-    if (descendantError !== undefined) {
-      return errorResult(state, descendantError);
-    }
+    if (descendantError !== undefined) return errorResult(state, descendantError);
   }
 
-  const dependencies = validateUpdatedDependencies(state, current, params);
-  if (!dependencies.ok) return dependencies.result;
-  const metadata = validateUpdatedMetadata(state, current, params);
-  if (!metadata.ok) return metadata.result;
-
-  const updated = buildUpdatedTask({
-    current,
-    params,
+  const blockedBy = updatedDependencies(state, current, params);
+  if (typeof blockedBy === "string") return errorResult(state, blockedBy);
+  const metadata = updatedMetadata(current, params.metadata);
+  if (typeof metadata === "string") return errorResult(state, metadata);
+  const updated = cloneTask({
+    ...current,
     status: nextStatus,
-    parentId: parent.value.parentId,
-    blockedBy: dependencies.value,
+    parentId,
+    blockedBy: blockedBy.length > 0 ? blockedBy : undefined,
     metadata: metadata.value
   });
-  let nextTasks = state.tasks.map((task, taskIndex) =>
-    taskIndex === index ? updated : cloneTask(task)
-  );
 
-  if (parent.value.changed) {
-    nextTasks = nextTasks.filter((task) => task.id !== current.id);
-    nextTasks.push(updated);
+  for (const field of TEXT_FIELDS) {
+    const value = params[field];
+    if (value !== undefined) updated[field] = value;
   }
 
-  const nextState: TodoState = { tasks: nextTasks, nextId: state.nextId };
+  const tasks = state.tasks.map((task, taskIndex) =>
+    taskIndex === index ? updated : cloneTask(task)
+  );
   const transition = current.status !== nextStatus ? ` (${current.status} → ${nextStatus})` : "";
-  const destination =
-    parent.value.parentId === undefined
-      ? " (detached to root)"
-      : ` (parent: #${parent.value.parentId})`;
-  const placement = parent.value.changed ? destination : "";
+  const destination = parentId === undefined ? " (detached to root)" : ` (parent: #${parentId})`;
 
-  return mutationResult({
-    previousState: state,
-    nextState,
-    text: `Updated #${updated.id}${transition}${placement}`
-  });
+  return mutationResult(
+    state,
+    {
+      tasks: moved ? [...tasks.filter((task) => task.id !== current.id), updated] : tasks,
+      nextId: state.nextId
+    },
+    `Updated #${updated.id}${transition}${moved ? destination : ""}`
+  );
 }
 
 function updateShapeError(params: TaskMutationParams): string | undefined {
-  if (!hasUpdateMutation(params)) return "update requires at least one mutable field";
+  const mutates =
+    ([...TEXT_FIELDS, "status", "parentId", "metadata"] as const).some(
+      (field) => params[field] !== undefined
+    ) || [params.addBlockedBy, params.removeBlockedBy].some((ids) => (ids?.length ?? 0) > 0);
+  if (!mutates) return "update requires at least one mutable field";
   if (params.subject !== undefined && !params.subject.trim()) return "subject must not be empty";
 
   return params.parentId !== undefined && params.status === "deleted"
@@ -615,106 +408,37 @@ function updateShapeError(params: TaskMutationParams): string | undefined {
     : undefined;
 }
 
-function hasUpdateMutation(params: TaskMutationParams): boolean {
-  return (
-    params.subject !== undefined ||
-    params.description !== undefined ||
-    params.inProgressLabel !== undefined ||
-    params.status !== undefined ||
-    params.parentId !== undefined ||
-    params.owner !== undefined ||
-    params.metadata !== undefined ||
-    (params.addBlockedBy !== undefined && params.addBlockedBy.length > 0) ||
-    (params.removeBlockedBy !== undefined && params.removeBlockedBy.length > 0)
-  );
-}
-
-function validateUpdatedParent(
+function parentError(
   state: TodoState,
-  current: Task,
-  params: TaskMutationParams
-): MutationValidation<ParentPlacement> {
-  if (params.parentId === undefined) {
-    return { ok: true, value: { changed: false, parentId: current.parentId } };
-  }
-
-  if (current.status === "deleted") {
-    return {
-      ok: false,
-      result: errorResult(state, `#${current.id} is deleted and cannot move`)
-    };
-  }
-
-  const parentId = params.parentId ?? undefined;
-
-  if (parentId !== undefined && !isTaskId(parentId)) {
-    return {
-      ok: false,
-      result: errorResult(state, `parentId: invalid todo id ${parentId}`)
-    };
-  }
-
-  if (parentId === current.parentId) {
-    return { ok: true, value: { changed: false, parentId } };
-  }
-
-  if (parentId === current.id) {
-    return {
-      ok: false,
-      result: errorResult(state, `cannot parent #${current.id} on itself`)
-    };
-  }
-
+  current: Pick<Task, "id" | "parentId" | "status">,
+  requested: number | null | undefined
+): string | undefined {
+  if (requested === undefined) return undefined;
+  if (current.status === "deleted") return `#${current.id} is deleted and cannot move`;
+  const parentId = requested ?? undefined;
+  if (parentId !== undefined && !isTaskId(parentId)) return `parentId: invalid todo id ${parentId}`;
+  if (parentId === current.parentId) return undefined;
+  if (parentId === current.id) return `cannot parent #${current.id} on itself`;
   const hierarchy = deriveTaskHierarchy(state.tasks);
+  if (!hierarchy) return "todo hierarchy is invalid";
 
-  if (!hierarchy) {
-    return {
-      ok: false,
-      result: errorResult(state, "todo hierarchy is invalid")
-    };
-  }
+  const missing = parentId === undefined ? undefined : referenceError(state, "parentId", parentId);
+  if (missing !== undefined) return missing;
+  const currentDepth = hierarchy.depthById.get(current.id) ?? 0;
+  let deepest = currentDepth;
 
-  if (parentId !== undefined) {
-    const destination = hierarchy.tasksById.get(parentId);
-
-    if (!destination) {
-      return {
-        ok: false,
-        result: errorResult(state, `parentId: #${parentId} not found`)
-      };
-    }
-
-    if (destination.status === "deleted") {
-      return {
-        ok: false,
-        result: errorResult(state, `parentId: #${parentId} is deleted`)
-      };
-    }
-
-    if (
-      hierarchy.entries.some(
-        (entry) => entry.task.id === parentId && entry.ancestorIds.includes(current.id)
-      )
-    ) {
-      return {
-        ok: false,
-        result: errorResult(state, "parentId would create a cycle")
-      };
-    }
+  for (const entry of hierarchy.entries) {
+    if (!entry.ancestorIds.includes(current.id)) continue;
+    if (entry.task.id === parentId) return "parentId would create a cycle";
+    deepest = Math.max(deepest, entry.depth);
   }
 
   const destinationDepth =
     parentId === undefined ? 1 : (hierarchy.depthById.get(parentId) ?? MAX_TASK_DEPTH + 1) + 1;
-  const deepestMovedTaskDepth = destinationDepth + subtreeHeight(hierarchy, current.id) - 1;
 
-  if (deepestMovedTaskDepth > MAX_TASK_DEPTH) {
-    return {
-      ok: false,
-      result: errorResult(state, `parentId would exceed maximum todo depth of ${MAX_TASK_DEPTH}`)
-    };
-  }
-
-  return { ok: true, value: { changed: true, parentId } };
+  return destinationDepth + deepest - currentDepth > MAX_TASK_DEPTH
+    ? `parentId would exceed maximum todo depth of ${MAX_TASK_DEPTH}`
+    : undefined;
 }
 
 function liveDescendantDeletionError(tasks: readonly Task[], taskId: number): string | undefined {
@@ -729,187 +453,79 @@ function liveDescendantDeletionError(tasks: readonly Task[], taskId: number): st
     : undefined;
 }
 
-function validateUpdatedDependencies(
+function updatedDependencies(
   state: TodoState,
   current: Task,
   params: TaskMutationParams
-): MutationValidation<number[]> {
-  let nextBlockedBy = current.blockedBy ? [...current.blockedBy] : [];
+): number[] | string {
+  const remove = params.removeBlockedBy ?? [];
+  const invalidRemoval = invalidIdError("removeBlockedBy", remove);
+  if (invalidRemoval !== undefined) return invalidRemoval;
+  const nextBlockedBy = (current.blockedBy ?? []).filter((id) => !remove.includes(id));
+  const add = params.addBlockedBy ?? [];
+  if (add.length === 0) return nextBlockedBy;
+  const invalidAddition = invalidIdError("addBlockedBy", add);
+  if (invalidAddition !== undefined) return invalidAddition;
 
-  if (params.removeBlockedBy && params.removeBlockedBy.length > 0) {
-    const invalidDependency = firstInvalidTaskId(params.removeBlockedBy);
-
-    if (invalidDependency !== undefined) {
-      return {
-        ok: false,
-        result: errorResult(state, `removeBlockedBy: invalid todo id ${invalidDependency}`)
-      };
-    }
-
-    const dependenciesToRemove = new Set(params.removeBlockedBy);
-    nextBlockedBy = nextBlockedBy.filter((dependency) => !dependenciesToRemove.has(dependency));
-  }
-
-  if (!params.addBlockedBy || params.addBlockedBy.length === 0) {
-    return { ok: true, value: nextBlockedBy };
-  }
-
-  const invalidDependency = firstInvalidTaskId(params.addBlockedBy);
-
-  if (invalidDependency !== undefined) {
-    return {
-      ok: false,
-      result: errorResult(state, `addBlockedBy: invalid todo id ${invalidDependency}`)
-    };
-  }
-
-  for (const dependency of params.addBlockedBy) {
-    const error = addedDependencyError(state.tasks, current.id, dependency);
-
-    if (error !== undefined) {
-      return { ok: false, result: errorResult(state, error) };
-    }
-
+  for (const dependency of add) {
+    if (dependency === current.id) return `cannot block #${current.id} on itself`;
+    const missing = referenceError(state, "addBlockedBy", dependency);
+    if (missing !== undefined) return missing;
     if (!nextBlockedBy.includes(dependency)) nextBlockedBy.push(dependency);
   }
 
   const mergedFailure = fieldLimitFailure({ blockedBy: nextBlockedBy });
+  if (mergedFailure !== undefined) return mergedFailure;
 
-  if (mergedFailure !== undefined) {
-    return { ok: false, result: errorResult(state, mergedFailure) };
-  }
-
-  if (detectCycle(state.tasks, current.id, nextBlockedBy)) {
-    return {
-      ok: false,
-      result: errorResult(state, "addBlockedBy would create a cycle in the blockedBy graph")
-    };
-  }
-
-  return { ok: true, value: nextBlockedBy };
+  return hasDependencyCycle(
+    state.tasks.map((task) =>
+      task.id === current.id ? { ...task, blockedBy: nextBlockedBy } : task
+    )
+  )
+    ? "addBlockedBy would create a cycle in the blockedBy graph"
+    : nextBlockedBy;
 }
 
-function addedDependencyError(
-  tasks: readonly Task[],
-  currentId: number,
-  dependency: number
-): string | undefined {
-  if (dependency === currentId) return `cannot block #${currentId} on itself`;
-  const dependencyTask = tasks.find((task) => task.id === dependency);
-  if (!dependencyTask) return `addBlockedBy: #${dependency} not found`;
-
-  return dependencyTask.status === "deleted"
-    ? `addBlockedBy: #${dependency} is deleted`
-    : undefined;
-}
-
-function validateUpdatedMetadata(
-  state: TodoState,
+function updatedMetadata(
   current: Task,
-  params: TaskMutationParams
-): MutationValidation<TaskMetadata | undefined> {
-  if (params.metadata === undefined) return { ok: true, value: current.metadata };
+  update: TaskMetadata | undefined
+): { value: TaskMetadata | undefined } | string {
+  if (update === undefined) return { value: current.metadata };
   const merged = new Map(Object.entries(current.metadata ?? {}));
 
-  for (const [key, value] of Object.entries(params.metadata)) {
+  for (const [key, value] of Object.entries(update)) {
     if (value === null) merged.delete(key);
     else merged.set(key, value);
   }
 
-  const mergedMetadata: TaskMetadata = Object.fromEntries(merged);
-  const metadataError = metadataLimitError(mergedMetadata);
+  const metadata = Object.fromEntries(merged);
 
-  if (metadataError !== undefined) {
-    return {
-      ok: false,
-      result: errorResult(state, metadataError)
-    };
-  }
-
-  return {
-    ok: true,
-    value: Object.keys(mergedMetadata).length > 0 ? mergedMetadata : undefined
-  };
-}
-
-function buildUpdatedTask({
-  current,
-  params,
-  status,
-  parentId,
-  blockedBy,
-  metadata
-}: {
-  current: Task;
-  params: TaskMutationParams;
-  status: TaskStatus;
-  parentId: number | undefined;
-  blockedBy: number[];
-  metadata: TaskMetadata | undefined;
-}): Task {
-  const updated = cloneTask({
-    ...current,
-    status,
-    parentId,
-    blockedBy: blockedBy.length > 0 ? blockedBy : undefined,
-    metadata
-  });
-  if (params.subject !== undefined) updated.subject = params.subject;
-  if (params.description !== undefined) updated.description = params.description;
-  if (params.inProgressLabel !== undefined) updated.inProgressLabel = params.inProgressLabel;
-  if (params.owner !== undefined) updated.owner = params.owner;
-
-  return updated;
-}
-
-function applyGetTaskMutation(state: TodoState, params: TaskMutationParams): TaskMutationResult {
-  if (params.id === undefined) return errorResult(state, "id required for get");
-
-  if (!isTaskId(params.id)) {
-    return errorResult(state, `invalid todo id ${params.id}`);
-  }
-
-  const task = state.tasks.find((candidate) => candidate.id === params.id);
-  if (!task) return errorResult(state, `#${params.id} not found`);
-
-  return unchangedResult(state, taskDetailResultText(state.tasks, task));
+  return (
+    metadataLimitError(metadata) ?? {
+      value: Object.keys(metadata).length > 0 ? metadata : undefined
+    }
+  );
 }
 
 function applyDeleteTaskMutation(state: TodoState, params: TaskMutationParams): TaskMutationResult {
-  if (params.id === undefined) return errorResult(state, "id required for delete");
-
-  if (!isTaskId(params.id)) {
-    return errorResult(state, `invalid todo id ${params.id}`);
-  }
-
-  const index = state.tasks.findIndex((task) => task.id === params.id);
-  const current = state.tasks[index];
-
-  if (index === -1 || current === undefined) {
-    return errorResult(state, `#${params.id} not found`);
-  }
-
-  if (current.status === "deleted") {
-    return errorResult(state, `#${current.id} is already deleted`);
-  }
-
+  const found = findTask(state, params.id, "delete");
+  if ("error" in found) return errorResult(state, found.error);
+  const { index, task: current } = found;
+  if (current.status === "deleted") return errorResult(state, `#${current.id} is already deleted`);
   const descendantError = liveDescendantDeletionError(state.tasks, current.id);
-
-  if (descendantError !== undefined) {
-    return errorResult(state, descendantError);
-  }
-
+  if (descendantError !== undefined) return errorResult(state, descendantError);
   const updated: Task = { ...cloneTask(current), status: "deleted" };
-  const nextTasks = state.tasks.map((task, taskIndex) =>
-    taskIndex === index ? updated : cloneTask(task)
-  );
-  const nextState: TodoState = { tasks: nextTasks, nextId: state.nextId };
 
-  return mutationResult({
-    previousState: state,
-    nextState,
-    text: `Deleted #${updated.id}: ${updated.subject}`
-  });
+  return mutationResult(
+    state,
+    {
+      tasks: state.tasks.map((task, taskIndex) =>
+        taskIndex === index ? updated : cloneTask(task)
+      ),
+      nextId: state.nextId
+    },
+    `Deleted #${updated.id}: ${updated.subject}`
+  );
 }
 
 export function stateFitsCurrentLimits(state: TodoState): boolean {
@@ -920,8 +536,4 @@ export function stateFitsCurrentLimits(state: TodoState): boolean {
         (task.metadata === undefined || metadataLimitError(task.metadata) === undefined)
     ) && serializedValueFitsLimit({ tasks: state.tasks, nextId: state.nextId }, MAX_SNAPSHOT_BYTES)
   );
-}
-
-function firstInvalidTaskId(values: readonly number[]): number | undefined {
-  return values.find((value) => !isTaskId(value));
 }

@@ -6,11 +6,6 @@ import { browserLayout } from "@pi-mono/libs/tui/components/browser/layout";
 import type { TodoController } from "./state/controller.ts";
 import type { TodoWidget } from "./ui/todo-widget.ts";
 
-const ERR_COLLAPSE_REQUIRES_FULLSCREEN =
-  "Todo widget collapse is only available in fullscreen mode";
-
-const ERR_TODOS_USAGE = "Usage: /todos [collapse|expand|toggle]";
-
 const loadBrowserModules = lazyImport(() =>
   Promise.all([import("@pi-mono/libs/tui/responsive-custom-ui"), import("./ui/todos-view.ts")])
 );
@@ -52,8 +47,7 @@ export function todosArgumentAutocompleteProvider(
         col,
         options.force && owns(lines, line, col) ? { ...options, force: false } : options
       ),
-    applyCompletion: (lines, line, col, item, prefix) =>
-      current.applyCompletion(lines, line, col, item, prefix),
+    applyCompletion: (...args) => current.applyCompletion(...args),
     shouldTriggerFileCompletion: (lines, line, col) =>
       owns(lines, line, col) || (current.shouldTriggerFileCompletion?.(lines, line, col) ?? true)
   };
@@ -112,9 +106,9 @@ export async function runTodosCommand(
   }
 ): Promise<void> {
   const command = args.trim();
-  if (command === "collapse" || command === "expand" || command === "toggle") {
+  if ((actions as readonly string[]).includes(command)) {
     if (!options.widgetStateHost.canCollapse()) {
-      ctx.ui.notify(ERR_COLLAPSE_REQUIRES_FULLSCREEN, "error");
+      ctx.ui.notify("Todo widget collapse is only available in fullscreen mode", "error");
 
       return;
     }
@@ -124,6 +118,6 @@ export async function runTodosCommand(
         ? options.widgetStateHost.toggleCollapsed()
         : options.widgetStateHost.setCollapsed(command === "collapse");
     ctx.ui.notify(collapsed ? "Todo widget collapsed" : "Todo widget expanded");
-  } else if (command) ctx.ui.notify(ERR_TODOS_USAGE, "error");
+  } else if (command) ctx.ui.notify("Usage: /todos [collapse|expand|toggle]", "error");
   else await options.customViewHost.show(ctx, controller);
 }

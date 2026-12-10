@@ -25,21 +25,19 @@ const PROGRESS_INTERVAL_MS = 1_000;
 
 const ABORT_REASON = "Cancelled by supervisor";
 
+const GUIDED = ["model", "thinking", "background"] as const;
+
 export function templateGuidance(templates: ReadonlyMap<string, Template>): string {
   if (!templates.size) return "";
 
   return [
     "Templates:",
     ...[...templates].map(([name, template]) => {
-      const values = [
-        template.model === undefined ? "" : `model: ${template.model}`,
-        template.thinking === undefined ? "" : `thinking: ${template.thinking}`,
-        template.background === undefined ? "" : `background: ${template.background}`
-      ].filter(Boolean);
+      const values = GUIDED.filter((key) => template[key] !== undefined).map(
+        (key) => `${key}: ${template[key]}`
+      );
 
-      return values.length
-        ? `- ${name}: ${template.description}\n  ${values.join(" · ")}`
-        : `- ${name}: ${template.description}`;
+      return `- ${name}: ${template.description}${values.length ? `\n  ${values.join(" · ")}` : ""}`;
     })
   ].join("\n");
 }
@@ -95,18 +93,14 @@ function toolResult(request: ToolInput, result: Submission) {
     [ignored, result.interrupted ? INTERRUPTED_WARNING : undefined].filter(Boolean).join("\n") ||
     undefined;
 
-  return result.kind === "background"
-    ? taskResult({
-        details: result.details,
-        body: BACKGROUND_STARTED,
-        summary: "Background task started",
-        notice: warning
-      })
-    : taskResult({
-        details: result.details,
-        body: result.text,
-        notice: warning
-      });
+  const background = result.kind === "background";
+
+  return taskResult({
+    details: result.details,
+    body: background ? BACKGROUND_STARTED : result.text,
+    summary: background ? "Background task started" : undefined,
+    notice: warning
+  });
 }
 
 export function createSubagentTool({

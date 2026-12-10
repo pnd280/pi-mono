@@ -12,6 +12,6 @@ The [workspace testing policy](../../../../../docs/agents/testing.md#layers) kee
 
 ## Consequences
 
-- Race tests hold their windows with spies on `ChildRun.prototype`, `WriterLease.prototype`, `Jobs.prototype.abort`, and `ResultSource.prototype.subscribe` and `holdsRun`, the result seam that delivery reads. The job-timeout races hold the forced stop through a passthrough mock of `forceStop` in [platform](../../src/child/platform.ts). They check public outcomes: tool results, `/subagents list`, and saved entries.
+- E2e tests hold their windows with barrier files. Lifecycle races that need a held window inside `ChildRun` are not tested automatically ([coverage](../testing.md#not-tested)). Tests check public outcomes: tool results, `/subagents list`, and saved entries.
 - Pi's `RpcClient` stays excluded as an adapter; see [AGENTS.md](../../AGENTS.md#boundaries).
 - Reopen this decision if the workspace policy permits in-process lifecycle tests, or if a second child transport becomes necessary.

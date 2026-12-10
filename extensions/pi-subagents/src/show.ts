@@ -115,10 +115,7 @@ function items(entries: readonly SessionEntry[]): { id: string; index: number; i
   return result;
 }
 
-function lastText(entries: readonly SessionEntry[]): {
-  cursor: string | null;
-  text: string | null;
-} {
+function lastText(entries: readonly SessionEntry[]) {
   const projected = buildSessionProjection([...entries], entries.at(-1)?.id ?? null);
 
   for (const entry of projected.entries.slice().reverse()) {

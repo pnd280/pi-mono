@@ -16,5 +16,5 @@ Pi runs `_runDefaultCompaction` for manual `/compact`, tool-requested compaction
 
 ### Credentials
 
-- When a rule configures `model`, the `agent.streamFunction` override deletes `apiKey`, `headers`, and `env` from the request options and dispatches through `overrides.registry.streamSimple`, extending [model and credential isolation](../testing.md#model-and-credential-isolation), because the model registry owns request-time authentication and conversation credentials must never reach the configured provider.
+- When a rule configures `model`, the `agent.streamFunction` override deletes `apiKey`, `headers`, and `env` from the request options and dispatches through `overrides.registry.streamSimple`, extending [model and credential isolation](../testing.md#must-not-regress), because the model registry owns request-time authentication and conversation credentials must never reach the configured provider.
 - `summarize.ts` imports `streamSimple` from `@earendil-works/pi-ai/compat` because Pi's `AgentSession` compares `agent.streamFunction` by reference identity with that export of the same entry point.

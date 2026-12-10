@@ -2,7 +2,7 @@
 
 [pi-session-utils](../README.md)
 
-> Last verified against Pi 1.8.0 with the package checks, offline tests of API and process startup, persistence, naming, and title requests, and a source review of the Pi 1.7.0 to 1.8.0 changes to session management, startup, the session runtime, model fallback diagnostics, `/resume`, and `/import`. Not covered: offline payload probes for per-level sampling and routed title budgets, title quality with live providers, `/sesh persist` after its working directory is removed, and manual checks of the session picker.
+> Last verified against Pi 1.9.0 with the package checks, offline tests of parent lookup, persistence, process startup, and in-process naming and title requests, and a source review of the Pi 1.8.0 to 1.9.0 changes to session management, startup, the session runtime, model fallback diagnostics, `/resume`, and `/import`. Not covered: the offline API-host tests of `/sesh persist` and child creation, and the installed-CLI naming tests, which last ran on Pi 1.8.0; offline payload probes for per-level sampling and routed title budgets, title quality with live providers, `/sesh persist` after its working directory is removed, and manual checks of the session picker.
 
 ## Checklist
 
@@ -68,13 +68,9 @@ The one-shot hook is restored before forwarding or throwing.
 - [ ] Registry dispatch caps the extension's 1,024-token title budget to the routed physical model, and a smaller known model limit is kept. Codex sends the cap as `max_output_tokens` (`openai-codex-responses.js` in pi-ai).
 - [ ] For OpenCode models, registry dispatch sends the request's `sessionId`, a new UUIDv7 for each title request, in the `x-opencode-session` header (`getOpenCodeSessionHeaders` in `model-runtime.js`). No conversation data is in this header.
 
-The extension leaves sampling selection to the registry. It keeps its own token budget, disabled cache retention, and no-retry policy.
-
 ### Naming
 
-The [naming lifecycle](../src/auto-title/runtime.ts) and the [naming adapter](../src/auto-title/index.ts) own this behaviour.
-
-The [naming guide](naming.md#cancellation-and-retries) states what users see.
+The [naming lifecycle](../src/auto-title/runtime.ts) and the [naming adapter](../src/auto-title/index.ts) own this behaviour, and the [naming guide](naming.md#cancellation-and-retries) states what users see.
 
 - [ ] Pi's session events let naming make one automatic attempt per load.
 - [ ] Branch changes, session changes, and reloads cancel a generation in progress.
@@ -103,7 +99,7 @@ These limits come from Pi behaviour.
 
 ### Startup parent
 
-In Pi 1.4.0 to 1.8.0, the built-in CLI has no option to set a parent for a new or ephemeral session without copying history. The `--parent-session` extension flag uses a scoped prototype hook to set the parent in the live header.
+In Pi 1.4.0 to 1.9.0, the built-in CLI has no option to set a parent for a new or ephemeral session without copying history. The `--parent-session` extension flag uses a scoped prototype hook to set the parent in the live header.
 
 | Private hook                                                                                                 | Features that depend on it                               | Parity | Public API Pi would need                                                                               |
 | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------ |
@@ -113,23 +109,23 @@ After startup, an extension command can call `ctx.newSession({ parentSession })`
 
 ### Option order
 
-In Pi 1.4.0 to 1.8.0, Pi resolves its built-in session-selection options before extensions load. [Parent lookup](sessions.md#parent-lookup-from-the-cli) states what users see when an option conflicts with `--parent-session`.
+In Pi 1.4.0 to 1.9.0, Pi resolves its built-in session-selection options before extensions load. [Parent lookup](sessions.md#parent-lookup-from-the-cli) states what users see when an option conflicts with `--parent-session`.
 
 ### Custom directories
 
-In Pi 1.4.0 to 1.8.0, in-memory session managers don't remember a custom directory. [Session directories](sessions.md#session-directories) states the directories that `/sesh persist` and parent ID lookup use as a result.
+In Pi 1.4.0 to 1.9.0, in-memory session managers don't remember a custom directory. [Session directories](sessions.md#session-directories) states the directories that `/sesh persist` and parent ID lookup use as a result.
 
 ### Path comparison
 
-Pi 1.5.2 to 1.8.0 compare session directories and session cwds case-insensitively on Windows (`pathsEqual` in `session-manager.js`). Parent ID lookup still collects the default groups and the custom directory as plain strings. On Windows, a custom directory that names a default group with different letter case can list the same file twice and report an ambiguous ID. This was not checked on Windows.
+Pi 1.5.2 to 1.9.0 compare session directories and session cwds case-insensitively on Windows (`pathsEqual` in `session-manager.js`). Parent ID lookup still collects the default groups and the custom directory as plain strings. On Windows, a custom directory that names a default group with different letter case can list the same file twice and report an ambiguous ID. This was not checked on Windows.
 
 ### Model references
 
-Pi 1.5.2 to 1.8.0 accept `--model` provider IDs that contain `/`, such as URL-derived llama.cpp IDs, by matching known provider IDs. The `titleModel` `model` setting still splits at its first `/`, so such a provider can't be the title model.
+Pi 1.5.2 to 1.9.0 accept `--model` provider IDs that contain `/`, such as URL-derived llama.cpp IDs, by matching known provider IDs. The `titleModel` `model` setting still splits at its first `/`, so such a provider can't be the title model.
 
 ### Missing working directory
 
-In Pi 1.5.2 to 1.8.0, interactive `ctx.switchSession()` asks how to open a session whose stored working directory no longer exists: continue, fork, or cancel. `/sesh persist` saves the snapshot with the current working directory, so Pi asks only if that directory was removed during the session. Cancel removes the saved file. Fork switches to a copy with a new session ID and keeps the saved file, and the confirmation still names the saved file.
+In Pi 1.5.2 to 1.9.0, interactive `ctx.switchSession()` asks how to open a session whose stored working directory no longer exists: continue, fork, or cancel. `/sesh persist` saves the snapshot with the current working directory, so Pi asks only if that directory was removed during the session. Cancel removes the saved file. Fork switches to a copy with a new session ID and keeps the saved file, and the confirmation still names the saved file.
 
 ### Cancellation
 

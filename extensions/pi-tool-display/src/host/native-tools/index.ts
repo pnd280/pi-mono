@@ -15,7 +15,7 @@ import {
   type SessionInternals
 } from "./compatibility.ts";
 
-export type NativeToolObserver = {
+type NativeToolObserver = {
   names: readonly string[];
   eligible(session: AgentSession, name: string): boolean;
   wrap(session: AgentSession, original: ToolDefinition, settings: NativeSettings): ToolDefinition;
@@ -24,7 +24,6 @@ export type NativeToolObserver = {
 };
 
 type Replacement = {
-  original: ToolDefinition;
   replacement: ToolDefinition;
   fields: ToolDefinition;
   subscriber: { observer: NativeToolObserver };
@@ -232,7 +231,7 @@ class NativeTools {
         current === previous.replacement &&
         unchangedDefinition(current, previous.fields)
       ) {
-        internal._baseToolDefinitions.set(name, previous.original);
+        internal._baseToolDefinitions.set(name, original.definition);
         changed = true;
       }
 
@@ -254,12 +253,7 @@ class NativeTools {
             ? observed.execute(...args)
             : original.definition.execute(...args)
       };
-      construction.replacements.set(name, {
-        original: original.definition,
-        replacement,
-        fields: { ...replacement },
-        subscriber
-      });
+      construction.replacements.set(name, { replacement, fields: { ...replacement }, subscriber });
       internal._baseToolDefinitions.set(name, replacement);
       changed = true;
     }

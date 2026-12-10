@@ -6,22 +6,9 @@ Each supported tool gets a dedicated card. The shared layout, [exploration group
 
 When a tool is not the verified tool that a card expects, it keeps its own renderer, or gets a generic card if it has none. A selected adapter that rejects arguments or results uses a generic card. Invalid summary metadata can instead leave the card's ordinary output preview. [Renderer overrides](../README.md#configuration) can keep the tool's own renderer or force a generic card for any tool.
 
-| Tool                                                                     | Section                                     |
-| ------------------------------------------------------------------------ | ------------------------------------------- |
-| Pi's `read`, `grep`, `find`, `ls`, `bash`, `powershell`, `edit`, `write` | [Native tools](#native-tools)               |
-| Pi's built-in `codemode`                                                 | [Codemode](#codemode)                       |
-| Pi's built-in MCP server tools                                           | [MCP tools](#mcp-tools)                     |
-| Pi's built-in `tool_search`, and the one from pi-profiles                | [Tool search](#tool-search)                 |
-| `pi-read`                                                                | [Selective read](#selective-read)           |
-| `pi-smart-compact`                                                       | [Smart compact](#smart-compact)             |
-| `pi-subagents`                                                           | [Subagents](#subagents)                     |
-| `pi-todo`                                                                | [Todo](#todo)                               |
-| `pi-nested-instructions`                                                 | [Nested instructions](#nested-instructions) |
-| Status messages from `pi-smart-compact` and `pi-profiles`                | [Status rows](#status-rows)                 |
-
 ## Native tools
 
-Pi's own tools get shell previews with status and duration, file diffs, and grouped reads and searches. They follow the shared card layout, group, and result rules of [tool card presentation](presentation.md).
+Pi's own `read`, `grep`, `find`, `ls`, `bash`, `powershell`, `edit`, and `write` tools get shell previews with status and duration, file diffs, and grouped reads and searches.
 
 - Observed shells show the recorded status and Pi's measured duration. A missing exit code stays unknown. Output text alone never sets the status.
 - Image omission warnings and fallbacks stay visible when Pi cannot display images.
@@ -47,9 +34,9 @@ Scripts from Pi's built-in `codemode` tool appear as cards with the highlighted 
 
 In summary lines, each script counts once as `ran 1 script`, with failures as `(1 failed)`. Its nested `edit` and `write` calls, at any depth, also count as created or edited files, and join the [changed files](presentation.md#changed-files) list:
 
-- They count only while the session's `edit` and `write` are Pi's verified native tools, also on replay.
+- A call in Pi's record counts only while the session's tool of that name is Pi's verified native tool, also on replay. A call that Pi's record omits counts only when observation saw its change applied and both `edit` and `write` are verified.
 - Each call keeps the outcome in Pi's record of the script's calls. A successful write counts as a success even when the script later fails or is cancelled. A call still running when the script ended counts as cancelled, unless observation saw its change applied before the script's result.
-- Files come from Pi's record of the script's calls, or from native observation when Pi dropped a call's arguments over its size limits. A call that names no file counts once, without a row.
+- Files come from Pi's record of the script's calls, or from native observation when that record omits the call or its file. A call that names no file counts once, without a row.
 - Creations and line counts come from native observation, or for a created file's lines from Pi's record of its content. A call that observation did not see counts as edited, without line counts.
 - Other nested calls, such as reads and shell commands, do not count.
 
@@ -63,10 +50,9 @@ Limits:
 MCP server tools from Pi's built-in MCP extension appear as cards with the server and tool name, the arguments, and an output preview. The card replaces Pi's own MCP renderer.
 
 - Pending calls show Pi's tool name, such as `mcp__exa__web_search_exa`. Sanitised names can end in a hash and are never decoded.
-- When a result or progress update names the server and tool, the heading switches to the unsanitised `server.tool`, even when the result has no content.
+- When a result or progress update names the server and tool, the heading switches to the unsanitised `server.tool`, even when the result has no content. Thrown or blocked calls keep Pi's tool name.
 - Arguments stay visible, even with `showParameters: false`.
 - Output uses the ordinary [MCP output preview](renderers.md#mcp-facts). Returned MCP errors and thrown calls show as failures.
-- Thrown or blocked calls keep Pi's tool name.
 - When Pi truncated the output and saved it, compact cards add an "MCP output truncated; expand to inspect retained output." warning and a "Saved output" reference. Expanded cards keep Pi's warning and reference in the retained output, without adding them again.
 - If saving failed, the card adds no notice, and the truncation text stays in the output.
 
@@ -76,7 +62,7 @@ Limits:
 
 - The resource tools `list_mcp_resources`, `list_mcp_resource_templates`, and `read_mcp_resource` get generic cards.
 - Calls made inside codemode scripts appear only in the [codemode](#codemode) card's call list.
-- In Pi 1.5.2 to 1.8.0, the registered tool names replace every character outside `[A-Za-z0-9_]` with `_` and add a hash suffix to colliding or overlong names. Exact-name [renderer overrides](../README.md#configuration) must use the registered names.
+- In Pi 1.5.2 to 1.9.0, the registered tool names replace every character outside `[A-Za-z0-9_]` with `_` and add a hash suffix to colliding or overlong names. Exact-name [renderer overrides](../README.md#configuration) must use the registered names.
 
 ## Tool search
 
@@ -89,16 +75,7 @@ Calls to Pi's built-in `tool_search` appear as cards that name the tools each se
 
 In [summary lines](presentation.md#summary-mode), loaded tools count once per name (`loaded 1 tool`, `loaded 3 tools`). Calls without a valid, nonempty list of loaded names, including Pi's error results, count as `tool_search ×N`.
 
-A `tool_search` that the SDK registers through `createToolSearchExtension()` gets a generic card. Other replacements keep any supplied renderer, or get a generic card if they have none. The pi-profiles replacement gets the dedicated card.
-
-### Tool search from pi-profiles
-
-The `tool_search` that [pi-profiles](../../pi-profiles/docs/tools.md#tool-search) registers gets the same cards and summary counts as Pi's built-in tool search, because the tool and its result are Pi's.
-
-- The loaded names include the tools that the current profile deferred, such as `bash`.
-- Failure warnings name the adapter `pi-profiles:tool_search`.
-- The card does not show which loaded tools a profile deferred, because the result does not record it.
-- When a match belongs to a deferred [group](../../pi-profiles/docs/tools.md#groups), pi-profiles also loads the group's other tools. The result does not name them, so the card does not show them.
+A `tool_search` that the SDK registers through `createToolSearchExtension()` gets a generic card. Other replacements keep any supplied renderer, or get a generic card if they have none.
 
 ## Selective read
 
@@ -108,8 +85,7 @@ Selective reads from [`pi-read`](../../pi-read/README.md) group like native read
 - Compatible reads [group](presentation.md#groups). Expansion highlights the selections without repeating the model's preview.
 - Targets follow the [native path rules](presentation.md#target-paths) for headings, grouping, and summary counts.
 - Notices stay visible, outside the selections.
-- Pi's read trailers follow the [native text limits](#native-tools).
-- Other result presentation follows the [native tools](#native-tools).
+- Pi's read trailers and other result presentation follow the [native tools](#native-tools).
 - Images, errors, cancellations, and partial results get no selection highlighting.
 - Incompatible arguments or results get [generic cards](renderers.md#invalid-and-partial-input).
 
@@ -139,7 +115,7 @@ Both cards hide raw parameters by default, also on expansion. `showParameters: t
 
 ## Subagents
 
-Subagent tasks from [`pi-subagents`](../../pi-subagents/README.md) appear as progress cards with status, model, and usage. Background jobs appear as cards with the command and job ID. In fullscreen, a click opens the task or job, under the [click rules](../README.md#mouse-and-terminal-modes).
+Subagent tasks from [`pi-subagents`](../../pi-subagents/README.md) appear as progress cards with status, model, and usage. Background jobs appear as cards with the command and job ID. In fullscreen, once a card carries its task or job ID, a click on a task card, a `subagent_abort` card, or a background result opens the task, and a click on a `job` card, a `job_abort` card, or a job result opens the job, under the [click rules](../README.md#mouse-and-terminal-modes). Result messages with invalid details keep Pi's default message box.
 
 ### Task cards
 
@@ -163,7 +139,6 @@ Subagent tasks from [`pi-subagents`](../../pi-subagents/README.md) appear as pro
 - A `subagent_abort` card uses the task card layout: the task description, `⊘ aborted` with the task's elapsed time, the model, and usage.
 - Before details exist, the description is the task ID.
 - The abort call itself succeeded, so the card has no failure state.
-- A click opens the aborted task.
 
 ### Background results
 
@@ -172,8 +147,6 @@ A delivered `pi-subagents.result` message uses the task card layout: the descrip
 - Completed results add a reply preview. Failed or cancelled results show any recorded error.
 - The task envelope is removed. Results have no prompt.
 - Expansion adds the task ID, non-default options such as `background`, and the retained output.
-- In fullscreen, a click opens the task.
-- Invalid details keep Pi's default message box.
 - Background results separate [exploration groups and runs](../GLOSSARY.md#transcript-structure) like other visible messages, and add no summary counts.
 
 ### Job cards
@@ -193,8 +166,6 @@ A delivered `pi-subagents.job-result` message shows the outcome, the run time, t
 - Collapsed cards preview the first output lines. Expansion shows the job ID and the full retained output.
 - The body has no `<job>` envelope.
 - The card never reads the log file.
-- In fullscreen, a click opens the job.
-- Invalid details keep Pi's default message box.
 
 ### Subagents in summary lines
 
@@ -206,9 +177,8 @@ A delivered `pi-subagents.job-result` message shows the outcome, the run time, t
 
 ## Todo
 
-Todo calls from [`pi-todo`](../../pi-todo/README.md) appear as `Todos` cards with confirmed statuses and progress.
+Todo calls from [`pi-todo`](../../pi-todo/README.md) appear as cards that start with `Todos` and the action, with confirmed statuses and progress.
 
-- Cards start with `Todos` and the action.
 - Subject previews, status words, and progress summaries match the pi-todo widget and browser. Subjects use a 200-code-point budget, including any omission mark, and keep whole graphemes.
 - Compact cards replace successful output with the confirmed status and progress. List cards keep the output preview beside the summary, so that pi-todo's omission notices stay visible.
 - Progress excludes deleted todos. Snapshots with only deleted todos report their count and `no active todos`. Empty snapshots report `No todos`.

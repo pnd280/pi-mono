@@ -21,24 +21,6 @@ const readSchema = z.strictObject({
   stamp: stampSchema
 });
 
-type ReadMarker = z.infer<typeof readSchema>;
-
-type Ledger = {
-  markRead(
-    call: Invocation,
-    file: string,
-    stamp: string | undefined
-  ): SessionBoundaryDraft | undefined;
-  wasRead(file: string): boolean;
-  readUnchanged(file: string, stamp: string): boolean;
-  announced(directory: string): boolean;
-  delivered(directory: string): boolean;
-  current(directory: string, file: string, content: string): boolean;
-  directories(): string[];
-  listing(directory: string): string | undefined;
-  listedDirectories(): string[];
-};
-
 function projectedText(
   messages: ProjectedSessionEntry["messages"],
   messageDigest: string
@@ -69,9 +51,9 @@ function visibleListings(entries: ProjectedSessionEntry[]): Map<string, string> 
   return listings;
 }
 
-export function ledger(entries: ProjectedSessionEntry[]): Ledger {
+export function ledger(entries: ProjectedSessionEntry[]) {
   const listings = visibleListings(entries);
-  const reads = new Map<string, ReadMarker>();
+  const reads = new Map<string, z.infer<typeof readSchema>>();
   const scopes = new Map<string, { path: string | null; body: string }>();
   const visibleCalls = new Map<string, { name: string; arguments: unknown }>();
   const digests = new WeakMap<object, string>();
@@ -121,7 +103,11 @@ export function ledger(entries: ProjectedSessionEntry[]): Ledger {
   }
 
   return {
-    markRead(call, file, stamp) {
+    markRead(
+      call: Invocation,
+      file: string,
+      stamp: string | undefined
+    ): SessionBoundaryDraft | undefined {
       if (!call.callEntryId) return undefined;
       const origin = visibleCalls.get(JSON.stringify([call.callEntryId, call.toolCallId]));
       if (
@@ -143,10 +129,10 @@ export function ledger(entries: ProjectedSessionEntry[]): Ledger {
 
       return { type: "custom", customType: readType, data: marker.data };
     },
-    wasRead: (file) => reads.has(file),
-    readUnchanged: (file, stamp) => reads.get(file)?.stamp === stamp,
-    announced: (directory) => Boolean(scopes.get(directory)?.path),
-    delivered(directory) {
+    wasRead: (file: string) => reads.has(file),
+    readUnchanged: (file: string, stamp: string) => reads.get(file)?.stamp === stamp,
+    announced: (directory: string) => Boolean(scopes.get(directory)?.path),
+    delivered(directory: string) {
       return (
         Boolean(scopes.get(directory)?.path) ||
         [...reads.values()].some(
@@ -154,13 +140,13 @@ export function ledger(entries: ProjectedSessionEntry[]): Ledger {
         )
       );
     },
-    current(directory, file, content) {
+    current(directory: string, file: string, content: string) {
       const previous = scopes.get(directory);
 
       return previous?.path === file && previous.body === content;
     },
     directories: () => [...scopes.keys(), ...[...reads.keys()].map((file) => path.dirname(file))],
-    listing: (directory) => listings.get(directory),
+    listing: (directory: string) => listings.get(directory),
     listedDirectories: () => [...listings.keys()]
   };
 }

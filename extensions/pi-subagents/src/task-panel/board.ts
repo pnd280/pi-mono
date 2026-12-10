@@ -11,45 +11,30 @@ import type { Tasks } from "../tasks/registry.ts";
 import { elapsed } from "../tasks/render.ts";
 
 export const views = [
-  {
-    label: "all",
-    empty: "No tasks or jobs.",
-    match: (_task: TaskRecord) => true,
-    matchJob: (_job: JobRecord) => true
-  },
-  {
-    label: "running",
-    empty: "No running tasks.",
-    match: (task: TaskRecord) => task.state === "active" && !task.background,
-    matchJob: (_job: JobRecord) => false
-  },
-  {
-    label: "background",
-    empty: "No background tasks or jobs.",
-    match: (task: TaskRecord) => task.state === "active" && task.background,
-    matchJob: (job: JobRecord) => job.state === "active"
-  },
-  {
-    label: "finished",
-    empty: "No finished tasks or jobs.",
-    match: (task: TaskRecord) => task.state === "inactive",
-    matchJob: (job: JobRecord) => job.state === "inactive"
-  }
+  { label: "all", empty: "No tasks or jobs." },
+  { label: "running", empty: "No running tasks." },
+  { label: "background", empty: "No background tasks or jobs." },
+  { label: "finished", empty: "No finished tasks or jobs." }
 ] as const;
 
-const groups = views.slice(1);
+function groupOf(record: TaskRecord | JobRecord): number {
+  if (record.state === "inactive") return 2;
 
-const groupOf = (task: TaskRecord) => groups.findIndex((group) => group.match(task));
+  return "job_id" in record || record.background ? 1 : 0;
+}
 
-export type BoardEntry = { group: number; lead: string; guides: string } & (
+export const inView =
+  (view: number) =>
+  (record: TaskRecord | JobRecord): boolean =>
+    !view || groupOf(record) === view - 1;
+
+export type BoardEntry = { lead: string; guides: string } & (
   | { kind: "task"; task: TaskRecord }
   | { kind: "job"; job: JobRecord }
 );
 
 export const entryId = (entry: BoardEntry): string =>
   entry.kind === "task" ? entry.task.task_id : entry.job.job_id;
-
-export type BoardRows = { lines: string[]; targets: (number | undefined)[] };
 
 export function boardEntries(
   rows: readonly TaskRecord[],
@@ -71,13 +56,7 @@ export function boardEntries(
 
   const walk = (task: TaskRecord, lead: string, indent: string, tree: TaskEntry[]): void => {
     const below = children.get(task.task_id) ?? [];
-    tree.push({
-      kind: "task",
-      task,
-      group: 0,
-      lead,
-      guides: `${indent}${below.length ? guide : " "} `
-    });
+    tree.push({ kind: "task", task, lead, guides: `${indent}${below.length ? guide : " "} ` });
     below.forEach((child, index) => {
       const last = index === below.length - 1;
       walk(
@@ -89,26 +68,16 @@ export function boardEntries(
     });
   };
 
-  const ordered: BoardEntry[][] = groups.map(() => []);
+  const ordered: BoardEntry[][] = [[], [], []];
 
   for (const root of roots) {
     const tree: TaskEntry[] = [];
     walk(root, "", "", tree);
-    const group = tree.reduce(
-      (least, entry) => Math.min(least, groupOf(entry.task)),
-      groups.length
-    );
-
-    for (const entry of tree) {
-      entry.group = group;
-      ordered[group]?.push(entry);
-    }
+    const group = tree.reduce((least, { task }) => Math.min(least, groupOf(task)), 2);
+    for (const entry of tree) ordered[group]?.push(entry);
   }
 
-  for (const job of jobs) {
-    const group = job.state === "active" ? 1 : 2;
-    ordered[group]?.push({ kind: "job", job, group, lead: "", guides: "  " });
-  }
+  for (const job of jobs) ordered[groupOf(job)]?.push({ kind: "job", job, lead: "", guides: "  " });
 
   return ordered.flat();
 }
@@ -139,17 +108,19 @@ export function contextLabel(task: TaskRecord): string {
   return `${used}/${formatTokenCount(context.window)}`;
 }
 
+function runTime(record: TaskRecord | JobRecord): string {
+  if (record.state === "active") return elapsed(record.started_at, null);
+
+  return record.ended_at === null ? "" : elapsed(record.started_at, record.ended_at);
+}
+
 function taskMetadata(tasks: Tasks, task: TaskRecord): string[] {
-  const { label } = status(task);
-  let time = "";
-  if (task.state === "active") time = elapsed(task.started_at, null);
-  else if (task.ended_at !== null) time = elapsed(task.started_at, task.ended_at);
   const activity = task.state === "active" ? tasks.activity(task.task_id) : "";
   const live = task.state === "active" ? contextLabel(task) : "";
   const cost = task.usage && task.usage.cost > 0 ? `$${task.usage.cost.toFixed(3)}` : "";
 
   return [
-    [label, time].filter(Boolean).join(" "),
+    [status(task).label, runTime(task)].filter(Boolean).join(" "),
     compactDisplayText(activity),
     live || usageParts(task, false).join("\u00a0"),
     cost
@@ -164,12 +135,8 @@ const jobStatus = (job: JobRecord) =>
   });
 
 function jobMetadata(job: JobRecord): string[] {
-  let time = "";
-  if (job.state === "active") time = elapsed(job.started_at, null);
-  else if (job.ended_at !== null) time = elapsed(job.started_at, job.ended_at);
-
   return [
-    [jobStatus(job).label, time].filter(Boolean).join(" "),
+    [jobStatus(job).label, runTime(job)].filter(Boolean).join(" "),
     job.exit_code === null ? "" : `exit ${job.exit_code}`
   ].filter(Boolean);
 }
@@ -207,9 +174,9 @@ export function renderBoard(
   entries: readonly BoardEntry[],
   selected: number,
   width: number
-): BoardRows {
+) {
   const lines: string[] = [];
-  const targets: (number | undefined)[] = [];
+  const targets: BoardEntry[] = [];
 
   entries.forEach((entry, index) => {
     const { lead, guides } = entry;
@@ -247,7 +214,7 @@ export function renderBoard(
 
     rows.forEach((row, line) => {
       lines.push(truncateToWidth(`${line ? rest : first}${row}`, width, ""));
-      targets.push(index);
+      targets.push(entry);
     });
   });
 

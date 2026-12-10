@@ -2,7 +2,7 @@
 
 [Responsive custom UI](../src/tui/responsive-custom-ui/index.ts) · [Shared TUI](../src/tui/)
 
-This guide is for maintainers who change the [priority input adapter](../src/tui/responsive-custom-ui/fullscreen-input.ts) or recheck it after a Pi upgrade.
+This guide is for maintainers who change the [priority input adapter](../src/tui/responsive-custom-ui/fullscreen-input.ts) or recheck it after a Pi upgrade. Registrations belong to host presentations, not the logical component retained across remounts.
 
 ## Renderer contract
 
@@ -11,10 +11,6 @@ The [compatibility checklist](pi-compatibility.md#tui) records the Pi version la
 - An ordered `inputListeners` Set that Pi fills only through `addInputListener`.
 - `getFocusedComponent()` and `getVisibleOverlayFocusRestore()` to avoid intercepting dialog input, including during focus restoration. The adapter calls `getVisibleOverlayFocusRestore()` only when its source matches a [host fingerprint](../../../.agents/skills/pi-update/references/compatibility-checks.md#host-fingerprints).
 - Property reads through the stable TUI proxy, whose descriptors may be replaced independently of the current renderer.
-
-## Registration lifetime
-
-Registrations belong to host presentations, not the logical component retained across remounts.
 
 ## Why the adapter is private
 

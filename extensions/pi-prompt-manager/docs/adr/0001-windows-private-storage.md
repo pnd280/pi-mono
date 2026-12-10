@@ -18,19 +18,9 @@ When `process.getuid` is undefined, private storage trusts the inherited ACL of 
 
 ## Considered options
 
-The alternatives cost a process per check, need a native build for every install, or leave native Windows without private storage.
-
-### Check ACLs with PowerShell `Get-Acl` or `icacls`
-
-Rejected. Each check starts a process, which adds a large cost to every read and write. The commands take a path, not the open descriptor, so a file that replaces the path between the check and the open escapes the check.
-
-### Read the security descriptor with a native add-on
-
-Rejected. An add-on could check the ACL of the open descriptor, but every install would need a native build for its Node version and architecture. The workspace packages have no build step.
-
-### Keep refusing private storage on Windows
-
-Rejected. Prompt manager stays unavailable, and tool display never saves details, on every native Windows install.
+- Checking ACLs with PowerShell `Get-Acl` or `icacls` was rejected: each check starts a process, which adds a large cost to every read and write, and the commands take a path, not the open descriptor, so a file that replaces the path between the check and the open escapes the check.
+- Reading the security descriptor with a native add-on was rejected: it could check the ACL of the open descriptor, but every install would need a native build for its Node version and architecture, and the workspace packages have no build step.
+- Keeping the refusal of private storage on Windows was rejected: prompt manager would stay unavailable, and tool display would never save details, on every native Windows install.
 
 ## Consequences
 

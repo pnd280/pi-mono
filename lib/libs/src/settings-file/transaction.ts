@@ -32,10 +32,6 @@ export function isSettingsRecord(value: unknown): value is Record<string, unknow
   return recordSchema.safeParse(value).success;
 }
 
-function missing(error: unknown): boolean {
-  return hasErrorCode(error, "ENOENT");
-}
-
 export function readSettingsRecord(path: string): Record<string, unknown> {
   try {
     const source = readSettingsFile(path);
@@ -48,7 +44,7 @@ export function readSettingsRecord(path: string): Record<string, unknown> {
 
     return record;
   } catch (error) {
-    if (missing(error)) return {};
+    if (hasErrorCode(error, "ENOENT")) return {};
     throw new Error(
       "Cannot read settings. Check access, JSON syntax, and the 1 MiB regular-file limit."
     );
@@ -59,7 +55,7 @@ function linkTarget(path: string): string | undefined {
   try {
     if (!lstatSync(path).isSymbolicLink()) return undefined;
   } catch (error) {
-    if (missing(error)) return undefined;
+    if (hasErrorCode(error, "ENOENT")) return undefined;
     throw error;
   }
 
@@ -90,15 +86,9 @@ function lockDestination(path: string, target: string | undefined): () => void {
   };
 }
 
-type SettingsFieldReplacement = {
-  key: string;
-  field: string;
-  value: unknown;
-};
-
 export function replaceSettingsField(
   path: string,
-  { key, field, value }: SettingsFieldReplacement
+  { key, field, value }: { key: string; field: string; value: unknown }
 ): void {
   let temporary: string | undefined;
   let release: (() => void) | undefined;
@@ -121,7 +111,7 @@ export function replaceSettingsField(
     try {
       mode = statSync(target).mode & 0o777;
     } catch (error) {
-      if (!missing(error)) throw error;
+      if (!hasErrorCode(error, "ENOENT")) throw error;
     }
 
     temporary = `${target}.${randomUUID()}.tmp`;

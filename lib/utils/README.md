@@ -15,13 +15,9 @@ Callers supply inputs and policy: the helpers do not read files, resolve symlink
 
 Choose the [exported module](package.json) for your task:
 
-- File and display text: [output notices](src/output-text.ts), [UTF-8 windows](src/utf8.ts).
-- Paths: [lexical paths](src/paths.ts).
-- Shell commands: [POSIX-shell argument quoting](src/shell.ts).
-- Prompt text: [skill references](src/skill-reference.ts) replace skill tokens with a formatted reference to the skill file, and validate the format setting.
-- Thrown values: [error codes and messages](src/errors.ts) of caught values that need not be `Error` objects.
-- Model settings: [`provider/model-id` references](src/model-reference.ts), [thinking levels](src/thinking-levels.ts).
-- Subagent results: [task envelopes](src/task-envelope.ts) format task and job results and extract their bodies.
+- Text: [output notices](src/output-text.ts), [UTF-8 windows](src/utf8.ts), prompt [skill references](src/skill-reference.ts), and subagent [task envelopes](src/task-envelope.ts).
+- Paths and commands: [lexical paths](src/paths.ts), [POSIX-shell argument quoting](src/shell.ts).
+- Settings and errors: [`provider/model-id` references](src/model-reference.ts), [thinking levels](src/thinking-levels.ts), and [error codes and messages](src/errors.ts) of caught values that need not be `Error` objects.
 
 ## Docs
 

@@ -72,12 +72,6 @@ export const draftTextSchema = storedEntrySchema.shape.text.refine(
   (text) => Buffer.byteLength(text) <= limits.draftText
 );
 
-export function captureText(source: string): string | undefined {
-  const text = source.trim();
-
-  return historyTextSchema.safeParse(text).data;
-}
-
 export class PromptError extends Error {}
 
 export function errorMessage(error: unknown): string {

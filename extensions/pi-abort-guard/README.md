@@ -8,24 +8,21 @@ escape again to interrupt
 
 ## Controls
 
-| Control                                                        | Effect                                                                                                                                                        |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Escape**, or any key bound to `app.interrupt`, in the editor | While Pi works on an agent run, a retry, a compaction, or a branch summary, the first press does not interrupt. A second press within 1.5 seconds interrupts. |
+| Control                                                                                                                | Effect                                                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Escape**, or any key bound to `app.interrupt` ([keybindings](https://pi.dev/docs/latest/keybindings)), in the editor | While Pi works on an agent run, a retry, a compaction, or a branch summary, the first press does not interrupt. A second press within 1.5 seconds interrupts. |
 
 ## Usage
 
 - For up to 1.5 seconds after the first press, the hint replaces the whole working message, including text from other extensions. The hint uses the theme's warning colour, which is yellow in Pi's built-in themes.
-- After the hint clears, the next press counts as a first press again.
+- After the hint clears, the next press counts as a first press again, and the current working message returns. When no other contribution or override has text, Pi shows "Working".
 - Finishing a run, ending a compaction, or completing tree navigation clears the confirmation.
 - When Pi is idle, **Escape** works as usual. This includes the double press in an empty editor that opens `/tree` or `/fork` (the `doubleEscapeAction` [setting](https://pi.dev/docs/latest/settings)) and stopping a `!` shell command.
 - **Escape** closes dialogs, selectors, and the autocomplete list on the first press.
-- The extension protects whichever keys are bound to `app.interrupt`, so a remapped [keybinding](https://pi.dev/docs/latest/keybindings) gets the same protection. Extension shortcuts and image-paste bindings keep Pi's normal priority over interrupts.
+- Extension shortcuts and image-paste bindings keep Pi's normal priority over interrupts.
 - Only the interactive terminal is affected. RPC, JSON, and print modes are unchanged.
 
-Edge cases:
-
-- Retries, compactions, and branch summaries show their own status line instead of the working message, so the hint does not appear there. The extension still holds back the first press.
-- After the hint clears, the current working message returns. When no other contribution or override has text, Pi shows "Working".
+Retries, compactions, and branch summaries show their own status line instead of the working message, so the hint does not appear there. The extension still holds back the first press.
 
 ## Side effects
 
@@ -37,5 +34,5 @@ The extension holds back the first press by wrapping the input handling of Pi's 
 
 ## Docs
 
-- [Testing](docs/testing.md): invariants and test placement.
+- [Testing](docs/testing.md): the double-Escape invariant and manual checks.
 - [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

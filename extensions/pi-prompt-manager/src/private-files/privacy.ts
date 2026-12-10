@@ -32,13 +32,9 @@ function removeMacAcl(handle: FileHandle): Promise<void> {
     const child = spawn("/bin/chmod", ["-N", "/dev/fd/3"], {
       stdio: ["ignore", "ignore", "ignore", handle.fd]
     });
-    child.once("error", () =>
-      reject(new PrivateFileError("Cannot establish private ACL restrictions."))
-    );
-    child.once("close", (code) => {
-      if (code === 0) resolve();
-      else reject(new PrivateFileError("Cannot establish private ACL restrictions."));
-    });
+    const fail = () => reject(new PrivateFileError("Cannot establish private ACL restrictions."));
+    child.once("error", fail);
+    child.once("close", (code) => (code === 0 ? resolve() : fail()));
   });
 }
 

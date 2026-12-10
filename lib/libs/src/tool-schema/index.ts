@@ -41,6 +41,21 @@ function hasExplicitBounds(schema: JSONSchema): boolean {
   );
 }
 
+function eachChild(
+  schema: JSONSchema,
+  path: string,
+  visit: (child: JSONSchema | boolean, path: string, inherits: boolean) => void
+): void {
+  for (const [name, child] of Object.entries(schema.properties ?? {}))
+    visit(child, `${path}.properties.${name}`, false);
+  if (schema.additionalProperties !== undefined)
+    visit(schema.additionalProperties, `${path}.additionalProperties`, true);
+  if (Array.isArray(schema.items))
+    schema.items.forEach((child, index) => visit(child, `${path}.items.${index}`, true));
+  else if (schema.items !== undefined) visit(schema.items, `${path}.items`, true);
+  schema.anyOf?.forEach((child, index) => visit(child, `${path}.anyOf.${index}`, true));
+}
+
 function requireBoundDescriptions(
   schema: JSONSchema | boolean,
   path: string,
@@ -50,19 +65,8 @@ function requireBoundDescriptions(
   const covered = described || (schema.description?.trim() ?? "") !== "";
   if (hasExplicitBounds(schema) && !covered)
     throw new Error(`Integer bounds at ${path} are omitted from tool schemas; describe them`);
-
-  for (const [name, child] of Object.entries(schema.properties ?? {}))
-    requireBoundDescriptions(child, `${path}.properties.${name}`, false);
-  if (schema.additionalProperties !== undefined)
-    requireBoundDescriptions(schema.additionalProperties, `${path}.additionalProperties`, covered);
-  if (Array.isArray(schema.items))
-    schema.items.forEach((child, index) =>
-      requireBoundDescriptions(child, `${path}.items.${index}`, covered)
-    );
-  else if (schema.items !== undefined)
-    requireBoundDescriptions(schema.items, `${path}.items`, covered);
-  schema.anyOf?.forEach((child, index) =>
-    requireBoundDescriptions(child, `${path}.anyOf.${index}`, covered)
+  eachChild(schema, path, (child, childPath, inherits) =>
+    requireBoundDescriptions(child, childPath, inherits && covered)
   );
 }
 
@@ -74,19 +78,11 @@ function projectSchema(schema: JSONSchema | boolean, path: string): void {
   if (typeof names === "object" && names.type === "string" && Object.keys(names).length === 1)
     delete schema.propertyNames;
 
-  for (const keyword of Object.keys(schema)) {
+  for (const keyword of Object.keys(schema))
     if (!supportedKeywords.has(keyword))
       throw new Error(`Unsupported tool schema keyword "${keyword}" at ${path}`);
-  }
 
-  for (const [name, child] of Object.entries(schema.properties ?? {}))
-    projectSchema(child, `${path}.properties.${name}`);
-  if (schema.additionalProperties !== undefined)
-    projectSchema(schema.additionalProperties, `${path}.additionalProperties`);
-  if (Array.isArray(schema.items))
-    schema.items.forEach((child, index) => projectSchema(child, `${path}.items.${index}`));
-  else if (schema.items !== undefined) projectSchema(schema.items, `${path}.items`);
-  schema.anyOf?.forEach((child, index) => projectSchema(child, `${path}.anyOf.${index}`));
+  eachChild(schema, path, projectSchema);
 }
 
 export function toToolSchema<Schema extends z.ZodType>(schema: Schema) {

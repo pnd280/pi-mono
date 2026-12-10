@@ -1,44 +1,22 @@
-import type {
-  ExtensionAPI,
-  MessageEndEvent,
-  MessageUpdateEvent,
-  ToolExecutionStartEvent
-} from "@earendil-works/pi-coding-agent";
-import { joinLifecycle, type LifecycleAPI } from "@pi-mono/libs/lifecycle";
-import { registerWorkingMessage, type WorkingMessageContext } from "@pi-mono/libs/working-message";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { joinLifecycle } from "@pi-mono/libs/lifecycle";
+import { formatRunningDuration } from "@pi-mono/libs/tui/duration";
+import { registerWorkingMessage } from "@pi-mono/libs/working-message";
 
 import { counterChannel, counterSchema, maxCounters } from "./counters.ts";
-import { maxMilestones, milestoneChannel, milestoneSchema } from "./milestones.ts";
 import { createSummaryRenderer } from "./render.ts";
-import { summaryEntryType, type RunSummary } from "./summary.ts";
+import {
+  maxMilestones,
+  milestoneChannel,
+  milestoneSchema,
+  summaryEntryType,
+  type RunSummary
+} from "./summary.ts";
 import { RunThroughput } from "./throughput.ts";
-import { AgentTimer } from "./timer.ts";
-
-export type SummaryContext = WorkingMessageContext;
-
-export type SummaryEvents = {
-  session_start: unknown;
-  session_shutdown: unknown;
-  agent_start: unknown;
-  agent_settled: unknown;
-  message_update: MessageUpdateEvent;
-  message_end: MessageEndEvent;
-  tool_execution_start: Pick<ToolExecutionStartEvent, "type" | "toolName" | "toolCallId" | "args">;
-};
-
-export type SummaryExtensionAPI = Pick<
-  ExtensionAPI,
-  "events" | "registerCommand" | "appendEntry" | "registerEntryRenderer"
-> & {
-  on<E extends keyof SummaryEvents>(
-    event: E,
-    handler: (event: SummaryEvents[E], ctx: SummaryContext) => void | Promise<void>
-  ): void;
-};
 
 const virtualModelApi = "pi-virtual";
 
-export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): void {
+export default function piAgentSummary(pi: ExtensionAPI): void {
   const lifecycle = joinLifecycle(pi, { id: "pi-agent-summary" });
   const elapsed = registerWorkingMessage(pi, {
     id: "pi-agent-summary.elapsed",
@@ -54,6 +32,7 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
   });
   let run:
     | {
+        startedAt: number;
         bashCalls: Set<string>;
         models: NonNullable<RunSummary["models"]>;
         milestones: string[];
@@ -61,15 +40,19 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
         throughput: RunThroughput;
       }
     | undefined;
-  const timer = new AgentTimer((text) => {
-    elapsed.setText(text);
-    rate.setText(text === undefined ? undefined : run?.throughput.text());
-  });
+  let interval: ReturnType<typeof setInterval> | undefined;
   let revoked = false;
+
+  const stopTimer = () => {
+    clearInterval(interval);
+    interval = undefined;
+    elapsed.setText(undefined);
+    rate.setText(undefined);
+  };
 
   const reset = () => {
     run = undefined;
-    timer.reset();
+    stopTimer();
   };
 
   pi.registerEntryRenderer(summaryEntryType, createSummaryRenderer());
@@ -92,15 +75,25 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
     reset();
   });
   lifecycle.onAgentStart((_event, ctx, at) => {
-    if (revoked) return;
-    run ??= {
+    if (revoked || run) return;
+    run = {
+      startedAt: at,
       bashCalls: new Set(),
       throughput: new RunThroughput(),
       models: [],
       milestones: [],
       counters: []
     };
-    timer.start(at, ctx.mode === "tui");
+    if (ctx.mode !== "tui") return;
+
+    const update = () => {
+      elapsed.setText(formatRunningDuration(Math.floor(performance.now() - at)));
+      rate.setText(run?.throughput.text());
+    };
+
+    update();
+    interval = setInterval(update, 1000);
+    interval.unref();
   });
   pi.on("message_update", (event) => run?.throughput.update(event));
   pi.on("message_end", (event) => {
@@ -126,11 +119,11 @@ export default function piAgentSummary(pi: SummaryExtensionAPI & LifecycleAPI): 
     const finishedAt = Math.round(Date.now() - (performance.now() - at));
     const finished = run;
     run = undefined;
-    const duration = timer.finish(at);
-    if (!duration) return;
     const throughput = finished.throughput.finish();
+    const durationMs = Math.floor(at - finished.startedAt);
+    stopTimer();
     pi.appendEntry<RunSummary>(summaryEntryType, {
-      ...duration,
+      durationMs,
       finishedAt,
       ...(finished.models.length > 0 && { models: finished.models }),
       ...(throughput && { throughput }),

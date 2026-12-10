@@ -1,11 +1,11 @@
-import { truncateToWidth } from "@earendil-works/pi-tui";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
+import { clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import type { DisplayCall, DisplayGroup, DisplayRun, SummaryRole } from "../contracts.ts";
 import { renderRunFooter } from "./summary-line.ts";
 import type { DisplayTheme } from "./types.ts";
 
-export type RowChrome =
+type RowChrome =
   | { kind: "hidden" }
   | { kind: "summary"; line: readonly string[] }
   | {
@@ -16,7 +16,7 @@ export type RowChrome =
       footer: readonly string[];
     };
 
-export type RowTarget = { kind: "card"; y: number } | { kind: "collapse" };
+type RowTarget = { kind: "card"; y: number } | { kind: "collapse" };
 
 export type RowLayout = { rows: string[]; targets: (RowTarget | undefined)[] };
 
@@ -112,7 +112,7 @@ export function rowChrome(
   return {
     kind: "card",
     joined: !!group && group.members[0] !== call,
-    imagePrefix: truncateToWidth(
+    imagePrefix: clipToWidth(
       theme ? theme.fg("dim", imagePrefix) : imagePrefix,
       Math.max(0, width - 1),
       ""

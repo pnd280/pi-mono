@@ -14,15 +14,9 @@ Based on OpenCode v2 at [`39e1ce55bccb4ab1761c1edee7a5bfbefe6c1a49`](https://git
 
 The [compatibility checklist](pi-compatibility.md) names the reference Pi version. [Pi's loading rules](loading.md#which-files-load) take precedence over OpenCode's. OpenCode's ambient watcher and startup search are not ported. [Nested skills](#nested-skills) have no OpenCode source.
 
-## Input adapters
-
-The [input discovery guide](input-discovery.md) owns the recognised tools and the Bash syntax that stops inference.
-
-[Bash inference](../src/bash.ts) reads the [unbash](https://github.com/webpro-nl/unbash) AST, and [scope extraction](../src/scopes.ts) maps tool inputs to scopes.
-
 ## Pi adaptation
 
-Discovery reads the inputs that [input discovery](input-discovery.md) describes. It handles each batch at `turn_end`:
+Discovery reads the inputs that [input discovery](input-discovery.md) describes; [Bash inference](../src/bash.ts) reads the [unbash](https://github.com/webpro-nl/unbash) AST. It handles each batch at `turn_end`:
 
 1. Take direct tool inputs from the completed assistant message supplied at `turn_end`.
 2. Add nested inputs collected from public `tool_execution_start` events carrying `parentToolCallId`, including blocked or invalid attempts.
@@ -41,8 +35,6 @@ Discovery creates a marker only when the boundary projection still contains the 
 
 A [notice](../GLOSSARY.md#delivery) holds the full selected instructions, structured metadata, and a `messageDigest` of the whole model-facing message, including the note and tag around the instructions. If a context edit keeps the source details but changes the delivered text, the digest no longer matches.
 
-Markers are per file, so they suppress only the file that the call read. Failed and blocked direct read attempts also create markers. The loading rules state the [user-visible effect](loading.md#which-files-load).
-
 ## Nested skills
 
 Pi has no public API that registers a skill during a session, and the extension never changes the system prompt, because not every provider accepts a system prompt that changes during a conversation. So [nested skills](../GLOSSARY.md#discovery) register once and are announced later:
@@ -50,13 +42,11 @@ Pi has no public API that registers a skill during a session, and the extension 
 1. The `session_start` handler runs the [skill folder search](../src/skill-folders.ts) when `ctx.isProjectTrusted()` is true. Pi awaits the handler, so the search is complete before the first prompt.
 2. The `resources_discover` handler returns every found folder as a skill path, and records the skills that Pi loaded on its own. Pi loads the folders with its own loader, after its own skills, so `pi.getCommands()` lists each nested skill with its file path. Pi's commands, pi-skills, and pi-t3-skills read that list and need no change.
 3. On every run, the `before_agent_start` handler removes the skills of the found folders from the shared `systemPromptOptions.skills`, except the skills recorded at `resources_discover`. An earlier handler that returns `systemPrompt` defeats this filter, as the [limitations](pi-compatibility.md#limitations) say.
-4. At `turn_end`, discovery adds a [skill listing](../GLOSSARY.md#delivery) for each directory that the batch reached, that has a found skill folder and at least one skill to list, and whose skill list is not still in context. The listing follows the directory's notice from the same batch.
+4. At `turn_end`, discovery adds a skill listing for each directory that [qualifies](skills.md#when-the-model-sees-a-skill). The listing follows the directory's notice from the same batch.
 
 The [listing module](../src/skill-listings.ts) reads the folders with Pi's `loadSkillsFromDir` and renders the list with Pi's `formatSkillsForPrompt`, so parsing, validation, and the list format stay Pi's. It asks for the `indirect` variant of the list, which names no tool for reading the skill file.
 
-The search alone posts nothing; tool inputs select the directories. Outside a run, `ctx.getSystemPrompt()` and Pi's base prompt still include nested skills, as the [limitations](pi-compatibility.md#limitations) record.
-
-The search matches ignore rules with the `ignore` package, case-insensitively, along the chain of physical directories from the repository root, which it finds from the real path of cwd. As in git, the last matching rule decides, a nearer ignore file's rules come later, and a directory inside an excluded directory cannot be re-included. It tests the directory that holds a skill folder, not the `.agents` or `.pi` path itself, because Pi doesn't test its own skill folders against the ignore files outside them.
+The search matches the [ignore rules](skills.md#ignore-files) with the `ignore` package along the chain of physical directories from the repository root, which it finds from the real path of cwd. As in git, the last matching rule decides. It tests the directory that holds a skill folder, not the `.agents` or `.pi` path itself, because Pi doesn't test its own skill folders against the ignore files outside them.
 
 ## Session lifetime
 

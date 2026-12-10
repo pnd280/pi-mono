@@ -109,8 +109,7 @@ export function fullscreenInputRouting(options: {
   owns(data: string): boolean;
   onUnavailable(): void;
 }) {
-  let disposed = false;
-  let failed = false;
+  let stopped = false;
   let queued = false;
   let dispatcher: Dispatcher | undefined;
 
@@ -126,17 +125,20 @@ export function fullscreenInputRouting(options: {
     dispatcher = undefined;
   };
 
-  const unavailable = () => {
-    if (disposed || failed) return;
-    failed = true;
+  const dispose = () => {
+    stopped = true;
     detach();
+  };
+
+  const unavailable = () => {
+    if (stopped) return;
+    dispose();
     options.onUnavailable();
   };
 
   const inspect = () => capability(options.tui);
 
-  const active = () =>
-    !disposed && !failed && options.eligible() && options.tui.mode === "fullscreen";
+  const active = () => !stopped && options.eligible() && options.tui.mode === "fullscreen";
 
   const reconcile = () => {
     if (!active()) {
@@ -221,11 +223,5 @@ export function fullscreenInputRouting(options: {
     }
   };
 
-  return {
-    reconcile,
-    dispose: () => {
-      disposed = true;
-      detach();
-    }
-  };
+  return { reconcile, dispose };
 }

@@ -44,19 +44,7 @@ else warn(`No diff: ${result.status}`);
 
 ## Caller responsibilities
 
-Supply one options object:
-
-| Option            | Meaning                                         |
-| ----------------- | ----------------------------------------------- |
-| `path`            | Path used for the patch headers.                |
-| `before`, `after` | The two source versions to compare.             |
-| `maxSourceBytes`  | Byte limit applied to each source.              |
-| `maxPatchBytes`   | Byte limit applied to the generated patch.      |
-| `maxEditLength`   | Edit-distance budget for the comparison.        |
-| `contextLines`    | Context lines kept around each change.          |
-| `timeoutMs`       | Deadline for the request, excluding queue wait. |
-
-- Choose budget values.
+- Choose budget values. `maxSourceBytes` applies to each source, and `maxEditLength` is the edit-distance budget; `path` names the patch headers, and `contextLines` sets the context kept around each change.
 - Classify the change and translate result statuses into diagnostics in the consumer.
 
 Related: patch parsing belongs to [`patch.ts`](../patch.ts), and rendering belongs to the [diff view](../rendering/diff-view/README.md).

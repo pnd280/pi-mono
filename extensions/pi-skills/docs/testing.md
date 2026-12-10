@@ -2,19 +2,15 @@
 
 [Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
 
-This package tests skill-reference expansion and completion routing in the real editor; [@pi-mono/libs](../../../libs/docs/testing.md) owns the trust and validation policy of the format setting, [@pi-mono/utils](../../../utils/docs/testing.md) owns the edge cases of the shared skill-reference expansion, and Pi owns skill-file discovery, content loading, undo, persistence, queueing, and fuzzy scoring.
+[The host test](../src/index.test.ts) sends prompts through a real SDK session. [@pi-mono/libs](../../../libs/docs/testing.md) owns the trust policy of the format setting, and Pi owns skill-file discovery, content loading, undo, persistence, queueing, and fuzzy scoring.
 
 ## Must not regress
 
-- **High, e2e:** Leading registered skill references returned by the input hook do not trigger Pi's native skill-content insertion under its literal-space command parsing, including existing references and custom formats starting with `{command}`.
-- **High, e2e:** Leading generated and already-rendered skill references stay literal through Pi's prompt-template processing, while ordinary template invocations still expand, including when their argument starts with a registered skill path followed by more path characters.
-- **High, e2e:** Pressing **Enter** to accept a skill suggestion from this extension, including one for a leading `/skill:<prefix>` token, in the real editor inserts the completion without submitting the prompt.
-- **High, e2e:** After `/reload`, input expansion uses the updated format and currently registered skill paths, and completion offers newly registered skills rather than removed ones.
+- **High, e2e:** With skill commands on and a format that starts with `{command}`, typed and already-formatted `/skill:<name>` references reach the provider as the formatted reference with a leading space, and the skill body never enters provider context.
 
 ## Not tested
 
-- Matching and replacement cases outside the invariants above, cursor eligibility, per-request suggestion membership, asynchronous suggestion timing, and **Tab** routing details are below the severity bar. Use the manual checks.
-- Opening the picker after a typed `/`, closing it when its token ends, and the fingerprint gate of the editor wrapper are below the severity bar: on a failure, the picker doesn't open and no text changes. Use the manual checks, and the workspace fingerprint check for the hashes.
+- Other formats, prompt-template interaction, completion routing, and reload behaviour are editor conveniences below the severity bar. Use the manual checks.
 
 ## Manual checks
 

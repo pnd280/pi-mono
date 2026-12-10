@@ -2,15 +2,11 @@
 
 [pi-subagents](../README.md) · [Glossary](../GLOSSARY.md)
 
-> Last verified against Pi 1.8.0 with offline suites on Linux and a source review of the Pi 1.7.0 to 1.8.0 changes. Not covered: the [ADR 0003 runtime probe](adr/0003-keep-task-history-in-child-sessions.md#runtime-checks), which last ran on Pi 1.0.2; the offline probe of resumed tool loadouts, which last ran on Pi 1.3.0; the SDK idle-wake probe; terminal resizing and task-view opening; terminal abort cards; templates, nested task trees, and Ctrl+B and Ctrl+D in a terminal; key-release handling, header space, and live titles; overlay closure while another extension's overlay is open; viewer rows of child tool calls with malformed arguments; physical mouse and image protocols; macOS; Windows; simultaneous [writer-lease](../GLOSSARY.md#history) acquisition; actual disk exhaustion; a viewer row of a `!` command whose full output could not be saved; a child's idle cache warming; live providers.
-
-## Upgrade procedure
-
-Run the [manual checks](validation.md).
+> Last verified against Pi 1.9.0 with offline suites on Linux and a source review of the Pi 1.8.0 to 1.9.0 changes. Not covered: the [ADR 0003 runtime probe](adr/0003-keep-task-history-in-child-sessions.md#runtime-checks), which last ran on Pi 1.0.2; the offline probe of resumed tool loadouts, which last ran on Pi 1.3.0; the SDK idle-wake probe; terminal resizing and task-view opening; terminal abort cards; templates, nested task trees, and Ctrl+B and Ctrl+D in a terminal; key-release handling, header space, and live titles; overlay closure while another extension's overlay is open; viewer rows of child tool calls with malformed arguments; physical mouse and image protocols; macOS; Windows; simultaneous [writer-lease](../GLOSSARY.md#history) acquisition; actual disk exhaustion; a viewer row of a `!` command whose full output could not be saved; a child's idle cache warming; live providers.
 
 ## Checklist
 
-The child-process backend depends on Pi's public lifecycle and RPC ordering, while [task](../GLOSSARY.md#tasks-and-processes) ownership and [capacity](../GLOSSARY.md#tasks-and-processes) belong to this package.
+On each upgrade, run the [manual checks](validation.md). The child-process backend depends on Pi's public lifecycle and RPC ordering, while [task](../GLOSSARY.md#tasks-and-processes) ownership and [capacity](../GLOSSARY.md#tasks-and-processes) belong to this package.
 
 ### Launch and stop
 
@@ -26,6 +22,7 @@ The child-process backend depends on Pi's public lifecycle and RPC ordering, whi
 - [ ] `VALUE_FLAGS` in [tool-schema.ts](../src/tasks/tool-schema.ts) still lists each Pi flag that always takes the next remaining argument, whatever it is (`args[++i]` in Pi's `dist/cli/args.js`), apart from the flags that other parameters own. No other flag, including an unknown flag, takes a next `--mode`.
 - [ ] An unmatched `--model provider/id` value with an unrecognised provider prefix fails the launch. The whole value can instead match a catalogue ID under another provider.
 - [ ] An unlisted model ID under a known provider can reach that provider.
+- [ ] When neither an ID under the named provider nor the whole `--model provider/id` value equals a model ID, Pi takes the provider's models whose ID or name contains the text after the provider, ignoring case, and picks the lowest `rank`, then an alias over a dated ID, then the ID that sorts last (`fuzzyMatches` and `bestFuzzyMatch` in Pi's `dist/core/model-resolver.js`).
 - [ ] `get_state` returns the resolved model and the thinking level clamped to it.
 - [ ] Provider-stream assistant `message_end` events carry the physical `provider`, `model`, and Pi `thinkingLevel`. Synthetic failure events name the selected model and can omit `thinkingLevel`.
 - [ ] Failed virtual-model routing gives an assistant `message_end` that names the virtual model with `stopReason: "error"`.
@@ -46,10 +43,6 @@ The child-process backend depends on Pi's public lifecycle and RPC ordering, whi
 - [ ] Pi sets up extension shortcuts after `resources_discover`, where lifecycle claims register.
 - [ ] Process depth and logical task identity survive extension reload and session replacement.
 - [ ] The environment variables for process depth and logical task identity do not reach shell tools.
-
-Resume opens the task's [child file](../GLOSSARY.md#history) with `--session` and checks its session ID before `begin`.
-
-The [depth tests](../validation/descendants.test.ts) cover the active and the hidden case.
 
 Pi reloads extension modules inside one Node process, and the depth environment variable is already removed after the first load, so the process depth and the active run are kept on `process` instead of in module variables.
 
@@ -104,8 +97,6 @@ A handled command can start model work. Work that the connection observed must s
 
 Background results use the `custom` role, so they do not keep the child's earlier reply in its result. Live task totals add the child's `usage` entries from `entry_appended`, including `cache_warm` entries.
 
-The extension adds `--extension` with its own source path only when that path is absolute; otherwise, the child's settings must load the package. [Launch arguments](tasks.md#launch-arguments) can add other `-e` flags. See [what a child inherits](children.md#what-a-child-inherits) for the user-visible result.
-
 The before-change hooks invalidate old bindings before teardown. When Pi emits no session event after a change, the [session binding](../GLOSSARY.md#tasks-and-processes) reopens its task registry at the next interaction. Tasks stopped by the change remain cancelled.
 
 ### Extension UI and registration
@@ -134,9 +125,7 @@ The libs [prompt-parts](../../../libs/src/prompt-parts/index.ts) coordinator own
 
 ### Background jobs
 
-[Jobs](../GLOSSARY.md#tasks-and-processes) use Pi's public bash tool definition with owned process operations, without overriding `bash`.
-
-[ADR 0005](adr/0005-background-jobs.md) defines the tool and delivery contracts; [ADR 0007](adr/0007-own-job-processes-and-bound-logs.md) defines process ownership and bounded logs.
+[Jobs](../GLOSSARY.md#tasks-and-processes) use Pi's public bash tool definition with owned process operations, without overriding `bash`. [ADR 0005](adr/0005-background-jobs.md) defines the tool and delivery contracts; [ADR 0007](adr/0007-own-job-processes-and-bound-logs.md) defines process ownership and bounded logs.
 
 - [ ] `createBashToolDefinition` and `getShellConfig` do not read the user's settings.
 - [ ] The tool's `execute` reads `command` and `timeout` and ignores its tool-call ID.
@@ -158,15 +147,7 @@ With stdin transport, the runner adds an error handler to the shell's stdin befo
 
 `shellOptions` in [jobs](../src/jobs/registry.ts) uses Pi's in-memory settings manager to normalise `shellPath`.
 
-On Windows, when Pi does not find Git Bash in its known locations, Pi 1.6.1 to 1.8.0 check the Git installation on `PATH` before they try a generic `bash.exe`. Jobs use that search order when no shell path is set.
-
-The registry's synchronous Node `exit` hook covers Pi exits that skip `session_shutdown`, and stays active until group cleanup ends. No private Pi tracker API is imported. Job output stays in the owned bounded writer and result tail.
-
-In Pi 1.6.1 to 1.8.0, tail truncation can keep the end of an overlong line followed only by blank lines.
-
 ### Background and viewer contracts
-
-The offline tests exercise background waits in `agent_end`, slash commands during `agent_end` waits, abort and stdin-EOF cleanup, print and JSON settling, and prepared idle RPC context. The [SDK race cases](../validation/abort-races.test.ts) cover background results at abort boundaries, aborts after process exit, aborts during a timed-out job's stop, and descendant cancellation acknowledgements. Recheck these contracts on upgrade:
 
 - [ ] Pi sends the RPC `agent_end` event only after the `agent_end` handlers finish.
 - [ ] The TUI working loader stays visible until `agent_end` handlers finish.
@@ -194,30 +175,29 @@ The offline tests exercise background waits in `agent_end`, slash commands durin
 - [ ] A full-terminal custom overlay closes only its own overlay.
 - [ ] Widget `MouseRegion`s receive fullscreen left clicks.
 
-The supervisor's `agent_end` handler waits only after `stop` or `toolUse`. In print and JSON modes and in nested supervisors, `agent_before_settle` can also wait after a final error, which Pi runs after retry and compaction. Neither wait blocks retry or compaction. Low-level follow-up queues can remain unconsumed after an abort. [Delivery](../src/delivery.ts) uses the `turn_end` save for `resultDelivery: "turn_end"` ([ADR 0006](adr/0006-deliver-background-results-at-turn-end.md)).
+The supervisor's `agent_end` handler waits only after `stop` or `toolUse`. In print and JSON modes and in nested supervisors, `agent_before_settle` can also wait after a final error, which Pi runs after retry and compaction. Neither wait blocks retry or compaction. Low-level follow-up queues can remain unconsumed after an abort. [Delivery](../src/delivery.ts) uses the `turn_end` save for `resultDelivery: "turn_end"` ([ADR 0006](adr/0006-deliver-background-results-at-turn-end.md)). A child waits in `agent_end` after a normal reply, and in `agent_before_settle` after a final error that Pi does not recover. Read the final statistics and close stdin after `agent_end` without waiting for the abort reply. A shared deadline still bounds abort, the statistics read, and shutdown. The idle wake in delivery depends on the idle `sendMessage` contracts.
 
-A child waits in `agent_end` after a normal reply, and in `agent_before_settle` after a final error that Pi does not recover. Read the final statistics and close stdin after `agent_end` without waiting for the abort reply. A shared deadline still bounds abort, the statistics read, and shutdown. The idle wake in delivery depends on the idle `sendMessage` contracts.
+The child-file reader parses complete nonblank JSON lines strictly in memory and applies the [validity rules](history.md#manual-changes); it also rejects an invalid header. It ignores bytes after the last LF before decoding, including a partial final UTF-8 character. An entry is invalid when a field that the extension reads, directly or through Pi's session projection, has the wrong type; the reader keeps unknown fields and entry types, and retains each entry unchanged. The supervisor checks the fields that it consumes from each RPC record, and a record that is not strict UTF-8, malformed, or oversized fails the child's connection with `Invalid Pi RPC record`. The supervisor never requests a child's entries over RPC; see the [file-only history update](adr/0003-keep-task-history-in-child-sessions.md#file-only-history-update). Do not substitute Pi's permissive `parseSessionEntries` helper or `SessionManager.open`; see [limitations](#limitations).
 
-The child-file reader parses complete nonblank JSON lines strictly in memory. It rejects invalid UTF-8, malformed JSON, invalid headers or entries, duplicate entry IDs, and a non-null parent ID that does not name an earlier entry. It ignores bytes after the last LF before decoding, including a partial final UTF-8 character, and never modifies the file. An entry is invalid when a field that the extension reads, directly or through Pi's session projection, has the wrong type; the reader keeps unknown fields and entry types, and retains each entry unchanged. The supervisor checks the fields that it consumes from each RPC record, and a record that is not strict UTF-8, malformed, or oversized fails the child's connection with `Invalid Pi RPC record`. The supervisor never requests a child's entries over RPC; see the [file-only history update](adr/0003-keep-task-history-in-child-sessions.md#file-only-history-update). Do not substitute Pi's permissive `parseSessionEntries` helper or `SessionManager.open`; see [limitations](#limitations).
-
-The resume warning ignores the calls of a failed or aborted response, and the viewer shows the response's error for them. Through the session projections, `show --last` returns the active conversation's text and cursor. The child file's ancestry of the selected run supplies digest paging, cursors, and cumulative usage; raw append-order entries from abandoned branches are excluded. The [last-text test](../validation/show.test.ts) confirms that Pi adds the empty aborted message after an abort during a tool call, and that an abort while the model is thinking saves the thinking block, because without these messages the skips have no coverage.
+The [`--last` skips](commands.md#transcript-digests) depend on Pi adding an empty aborted message after an abort during a tool call, and saving the thinking block after an abort while the model is thinking. No automated test confirms either contract ([coverage](testing.md#not-tested)); check them when you update Pi.
 
 The panel uses inline custom UI, and a viewer in fullscreen mode a full-terminal overlay, through the libs [responsive custom UI](../../../libs/src/tui/responsive-custom-ui/index.ts). Host remounts preserve the logical task panel and transcript.
 
-The [input cases](../validation/input.test.ts) exercise running input, deferred settle-boundary input, input during exit and resume, and owner-only resume of inactive descendants. The [digest cases](../validation/show.test.ts) exercise ancestry-scoped paging.
-
 ## Limitations
 
-- In Pi 1.3.0, Pi's session loader appends a newline to a file that ends with a partial line.
-- In Pi 1.5.0 to 1.8.0, `ToolExecutionComponent.updateArgs` applies new arguments at the next render.
-- In Pi 1.5.1 to 1.8.0, the `cacheWarming` setting defaults to `idle`, also in a child. Pi then keeps the child's cache-warming timer after the run settles, and cancels it when it disposes the session, after `session_shutdown`. A warming request that completes between the supervisor's read of the child's statistics and that disposal adds a usage entry to the [child file](../GLOSSARY.md#history), outside the run's reported usage, so supervisor totals miss it ([usage accounting](background-results.md#usage-accounting)). In Pi 1.7.0, the GitHub Copilot Claude models declare a prompt cache, so a child on one of them can also send these warming requests.
-- In Pi 1.6.1, a user `!` command whose truncated output could not be saved records `fullOutputError` instead of `fullOutputPath`. The task viewer passes both to Pi's row, which then states why the output was not saved.
-- In Pi 1.8.0, opening or creating a session does not create its session directory; Pi creates it when it writes the first session file. A new child's directory can therefore be missing when the supervisor takes the [writer lease](../GLOSSARY.md#history), for example when the supervisor's own session lies elsewhere through `--session <path>` or `--no-session`. The ADR 0003 [run lifecycle](adr/0003-keep-task-history-in-child-sessions.md#run-lifecycle) gives the order for a new task.
-- In Pi 1.8.0, `getShellConfig()` returns `commandTransport: "env"` for Git Bash and other `bash.exe` on Windows, except WSL launchers, and the job runner passes the command in `SHELL_COMMAND_ENV_VAR`. This is not verified on Windows.
-- In Pi 1.8.0, if another prompt starts streaming while `prompt()` prepares input, Pi queues the prepared input by its `streamingBehavior` or rejects it if none was supplied. The supervisor sets `streamingBehavior` on each prompt and input that it sends to a child, apart from `/subagents` commands, which Pi runs before it queues or starts anything.
-- In Pi 1.8.0, on terminal loss, Pi's exit deadline can expire before `session_shutdown` runs ([libs limitation](../../../libs/docs/pi-compatibility.md#limitations)); the [supervisor hard exit](shutdown.md#supervisor-hard-exit) then applies. This is not verified in a terminal.
-- In Pi 1.6.1 to 1.8.0, the extension leaves a template's `-e` or `--extension` value unchanged by its prefix: `builtin:`, `npm:`, `git:`, `http://`, `https://`, or `ssh://`. Pi's package manager reads a value with one of these prefixes that it does not accept as a package source, such as `git:foo`, `https://localhost`, or `https://example.org/o/@v1/index.js`, as a local path in the child's working directory. Such a value in a global template therefore makes the child read an extension from the project directory. Pi's source parser, `DefaultPackageManager.parseSource`, is private, so the extension cannot classify sources exactly; see [replacement opportunities](#replacement-opportunities).
+- In Pi 1.3.0 to 1.9.0, Pi's session loader appends a newline to a file that ends with a partial line.
+- In Pi 1.5.0 to 1.9.0, `ToolExecutionComponent.updateArgs` applies new arguments at the next render.
+- In Pi 1.5.1 to 1.9.0, the `cacheWarming` setting defaults to `idle`, also in a child. Pi then keeps the child's cache-warming timer after the run settles, and cancels it when it disposes the session, after `session_shutdown`. A warming request that completes between the supervisor's read of the child's statistics and that disposal adds a usage entry to the [child file](../GLOSSARY.md#history), outside the run's reported usage, so supervisor totals miss it ([usage accounting](background-results.md#usage-accounting)). In Pi 1.7.0 to 1.9.0, the GitHub Copilot Claude models declare a prompt cache, so a child on one of them can also send these warming requests.
+- In Pi 1.6.1 to 1.9.0, a user `!` command whose truncated output could not be saved records `fullOutputError` instead of `fullOutputPath`. The task viewer passes both to Pi's row, which then states why the output was not saved.
+- In Pi 1.8.0 and 1.9.0, opening or creating a session does not create its session directory; Pi creates it when it writes the first session file. A new child's directory can therefore be missing when the supervisor takes the [writer lease](../GLOSSARY.md#history), for example when the supervisor's own session lies elsewhere through `--session <path>` or `--no-session`. The ADR 0003 [run lifecycle](adr/0003-keep-task-history-in-child-sessions.md#run-lifecycle) gives the order for a new task.
+- On Windows, when Pi does not find Git Bash in its known locations, Pi 1.6.1 to 1.9.0 check the Git installation on `PATH` before they try a generic `bash.exe`. Jobs use that search order when no shell path is set.
+- In Pi 1.9.0, a partial model ID or name picks the match with the lowest `rank` first. `rank` is new in Pi 1.9.0, so a partial [model override](tasks.md#model-and-thinking) can select another model than on Pi 1.8.0, for example a llama.cpp preset instead of one of its draft models or a cached copy of its model file.
+- In Pi 1.6.1 to 1.9.0, tail truncation of job results and log reads can keep the end of an overlong line followed only by blank lines.
+- In Pi 1.8.0 and 1.9.0, `getShellConfig()` returns `commandTransport: "env"` for Git Bash and other `bash.exe` on Windows, except WSL launchers, and the job runner passes the command in `SHELL_COMMAND_ENV_VAR`. This is not verified on Windows.
+- In Pi 1.8.0 and 1.9.0, if another prompt starts streaming while `prompt()` prepares input, Pi queues the prepared input by its `streamingBehavior` or rejects it if none was supplied. The supervisor sets `streamingBehavior` on each prompt and input that it sends to a child, apart from `/subagents` commands, which Pi runs before it queues or starts anything.
+- In Pi 1.8.0 and 1.9.0, on terminal loss, Pi's exit deadline can expire before `session_shutdown` runs ([libs limitation](../../../libs/docs/pi-compatibility.md#limitations)); the [supervisor hard exit](shutdown.md#supervisor-hard-exit) then applies. This is not verified in a terminal.
+- In Pi 1.6.1 to 1.9.0, the extension leaves a template's `-e` or `--extension` value unchanged by its prefix: `builtin:`, `npm:`, `git:`, `http://`, `https://`, or `ssh://`. Pi's package manager reads a value with one of these prefixes that it does not accept as a package source, such as `git:foo`, `https://localhost`, or `https://example.org/o/@v1/index.js`, as a local path in the child's working directory. Such a value in a global template therefore makes the child read an extension from the project directory. Pi's source parser, `DefaultPackageManager.parseSource`, is private, so the extension cannot classify sources exactly; see [replacement opportunities](#replacement-opportunities).
 
 ## Replacement opportunities
 
-Pi 1.8.0 exports no classifier for extension sources. An exported function that classifies a source as built-in, npm, git, or local, as `-e` reads it, would replace the `REMOTE_SOURCE` prefix check in [tool-schema.ts](../src/tasks/tool-schema.ts) and remove the [limitation](#limitations) on prefixed sources.
+Pi 1.9.0 exports no classifier for extension sources. An exported function that classifies a source as built-in, npm, git, or local, as `-e` reads it, would replace the `REMOTE_SOURCE` prefix check in [tool-schema.ts](../src/tasks/tool-schema.ts) and remove the [limitation](#limitations) on prefixed sources.

@@ -86,9 +86,7 @@ Each ID is at most 4,096 Unicode code points, and the whole settings file is lim
 
 ## Docs
 
-- [Widget settings and layouts](docs/settings.md): JSON layouts, scope rules, row entries, and every limit.
-- [How rows render](docs/settings.md#how-rows-render): empty widgets, image widgets, and alignment.
-- [Git changes](docs/settings.md#git-changes): what the git changes item counts and when it updates.
+- [Widget settings and layouts](docs/settings.md): JSON layouts, scope rules, row entries, every limit, how rows render, and the git changes item.
 - [Terminal validation](docs/validation.md): manual checks for menu and layout behaviour.
 - [Test coverage](docs/testing.md): invariants and test placement.
 - [Compatibility checklist](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

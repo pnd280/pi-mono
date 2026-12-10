@@ -51,9 +51,7 @@ function readParentHeader(path: string): z.infer<typeof headerSchema> {
       throw new Error("Parent session header exceeds 1 MiB");
     }
 
-    const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-
-    return headerSchema.parse(value);
+    return headerSchema.parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
   } finally {
     closeSync(fd);
   }

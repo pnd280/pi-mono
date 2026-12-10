@@ -1,9 +1,5 @@
-import {
-  stripTerminalSequences,
-  truncateToWidth,
-  visibleWidth,
-  type Component
-} from "@earendil-works/pi-tui";
+import { stripTerminalSequences, visibleWidth, type Component } from "@earendil-works/pi-tui";
+import { clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 type Cell = {
   component: Component;
@@ -53,7 +49,9 @@ function compactWidth(line: string): number {
   return visibleWidth(neutral.includes("\x1b") ? line : trimmed);
 }
 
-function measure(row: string[], sources: ReadonlyMap<string, Component>, width: number): Item[] {
+type Output = { component: Component; lines: readonly string[] };
+
+function measure(row: string[], outputs: ReadonlyMap<string, Output>, width: number): Item[] {
   const items: Item[] = [];
   let group = 0;
   let bullet = false;
@@ -70,16 +68,16 @@ function measure(row: string[], sources: ReadonlyMap<string, Component>, width: 
       continue;
     }
 
-    const source = sources.get(id);
+    const source = outputs.get(id);
     if (!source) continue;
-    const output = source.render(width);
+    const output = source.lines;
     const images = output.some(
       (line) => line.includes("\x1b_G") || line.includes("\x1b]1337;File=")
     );
-    const lines = images ? output : output.map((line) => truncateToWidth(line, width));
+    const lines = images ? output : output.map((line) => clipToWidth(line, width));
     if (!images && !lines.some(painted)) continue;
     items.push({
-      component: source,
+      component: source.component,
       lines,
       width: images ? width : lines.reduce((max, line) => Math.max(max, compactWidth(line)), 1),
       group,
@@ -103,21 +101,20 @@ function gap(left: Item | undefined, right: Item): number {
 
 function wrap(items: Item[], width: number): Item[][] {
   const rows: Item[][] = [];
-  let current: Item[] = [];
   let used = 0;
 
   for (const item of items) {
-    if (current.length && used + gap(current.at(-1), item) + item.width > width) {
-      rows.push(current);
-      current = [];
-      used = 0;
+    const current = rows.at(-1);
+    const next = current ? used + gap(current.at(-1), item) + item.width : Infinity;
+
+    if (current && next <= width) {
+      current.push(item);
+      used = next;
+    } else {
+      rows.push([item]);
+      used = item.width;
     }
-
-    used += gap(current.at(-1), item) + item.width;
-    current.push(item);
   }
-
-  if (current.length) rows.push(current);
 
   return rows;
 }
@@ -140,14 +137,11 @@ function compose(
   );
   const spare = hasFlex ? Math.max(0, width - needed) : 0;
   let x = items[0]?.group === 1 ? spare : 0;
-  const cells: Cell[] = [];
-  const positions = items.map((item, index) => {
+  const placed = items.map((item, index) => {
     const previous = items[index - 1];
-    const spacing = gap(previous, item);
     if (previous && previous.group !== item.group) x += spare;
-    x += spacing;
-    const position = x;
-    cells.push({
+    x += gap(previous, item);
+    const cell: Cell = {
       component: item.component,
       x,
       y: top(item),
@@ -155,52 +149,139 @@ function compose(
       height: item.lines.length,
       renderWidth: width,
       images: item.images
-    });
+    };
     x += item.width;
 
-    return { item, position, spacing };
+    return { item, cell };
   });
+  const cells = placed.map(({ cell }) => cell);
   if (items[0]?.images) return { lines: items[0].lines, cells };
   const lines = Array.from({ length: height }, (_, y) => {
     let line = "";
 
-    positions.forEach(({ item, position, spacing }, index) => {
+    placed.forEach(({ item, cell }, index) => {
       const previous = items[index - 1];
-      const current = truncateToWidth(lineAt(item, y), item.width, "");
+      const current = clipToWidth(lineAt(item, y), item.width, "");
       const bullet =
         previous &&
         previous.group === item.group &&
         item.bullet &&
         content(lineAt(previous, y)) &&
         content(current);
-      const padding = Math.max(0, position - visibleWidth(line));
-      line +=
-        bullet && spacing === 3
-          ? " ".repeat(Math.max(0, padding - 3)) + separator
-          : " ".repeat(padding);
+      const padding = Math.max(0, cell.x - visibleWidth(line));
+      line += bullet ? " ".repeat(Math.max(0, padding - 3)) + separator : " ".repeat(padding);
       line += current + "\x1b[0m\x1b]8;;\x07";
     });
 
-    return truncateToWidth(line, width);
+    return clipToWidth(line, width);
   });
 
   return { lines, cells };
 }
 
-export function renderRows(
+type RowOptions = {
+  sources: ReadonlyMap<string, Component>;
+  width: number;
+  separator: string;
+  align?: Align;
+};
+
+function sameLines(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
+
+  return true;
+}
+
+type RowOutputs = ReadonlyMap<string, Output>;
+
+function sameOutputs(a: readonly RowOutputs[], b: readonly RowOutputs[]): boolean {
+  if (a.length !== b.length) return false;
+
+  for (let row = 0; row < a.length; row++) {
+    const current = a[row];
+    const previous = b[row];
+    if (!current || !previous || current.size !== previous.size) return false;
+    const previousEntries = previous.entries();
+
+    for (const [id, output] of current) {
+      const next = previousEntries.next();
+      if (next.done) return false;
+      const [otherId, other] = next.value;
+      if (
+        id !== otherId ||
+        other.component !== output.component ||
+        !sameLines(other.lines, output.lines)
+      )
+        return false;
+    }
+  }
+
+  return true;
+}
+
+export class RegionRenderer {
+  private last:
+    | {
+        rows: string[][];
+        width: number;
+        separator: string;
+        align: Align;
+        outputs: readonly RowOutputs[];
+        rendered: Rendered;
+      }
+    | undefined;
+
+  render(rows: string[][], { sources, width, separator, align = "top" }: RowOptions): Rendered {
+    const outputs = rows.map((row) => {
+      const rowOutputs = new Map<string, Output>();
+
+      for (const id of row) {
+        const component = sources.get(id);
+        if (component) rowOutputs.set(id, { component, lines: component.render(width) });
+      }
+
+      return rowOutputs;
+    });
+
+    const last = this.last;
+    if (
+      last?.rows === rows &&
+      last.width === width &&
+      last.separator === separator &&
+      last.align === align &&
+      sameOutputs(outputs, last.outputs)
+    )
+      return last.rendered;
+    const rendered = renderRows(rows, outputs, { width, separator, align });
+    const snapshot = outputs.map(
+      (rowOutputs) =>
+        new Map(
+          [...rowOutputs].map(
+            ([id, output]) => [id, { ...output, lines: [...output.lines] }] as const
+          )
+        )
+    );
+    this.last = { rows, width, separator, align, outputs: snapshot, rendered };
+
+    return rendered;
+  }
+
+  reset(): void {
+    this.last = undefined;
+  }
+}
+
+function renderRows(
   rows: string[][],
-  {
-    sources,
-    width,
-    separator,
-    align = "top"
-  }: { sources: ReadonlyMap<string, Component>; width: number; separator: string; align?: Align }
+  outputs: readonly RowOutputs[],
+  { width, separator, align }: { width: number; separator: string; align: Align }
 ): Rendered {
   const lines: string[] = [];
   const cells: Cell[] = [];
 
-  for (const row of rows) {
-    for (const items of wrap(measure(row, sources, width), width)) {
+  for (const [index, row] of rows.entries()) {
+    for (const items of wrap(measure(row, outputs[index] ?? new Map(), width), width)) {
       const rendered = compose(items, {
         width,
         hasFlex: row.includes("flex"),
@@ -227,7 +308,7 @@ export function clip(rendered: Rendered, height: number, width: number): Rendere
   return {
     lines:
       height > 0
-        ? [...rendered.lines.slice(0, visible), truncateToWidth("… widgets clipped", width)]
+        ? [...rendered.lines.slice(0, visible), clipToWidth("… widgets clipped", width)]
         : [],
     cells: rendered.cells
       .filter((cell) => cell.y < visible)

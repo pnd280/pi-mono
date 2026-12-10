@@ -3,6 +3,7 @@ import { errorMessage } from "@pi-mono/utils/errors";
 
 import type { TaskRecord } from "../tasks/records.ts";
 import type { Tasks } from "../tasks/registry.ts";
+import { Observable } from "./observable.ts";
 import { readRunFile, type RunHistory } from "./sessions.ts";
 import { Transcript } from "./transcript.ts";
 
@@ -19,24 +20,26 @@ export type RunConnection = {
   events(listener: (event: JsonAgentSessionEvent) => void): () => void;
 };
 
-class TaskSource {
+class TaskSource extends Observable {
   readonly transcript = new Transcript();
   cwd = "";
   unavailable: string | undefined;
   ready = false;
   private live: TaskRecord | undefined;
+  private hold: RunConnection | undefined;
   private unsubscribeLive: (() => void) | undefined;
   private holders = 0;
   private active = true;
   private pending = false;
   private refreshing = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private listeners = new Set<() => void>();
 
   constructor(
     private record: TaskRecord,
     private onDispose: () => void
-  ) {}
+  ) {
+    super();
+  }
 
   retain(): this {
     this.holders++;
@@ -48,24 +51,10 @@ class TaskSource {
     if (--this.holders <= 0) this.dispose();
   }
 
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-
-  private changed(): void {
-    for (const listener of this.listeners) listener();
-  }
-
-  private isActive(): boolean {
-    return this.active;
-  }
-
   begin(record: TaskRecord, connection: RunConnection): void {
     if (!this.active) return;
+    if (!this.hold) this.retain();
+    this.hold = connection;
     this.unsubscribeLive?.();
     this.record = record;
     this.live = record;
@@ -83,6 +72,13 @@ class TaskSource {
     void connection.done.then(() => this.finish(record));
     this.changed();
     this.refresh();
+    void connection.done.then(() => this.drop(connection));
+  }
+
+  drop(connection = this.hold): void {
+    if (!connection || connection !== this.hold) return;
+    this.hold = undefined;
+    this.release();
   }
 
   follow(record: TaskRecord): void {
@@ -103,19 +99,19 @@ class TaskSource {
     if (this.refreshing || this.timer) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.load();
+      if (this.active) void this.load();
     }, 30);
   }
 
   private async load(): Promise<void> {
-    if (!this.active || this.refreshing) return;
+    if (this.refreshing) return;
     this.refreshing = true;
     this.pending = false;
     const record = this.record;
 
     try {
       const history = await readRunFile(record);
-      if (!this.isActive()) return;
+      if (!this.active) return;
 
       if (history.runId !== this.record.run_id) {
         this.pending = true;
@@ -129,7 +125,7 @@ class TaskSource {
       this.unavailable = undefined;
       this.changed();
     } catch (error) {
-      if (!this.isActive() || record.run_id !== this.record.run_id) return;
+      if (!this.active || record.run_id !== this.record.run_id) return;
       this.unavailable = errorMessage(error);
       this.changed();
     } finally {
@@ -158,12 +154,12 @@ class TaskSource {
   }
 }
 
-export class TaskView {
+export class TaskView extends Observable {
   private source: TaskSource | undefined;
-  private listeners = new Set<() => void>();
   private unsubscribe: () => void;
 
   constructor(source: TaskSource) {
+    super();
     this.source = source.retain();
     this.unsubscribe = source.subscribe(() => this.changed());
     source.refresh();
@@ -181,18 +177,6 @@ export class TaskView {
     return this.source?.cwd ?? "";
   }
 
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-
-  private changed(): void {
-    for (const listener of this.listeners) listener();
-  }
-
   dispose(): void {
     this.unsubscribe();
     this.source?.release();
@@ -203,12 +187,11 @@ export class TaskView {
 
 export class RunReader {
   private sources = new Map<string, TaskSource>();
-  private live = new Map<TaskSource, RunConnection>();
   private unsubscribe: () => void;
 
   constructor(private tasks: Pick<Tasks, "subscribe" | "owned">) {
     this.unsubscribe = tasks.subscribe((event) => {
-      if (event.kind === "run") this.begin(event.record, event.run);
+      if (event.kind === "run") this.source(event.record).begin(event.record, event.run);
 
       for (const [taskId, source] of this.sources) {
         const record = this.record(taskId);
@@ -238,18 +221,6 @@ export class RunReader {
     return source;
   }
 
-  private begin(record: TaskRecord, run: RunConnection): void {
-    const source = this.source(record);
-    if (!this.live.has(source)) source.retain();
-    this.live.set(source, run);
-    source.begin(record, run);
-    void run.done.then(() => {
-      if (this.live.get(source) !== run) return;
-      this.live.delete(source);
-      source.release();
-    });
-  }
-
   async read(taskId: string): Promise<{ record: TaskRecord; history: RunHistory }> {
     const record = this.tasks.owned(taskId);
 
@@ -266,7 +237,6 @@ export class RunReader {
 
   dispose(): void {
     this.unsubscribe();
-    for (const source of this.live.keys()) source.release();
-    this.live.clear();
+    for (const source of this.sources.values()) source.drop();
   }
 }

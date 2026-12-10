@@ -20,7 +20,6 @@ For source observations, outcomes, and patch statuses, see [capture and patches]
 ```ts
 import { observeFileMutations } from "../file-mutations/index.ts";
 
-// During extension loading, before Pi builds the runtime.
 const mutations = observeFileMutations({
   eligible: (session) => session.sessionManager === manager,
   begin: () => ({
@@ -37,22 +36,16 @@ pi.on("session_start", (_event, ctx) => mutations.bind(ctx.sessionManager));
 pi.on("session_shutdown", () => mutations.dispose());
 ```
 
-## Must not break
-
-- Treat mutations and sources as read-only.
-- Do not keep `patch` after the completion callback. It holds the source and the cached patches.
-
-## Setup
+## Caller responsibilities
 
 1. Subscribe with `observeFileMutations()` during extension loading, before Pi builds the runtime. Choose eligible sessions and return a `MutationSink` for each call to observe.
 2. Once the session is eligible, call `bind(sessionManager)`.
 3. Await `patch(limits)` inside the completion callback, and return the callback's promise.
 4. Dispose the subscription on shutdown. Disposal stops callbacks to that subscriber, including eligibility and `begin`, without disabling other subscriptions.
 
-## Limits and ordering
-
+- Treat mutations and sources as read-only, and do not keep `patch` after the completion callback; it holds the source and the cached patches.
 - Capture uses the largest subscriber request, so enforce your own retention and patch limits.
-- Source observations require complete, valid UTF-8. Distinguish missing files from unavailable snapshots.
+- Distinguish missing files from unavailable snapshots.
 - Use `sequence`, which is assigned just before each disk write, instead of callback order for net comparisons.
 
 Related: patch limits and statuses come from [bounded patch generation](../bounded-diff/README.md), and the [faithful records decision](../../docs/adr/0003-keep-saved-records-and-patches-faithful-to-disk.md#patches-and-captured-source) records why captured source and patches describe the bytes written.

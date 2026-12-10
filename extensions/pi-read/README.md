@@ -68,6 +68,6 @@ With [pi-tool-display](../pi-tool-display/README.md#configuration), choose how r
 ## Docs
 
 - [Selective-read result interpretation](docs/result.md): interpreting pi-read results in a display adapter or other tool.
-- [Test coverage](docs/testing.md): invariants for selection and preview logic.
+- [Test coverage](docs/testing.md): the abort-forwarding invariant and what is left to manual checks.
 - [Manual appearance checks](docs/testing.md#manual-checks): checking how reads render.
 - [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

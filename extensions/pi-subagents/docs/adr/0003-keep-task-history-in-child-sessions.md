@@ -20,16 +20,15 @@ Each task keeps one child session file for its whole life. A run is one child pr
 | Supervisor | `pi-subagents.run`    | After the child acknowledges `begin`, before the work prompt | `task_id`, `run_id`, `previous_run_id`, `session_file`, `session_id`, `description`, requested `model`, `thinking`, and `launch_args`, `background`, and `started_at` |
 | Supervisor | `pi-subagents.end`    | After the supervisor observes the child process exit         | `run_id`, `outcome`, a bounded `error`, `ended_at`, `usage`, `context`, `cache_hit`, and the final `model`, `thinking`, and `background`                              |
 
-- The result message and compaction reminder stay unchanged. [ADR 0013](0013-count-run-usage-at-run-end.md) replaces [ADR 0002](0002-count-late-background-usage.md)'s usage policy.
 - A supervisor writes no task state while a run is active. Live usage, context, activity, model changes, and background promotion stay in memory until `end`.
-- `end.usage` is the child's `get_session_stats` totals at collection minus a baseline taken after `begin`. Pi's statistics cover every entry in the file, including earlier runs and abandoned branches, so the baseline is required. The field is absent when the supervisor could not read the final statistics, such as after a forced stop.
+- [ADR 0013](0013-count-run-usage-at-run-end.md) sets the usage policy. `end.usage` is the child's `get_session_stats` totals at collection minus a baseline taken after `begin`. Pi's statistics cover every entry in the file, including earlier runs and abandoned branches, so the baseline is required. The field is absent when the supervisor could not read the final statistics, such as after a forced stop.
 - `end.outcome` comes from the existing outcome classifier, not from the exit code. A child that ends with a provider error or an aborted response still exits with code 0 after stdin EOF.
 
 ### Run lifecycle
 
 1. The supervisor claims a new task, or an inactive direct task, and reserves capacity as it does now.
 2. For a resume, the supervisor checks the child file, takes the [writer lease](#writer-lease) for it, and checks the file again under the lease. Each check finds that the file exists, that its header has the recorded session ID, and that its header's working directory is the supervisor's. The first check refuses a file of another directory before the lease exists.
-3. The supervisor spawns the child in RPC mode with `-e <entry>` and, for a resume, `--session <file>`. The entry is the source path that Pi reports for the supervisor's own `subagents` command. When that path is not absolute, such as for an inline extension, the child relies on its settings. Pi loads an extension path only once, so a child whose settings load the same path gets one copy. A child whose settings load another copy of the package fails at startup.
+3. The supervisor spawns the child in RPC mode with `-e <entry>` and, for a resume, `--session <file>`. The entry is the source path that Pi reports for the supervisor's own `subagents` command; [what a child inherits](../children.md#what-a-child-inherits) gives the loading rules.
 4. The supervisor checks through `get_commands` that the child has the `subagents` command, then sends the reserved `/subagents begin` subcommand with the run ID and, for a resume, the ID of the task's latest run on the supervisor's branch. The child moves to the effective leaf, appends the marker, blocks later navigation, and returns an acknowledgement through the [coordination channel](#coordination). The acknowledgement contains the protocol version, run ID, session ID, session file, marker ID, and effective leaf. A missing acknowledgement fails the launch. A `handled` prompt response is not success, because Pi reports `handled` even when a command handler throws.
 5. For a new task, [`Run.begin`](../../src/tasks/run.ts) creates the reported session file's parent directory before acquiring its writer lease. No other process can know that path before the `run` entry exists.
 6. The supervisor reads the usage baseline, appends `run`, and sends the work prompt. Only the work prompt arms completion; administrative subcommands never do.
@@ -44,10 +43,8 @@ For a new task, Pi keeps the marker in memory until the work prompt is persisted
 - A task's runs on a branch are its `run` entries on the supervisor's selected ancestry. The latest of them sets the task state: running while its process is live in this binding, `end.outcome` when an `end` exists on the branch, and otherwise `cancelled`.
 - A run's entries are the child-file entries whose nearest marker ancestor is that run's marker. The run's final leaf is the last appended entry among the run's entries. The supervisor does not record the leaf, because Pi's RPC stream reports message entries without their IDs.
 - After `begin`, the child extension cancels tree navigation, fork, and session switch, including the RPC `fork` and `new_session` commands. A run is therefore one chain that cannot leave its marker's subtree, and the rule above has one answer.
-- The viewer and `show` read the ancestry from the child file's root to the run's final leaf. One run reader supplies it from the child file, also while the run is live ([file-only history update](#file-only-history-update)). A view keeps one transcript for each run of its task. `--last` uses Pi's model context on that ancestry. A cursor is an entry ID on that ancestry; any other cursor is an error.
-- A child's file is also its supervisor session. Its descendants are the `run` entries on the ancestry of the child's selected run. The panel, `list`, and `show` read descendant files recursively on demand, and they cache each parsed file by path, size, and modification time (extended by the [file-identity update](#file-identity-update)). The open panel reads them again every second, because a child that runs in another process can add descendants. A record from a live update or from this binding's own run replaces a record read from a file. A file names a run before the run's live update arrives, so the read of an active task stops at its run's marker, and that run's descendants come only from live updates.
-- A run's history is the same in every parent branch. A parent branch that forked during a run shows the whole run as `cancelled`, including output and descendants produced after the fork point.
-- Reading never writes to a child file. Files larger than the current 64 MiB read limit show the unavailable-history diagnostic.
+- The viewer and `show` read the ancestry from the child file's root to the run's final leaf. One run reader supplies it from the child file, also while the run is live ([file-only history update](#file-only-history-update)). A view keeps one transcript for each run of its task. Cursors and `--last` stay on that ancestry ([transcript digests](../commands.md#transcript-digests)).
+- A child's file is also its supervisor session. Its descendants are the `run` entries on the ancestry of the child's selected run. The panel, `list`, and `show` read descendant files recursively on demand, and they cache each parsed file by path, size, modification time, device, inode, and change time, so a replaced file with the same size and modification time does not reuse the earlier parsed session. The open panel reads them again every second, because a child that runs in another process can add descendants. A record from a live update or from this binding's own run replaces a record read from a file. A file names a run before the run's live update arrives, so the read of an active task stops at its run's marker, and that run's descendants come only from live updates.
 
 ### Writer lease
 
@@ -55,21 +52,15 @@ Pi does not lock session files, and a child can outlive its supervisor until it 
 
 - The lease is the directory `<canonical child file>.lease/`. Each contender publishes an entry with a random name, through a temporary file and a rename. The entry lists the contender's supervisor PID. Then the contender lists the directory.
 - A contender holds the lease when no other entry names a live process. An entry that it cannot parse counts as live. A signal still reaches an exited process until its parent reaps it, so on Linux the contender also reads the process state; a zombie is not live. Otherwise it removes its own entry, and the launch fails with "Task is running in another process".
-- Any contender can delete an entry whose processes are all dead. The original design relied on the unique name to protect live entries; the [file-identity update](#file-identity-update) corrects this assumption.
+- Any contender can delete an entry whose processes are all dead, after it checks that the entry's current device and inode match the opened entry whose process IDs it checked. A holder can replace its entry to add a live child before the supervisor exits, so if the identity changed, acquisition fails instead of deleting that replacement.
 - Right after spawn, the holder atomically replaces its entry to add the child PID. When it observes the child exit, it removes its entry and then the empty directory.
-- If the holder cannot remove its entry, such as on Windows while a virus scanner has it open, the process remembers the entry as released. Its own next contender for the file deletes the entry instead of counting it as live. Other processes still count it as live until this process exits.
+- If the holder cannot remove its entry, such as on Windows while a virus scanner has it open, the process remembers the entry as released. It keeps this list on `process` for the life of the process, because Pi reloads extension modules and a list in a module would be lost. Its own next contender for the file deletes the entry instead of counting it as live. Other processes still count it as live until this process exits.
 - Two simultaneous contenders can both fail, but two holders are impossible, because the later listing always sees the earlier contender's live entry.
 - PID reuse can make a dead entry look live and block a resume until that process exits. It cannot admit a second writer.
-- The lease protects only cooperating supervisors. A manual `pi --session` on a child file is not covered.
 
 ### Coordination
 
-Coordination messages travel only on the RPC streams. They are never persisted.
-
-| Direction           | Transport                                               | Messages                                                                                       |
-| ------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Child to supervisor | `ctx.ui.setStatus` with a reserved key and JSON text    | `begin` acknowledgements, descendant task records, slot requests and releases, control replies |
-| Supervisor to child | Reserved `/subagents` subcommands sent through `prompt` | `begin`, slot replies, and input, abort, and promotion for descendants                         |
+Coordination messages travel only on the RPC streams and are never persisted. A child sends `ctx.ui.setStatus` with a reserved key and JSON text, and a supervisor sends reserved `/subagents` subcommands through `prompt`; [protocol.ts](../../src/coordination/protocol.ts) and [relay.ts](../../src/coordination/relay.ts) define the messages.
 
 - Pi runs an extension command immediately, even while the child streams, and adds no message for it. While the child runs `agent_settled` handlers, Pi defers prompts until the handlers finish, so no `agent_settled` handler may wait for a coordination reply.
 - The supervisor intercepts reserved status records before dialog forwarding. It checks the existing byte limits before parsing, validates the schema, and accepts records only from a connection with an active run. A child accepts reserved subcommands only when it runs as a child.
@@ -81,9 +72,7 @@ Coordination messages travel only on the RPC streams. They are never persisted.
 
 ### Ownership
 
-- A supervisor resumes only its direct tasks. Inactive descendants are read-only.
-- Input and abort still reach active owned descendants through the live route.
-- Adoption, transfer intents, receipts, and `.pi-subagents.lock` are removed.
+A supervisor resumes only its direct tasks. Inactive descendants are read-only, and input and abort still reach active owned descendants through the live route.
 
 ## Considered options
 
@@ -99,25 +88,9 @@ Coordination messages travel only on the RPC streams. They are never persisted.
 
 ## Consequences
 
-The README must state these contract changes:
-
-- Resume continues in the same child file as a new branch. `session_file` and `session_id` stay the same for every run of a task.
-- History no longer stops at a parent fork point, as described under [History](#history).
-- Runs stopped by navigation, fork, session switch, supervisor exit, or a crash have no `end` on their branch. They show as `cancelled` with unknown usage. This avoids task-state writes after Pi starts to replace or close the session. Whether such a run still saves its usage entry is described under [usage accounting](../background-results.md#usage-accounting).
-- An ancestor can no longer resume an inactive descendant.
-- Editing or deleting a child file changes or removes task history. Continuing a child file manually extends the run that wrote the file's last entry.
-- A trailing user or custom message of an interrupted run is not part of the resumed context.
-- Children load this package through `-e` when Pi reports an absolute source path for the supervisor's extension; otherwise, they rely on their settings. A child whose settings load another copy of the package fails to launch.
-- Restored rows show the model, thinking level, and background state from `end`, or the launch values when the run has no `end`.
+[Task history and branches](../history.md) and [what a child inherits](../children.md#what-a-child-inherits) state the user-visible contract changes. Runs stopped by navigation, fork, session switch, supervisor exit, or a crash have no `end` on their branch, which avoids task-state writes after Pi starts to replace or close the session. Restored rows show the model, thinking level, and background state from `end`, or the launch values when the run has no `end`.
 
 For the measured session, the supervisor would store 32 small entries instead of 2,244. Nothing would remain under `<agentDir>/pi-subagents/`, and lease directories would exist only while runs are live.
-
-### File-identity update
-
-Update, 2026-10-17: the reader and stale-lease cleanup also check file identity.
-
-- The cache now checks device, inode, and change time as well as path, size, and modification time. Replacing a child file with one of the same size and modification time must not reuse the earlier parsed session.
-- Before deleting a stale lease entry, the contender checks that its current device and inode match the opened entry whose process IDs it checked. A holder can replace its entry to add a live child before the supervisor exits. If the identity changed, acquisition fails instead of deleting that replacement.
 
 ### File-only history update
 
@@ -129,28 +102,9 @@ Update, 2026-12-05: the run reader no longer requests a live child's entries ove
 
 ## Runtime checks
 
-A temporary probe drove offline Pi 1.0.2 RPC children with a test extension. It confirmed these behaviours:
+A temporary probe drove offline Pi 1.0.2 RPC children with a test extension. It confirmed the deferred first write, the resume leaf, the navigation boundary, extension binding, cumulative statistics, command timing, and extension loading that the [compatibility checklist](../pi-compatibility.md#rpc-and-results) now lists. After the work prompt, the file started with the model and thinking entries, then the marker. The same entry path in settings and `-e`, also as a directory in settings, gave one registration, and a successful `new_session` rebound the extension. A source path in `-e` with the package path in settings stopped Pi at startup with "Duplicate working-message id". Source inspection showed that Pi emits `entry_appended` for custom entries, context edits, and boundary drafts, not for messages.
 
-| Behaviour            | Result                                                                                                                                                                                                                                                                  |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deferred first write | After `new_session` and a marker, a child that stopped before the work prompt left no file. After the work prompt, the file started with the model and thinking entries, then the marker.                                                                               |
-| Resume leaf          | An assistant target that was the current leaf needed no navigation. Trailing custom-message and user-message targets moved the leaf to their parents, the second time to a marker. An assistant target on another branch became the leaf. Navigation appended no entry. |
-| Navigation boundary  | With the cancel handlers active, navigation, fork, and session switch from an extension, and the RPC `fork` and `new_session` commands, returned `cancelled` and appended nothing.                                                                                      |
-| Extension binding    | Tree navigation emitted no `session_start`, so the extension context stays valid. `new_session` rebinds the extension.                                                                                                                                                  |
-| Usage statistics     | `get_session_stats` after a resume included the earlier runs' usage.                                                                                                                                                                                                    |
-| Command timing       | An extension command ran at once while the child streamed. A command sent while an `agent_settled` handler ran got its response after the handler finished. A command that threw returned `handled` and an `extension_error` record.                                    |
-| Extension loading    | The same entry path in settings and `-e`, also as a directory in settings, gave one registration. A source path in `-e` with the package path in settings stopped Pi at startup with "Duplicate working-message id".                                                    |
-| Event coverage       | Source inspection: Pi emits `entry_appended` for custom entries, context edits, and boundary drafts, not for messages.                                                                                                                                                  |
-
-Later checks gave the results below. For the current verification scope and the results of each Pi upgrade, use the [compatibility checklist](../pi-compatibility.md).
-
-### Usage across runs
-
-An e2e test compares the task total with the sum of the runs' usage, live and after restart. The nested background test shows that descendant run usage reaches the run's `end` entry. A run's usage is the difference of two `get_session_stats` reads, and Pi counts every entry in the file, including compaction entries. An e2e test compacts a child with a compaction entry that carries usage; both `list` and `show` include that usage.
-
-### Lease
-
-An e2e test resumes a task from a forked supervisor while a stubborn child runs, and again after the child's supervisor is killed. Both resumes fail and leave the file unchanged. After the processes exit, the next resume succeeds and removes the stale lease entries. A path alias was not tested: the lease uses the canonical path, and the `run` entries record one path.
+Later one-time probes gave the results below. For the current verification scope and the results of each Pi upgrade, use the [compatibility checklist](../pi-compatibility.md).
 
 ### Protocol races
 
@@ -159,7 +113,3 @@ A one-time probe ran 3,000 random timings of slot requests, cancellations, and e
 ### Reader cost
 
 A one-time probe read a 54 MiB child file with 1,143 branched runs, nested run records, and a partial last line that ended inside a multibyte character. The first read took about 190 ms and 53 MiB of heap; a cached read took about 1 ms. The reader ignored the partial line, each run resumed at its final leaf, and a file over the 64 MiB limit was unavailable.
-
-### Delayed reads
-
-A delayed read of one run that completes after the next run starts has no test. The run reader discards a read with an earlier run ID. Without that check, the earlier run would show for one refresh only, so the case is below the testing bar.

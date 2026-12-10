@@ -11,16 +11,9 @@ const PI_ENV_BULLET =
 type Sections = Record<string, string | null>;
 
 export function latestDocsBody(sectionsList: readonly Sections[]): string | undefined {
-  let body: string | undefined;
+  const docs = sectionsList.filter((sections) => "docs" in sections).at(-1)?.docs;
 
-  for (const sections of sectionsList) {
-    if (!("docs" in sections)) continue;
-
-    const docs = sections.docs;
-    body = typeof docs === "string" ? sectionBody("docs", docs) : undefined;
-  }
-
-  return body;
+  return typeof docs === "string" ? sectionBody("docs", docs) : undefined;
 }
 
 export function collapseDocs(sectionsList: readonly Sections[], docsFile: string): void {
@@ -44,15 +37,10 @@ export function collapseDocs(sectionsList: readonly Sections[], docsFile: string
     }
 
     if (docsActive && (typeof sections.docs === "string" || piEnv !== previousPiEnv)) {
-      sections.docs = `<docs>\n${docsPointer(docsFile, piEnv)}\n</docs>`;
+      const hint = piEnv ? " PI_* env vars hold current model and session details." : "";
+      sections.docs = `<docs>\nRead ${docsFile} only when asked about Pi or before extending or changing the Pi harness.${hint}\n</docs>`;
     }
   }
-}
-
-function docsPointer(docsFile: string, piEnv: boolean): string {
-  const pointer = `Read ${docsFile} only when asked about Pi or before extending or changing the Pi harness.`;
-
-  return piEnv ? `${pointer} PI_* env vars hold current model and session details.` : pointer;
 }
 
 export async function syncDocsFile(path: string, content: string): Promise<void> {

@@ -9,7 +9,7 @@ import { inspectedSource } from "@pi-mono/libs/owned-hooks";
 
 export const virtualModelApi = "pi-virtual";
 
-export type ContextSnapshot = { messages: AgentSession["agent"]["state"]["messages"] };
+type ContextSnapshot = { messages: AgentSession["agent"]["state"]["messages"] };
 
 type CompactArgs = Parameters<typeof compact>;
 
@@ -45,13 +45,17 @@ export type NativeSession = Pick<
   ): Promise<boolean>;
 };
 
-export type Prepare = (this: NativeSession, context: ContextSnapshot) => Promise<ContextSnapshot>;
+export type NativeHooks = {
+  _compactBeforeNextAssistantResponse: (
+    this: NativeSession,
+    context: ContextSnapshot
+  ) => Promise<ContextSnapshot>;
+  _runDefaultCompaction: DefaultCompaction;
+  _runAutoCompaction: NativeSession["_runAutoCompaction"];
+  compact: AgentSession["compact"];
+};
 
-export type AutoCompaction = NativeSession["_runAutoCompaction"];
-
-export type ManualCompaction = AgentSession["compact"];
-
-export const inspectedPiVersion = "1.8.0";
+export const inspectedPiVersion = "1.9.0";
 
 export const inspectedFingerprints: readonly Readonly<Record<string, string>>[] = [
   {
@@ -74,22 +78,12 @@ export const inspectedFingerprints: readonly Readonly<Record<string, string>>[] 
   }
 ];
 
-export function assertCompatible(
-  prototype: object,
-  {
-    prepare,
-    summarize,
-    automatic,
-    manual
-  }: { prepare: unknown; summarize: unknown; automatic: unknown; manual: unknown }
-): void {
+export function assertCompatible(prototype: object, hooks: NativeHooks): void {
   const actual: Record<string, unknown> = {
-    _compactBeforeNextAssistantResponse: prepare,
-    _runAutoCompaction: automatic,
-    _runDefaultCompaction: summarize,
+    ...hooks,
     _appendCustomMessage: Reflect.get(prototype, "_appendCustomMessage"),
     compact,
-    manualCompact: manual
+    manualCompact: hooks.compact
   };
   const inspected = inspectedFingerprints.some((expected) =>
     Object.entries(expected).every(([key, hash]) => inspectedSource(actual[key], new Set([hash])))

@@ -25,8 +25,6 @@ const pageSchema = z.object({
   limit: z.coerce.number().int().min(1).max(LIST_MAX_LIMIT)
 });
 
-type Page = { items: unknown[]; total: number; offset: number; next_offset: number | null };
-
 function listPage(key: "tasks" | "jobs", records: readonly unknown[], tokens: string[]): unknown {
   const text = (value: string) => value;
   const flags = parseFlags(
@@ -43,37 +41,31 @@ function listPage(key: "tasks" | "jobs", records: readonly unknown[], tokens: st
       `offset must be a non-negative safe integer; limit must be 1 to ${LIST_MAX_LIMIT}`
     );
   const { offset, limit } = parsed.data;
-  const page: Page = { items: [], total: records.length, offset, next_offset: null };
-
-  const output = () => {
-    const { items, ...rest } = page;
-
-    return { [key]: items, ...rest };
-  };
-
-  const fits = () => Buffer.byteLength(JSON.stringify(output())) <= DEFAULT_MAX_BYTES;
+  const items: unknown[] = [];
+  const page = { [key]: items, total: records.length, offset, next_offset: null as number | null };
+  const fits = () => Buffer.byteLength(JSON.stringify(page)) <= DEFAULT_MAX_BYTES;
 
   for (const record of records.slice(offset, offset + limit)) {
-    page.items.push(record);
-    const next = offset + page.items.length;
+    items.push(record);
+    const next = offset + items.length;
     page.next_offset = next < records.length ? next : null;
     if (fits()) continue;
-    page.items.pop();
+    items.pop();
 
-    if (page.items.length > 0) {
-      page.next_offset = offset + page.items.length;
+    if (items.length > 0) {
+      page.next_offset = offset + items.length;
       break;
     }
 
     for (let maxBytes = DEFAULT_MAX_BYTES; ; maxBytes = Math.floor(maxBytes / 2)) {
-      page.items[0] = shortened(record, maxBytes);
+      items[0] = shortened(record, maxBytes);
       if (fits()) break;
       if (maxBytes === 0)
         throw new Error(`${key === "tasks" ? "Task" : "Job"} item exceeds the list output budget`);
     }
   }
 
-  return output();
+  return page;
 }
 
 function shortened(record: unknown, maxBytes: number): unknown {
@@ -84,29 +76,29 @@ function shortened(record: unknown, maxBytes: number): unknown {
   );
 }
 
-function jobItem(job: JobRecord) {
+const jobState = (job: JobRecord) => ({
+  job_id: job.job_id,
+  state: job.state,
+  outcome: job.state === "inactive" ? job.outcome : null,
+  exit_code: job.exit_code
+});
+
+const jobItem = (job: JobRecord) => {
+  const { job_id, ...state } = jobState(job);
+
   return {
-    job_id: job.job_id,
+    job_id,
     description: job.description,
     command: job.command,
-    state: job.state,
-    outcome: job.state === "inactive" ? job.outcome : null,
-    exit_code: job.exit_code,
+    ...state,
     started_at: job.started_at,
     ended_at: job.ended_at,
     log_file: job.log_file
   };
-}
+};
 
 async function showJob(job: JobRecord): Promise<unknown> {
-  const result = (text: string | null) => ({
-    job_id: job.job_id,
-    state: job.state,
-    outcome: job.state === "inactive" ? job.outcome : null,
-    exit_code: job.exit_code,
-    log_file: job.log_file,
-    text
-  });
+  const result = (text: string | null) => ({ ...jobState(job), log_file: job.log_file, text });
   let maxBytes = DEFAULT_MAX_BYTES;
   let text: string | null;
 
@@ -123,27 +115,15 @@ async function showJob(job: JobRecord): Promise<unknown> {
   }
 }
 
-async function jobCommand(
-  jobs: Jobs,
-  command: string,
-  tokens: string[]
-): Promise<{ result: unknown } | undefined> {
-  if (command === "jobs") return { result: listPage("jobs", jobs.list().map(jobItem), tokens) };
+async function jobCommand(jobs: Jobs, command: string, tokens: string[]): Promise<unknown> {
+  if (command === "jobs") return listPage("jobs", jobs.list().map(jobItem), tokens);
   const job =
     tokens.length === 1 ? jobs.list().find((item) => item.job_id === tokens[0]) : undefined;
   if (!job) return undefined;
-  if (command === "show") return { result: await showJob(job) };
+  if (command === "show") return showJob(job);
   if (command !== "abort") return undefined;
-  const record = await jobs.abort(job.job_id);
 
-  return {
-    result: {
-      job_id: record.job_id,
-      state: record.state,
-      outcome: record.state === "inactive" ? record.outcome : null,
-      exit_code: record.exit_code
-    }
-  };
+  return jobState(await jobs.abort(job.job_id));
 }
 
 async function taskCommand(
@@ -176,8 +156,9 @@ export async function runCommand(
     if (!session) throw new Error("Subagent session has not started");
     const { tasks, jobs, reader } = session;
     const [command = "list", ...tokens] = args.trim() ? args.trim().split(/\s+/) : [];
-    const job = await jobCommand(jobs, command, tokens);
-    const result = job ? job.result : await taskCommand(tasks, reader, command, tokens);
+    const result =
+      (await jobCommand(jobs, command, tokens)) ??
+      (await taskCommand(tasks, reader, command, tokens));
     const json = displayText(JSON.stringify(result));
     if (Buffer.byteLength(json) > DEFAULT_MAX_BYTES)
       throw new Error("Command result exceeds the output budget");

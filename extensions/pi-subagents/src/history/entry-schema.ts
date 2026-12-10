@@ -23,18 +23,16 @@ export const usageSchema = z.looseObject({
   cost: z.looseObject({ total: z.number() })
 });
 
-const text = z.looseObject({ text: z.string() });
-
 export const toolCallSchema = z.looseObject({ id: z.string(), name: z.string() });
 
+const blockVariants = {
+  text: z.looseObject({ text: z.string() }),
+  thinking: z.looseObject({ thinking: z.string() }),
+  toolCall: toolCallSchema
+};
+
 const blocks = z.array(
-  z.looseObject({ type: z.string() }).refine((block) =>
-    matches(block, block.type, {
-      text,
-      thinking: z.looseObject({ thinking: z.string() }),
-      toolCall: toolCallSchema
-    })
-  )
+  z.looseObject({ type: z.string() }).refine((block) => matches(block, block.type, blockVariants))
 );
 
 const content = z.union([z.string(), blocks]);

@@ -9,8 +9,6 @@ With the rules of the [example configuration](#configuration) and the docs colla
 + Pi documentation (read only for questions about the agent, its SDK, extensions, themes, skills, or TUI):
 ```
 
-With the docs collapse on, the rewritten lines reach the docs file instead, and the section holds one line that points to the file.
-
 ## Usage
 
 Pi builds its system prompt from named sections, and each rule rewrites the sections that it lists.
@@ -26,11 +24,12 @@ Pi builds its system prompt from named sections, and each rule rewrites the sect
 | `skills`          | The list of available skills.                                                                  |
 | `cwd`             | The working directory.                                                                         |
 
-Extensions can add sections of their own, such as `mcp_servers`. A custom `SYSTEM.md` or `--system-prompt` replaces the `tools`, `rules`, and `docs` sections.
+Extensions can add sections of their own, such as `mcp_servers` and `codemode`. A custom `SYSTEM.md` or `--system-prompt` replaces the `tools`, `rules`, and `docs` sections.
 
 - Rules run in list order, and each rule receives the text that the rules before it produced.
 - A rule sees the body of one section at a time, without the `<docs>` and `</docs>` tags around it. A match can't span two sections.
 - Without the `m` flag, `^` and `$` match the start and the end of the section body.
+- Pi can list an MCP server in `mcp_servers`, in the `codemode` section, or in both. A rule that rewrites the text of MCP servers should therefore list both sections, with a pattern that matches the text of each.
 - Rules also rewrite the section updates that Pi sends when a section changes during a session.
 - With no rules and the docs collapse off, the extension changes nothing.
 
@@ -95,11 +94,11 @@ This example shows every field. It turns on the docs collapse, and rewrites two 
 - The extension changes only the system prompt of the request that Pi sends. Saved sessions keep Pi's original wording.
 - With the docs collapse on, the extension can replace an existing file at the docs file's path, so use a file name that no other program uses.
 - A complete `systemPrompt` override from another extension takes precedence over the rules and the docs collapse.
-- In modes with a UI, pi-sysprompt-rewrite shows a warning at session start for each invalid rule, and skips it. An invalid `rules` list disables every rule with one warning. Warnings don't show the rule's text.
+- pi-sysprompt-rewrite warns at session start about each invalid rule, and skips it. An invalid `rules` list disables every rule with one warning. Warnings don't show the rule's text. Modes with a UI show warnings as notifications, and print and JSON modes write them to stderr.
 - An invalid global section or a global `settings.json` that the extension can't read disables both the rules and the docs collapse, with one warning.
 - An invalid `piDocsCollapse` in either scope, or an invalid or unreadable project section, turns the docs collapse off with one warning, and leaves valid global rules on. A project's invalid value never falls back to the global one.
 - When the docs file can't be written, for example because another user owns a file with that name, the extension shows one warning and turns the docs collapse off for the session. The request keeps Pi's documentation section.
-- On Linux and macOS, the extension creates the docs file readable by your user only. Sessions with different rules that share a file name rewrite it in turn, so a model can read the other session's wording.
+- Sessions with different rules that share a docs file name rewrite the file in turn, so a model can read the other session's wording.
 - No live request has verified that Anthropic accepts the rewritten example prompt.
 
 ## Docs

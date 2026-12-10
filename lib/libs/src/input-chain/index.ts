@@ -39,7 +39,13 @@ type Shared = {
 const protocol = { name: "input-chain", version: 1 };
 
 export function joinInputChain(pi: InputChainAPI, options: { id: string }): InputChainParticipant {
-  const shared = rendezvous(pi.events, protocol, install);
+  const shared = rendezvous(pi.events, protocol, (host): Shared => ({
+    host,
+    roster: new Roster(host),
+    emissions: new Emissions(),
+    observers: new Registry(),
+    transforms: new Registry()
+  }));
   const participant = shared.roster.join(options.id);
   pi.on("session_start", (_event, ctx) => shared.roster.arrive(participant, pi.events, ctx));
   pi.on("input", (event, ctx) => {
@@ -51,16 +57,6 @@ export function joinInputChain(pi: InputChainAPI, options: { id: string }): Inpu
   return {
     observe: (observer) => shared.observers.register(participant, 0, observer),
     transform: (rank, transform) => shared.transforms.register(participant, rank, transform)
-  };
-}
-
-function install(host: Host): Shared {
-  return {
-    host,
-    roster: new Roster(host),
-    emissions: new Emissions(),
-    observers: new Registry(),
-    transforms: new Registry()
   };
 }
 

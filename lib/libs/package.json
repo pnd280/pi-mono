@@ -10,6 +10,7 @@
     "./input-chain": "./src/input-chain/index.ts",
     "./prompt-parts": "./src/prompt-parts/index.ts",
     "./lifecycle": "./src/lifecycle/index.ts",
+    "./notices": "./src/notices/index.ts",
     "./settings-file": "./src/settings-file/index.ts",
     "./skill-reference-settings": "./src/skill-reference-settings/index.ts",
     "./tui/components/settings-menu": "./src/tui/components/settings-menu/index.ts",

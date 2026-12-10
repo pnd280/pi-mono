@@ -89,13 +89,6 @@ async function readEntry(path: string) {
   }
 }
 
-async function removeReleased(path: string): Promise<void> {
-  try {
-    await ignoreMissing(unlink(path));
-    releasedEntries().delete(path);
-  } catch {}
-}
-
 export class WriterLease {
   private released = false;
   private queue: Promise<void> = Promise.resolve();
@@ -118,7 +111,11 @@ export class WriterLease {
         if (name.startsWith(".") || path === lease.entry) continue;
 
         if (releasedEntries().has(path)) {
-          await removeReleased(path);
+          try {
+            await ignoreMissing(unlink(path));
+            releasedEntries().delete(path);
+          } catch {}
+
           continue;
         }
 

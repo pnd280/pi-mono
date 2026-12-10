@@ -61,10 +61,9 @@ export default function promptManager(pi: ExtensionAPI): void {
       copy: copyNative,
       notify: (message, severity) => ctx.ui.notify(message, severity),
       open: async (request) => {
-        const ui = ctx.ui;
-        const { openBrowser } = await loadBrowser();
+        const { ui } = ctx;
 
-        return openBrowser(ui, repository, current, request);
+        return (await loadBrowser()).openBrowser(ui, repository, current, request);
       },
       now: () => new Date()
     });

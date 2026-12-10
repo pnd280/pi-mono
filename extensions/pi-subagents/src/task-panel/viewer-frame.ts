@@ -1,18 +1,30 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { Loader, truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
+import {
+  isKeyRelease,
+  Loader,
+  truncateToWidth,
+  visibleWidth,
+  type Component,
+  type ScrollView,
+  type TUI,
+  type TuiMouseEvent
+} from "@earendil-works/pi-tui";
 import { renderHintFooter } from "@pi-mono/libs/tui/components/hint-footer";
 import { renderOverflowBorder } from "@pi-mono/libs/tui/components/text-preview";
+import type { KeybindingSource } from "@pi-mono/libs/tui/keybindings";
 import { compactDisplayText, displayText } from "@pi-mono/libs/tui/terminal-text";
 import { pack, wrapRows } from "@pi-mono/libs/tui/text-budget";
 import { formatTokenCount } from "@pi-mono/libs/tui/token-count";
+import { errorMessage } from "@pi-mono/utils/errors";
 
 import { launchArgItems, type JobRecord } from "../details.ts";
 import type { Compactions } from "../history/transcript.ts";
 import type { TaskRecord } from "../tasks/records.ts";
 import { elapsed } from "../tasks/render.ts";
 import { contextLabel, status, usageParts } from "./board.ts";
+import { PanelControls, type PanelAction } from "./controls.ts";
 
-export class Spinner extends Loader {
+class Spinner extends Loader {
   constructor(tui: TUI) {
     super(
       tui,
@@ -24,6 +36,107 @@ export class Spinner extends Loader {
 
   frame(): string {
     return this.getRenderedIndicator();
+  }
+}
+
+export function errorRows(theme: Theme, text: string, width: number): string[] {
+  return wrapRows(compactDisplayText(text), width).map((row) => theme.fg("error", row));
+}
+
+function scrollFor(scroll: ScrollView, action: PanelAction | undefined): void {
+  if (action === "up") scroll.scrollBy(-1);
+  else if (action === "down") scroll.scrollBy(1);
+  else if (action === "pageUp") scroll.scrollBy(-Math.max(1, scroll.viewportHeight));
+  else if (action === "pageDown") scroll.scrollBy(Math.max(1, scroll.viewportHeight));
+  else if (action === "first") scroll.scrollToStart();
+  else if (action === "last") scroll.scrollToEnd();
+}
+
+type MouseResult = ReturnType<NonNullable<Component["handleMouse"]>>;
+
+export abstract class DetailView {
+  protected active = true;
+  protected working: Spinner | undefined;
+  protected error = "";
+  protected readonly controls: PanelControls;
+  protected abstract scroll: ScrollView | undefined;
+
+  constructor(
+    protected tui: TUI,
+    protected theme: Theme,
+    keys: KeybindingSource,
+    kind: "task" | "job",
+    private close: () => void
+  ) {
+    this.controls = new PanelControls(keys, kind);
+  }
+
+  protected abstract isWorking(): boolean;
+  protected abstract abort(): void;
+  protected expand(): void {}
+
+  protected updateWorking(): void {
+    if (this.active && this.isWorking()) this.working ??= new Spinner(this.tui);
+    else {
+      this.working?.stop();
+      this.working = undefined;
+    }
+  }
+
+  ownsFullscreenInput(data: string): boolean {
+    return this.active && this.controls.actionFor(data) !== undefined;
+  }
+
+  handleInput(data: string): void {
+    if (!this.active || isKeyRelease(data)) return;
+    const action = this.controls.actionFor(data);
+    if (action === "cancel") this.close();
+    else if (action === "abort") this.abort();
+    else if (action === "expand") this.expand();
+    else if (this.scroll) scrollFor(this.scroll, action);
+    this.tui.requestRender();
+  }
+
+  protected async stop(run: () => Promise<unknown>, current = () => true): Promise<void> {
+    this.error = "";
+
+    try {
+      await run();
+    } catch (error) {
+      if (this.active && current()) this.error = errorMessage(error);
+    }
+
+    this.tui.requestRender();
+  }
+
+  protected hints(abortable: boolean, ...extra: string[]): string[] {
+    return [
+      this.controls.hint("cancel", "back"),
+      ...(abortable ? [this.controls.hint("abort", "abort")] : []),
+      ...extra,
+      ...this.controls.scrollHints()
+    ];
+  }
+
+  protected viewport(scroll: ScrollView, lines: readonly string[], height: number): ViewerBody {
+    scroll.updateLayout(lines.length, height, () => this.tui.requestRender());
+    const above = scroll.scrollTop;
+    const shown = lines.slice(above, above + height);
+
+    return { lines: shown, above, below: Math.max(0, lines.length - above - shown.length) };
+  }
+
+  protected placeholder(text: string, width: number, height: number, error = ""): string[] {
+    const rows = error ? errorRows(this.theme, error, width) : [this.theme.fg("dim", text)];
+
+    return rows.slice(0, height);
+  }
+
+  protected wheel(scroll: ScrollView, event: TuiMouseEvent): MouseResult {
+    if (event.type !== "wheel") return;
+    scroll.scrollBy(event.wheelDelta ?? 0);
+
+    return { handled: true };
   }
 }
 
@@ -60,11 +173,11 @@ function titleBorder(
   );
 }
 
-export type MetadataRow = {
+type MetadataRow = {
   label: string;
   values: string[];
-  separator?: string;
-  error?: boolean;
+  separator: string | undefined;
+  error: boolean;
 };
 
 function metadataTable(theme: Theme, rows: readonly MetadataRow[], width: number): string[] {
@@ -131,54 +244,46 @@ function contextValues(
   ];
 }
 
+const row = (label: string, values: string[], separator?: string, error = false): MetadataRow => ({
+  label,
+  values,
+  separator,
+  error
+});
+
 export function taskRows(
   theme: Theme,
-  {
-    record,
-    parent,
-    compactions,
-    frame
-  }: {
-    record: TaskRecord;
-    parent: TaskRecord | undefined;
-    compactions: Compactions | undefined;
-    frame: string | undefined;
-  }
+  record: TaskRecord,
+  parent: TaskRecord | undefined,
+  compactions: Compactions | undefined,
+  frame: string | undefined
 ): MetadataRow[] {
   let mode = "";
   if (record.state === "active")
     mode = record.background ? theme.fg("warning", "background") : theme.fg("muted", "foreground");
 
   return [
-    {
-      label: "status",
-      separator: " · ",
-      values: [
+    row(
+      "status",
+      [
         statusValue(theme, record, record.background, frame),
         mode,
         parent ? `${theme.fg("dim", "launched by")} ${compactDisplayText(parent.description)}` : ""
-      ]
-    },
-    {
-      label: "model",
-      separator: " · ",
-      values: [
+      ],
+      " · "
+    ),
+    row(
+      "model",
+      [
         compactDisplayText(record.model),
         `${theme.fg("dim", "thinking")} ${compactDisplayText(record.thinking)}`
-      ]
-    },
-    { label: "usage", values: [usageParts(record, true).join(" ")] },
-    { label: "error", error: true, values: [compactDisplayText(record.error ?? "")] },
-    {
-      label: "context",
-      separator: " · ",
-      values: contextValues(theme, record, compactions, frame)
-    },
-    {
-      label: "args",
-      separator: " ",
-      values: launchArgItems(record.requested_launch_args).map(displayText)
-    }
+      ],
+      " · "
+    ),
+    row("usage", [usageParts(record, true).join(" ")]),
+    row("error", [compactDisplayText(record.error ?? "")], undefined, true),
+    row("context", contextValues(theme, record, compactions, frame), " · "),
+    row("args", launchArgItems(record.requested_launch_args).map(displayText), " ")
   ];
 }
 
@@ -198,50 +303,19 @@ export function jobRows(
   }
 
   return [
-    {
-      label: "status",
-      separator: " · ",
-      values: [statusValue(theme, record, true, frame), exit]
-    },
-    { label: "error", error: true, values: [error] },
-    { label: "log", values: [compactDisplayText(record.log_file)] },
-    { label: "command", values: command.map((line) => theme.fg("mdCode", `$ ${line}`)) }
+    row("status", [statusValue(theme, record, true, frame), exit], " · "),
+    row("error", [error], undefined, true),
+    row("log", [compactDisplayText(record.log_file)]),
+    row(
+      "command",
+      command.map((line) => theme.fg("mdCode", `$ ${line}`))
+    )
   ];
-}
-
-type ViewerParts = {
-  title: string;
-  metadata: readonly string[];
-  notice: string;
-  diagnostics: readonly string[];
-  hints: readonly string[];
-};
-
-function fitViewer(
-  rows: number,
-  { title, metadata, notice, diagnostics, hints }: ViewerParts
-): { header: string[]; footer: string[]; height: number } {
-  let free = Math.max(0, rows - 4);
-
-  const take = (list: readonly string[]) => {
-    const taken = list.slice(0, free);
-    free -= taken.length;
-
-    return taken;
-  };
-
-  const first = take(hints.slice(0, 1));
-  const shown = take(diagnostics);
-  const header = [title, ...take(metadata)];
-  const rest = take(hints.slice(1));
-  const footer = [...take([notice]), ...shown, ...first, ...rest];
-
-  return { header, footer, height: Math.max(0, rows - 2 - header.length - footer.length) };
 }
 
 export type ViewerBody = { lines: string[]; above: number; below: number };
 
-export type ViewerFrame = {
+type ViewerFrame = {
   tui: TUI;
   theme: Theme;
   width: number;
@@ -265,24 +339,38 @@ export function renderViewer({
   body
 }: ViewerFrame): { rows: string[]; bodyTop: number } {
   const rows = Math.max(1, Math.floor(tui.terminal.rows * (tui.mode === "fullscreen" ? 1 : 3 / 4)));
-  const { header, footer, height } = fitViewer(rows, {
-    title: subject
-      ? titleBorder(theme, kind, subject, width)
-      : theme.fg("border", "─".repeat(width)),
-    metadata: subject ? metadataTable(theme, subject.metadata, width) : [],
-    notice: notice ? theme.fg("dim", truncateToWidth(notice, width)) : "",
-    diagnostics: diagnostics.flatMap((text) =>
-      wrapRows(compactDisplayText(text), width).map((row) => theme.fg("error", row))
-    ),
-    hints: renderHintFooter({
-      width,
-      maxRows: rows,
-      hints,
-      padding: "",
-      separator: " · ",
-      style: (text) => theme.fg("dim", text)
-    })
+  let free = Math.max(0, rows - 4);
+
+  const take = (list: readonly string[]) => {
+    const taken = list.slice(0, free);
+    free -= taken.length;
+
+    return taken;
+  };
+
+  const title = subject
+    ? titleBorder(theme, kind, subject, width)
+    : theme.fg("border", "─".repeat(width));
+  const metadata = subject ? metadataTable(theme, subject.metadata, width) : [];
+  const hintRows = renderHintFooter({
+    width,
+    maxRows: rows,
+    hints,
+    padding: "",
+    separator: " · ",
+    style: (text) => theme.fg("dim", text)
   });
+  const first = take(hintRows.slice(0, 1));
+  const shown = take(diagnostics.flatMap((text) => errorRows(theme, text, width)));
+  const header = [title, ...take(metadata)];
+  const rest = take(hintRows.slice(1));
+  const footer = [
+    ...take([notice ? theme.fg("dim", truncateToWidth(notice, width)) : ""]),
+    ...shown,
+    ...first,
+    ...rest
+  ];
+  const height = Math.max(0, rows - 2 - header.length - footer.length);
   const { lines, above, below } = body(height);
   const padding = Array.from({ length: height - lines.length }, () => "");
   const color = (text: string) => theme.fg("border", text);

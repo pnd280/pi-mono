@@ -3,11 +3,9 @@ import { OwnedHooks } from "@pi-mono/libs/owned-hooks";
 
 import {
   assertCompatible,
-  type AutoCompaction,
   type DefaultCompaction,
-  type ManualCompaction,
-  type NativeSession,
-  type Prepare
+  type NativeHooks,
+  type NativeSession
 } from "./compatibility.ts";
 import { compactionResultType, describeOutcome, runRequestedCompaction } from "./outcome.ts";
 import {
@@ -31,36 +29,32 @@ type Registration = {
   pending?: { instructions?: string | undefined; signal?: AbortSignal | undefined } | undefined;
 };
 
+const hookNames = [
+  "_compactBeforeNextAssistantResponse",
+  "_runDefaultCompaction",
+  "_runAutoCompaction",
+  "compact"
+] as const satisfies readonly (keyof NativeHooks)[];
+
 type Patch = {
-  original: Prepare;
-  wrapper: Prepare;
-  originalSummary: DefaultCompaction;
-  summaryWrapper: DefaultCompaction;
-  originalAuto: AutoCompaction;
-  autoWrapper: AutoCompaction;
-  originalManual: ManualCompaction;
-  manualWrapper: ManualCompaction;
+  original: NativeHooks["_compactBeforeNextAssistantResponse"];
+  wrapper: NativeHooks["_compactBeforeNextAssistantResponse"];
+  originalSummary: NativeHooks["_runDefaultCompaction"];
+  summaryWrapper: NativeHooks["_runDefaultCompaction"];
+  originalAuto: NativeHooks["_runAutoCompaction"];
+  autoWrapper: NativeHooks["_runAutoCompaction"];
+  originalManual: NativeHooks["compact"];
+  manualWrapper: NativeHooks["compact"];
   hooks: OwnedHooks;
   registrations: Map<object, Registration>;
 };
 
 const patchKey = Symbol.for("pi-smart-compact.native.v4");
 
-type Prototype = {
-  _compactBeforeNextAssistantResponse: Prepare;
-  _runDefaultCompaction: DefaultCompaction;
-  _runAutoCompaction: AutoCompaction;
-  compact: ManualCompaction;
-  [patchKey]?: Patch;
-};
+type Prototype = NativeHooks & { [patchKey]?: Patch };
 
 function hasCompactionMethods(value: object): value is Prototype {
-  return (
-    typeof Reflect.get(value, "_compactBeforeNextAssistantResponse") === "function" &&
-    typeof Reflect.get(value, "_runDefaultCompaction") === "function" &&
-    typeof Reflect.get(value, "_runAutoCompaction") === "function" &&
-    typeof Reflect.get(value, "compact") === "function"
-  );
+  return hookNames.every((name) => typeof Reflect.get(value, name) === "function");
 }
 
 function classifySummary(
@@ -83,17 +77,12 @@ function classifySummary(
   return { trigger, routed };
 }
 
-function recordSummaryBeforeCompaction({
-  session,
-  registration,
-  signal,
-  entry
-}: {
-  session: NativeSession;
-  registration: Registration;
-  signal: AbortSignal;
-  entry: SummaryModelEntry;
-}) {
+function recordSummaryBeforeCompaction(
+  session: NativeSession,
+  registration: Registration,
+  signal: AbortSignal,
+  entry: SummaryModelEntry
+) {
   if (signal.aborted) return;
   registration.clearSummary?.();
   const manager = session.sessionManager;
@@ -131,84 +120,18 @@ function recordSummaryBeforeCompaction({
   }
 }
 
-export function bindNativeCompaction(
-  manager: object,
-  onSummarized: (entry: SummaryModelEntry) => void,
-  selection?: CompactionModelOptions
-) {
-  const prototype: object = AgentSession.prototype;
-  if (!hasCompactionMethods(prototype))
-    throw new Error("pi-smart-compact: missing native compaction boundary.");
-  let patch = prototype[patchKey];
-  assertCompatible(prototype, {
-    prepare: patch?.original ?? prototype._compactBeforeNextAssistantResponse,
-    summarize: patch?.originalSummary ?? prototype._runDefaultCompaction,
-    automatic: patch?.originalAuto ?? prototype._runAutoCompaction,
-    manual: patch?.originalManual ?? prototype.compact
-  });
+function install(prototype: Prototype, originals: NativeHooks): Patch {
+  const registrations = new Map<object, Registration>();
+  const hooks = new OwnedHooks();
+  const additional = (session: NativeSession) =>
+    registrations.get(session.sessionManager)?.selection?.config.instructions;
 
-  if (
-    patch &&
-    (prototype._compactBeforeNextAssistantResponse !== patch.wrapper ||
-      prototype._runDefaultCompaction !== patch.summaryWrapper ||
-      prototype._runAutoCompaction !== patch.autoWrapper ||
-      prototype.compact !== patch.manualWrapper)
-  ) {
-    throw new Error("pi-smart-compact: another extension replaced the compaction boundary.");
-  }
-
-  if (!patch) {
-    const registrations = new Map<object, Registration>();
-    const original = prototype._compactBeforeNextAssistantResponse;
-    const originalSummary = prototype._runDefaultCompaction;
-    const originalAuto = prototype._runAutoCompaction;
-    // oxlint-disable-next-line typescript/unbound-method
-    const originalManual = prototype.compact;
-    const hooks = new OwnedHooks();
-
-    const manualWrapper: ManualCompaction = function (this: NativeSession, instructions) {
-      const additional = registrations.get(this.sessionManager)?.selection?.config.instructions;
-
-      return originalManual.call(this, combineInstructions(additional, instructions));
-    };
-
-    const autoWrapper: AutoCompaction = function (this: NativeSession, reason, willRetry) {
-      const additional = registrations.get(this.sessionManager)?.selection?.config.instructions;
-      const run = () => originalAuto.call(this, reason, willRetry);
-
-      return reason !== "manual" && additional
-        ? withCompactionInstructions(this, additional, reason, run)
-        : run();
-    };
-
-    const summaryWrapper: DefaultCompaction = async function (this: NativeSession, ...args) {
-      const registration = registrations.get(this.sessionManager);
-      const selection = registration?.selection;
-      const config = selection?.config;
-      const { trigger, routed } = classifySummary(this, args, config);
-
-      const { result, selection: summarySelection } = await summarizeWithOverrides(
-        this,
-        originalSummary.bind(this),
-        args,
-        routed ? selection : undefined
-      );
-
-      if (registration?.active && trigger !== undefined)
-        recordSummaryBeforeCompaction({
-          session: this,
-          registration,
-          signal: args[3],
-          entry: { ...summarySelection, trigger }
-        });
-
-      return result;
-    };
-
-    const wrapper: Prepare = async function (context) {
+  const wrappers: NativeHooks = {
+    async _compactBeforeNextAssistantResponse(context) {
       const registration = registrations.get(this.sessionManager);
       const request = registration?.pending;
-      if (!registration || !request) return original.call(this, context);
+      if (!registration || !request)
+        return originals._compactBeforeNextAssistantResponse.call(this, context);
       registration.pending = undefined;
       if (request.signal?.aborted || this._agentRunAbortRequested) return context;
 
@@ -229,33 +152,92 @@ export function bindNativeCompaction(
       }
 
       return { ...context, messages: this.sessionManager.buildSessionProjection().messages };
-    };
+    },
+    async _runDefaultCompaction(this: NativeSession, ...args) {
+      const registration = registrations.get(this.sessionManager);
+      const selection = registration?.selection;
+      const { trigger, routed } = classifySummary(this, args, selection?.config);
 
-    patch = {
-      original,
-      wrapper,
-      originalSummary,
-      summaryWrapper,
-      originalAuto,
-      autoWrapper,
-      originalManual,
-      manualWrapper,
-      hooks,
-      registrations
-    };
+      const { result, selection: summarySelection } = await summarizeWithOverrides(
+        this,
+        originals._runDefaultCompaction.bind(this),
+        args,
+        routed ? selection : undefined
+      );
 
-    try {
-      hooks.replace(prototype, "_compactBeforeNextAssistantResponse", wrapper);
-      hooks.replace(prototype, "_runDefaultCompaction", summaryWrapper);
-      hooks.replace(prototype, "_runAutoCompaction", autoWrapper);
-      hooks.replace(prototype, "compact", manualWrapper);
-      prototype[patchKey] = patch;
-    } catch (error) {
-      hooks.restore();
-      throw error;
+      if (registration?.active && trigger !== undefined)
+        recordSummaryBeforeCompaction(this, registration, args[3], {
+          ...summarySelection,
+          trigger
+        });
+
+      return result;
+    },
+    _runAutoCompaction(this: NativeSession, reason, willRetry) {
+      const instructions = additional(this);
+      const run = () => originals._runAutoCompaction.call(this, reason, willRetry);
+
+      return reason !== "manual" && instructions
+        ? withCompactionInstructions(this, instructions, reason, run)
+        : run();
+    },
+    compact(this: NativeSession, instructions) {
+      return originals.compact.call(this, combineInstructions(additional(this), instructions));
     }
+  };
+  const patch: Patch = {
+    original: originals._compactBeforeNextAssistantResponse,
+    wrapper: wrappers._compactBeforeNextAssistantResponse,
+    originalSummary: originals._runDefaultCompaction,
+    summaryWrapper: wrappers._runDefaultCompaction,
+    originalAuto: originals._runAutoCompaction,
+    autoWrapper: wrappers._runAutoCompaction,
+    originalManual: originals.compact,
+    manualWrapper: wrappers.compact,
+    hooks,
+    registrations
+  };
+
+  try {
+    for (const name of hookNames) hooks.replace(prototype, name, wrappers[name]);
+    prototype[patchKey] = patch;
+  } catch (error) {
+    hooks.restore();
+    throw error;
   }
 
+  return patch;
+}
+
+export function bindNativeCompaction(
+  manager: object,
+  onSummarized: (entry: SummaryModelEntry) => void,
+  selection?: CompactionModelOptions
+) {
+  const prototype: object = AgentSession.prototype;
+  if (!hasCompactionMethods(prototype))
+    throw new Error("pi-smart-compact: missing native compaction boundary.");
+  const existing = prototype[patchKey];
+  const originals: NativeHooks = {
+    _compactBeforeNextAssistantResponse:
+      existing?.original ?? prototype._compactBeforeNextAssistantResponse,
+    _runDefaultCompaction: existing?.originalSummary ?? prototype._runDefaultCompaction,
+    _runAutoCompaction: existing?.originalAuto ?? prototype._runAutoCompaction,
+    // oxlint-disable-next-line typescript/unbound-method
+    compact: existing?.originalManual ?? prototype.compact
+  };
+  assertCompatible(prototype, originals);
+
+  if (
+    existing &&
+    (prototype._compactBeforeNextAssistantResponse !== existing.wrapper ||
+      prototype._runDefaultCompaction !== existing.summaryWrapper ||
+      prototype._runAutoCompaction !== existing.autoWrapper ||
+      prototype.compact !== existing.manualWrapper)
+  )
+    throw new Error("pi-smart-compact: another extension replaced the compaction boundary.");
+
+  const patch = existing ?? install(prototype, originals);
   const registration: Registration = { active: true, selection, onSummarized };
   patch.registrations.set(manager, registration);
 

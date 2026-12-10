@@ -1,16 +1,8 @@
 import type { ToolInfo } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
-import type {
-  BorrowedToolResult,
-  DisplayNotice,
-  McpFacts,
-  ToolDisplayAdapter
-} from "../../../contracts.ts";
+import type { BorrowedToolResult, ToolDisplayAdapter } from "../../../contracts.ts";
 import { truncationNotices } from "../../truncation.ts";
-
-const SOURCE_PATH = "builtin:mcp";
-const NAME_PREFIX = "mcp__";
 
 const argsSchema = z.record(z.string(), z.unknown());
 const parametersSchema = z.object({
@@ -29,44 +21,41 @@ function details(result: BorrowedToolResult | undefined) {
   return detailsSchema.safeParse(result?.details).data;
 }
 
-function mcpFacts(_args: unknown, result?: BorrowedToolResult): McpFacts | undefined {
-  const identity = details(result);
-  if (!identity || !result) return undefined;
-
-  return {
-    server: identity.server,
-    tool: identity.tool,
-    content: result.content.map((block) =>
-      block.type === "text"
-        ? { type: "text", text: block.text }
-        : { type: "media", mimeType: block.mimeType }
-    )
-  };
-}
-
-function notices(result: BorrowedToolResult, expanded: boolean): DisplayNotice[] {
-  const path = expanded ? undefined : details(result)?.fullOutputPath;
-
-  return path ? truncationNotices("MCP", path) : [];
-}
-
 const mcpToolDisplayAdapter: ToolDisplayAdapter = {
   id: "builtin:mcp",
   family: "invocation",
   alwaysShowParameters: true,
   supports: (args, result) =>
     argsSchema.safeParse(args).success && resultDetailsSchema.safeParse(result.details).success,
-  mcp: mcpFacts,
-  notices,
+  mcp(_args, result) {
+    const identity = details(result);
+
+    return identity && result
+      ? {
+          server: identity.server,
+          tool: identity.tool,
+          content: result.content.map((block) =>
+            block.type === "text"
+              ? { type: "text", text: block.text }
+              : { type: "media", mimeType: block.mimeType }
+          )
+        }
+      : undefined;
+  },
+  notices(result, expanded) {
+    const path = expanded ? undefined : details(result)?.fullOutputPath;
+
+    return path ? truncationNotices("MCP", path) : [];
+  },
   summaryItems: () => [{ category: "mcp" }]
 };
 
 export function builtinMcpAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
   if (
-    !tool?.name.startsWith(NAME_PREFIX) ||
-    !tool.namespace?.name.startsWith(NAME_PREFIX) ||
+    !tool?.name.startsWith("mcp__") ||
+    !tool.namespace?.name.startsWith("mcp__") ||
     tool.sourceInfo.source !== "builtin" ||
-    tool.sourceInfo.path !== SOURCE_PATH ||
+    tool.sourceInfo.path !== "builtin:mcp" ||
     !parametersSchema.safeParse(tool.parameters).success
   )
     return undefined;

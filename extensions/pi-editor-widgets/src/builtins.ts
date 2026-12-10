@@ -15,6 +15,20 @@ import type { GitStats, LineCounts } from "./git-changes.ts";
 
 export const gitChangesId = "builtin:git-changes";
 
+const compactTexts = new Map<string, string>();
+
+function compact(text: string): string {
+  let compacted = compactTexts.get(text);
+
+  if (compacted === undefined) {
+    if (compactTexts.size >= 64) compactTexts.clear();
+    compacted = compactDisplayText(text);
+    compactTexts.set(text, compacted);
+  }
+
+  return compacted;
+}
+
 function formatCwd(cwd: string, home = process.env.HOME || process.env.USERPROFILE): string {
   if (!home) return compactDisplayText(cwd);
   const root = resolve(home);
@@ -28,32 +42,24 @@ function formatCwd(cwd: string, home = process.env.HOME || process.env.USERPROFI
 type UsageDisplay = "regular" | "compact" | "verbose";
 
 type Usage = {
-  sessionId: string;
-  leafId: string | null;
-  entryCount: number;
-  limitsModel: AgentSession["model"];
   tokens: SessionStats["tokens"];
   cost: number;
   hit: number | undefined;
   context: ContextUsage | undefined;
 };
 
-const usageCache = new WeakMap<AgentSession, Usage>();
+const usageCache = new WeakMap<AgentSession, { key: unknown[]; usage: Usage }>();
 
 function usageOf(session: AgentSession): Usage {
   const manager = session.sessionManager;
-  const sessionId = manager.getSessionId();
-  const leafId = manager.getLeafId();
-  const entryCount = manager.getEntryCount();
-  const limitsModel = session.routedModel?.model ?? session.model;
+  const key = [
+    manager.getSessionId(),
+    manager.getLeafId(),
+    manager.getEntryCount(),
+    session.routedModel?.model ?? session.model
+  ];
   const cached = usageCache.get(session);
-  if (
-    cached?.sessionId === sessionId &&
-    cached.leafId === leafId &&
-    cached.entryCount === entryCount &&
-    cached.limitsModel === limitsModel
-  )
-    return cached;
+  if (cached && key.every((value, index) => value === cached.key[index])) return cached.usage;
   const stats = session.getSessionStats();
   let hit: number | undefined;
   const entries = manager.getEntries();
@@ -67,41 +73,25 @@ function usageOf(session: AgentSession): Usage {
     break;
   }
 
-  const next = {
-    sessionId,
-    leafId,
-    entryCount,
-    limitsModel,
-    tokens: stats.tokens,
-    cost: stats.cost,
-    hit,
-    context: stats.contextUsage
-  };
-  usageCache.set(session, next);
+  const usage = { tokens: stats.tokens, cost: stats.cost, hit, context: stats.contextUsage };
+  usageCache.set(session, { key, usage });
 
-  return next;
+  return usage;
 }
 
 function tokens(session: AgentSession, display: UsageDisplay): string {
   const { tokens: usage, cost, hit } = usageOf(session);
-  const parts: string[] = [];
-
-  for (const [key, prefix] of [
-    ["input", "↑"],
-    ["output", "↓"]
-  ] as const) {
-    if (usage[key]) parts.push(`${prefix}${formatTokenCount(usage[key])}`);
-  }
-
+  const parts = (
+    [
+      ["input", "↑"],
+      ["output", "↓"],
+      ["cacheRead", "R"],
+      ["cacheWrite", "W"]
+    ] as const
+  )
+    .slice(0, display === "compact" ? 2 : 4)
+    .flatMap(([key, prefix]) => (usage[key] ? [`${prefix}${formatTokenCount(usage[key])}`] : []));
   if (display === "compact") return parts.join(" ");
-
-  for (const [key, prefix] of [
-    ["cacheRead", "R"],
-    ["cacheWrite", "W"]
-  ] as const) {
-    if (usage[key]) parts.push(`${prefix}${formatTokenCount(usage[key])}`);
-  }
-
   if ((usage.cacheRead || usage.cacheWrite) && hit !== undefined)
     parts.push(`CH${hit.toFixed(1)}%`);
   const model = session.model;
@@ -188,11 +178,11 @@ export function builtinText(
 
   return new Map([
     ["builtin:cwd", theme.fg("dim", formatCwd(session.sessionManager.getCwd()))],
-    ["builtin:git-branch", theme.fg("dim", compactDisplayText(footer.getGitBranch() ?? ""))],
+    ["builtin:git-branch", theme.fg("dim", compact(footer.getGitBranch() ?? ""))],
     [gitChangesId, gitChanges(git, theme)],
     [
       "builtin:session-title",
-      theme.fg("dim", compactDisplayText(session.sessionManager.getSessionName() ?? ""))
+      theme.fg("dim", compact(session.sessionManager.getSessionName() ?? ""))
     ],
     [
       "builtin:no-session",
@@ -200,6 +190,6 @@ export function builtinText(
     ],
     ["builtin:tokens", theme.fg("dim", tokens(session, tokensDisplay))],
     ["builtin:context", context(session, theme, contextDisplay)],
-    ["builtin:model", theme.fg("dim", compactDisplayText(modelText))]
+    ["builtin:model", theme.fg("dim", compact(modelText))]
   ]);
 }

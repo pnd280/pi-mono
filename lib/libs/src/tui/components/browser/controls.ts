@@ -1,6 +1,6 @@
 import { isKeyRepeat, matchesKey, type KeyId } from "@earendil-works/pi-tui";
 
-import { KeyControls, type KeybindingSource, type KeyControl } from "../../keybindings/index.ts";
+import { KeyControls, type KeybindingSource } from "../../keybindings/index.ts";
 
 export type BrowserAction =
   | "copy"
@@ -38,12 +38,10 @@ const fixed = [
   ["switchBack", "shift+tab"]
 ] as const;
 
-export class BrowserControls {
-  private readonly controls: KeyControls<BoundAction>;
-
+export class BrowserControls extends KeyControls<BoundAction> {
   constructor(keys: KeybindingSource) {
-    this.controls = new KeyControls<BoundAction>(keys, [
-      ...configured.map(([action, id]): KeyControl<BoundAction> => ({
+    super(keys, [
+      ...configured.map(([action, id]) => ({
         action,
         id,
         ...(action === "cancel" ? { exclude: (key: KeyId) => key === "ctrl+c" } : {})
@@ -52,25 +50,17 @@ export class BrowserControls {
     ]);
   }
 
-  actionFor(data: string): BrowserAction {
-    const action = this.controls.actionFor(data);
+  browserAction(data: string): BrowserAction {
+    const action = this.actionFor(data);
     if (action) return action === "delete" && isKeyRepeat(data) ? "ignore" : action;
 
     return matchesKey(data, "ctrl+c") ? "ignore" : "search";
   }
 
-  label(action: BoundAction): string | undefined {
-    return this.controls.label(action);
-  }
-
-  hint(action: BoundAction, label: string): string {
-    if (action !== "delete") return this.controls.hint(action, label);
+  override hint(action: BoundAction, label: string): string {
+    if (action !== "delete") return super.hint(action, label);
     const key = this.label(action);
 
     return key ? `${key}×2 ${label}` : `${label} unavailable`;
-  }
-
-  navigationHints(label: string): string[] {
-    return this.controls.navigationHints("up", "down", label);
   }
 }

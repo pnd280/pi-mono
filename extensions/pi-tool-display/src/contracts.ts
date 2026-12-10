@@ -48,16 +48,13 @@ export type ChangeFact = {
   | { readonly patch?: undefined; readonly unavailable: ChangeUnavailableReason }
 );
 
-export type SavedOutputFact = {
-  readonly kind: "saved-output";
-  readonly path: string;
-};
+type CancellationFact = { readonly kind: "cancellation" };
 
-export type CancellationFact = {
-  readonly kind: "cancellation";
-};
-
-export type DisplayFact = OperationFact | ChangeFact | SavedOutputFact | CancellationFact;
+export type DisplayFact =
+  | OperationFact
+  | ChangeFact
+  | CancellationFact
+  | { readonly kind: "saved-output"; readonly path: string };
 
 export type ChangedLines = { readonly added: number; readonly removed: number };
 
@@ -244,12 +241,6 @@ export type McpFacts = {
   content: ({ type: "text"; text: string } | { type: "media"; mimeType: string })[];
 };
 
-export type SummaryItemContext = {
-  result: BorrowedToolResult | undefined;
-  change: ChangeFact | undefined;
-  cwd: string;
-};
-
 export type SummaryItem = {
   category: string;
   identity?: string;
@@ -297,7 +288,10 @@ export type ToolDisplayAdapter = {
   omitFromSummary?: boolean;
   progress?(args: unknown, result?: BorrowedToolResult): DisplayProgress | undefined;
   action?(args: unknown, result?: BorrowedToolResult): DisplayAction | undefined;
-  summaryItems?(args: unknown, context: SummaryItemContext): readonly SummaryItem[] | undefined;
+  summaryItems?(
+    args: unknown,
+    context: { result: BorrowedToolResult | undefined; change: ChangeFact | undefined; cwd: string }
+  ): readonly SummaryItem[] | undefined;
   summaryCategories?: readonly SummaryCategory[];
 };
 

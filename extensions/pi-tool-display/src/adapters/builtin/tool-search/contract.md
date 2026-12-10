@@ -2,8 +2,6 @@
 
 [Built-in tool-search adapter](README.md) · [Adapter development](../../../../docs/adapters.md)
 
-Adapter maintainers use this contract when they change result handling. [Tool search cards](../../../../docs/tools.md#tool-search) describes what users see.
-
 ## Arguments and results
 
 The adapter validates `details.loaded` as an array of strings; missing or invalid details do not reject the call.

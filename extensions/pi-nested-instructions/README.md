@@ -15,9 +15,7 @@ For example, when the model reads `packages/api/src/server.ts`, the instructions
 
 ## Usage
 
-Use the native `read`, `ls`, `grep`, `find`, and `bash` tools as usual. After each tool batch, pi-nested-instructions adds what it newly found for the next model request, from the broadest directory to the narrowest. The calls that triggered it aren't interrupted.
-
-Discovery reads only tool inputs. It never runs commands, reads tool results, or lists glob matches.
+Use the native `read`, `ls`, `grep`, `find`, and `bash` tools as usual. After each tool batch, pi-nested-instructions adds what it newly found for the next model request, from the broadest directory to the narrowest. The calls that triggered it aren't interrupted, and it never runs commands.
 
 ### Instructions
 
@@ -49,5 +47,6 @@ With [pi-tool-display](../pi-tool-display/README.md) loaded, notices and skill l
 - [Invalid notice metadata](docs/loading.md#invalid-notice-metadata) and [invalid listing metadata](docs/skills.md#invalid-listing-metadata): handling notices or listings with invalid metadata.
 - [Glossary](GLOSSARY.md): definitions for terms such as scope, read marker, notice, and skill listing.
 - [Persisted contracts](docs/pi-compatibility.md#persisted-contracts): decoding notices or listings in a display extension.
-- [Test coverage](docs/testing.md) and [Pi compatibility](docs/pi-compatibility.md): adapter policy, selection, skill search, refresh, and host contracts.
+- [Test coverage](docs/testing.md): the trust, scope, and symlink boundaries that tests protect.
+- [Pi compatibility](docs/pi-compatibility.md): host contracts to recheck after a Pi update.
 - [pi-tool-display adapter checks](../pi-tool-display/src/adapters/pi-nested-instructions/README.md#validation): checks for notice and listing presentation.

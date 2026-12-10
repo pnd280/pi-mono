@@ -1,5 +1,6 @@
-import { getCapabilities, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { getCapabilities, type Component } from "@earendil-works/pi-tui";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
+import { clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
 import { genericAdapter } from "../adapters/generic.ts";
 import { isLive, type BorrowedToolResult, type ToolDisplayAdapter } from "../contracts.ts";
@@ -30,11 +31,11 @@ function prepareCard(
   base: Omit<Projection, "adapter" | "mcp" | "outcome" | "summary" | "markerColor">,
   evaluator: AdapterEvaluator
 ): (markerColor: MarkerColor | undefined) => PreparedCard {
-  const context = lazy(() => ({
+  const context = {
     ...base.context,
     isPartial: interpretation.pending,
     isError: interpretation.outcome === "failure" || interpretation.outcome === "cancelled"
-  }));
+  };
   const adapter = evaluator.presentation(interpretation.adapter);
   const invocation = lazy(() => adapter.invocation?.(base.context.args, base.result));
   const code = lazy(() => adapter.code?.(base.context.args));
@@ -53,20 +54,17 @@ function prepareCard(
 
     return value && displayText(value.text).trim() ? value : undefined;
   });
-  const preparedResult = lazy(() => new PreparedResult(prepared(undefined)));
-  const prepared = (markerColor: MarkerColor | undefined): PreparedCard => ({
+  const preparedResult = lazy(
+    () => new PreparedResult(prepared(undefined), prepared(undefined, base.width - 2))
+  );
+  const prepared = (markerColor: MarkerColor | undefined, width = base.width): PreparedCard => ({
     ...base,
+    width,
     markerColor,
     adapter,
-    get context() {
-      return context();
-    },
-    get outcome() {
-      return interpretation.outcome;
-    },
-    get mcp() {
-      return interpretation.mcp;
-    },
+    context,
+    outcome: interpretation.outcome,
+    mcp: interpretation.mcp,
     get summary() {
       return summary();
     },
@@ -98,12 +96,10 @@ function hasAnimatedHeading(card: PreparedCard): boolean {
 }
 
 type PreparedRow = {
-  width: number;
   revision: number | undefined;
   phases: [PreparedCard, PreparedCard] | undefined;
   phaseRows?: [string[]?, string[]?];
   progressStale?: () => boolean;
-  expanded: boolean;
   adapter: ToolDisplayAdapter;
   interpreted: ToolDisplayAdapter;
   images: ReturnType<typeof getCapabilities>["images"];
@@ -166,9 +162,9 @@ class CardRow {
     const current = this.prepared;
 
     if (
-      current?.width === width &&
+      current?.card.width === width &&
       current.revision === revision &&
-      current.expanded === expanded &&
+      current.card.expanded === expanded &&
       current.adapter === adapter &&
       current.images === images
     )
@@ -178,10 +174,8 @@ class CardRow {
     const prepare = this.prepare(interpretation, { width, expanded });
     const card = prepare(undefined);
     this.prepared = {
-      width,
       revision,
       phases: hasAnimatedHeading(card) ? [prepare("muted"), prepare("dim")] : undefined,
-      expanded,
       adapter,
       interpreted: interpretation.adapter,
       images,
@@ -207,7 +201,7 @@ class CardRow {
     const { binding } = this.options;
     const current = this.preparedFor(width);
     const rows = (card: PreparedCard) =>
-      this.slotRows(slot, card, current, Date.now()).map((row) => truncateToWidth(row, width, ""));
+      this.slotRows(slot, card, current, Date.now()).map((row) => clipToWidth(row, width, ""));
     const { phases } = current;
 
     if (slot !== "call" || !phases) return (current.rows[slot] ??= rows(current.card));
