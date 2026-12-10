@@ -16,4 +16,4 @@ Namespace persisted custom entry and custom message `customType` identifiers as 
 
 ## Notices
 
-Start a `ctx.ui.notify` message with the package name and a colon, for example `pi-model-prompt: rules[0] skipped: …`, when the user didn't request it: startup, settings loading, host compatibility, or background work. Pi shows notices without a source. A message that answers the user's own command or an open view needs no prefix.
+Report a warning or error that the user didn't request, from startup, settings loading, host compatibility, or background work, with `notice` from [`@pi-mono/libs/notices`](../../packages/libs/src/notices/index.ts), because `ctx.ui.notify` does nothing in print and JSON modes and `notice` writes to stderr there. Start the message with the package name and a colon, for example `pi-model-prompt: rules[0] skipped: …`, because Pi shows notices without a source. A reply to the user's own command or an open view uses `ctx.ui.notify` and needs no prefix.

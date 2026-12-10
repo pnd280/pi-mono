@@ -1,6 +1,6 @@
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { notice } from "@pi-mono/libs/notices";
 import { joinPromptParts } from "@pi-mono/libs/prompt-parts";
-import { displayText } from "@pi-mono/libs/tui/terminal-text";
 
 import { loadModelPromptSnapshot } from "./model-prompt.ts";
 
@@ -13,10 +13,8 @@ export default function modelPrompt(pi: ExtensionAPI): void {
   pi.on("session_start", (_event, ctx) => {
     snapshot = loadModelPromptSnapshot(getAgentDir());
 
-    if (!ctx.hasUI) return;
-
     for (const warning of snapshot.warnings) {
-      ctx.ui.notify(displayText(`pi-model-prompt: ${warning}`), "warning");
+      notice(ctx, `pi-model-prompt: ${warning}`, "warning");
     }
   });
 

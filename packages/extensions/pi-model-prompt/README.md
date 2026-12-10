@@ -45,7 +45,7 @@ This example shows every field. Remove the comments before you copy it, because 
 - pi-model-prompt adds only to the append section of the system prompt.
 - Pi records the change in the session transcript.
 - Switching models mid-conversation changes the prompt, so prompt-cache reuse depends on the provider.
-- In modes with a UI, pi-model-prompt shows a warning at session start for invalid settings or a prompt file that it cannot read; see [errors](docs/rules.md#errors).
+- pi-model-prompt warns at session start about invalid settings or a prompt file that it cannot read; see [errors](docs/rules.md#errors).
 - pi-model-prompt writes no files and makes no network requests.
 
 ## Docs

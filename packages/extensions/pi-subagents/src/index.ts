@@ -8,7 +8,7 @@ import type {
 import { codemodeNoticeHook } from "@pi-mono/libs/codemode-notice";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
-import { displayText } from "@pi-mono/libs/tui/terminal-text";
+import { notice } from "@pi-mono/libs/notices";
 import { registerWorkingMessage } from "@pi-mono/libs/working-message";
 import { counterChannel, type Counter } from "pi-agent-summary/counters";
 import { z } from "zod";
@@ -140,8 +140,7 @@ export default function subagents(
     const { docs, warnings, ...config } = loadConfig(ctx.cwd, {
       projectTrusted: ctx.isProjectTrusted()
     });
-    for (const warning of warnings)
-      ctx.ui.notify(displayText(`pi-subagents: ${warning}`), "warning");
+    for (const warning of warnings) notice(ctx, `pi-subagents: ${warning}`, "warning");
     const extension = pi
       .getCommands()
       .find((command) => command.source === "extension" && command.name === "subagents")
@@ -177,7 +176,7 @@ export default function subagents(
         foreignBash
       },
       append: (type, data) => pi.appendEntry(type, data),
-      warn: (message) => ctx.ui.notify(displayText(message), "warning"),
+      warn: (message) => notice(ctx, message, "warning"),
       delivery: new Delivery(pi, ctx, depth, waiting, config.resultDelivery),
       ui: ctx
     };
@@ -241,7 +240,7 @@ export default function subagents(
     await binding.open(opened);
     const { maxDepth, jobs, templates } = opened.config;
     const foreign = jobs && foreignBash();
-    if (foreign) ctx.ui.notify(FOREIGN_BASH_WARNING, "warning");
+    if (foreign) notice(ctx, FOREIGN_BASH_WARNING, "warning");
     jobsOn = jobs && !foreign;
     const delivers = depth === 0 && ctx.mode !== "print" && ctx.mode !== "json";
     registerTools({

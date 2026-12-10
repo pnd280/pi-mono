@@ -55,7 +55,7 @@ The key of each `mcpPresets` entry is the preset name: 1 to 64 characters, with 
 
 ## Errors
 
-pi-profiles shows settings problems as warnings when settings load. Each warning starts with `pi-profiles: global` or `pi-profiles: project`, for the file that has the problem. Modes without a UI show no warnings.
+pi-profiles shows settings problems as warnings when settings load. Each warning starts with `pi-profiles: global` or `pi-profiles: project`, for the file that has the problem. Modes without a UI write the warnings to stderr.
 
 | Problem                                                                                                                                                                        | Result                                                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

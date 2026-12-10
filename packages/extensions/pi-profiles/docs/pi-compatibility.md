@@ -62,7 +62,6 @@ The extension's restoration rules are in [internals](internals.md#selection); wh
 - [ ] The first session of a run has the reason `"startup"`, also with `--continue`, `--resume`, `--session`, and `--fork` (`createRuntime` in `main.js`).
 - [ ] `pi.getFlag()` returns the `--profile` and `--mcp-presets` values in `session_start` of every session in the run, also after `/new` and `/reload` (`extensionFlagValues` in `main.js`, `flagValues` in `reload()`).
 - [ ] `pi --help` lists the `--profile` and `--mcp-presets` options.
-- [ ] `ctx.hasUI` is `false` in print and JSON modes, where `ctx.ui.notify()` does nothing.
 - [ ] No built-in Pi action uses **Alt+I**, the default shortcut.
 
 ### Menu

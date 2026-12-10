@@ -4,8 +4,8 @@ import type {
   ToolDefinition
 } from "@earendil-works/pi-coding-agent";
 import { codemodeNoticeHook } from "@pi-mono/libs/codemode-notice";
+import { notice } from "@pi-mono/libs/notices";
 import { toToolSchema } from "@pi-mono/libs/tool-schema";
-import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { z } from "zod";
 
 import { loadCompactConfig, selectRule, type CompactConfig } from "./config.ts";
@@ -125,7 +125,7 @@ export default function smartCompact(pi: ExtensionAPI) {
       unavailable = message.startsWith("pi-smart-compact: ")
         ? message
         : `pi-smart-compact: ${message}`;
-      if (ctx.hasUI) ctx.ui.notify(displayText(unavailable), "error");
+      notice(ctx, unavailable, "error");
     }
 
     pi.registerTool(contextWindowTool(docs));

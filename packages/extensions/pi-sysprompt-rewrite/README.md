@@ -94,7 +94,7 @@ This example shows every field. It turns on the docs collapse, and rewrites two 
 - The extension changes only the system prompt of the request that Pi sends. Saved sessions keep Pi's original wording.
 - With the docs collapse on, the extension can replace an existing file at the docs file's path, so use a file name that no other program uses.
 - A complete `systemPrompt` override from another extension takes precedence over the rules and the docs collapse.
-- In modes with a UI, pi-sysprompt-rewrite shows a warning at session start for each invalid rule, and skips it. An invalid `rules` list disables every rule with one warning. Warnings don't show the rule's text.
+- pi-sysprompt-rewrite warns at session start about each invalid rule, and skips it. An invalid `rules` list disables every rule with one warning. Warnings don't show the rule's text. Modes with a UI show warnings as notifications, and print and JSON modes write them to stderr.
 - An invalid global section or a global `settings.json` that the extension can't read disables both the rules and the docs collapse, with one warning.
 - An invalid `piDocsCollapse` in either scope, or an invalid or unreadable project section, turns the docs collapse off with one warning, and leaves valid global rules on. A project's invalid value never falls back to the global one.
 - When the docs file can't be written, for example because another user owns a file with that name, the extension shows one warning and turns the docs collapse off for the session. The request keeps Pi's documentation section.

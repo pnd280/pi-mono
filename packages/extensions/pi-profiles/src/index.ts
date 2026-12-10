@@ -8,6 +8,7 @@ import {
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
+import { notice } from "@pi-mono/libs/notices";
 import { joinPromptParts } from "@pi-mono/libs/prompt-parts";
 import { compactDisplayText, displayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
@@ -69,13 +70,7 @@ function nameCompletions(
 }
 
 function warn(ctx: ExtensionContext, warnings: readonly string[]): void {
-  for (const warning of warnings) ctx.ui.notify(`pi-profiles: ${warning}`, "warning");
-}
-
-function reportError(ctx: ExtensionContext, message: string): void {
-  const text = displayText(message);
-  if (ctx.hasUI) ctx.ui.notify(text, "error");
-  else console.error(text);
+  for (const warning of warnings) notice(ctx, `pi-profiles: ${warning}`, "warning");
 }
 
 export default function profiles(pi: ExtensionAPI): void {
@@ -185,7 +180,11 @@ export default function profiles(pi: ExtensionAPI): void {
         pi.registerMcpServer(name, config);
         servers.set(name, config);
       } catch (error) {
-        reportError(ctx, `pi-profiles: MCP server ${name} not registered: ${errorMessage(error)}`);
+        notice(
+          ctx,
+          `pi-profiles: MCP server ${name} not registered: ${errorMessage(error)}`,
+          "error"
+        );
       }
     }
   }
@@ -233,9 +232,10 @@ export default function profiles(pi: ExtensionAPI): void {
         model !== undefined && (current || (await pi.setModel(model).catch(() => false)));
 
       if (!usable) {
-        reportError(
+        notice(
           ctx,
-          `${source}Profile ${profile.name} not applied: ${profile.model} is unavailable or has no credentials`
+          `${source}Profile ${profile.name} not applied: ${profile.model} is unavailable or has no credentials`,
+          "error"
         );
 
         return false;
@@ -275,9 +275,10 @@ export default function profiles(pi: ExtensionAPI): void {
     const parsed = parsePresetsFlag(flag, loaded.mcpPresets);
     if ("presets" in parsed) return parsed.presets;
     if (reason === "startup")
-      reportError(
+      notice(
         ctx,
-        `--mcp-presets ignored: ${parsed.error}; use comma-separated preset names or ${CLEAR}`
+        `--mcp-presets ignored: ${parsed.error}; use comma-separated preset names or ${CLEAR}`,
+        "error"
       );
 
     return undefined;
@@ -292,7 +293,7 @@ export default function profiles(pi: ExtensionAPI): void {
     const flag = pi.getFlag("profile");
     const requested = typeof flag === "string" ? choose(flag) : undefined;
     if (typeof flag === "string" && !requested && reason === "startup")
-      reportError(ctx, `--profile names no configured profile; use a profile name or ${CLEAR}`);
+      notice(ctx, `--profile names no configured profile; use a profile name or ${CLEAR}`, "error");
 
     if (requested && (reason === "startup" || !selection))
       return { profile: requested.profile, source: "", replacesSaved: reason === "startup" };
@@ -304,7 +305,7 @@ export default function profiles(pi: ExtensionAPI): void {
     }
 
     if (selection.name !== undefined && !selected(selection))
-      ctx.ui.notify("pi-profiles: the selected profile is no longer configured", "warning");
+      notice(ctx, "pi-profiles: the selected profile is no longer configured", "warning");
 
     return undefined;
   }

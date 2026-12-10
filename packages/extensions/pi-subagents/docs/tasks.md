@@ -79,7 +79,7 @@ A template is left out in these cases:
 - Its `launchArgs` has a rejected argument, or `--system-prompt` or `--append-system-prompt`. Pi reads the value of these flags from a file of that name in the child's working directory, the project, when one exists. Use `appendSystemPrompts` instead.
 - A prompt file cannot be read when settings load. A prompt file must be a regular UTF-8 file of at most 1 MiB. Run `/reload` after you correct the file.
 
-The UI then shows a warning that names the template when its name is valid, and its template file or its position in the settings file. A project template that is left out does not replace the global template of the same name.
+A warning then names the template when its name is valid, and its template file or its position in the settings file. A project template that is left out does not replace the global template of the same name.
 
 ### What a call receives
 

@@ -38,7 +38,7 @@ Only Linux support is guaranteed. Windows and macOS are not thoroughly tested.
 
 ## Install
 
-The extensions require Pi to run on Node.js 24 or later, a higher minimum than Pi's own. On an older Node.js, some features fail with errors. At startup, Pi shows a `pi-mono:` warning in the interactive terminal and sends it to RPC clients as a notification. Print and JSON modes omit this warning.
+The extensions require Pi to run on Node.js 24 or later, a higher minimum than Pi's own. On an older Node.js, some features fail with errors. At startup, Pi shows a `pi-mono:` warning in the interactive terminal, sends it to RPC clients as a notification, and writes it to stderr in print and JSON modes.
 
 Install all extensions directly as one Pi package from the `release` branch, without cloning the repository or installing development files:
 
@@ -75,7 +75,7 @@ Write each path in full, because `index.ts` alone matches every extension. `node
 
 To stay on one version, install its tag, such as `git:github.com/pnd280/pi-mono@v0.1.0`. `pi update --extensions` keeps a tag; to change the version, install another tag. To stay on a build between versions, install its commit with the full 40-character hash. Pi fetches the ref again on update, and Git can't fetch an abbreviated hash.
 
-The extensions require the Pi version on the badge at the top of this page. To upgrade, run `pi update` first, then `pi update --extensions`. On an older Pi, pi-editor-widgets and pi-smart-compact show a warning about the Pi version in the TUI, and pi-tool-display warns that it keeps Pi's native rendering. In print mode, only pi-tool-display can warn, on stderr, when it cannot observe Pi's native tools. To keep an older Pi, install the tag of the last version that supports it, such as `git:github.com/pnd280/pi-mono@v0.1.3` for Pi 1.5.0. The [changelogs](changelog/) name the Pi version that each version requires.
+The extensions require the Pi version on the badge at the top of this page. To upgrade, run `pi update` first, then `pi update --extensions`. On an older Pi, pi-editor-widgets shows a warning about the Pi version in the TUI, and pi-tool-display warns in the TUI that it keeps Pi's native rendering. pi-smart-compact reports that it doesn't support the Pi version, and pi-tool-display warns when it cannot observe Pi's native tools, as notifications in TUI and RPC and on stderr in print and JSON. To keep an older Pi, install the tag of the last version that supports it, such as `git:github.com/pnd280/pi-mono@v0.1.3` for Pi 1.5.0. The [changelogs](changelog/) name the Pi version that each version requires.
 
 ### Startup warnings
 

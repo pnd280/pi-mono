@@ -43,7 +43,7 @@ A trusted project's `.pi/APPEND_SYSTEM.md`, `--append-system-prompt` text, and a
 
 ## Errors
 
-pi-model-prompt shows problems as UI warnings when settings load. Modes without a UI, such as print mode, show no warnings.
+pi-model-prompt reports problems as warnings when settings load. Modes with a UI show them as notifications, and print and JSON modes write them to stderr.
 
 | Problem                                                                                                   | Result                                                                  |
 | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |

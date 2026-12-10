@@ -33,9 +33,9 @@ export default function nodeEngineNotice(pi: ExtensionAPI): void {
   pi.on("session_start", (event, ctx) => {
     if (event.reason !== "startup") return;
 
-    ctx.ui.notify(
-      `${name}: the extensions require Node.js ${minimum} or later, but Pi runs on Node.js ${running}. Some features fail with errors until you upgrade Node.js.`,
-      "warning"
-    );
+    const message = `${name}: the extensions require Node.js ${minimum} or later, but Pi runs on Node.js ${running}. Some features fail with errors until you upgrade Node.js.`;
+
+    if (ctx.hasUI) ctx.ui.notify(message, "warning");
+    else console.warn(message);
   });
 }

@@ -61,6 +61,7 @@ The [codemode notice](../src/codemode-notice/index.ts) tells the model that a `m
 - [ ] Pi builds new `systemPromptOptions` from its loaded append text for each run.
 - [ ] A `systemPrompt` result still makes Pi ignore `appendSystemPrompt`.
 - [ ] Interactive mode sets up extension shortcuts and commands after `resources_discover`.
+- [ ] `ctx.hasUI` is `false` in print and JSON modes, where `ctx.ui.notify()` does nothing, and `true` in TUI and RPC modes, as [notices](../src/notices/index.ts) and the coordinators' reports assume.
 
 The late shortcut and command setup lets [lifecycle claims](../src/lifecycle/coordinator.ts) and the working-message command registered before it work. If Pi reused `systemPromptOptions` across runs, the additions would build up.
 

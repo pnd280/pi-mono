@@ -20,4 +20,4 @@ The text that a background task start returns, which tells the model not to poll
 - Each file must be a regular file of at most 1 MiB. Run `/reload` after you edit one.
 - A trusted project's `docs` replaces the global list, and an empty array removes the docs.
 
-A file that cannot be read is left out, and the other files still apply. An invalid `docs` value is ignored for its settings file. Both problems produce UI warnings when settings load. Print and JSON modes show no warnings.
+A file that cannot be read is left out, and the other files still apply. An invalid `docs` value is ignored for its settings file. Both problems produce warnings when settings load: Pi notifications in TUI and RPC sessions, and stderr lines in print and JSON sessions.
