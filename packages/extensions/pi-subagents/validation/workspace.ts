@@ -2,7 +2,11 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createPiLaunch, createValidationWorkspace } from "@pi-mono/libs/validation/pi-process";
+import {
+  createPiLaunch,
+  createValidationWorkspace,
+  writeFixtureSettings
+} from "@pi-mono/libs/validation/pi-process";
 
 const marker = ".pi-subagents-fixture";
 
@@ -17,20 +21,17 @@ export async function createFixtureWorkspace(
   return createValidationWorkspace("pi-subagents-", async (directory) => {
     await Promise.all([
       writeFile(join(directory, "work", marker), "disposable subagents workspace\n"),
-      writeFile(
-        join(directory, "agent", "settings.json"),
-        JSON.stringify({
-          compaction: { enabled: false, keepRecentTokens: 1 },
-          retry: { enabled: false },
-          ...options.settings,
-          extensions: [
-            ...(options.earlierExtensions ?? []),
-            fileURLToPath(new URL("../src/index.ts", import.meta.url)),
-            fileURLToPath(new URL("./provider.ts", import.meta.url)),
-            ...(options.extensions ?? [])
-          ]
-        })
-      )
+      writeFixtureSettings(directory, {
+        compaction: { enabled: false, keepRecentTokens: 1 },
+        retry: { enabled: false },
+        ...options.settings,
+        extensions: [
+          ...(options.earlierExtensions ?? []),
+          fileURLToPath(new URL("../src/index.ts", import.meta.url)),
+          fileURLToPath(new URL("./provider.ts", import.meta.url)),
+          ...(options.extensions ?? [])
+        ]
+      })
     ]);
 
     if (options.projectSettings) {

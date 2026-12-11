@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -54,6 +54,19 @@ export async function createValidationWorkspace(
   } finally {
     if (!ready) await rm(directory, { recursive: true, force: true });
   }
+}
+
+const fullscreenIntroSettings = { radiusIntroShown: true };
+
+export async function writeFixtureSettings(
+  directory: string,
+  settings: Record<string, unknown>
+): Promise<void> {
+  await writeFile(
+    join(directory, "agent", "settings.json"),
+    JSON.stringify({ ...settings, ...fullscreenIntroSettings }),
+    { mode: 0o600 }
+  );
 }
 
 async function resolvePiExecutable(): Promise<string> {

@@ -22,6 +22,7 @@ Pi builds its system prompt from named sections, and each rule rewrites the sect
 | `addendum`        | Text from `APPEND_SYSTEM.md`, `--append-system-prompt`, or extensions.                         |
 | `project_context` | `AGENTS.md` and other context files.                                                           |
 | `skills`          | The list of available skills.                                                                  |
+| `model`           | The selected model's name and provider, and its ID when it differs from the name.              |
 | `cwd`             | The working directory.                                                                         |
 
 Extensions can add sections of their own, such as `mcp_servers` and `codemode`. A custom `SYSTEM.md` or `--system-prompt` replaces the `tools`, `rules`, and `docs` sections.

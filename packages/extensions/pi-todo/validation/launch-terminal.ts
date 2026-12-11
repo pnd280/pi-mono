@@ -2,7 +2,11 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createPiLaunch, createValidationWorkspace } from "@pi-mono/libs/validation/pi-process";
+import {
+  createPiLaunch,
+  createValidationWorkspace,
+  writeFixtureSettings
+} from "@pi-mono/libs/validation/pi-process";
 import { runTerminalLauncher } from "@pi-mono/libs/validation/terminal-launcher";
 
 process.exitCode = await runTerminalLauncher({
@@ -11,23 +15,15 @@ process.exitCode = await runTerminalLauncher({
   async createWorkspace() {
     return createValidationWorkspace("pi-working-message-", async (directory) => {
       await writeFile(join(directory, ".working-message-fixture"), "working-message fixture\n");
-      await writeFile(
-        join(directory, "agent", "settings.json"),
-        JSON.stringify({
-          "ext.pi-todo": { collapseWidgetByDefault: true },
-          workingMessage: {
-            order: [
-              "pi-todo.activity",
-              "fixture.status",
-              "fixture.inactive",
-              "unavailable.activity"
-            ]
-          },
-          compaction: { enabled: false },
-          retry: { enabled: false },
-          enableAnalytics: false
-        })
-      );
+      await writeFixtureSettings(directory, {
+        "ext.pi-todo": { collapseWidgetByDefault: true },
+        workingMessage: {
+          order: ["pi-todo.activity", "fixture.status", "fixture.inactive", "unavailable.activity"]
+        },
+        compaction: { enabled: false },
+        retry: { enabled: false },
+        enableAnalytics: false
+      });
     });
   },
   async launch(directory) {

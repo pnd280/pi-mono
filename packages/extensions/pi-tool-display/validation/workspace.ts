@@ -2,7 +2,11 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createPiLaunch, createValidationWorkspace } from "@pi-mono/libs/validation/pi-process";
+import {
+  createPiLaunch,
+  createValidationWorkspace,
+  writeFixtureSettings
+} from "@pi-mono/libs/validation/pi-process";
 
 const marker = ".pi-tool-display-fixture";
 
@@ -49,15 +53,12 @@ export async function createFixtureWorkspace(): Promise<string> {
           "base64"
         )
       ),
-      writeFile(
-        join(directory, "agent", "settings.json"),
-        JSON.stringify({
-          compaction: { enabled: false },
-          retry: { enabled: false },
-          images: { autoResize: false },
-          "ext.pi-tool-display": { showParameters: false }
-        })
-      )
+      writeFixtureSettings(directory, {
+        compaction: { enabled: false },
+        retry: { enabled: false },
+        images: { autoResize: false },
+        "ext.pi-tool-display": { showParameters: false }
+      })
     ]);
 
     await copyFile(join(work, "image.png"), join(work, "a", "image.png"));

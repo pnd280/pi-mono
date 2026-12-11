@@ -2,7 +2,11 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createPiLaunch, createValidationWorkspace } from "@pi-mono/libs/validation/pi-process";
+import {
+  createPiLaunch,
+  createValidationWorkspace,
+  writeFixtureSettings
+} from "@pi-mono/libs/validation/pi-process";
 
 import { seedPagingCollections } from "./paging.ts";
 
@@ -21,14 +25,10 @@ export async function createWorkspace(): Promise<string> {
       join(directory, "agent", "prompts", "raw-template.md"),
       "Expanded template content for offline validation."
     );
-    await writeFile(
-      join(directory, "agent", "settings.json"),
-      JSON.stringify({
-        compaction: { enabled: false },
-        retry: { enabled: false }
-      }),
-      { mode: 0o600 }
-    );
+    await writeFixtureSettings(directory, {
+      compaction: { enabled: false },
+      retry: { enabled: false }
+    });
     const helper = `#!${process.execPath}\nconst{writeFileSync}=require('node:fs');const chunks=[];process.stdin.on('data',c=>chunks.push(c));process.stdin.on('end',()=>writeFileSync(${JSON.stringify(join(directory, "clipboard.txt"))},Buffer.concat(chunks),{mode:0o600}));\n`;
 
     for (const name of ["wl-copy", "xclip", "xsel", "pbcopy", "powershell.exe"])

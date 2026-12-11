@@ -2,7 +2,7 @@
 
 [@pi-mono/libs](../README.md)
 
-> Last verified against Pi 1.9.0 with a source review of the Pi 1.8.0 to 1.9.0 changes and the offline workspace checks and test suites, including the browser paste render test. Not covered: the probe of Pi's argument validation against a projected tool schema, which last ran on Pi 1.5.1; the randomised comparison of text preview layout with `wrapTextWithAnsi`, which last ran on Pi 1.5.0; live-provider schema acceptance; platform-specific checks; a resumed session with tool modifiers and [native observation](../../extensions/pi-tool-display/GLOSSARY.md#interpretation); the shutdown after a lost terminal; and all terminal checks, including the fullscreen remount of the prompt manager browser, stacked extension dialogs over an inline custom view, an open overlay view at `/reload`, modified function keys, literal-plus shortcuts, and the browser search cursor with `showHardwareCursor`.
+> Last verified against Pi 1.9.1 with a source review of the Pi 1.9.0 to 1.9.1 changes and the offline workspace checks and test suites, including the browser paste render test. Not covered: the probe of Pi's argument validation against a projected tool schema, which last ran on Pi 1.5.1; the randomised comparison of text preview layout with `wrapTextWithAnsi`, which last ran on Pi 1.5.0; live-provider schema acceptance; platform-specific checks; a resumed session with tool modifiers and [native observation](../../extensions/pi-tool-display/GLOSSARY.md#interpretation); the shutdown after a lost terminal; and every terminal check except the fullscreen start of a seeded fixture, among them the fullscreen remount of the prompt manager browser, stacked extension dialogs over an inline custom view, an open overlay view at `/reload`, modified function keys, literal-plus shortcuts, and the browser search cursor with `showHardwareCursor`.
 
 ## Upgrade procedure
 
@@ -81,10 +81,11 @@ The late shortcut and command setup lets [lifecycle claims](../src/lifecycle/coo
 - [ ] Pi accepts the flags that offline launches pass, including `--offline`, `--approve`, and the terminal launcher's `--tui-mode regular` and `--tui-mode fullscreen`.
 - [ ] The [interactive host fixture](../src/validation/interactive-host/index.ts) still finds the private containers, UI-context creation, renderer mounting, autocomplete setup, and `createChatViewport` it relies on.
 - [ ] Pi focuses `editor` at startup before the renderer starts, as `inputHostFixture` does. Custom-UI tests depend on this focus.
+- [ ] The first fullscreen launch of a fixture in a fresh agent directory starts at the editor. [`writeFixtureSettings`](../src/validation/pi-process/index.ts) seeds the settings that mark Pi's first-run modals as shown (`radiusIntroShown` in Pi 1.9.1); an unseeded modal takes the scripted input.
 
 ## Limitations
 
-These host behaviours apply from Pi 1.5.2 through 1.9.0:
+These host behaviours apply from Pi 1.5.2 through 1.9.1:
 
 - Pi validates tool arguments with `@earendil-works/pi-schema` after it coerces them. It converts strings to numbers, wraps a single value in an array, and drops `null` in an optional property that rejects `null`. Validation messages name the field, as in `- path: missing`. Projected schemas keep working, and a nullable optional field keeps an explicit `null`.
 - Pi calls the replacement editor factory immediately, but shows that editor only after the last inline extension dialog closes. `ctx.ui.custom()` accepts a `blocked` option for the waiting status, for inline components and for overlays. The [responsive custom UI](../src/tui/responsive-custom-ui/index.ts) does not pass it.
@@ -93,14 +94,14 @@ These host behaviours apply from Pi 1.5.2 through 1.9.0:
 - A UI reset at `/reload` or session replacement does not settle the `ctx.ui.custom()` promise of a component that it disposes. The responsive custom UI calls `done()` from that `dispose()`, so its view closes in either presentation.
 - On quit, Pi aborts an active run and waits for it to settle before it emits `session_shutdown`, as it does on session replacement. The run's `agent_settled` handlers, which receive `aborted: true`, therefore run before the [shutdown revoke](../src/lifecycle/coordinator.ts).
 
-Pi 1.8.0 introduced these host behaviours, which still apply in Pi 1.9.0:
+Pi 1.8.0 introduced these host behaviours, which still apply in Pi 1.9.1:
 
 - `Input.setValue()` records an undo step when the value changes and puts the cursor at the end. The browser [searches with whitespace-collapsed box text](tui-browser.md#searches-and-pending-actions). When an edit, in practice a paste, brings in escape or control content, the browser writes the text without it back through `setValue()`, so the cursor moves to the end of the query, and undo from that point restores the unstripped text, which the browser strips again: undo cannot step back past it. If a paste ends with an incomplete escape, sanitising the full value can also remove existing characters to the right of the paste. The browser also calls `setValue()` when the controller's query differs from the normalised box text, as for an `initialQuery` or a section switch, so typing after a prefilled `initialQuery` continues after it.
 - When Pi detects terminal loss without `SIGHUP`, it starts session cleanup without writing to the terminal and exits with code 129 when cleanup finishes or 5 seconds elapse. The deadline can expire before `session_shutdown` runs. This comes from a source review of `handleTerminalLost` in interactive mode; no terminal check has confirmed it.
 
-These private dependencies could be replaced by public Pi APIs. None exists as of Pi 1.9.0, except the partial counterpart for fullscreen routing below.
+These private dependencies could be replaced by public Pi APIs. None exists as of Pi 1.9.1, except the partial counterpart for fullscreen routing below.
 
-- Replace private fullscreen routing when a public API offers input priority scoped to focus. Pi 1.9.0 has the `capturesViewportInput` component property: while a component with it has focus, the fullscreen renderer passes its `tui.altScreen.*` scrolling and prompt keys to that component. It does not pass the `tui.altScreen.search` keys, and other extensions' input listeners still receive input before the component, so it does not yet replace the `inputListeners` mutation. Check todo and prompt-manager paging through the installed CLI, and confirm that working-message menus in todo and agent-summary still receive their remapped keys before transcript paging.
+- Replace private fullscreen routing when a public API offers input priority scoped to focus. Pi 1.9.1 has the `capturesViewportInput` component property: while a component with it has focus, the fullscreen renderer passes its `tui.altScreen.*` scrolling and prompt keys to that component. It does not pass the `tui.altScreen.search` keys, and other extensions' input listeners still receive input before the component, so it does not yet replace the `inputListeners` mutation. Check todo and prompt-manager paging through the installed CLI, and confirm that working-message menus in todo and agent-summary still receive their remapped keys before transcript paging.
 - Revisit public contribution APIs for working-message [overwrites by non-participants](../src/working-message/index.ts).
 - Adopt public TUI components that can replace a local implementation without losing controlled state or cancellation.
 - Adopt an `Input` API that lets the browser strip pasted escapes and controls while preserving cursor position and preventing undo from restoring the stripped bytes.

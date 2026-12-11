@@ -1,7 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { createPiLaunch, createValidationWorkspace } from "@pi-mono/libs/validation/pi-process";
+import {
+  createPiLaunch,
+  createValidationWorkspace,
+  writeFixtureSettings
+} from "@pi-mono/libs/validation/pi-process";
 import { runTerminalLauncher } from "@pi-mono/libs/validation/terminal-launcher";
 
 const packageDirectory = resolve(import.meta.dirname, "..");
@@ -24,10 +28,11 @@ process.exitCode = await runTerminalLauncher({
       }
 
       await writeFile(join(directory, "work", "sample.txt"), "Offline attachment fixture\n");
-      await writeFile(
-        join(directory, "agent", "settings.json"),
-        JSON.stringify({ theme: "dark", enableSkillCommands: true, quietStartup: true })
-      );
+      await writeFixtureSettings(directory, {
+        theme: "dark",
+        enableSkillCommands: true,
+        quietStartup: true
+      });
       await writeFile(join(directory, marker), markerText);
     });
   },

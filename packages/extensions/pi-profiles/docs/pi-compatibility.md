@@ -2,7 +2,7 @@
 
 [pi-profiles](../README.md)
 
-> Last verified against Pi 1.9.0 with the package checks, the offline host tests, and a source review of the 1.8.0 to 1.9.0 changes. Not covered: live providers; real MCP servers; a terminal session of the installed CLI; and the manual checks, including the editor label.
+> Last verified against Pi 1.9.1 with package checks, offline host tests, a source review of the Pi 1.9.0 to 1.9.1 changes, and an offline fullscreen startup compatibility check in tmux through the pi-todo terminal launcher. Not covered: live providers; real MCP servers; installed-CLI sessions beyond that startup check; and the manual checks, including the editor label.
 
 ## Checklist
 
@@ -89,7 +89,7 @@ The [adapter](../src/index.ts) and the [label](../src/editor-label.ts) rely on t
 - [ ] Pi's default editor is a `CustomEditor` with `embedWorkingStatus: true`.
 - [ ] The first line of `Editor.render()` is the top border, drawn with `─` and `borderColor`.
 
-The label replaces `render` on the editor instance and returns a new array with a labelled first line. Public API parity is partial in Pi 1.9.0: a `CustomEditor` subclass can override the protected `renderTopBorder()`, but only when no earlier extension set an editor, so the label would no longer compose with that editor. A public editor border decoration, such as a label slot in `ctx.ui`, would replace the instance hook.
+The label replaces `render` on the editor instance and returns a new array with a labelled first line. Public API parity is partial in Pi 1.9.1: a `CustomEditor` subclass can override the protected `renderTopBorder()`, but only when no earlier extension set an editor, so the label would no longer compose with that editor. A public editor border decoration, such as a label slot in `ctx.ui`, would replace the instance hook.
 
 ## Limitations
 
