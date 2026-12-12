@@ -28,7 +28,7 @@ export const selectionSchema = selectionInputSchema
 
 export type Selection = z.output<typeof selectionSchema>;
 
-export type SelectedSource = {
+type SelectedSource = {
   lines: { index: number; before: string; text: string }[];
   partial: boolean;
 };

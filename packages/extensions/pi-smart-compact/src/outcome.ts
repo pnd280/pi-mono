@@ -7,7 +7,7 @@ import { withCompactionInstructions } from "./summarize.ts";
 
 export const compactionResultType = "pi-smart-compact.result";
 
-export type CompactionOutcome =
+type CompactionOutcome =
   | { status: "completed" }
   | { status: "skipped"; reason: string }
   | { status: "cancelled" }

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import {
@@ -9,8 +9,6 @@ import {
 import { runTerminalLauncher } from "@pi-mono/libs/validation/terminal-launcher";
 
 const packageDirectory = resolve(import.meta.dirname, "..");
-const marker = ".pi-skills-fixture";
-const markerText = "pi-skills fixture\n";
 
 process.exitCode = await runTerminalLauncher({
   args: process.argv.slice(2),
@@ -33,13 +31,9 @@ process.exitCode = await runTerminalLauncher({
         enableSkillCommands: true,
         quietStartup: true
       });
-      await writeFile(join(directory, marker), markerText);
     });
   },
-  async launch(directory) {
-    if ((await readFile(join(directory, marker), "utf8")) !== markerText)
-      throw new Error("Not a pi-skills fixture directory.");
-
+  launch(directory) {
     return createPiLaunch({
       directory,
       args: [

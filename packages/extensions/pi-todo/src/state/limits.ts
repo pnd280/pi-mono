@@ -28,7 +28,7 @@ const LIMITED_FIELDS = Object.keys(FIELD_LIMITS).filter((field): field is Limite
 
 export const MAX_METADATA_DEPTH = 8;
 
-export const MAX_METADATA_BYTES = 16 * 1_024;
+const MAX_METADATA_BYTES = 16 * 1_024;
 
 export const MAX_SNAPSHOT_BYTES = 512 * 1_024;
 
@@ -63,9 +63,8 @@ export function metadataLimitError(metadata: object): string | undefined {
 export function exceedsDepth(value: unknown, maximumDepth: number): boolean {
   const stack: Array<{ value: unknown; depth: number }> = [{ value, depth: 1 }];
 
-  while (stack.length > 0) {
-    const frame = stack.pop();
-    if (!frame || typeof frame.value !== "object" || frame.value === null) continue;
+  for (let frame = stack.pop(); frame; frame = stack.pop()) {
+    if (typeof frame.value !== "object" || frame.value === null) continue;
     if (frame.depth > maximumDepth) return true;
 
     for (const child of Object.values(frame.value)) {
@@ -78,11 +77,4 @@ export function exceedsDepth(value: unknown, maximumDepth: number): boolean {
 
 export function serializedValueFitsLimit(value: unknown, maximumBytes: number): boolean {
   return Buffer.byteLength(JSON.stringify(value), "utf8") <= maximumBytes;
-}
-
-export function isPlainObject(value: unknown): value is object {
-  if (typeof value !== "object" || value === null) return false;
-  const prototype: unknown = Object.getPrototypeOf(value);
-
-  return prototype === Object.prototype || prototype === null;
 }

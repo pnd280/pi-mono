@@ -1,5 +1,6 @@
 import type { Template } from "../config.ts";
-import { checkTemplateArgs, type ToolInput } from "./tool-schema.ts";
+import type { ToolInput } from "../contract.ts";
+import { checkTemplateArgs } from "./tool-schema.ts";
 
 export function applyTemplate(
   request: ToolInput,

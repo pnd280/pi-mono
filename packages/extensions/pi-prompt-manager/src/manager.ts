@@ -1,10 +1,10 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { displayText, hasUnsafeTerminalControls } from "@pi-mono/libs/tui/terminal-text";
 
-import { NativeClipboardError } from "./clipboard.ts";
+import { copyNative, NativeClipboardError } from "./clipboard.ts";
 import { parseCommand, usage, type NumberedAction } from "./commands.ts";
 import {
-  errorMessage,
+  safeErrorMessage,
   historyTextSchema,
   limits,
   PromptError,
@@ -28,13 +28,11 @@ export type ViewRequest = {
 
 type Severity = NonNullable<Parameters<ExtensionContext["ui"]["notify"]>[1]>;
 
-export type ManagerPorts = {
+type ManagerPorts = {
   repository: Repository;
   editor: { read(): string; write(text: string): void };
-  copy(text: string, signal: AbortSignal): Promise<void>;
   notify(this: void, message: string, severity: Severity): void;
   open(request: ViewRequest): Promise<void>;
-  now(): Date;
 };
 
 export function assertRestorable(text: string): void {
@@ -72,7 +70,7 @@ export class PromptManager {
     return mutation;
   }
 
-  notify(message: string, severity: Severity = "info") {
+  notify(message: string, severity: Severity) {
     if (this.isActive()) this.ports.notify(displayText(message), severity);
   }
 
@@ -87,7 +85,7 @@ export class PromptManager {
 
   capture(source: string): void {
     if (!this.isActive()) return;
-    const recordedAt = this.ports.now().toISOString();
+    const recordedAt = new Date().toISOString();
     const text = historyTextSchema.safeParse(source.trim()).data;
 
     if (text === undefined) return;
@@ -160,7 +158,7 @@ export class PromptManager {
         }
       });
     } catch (error) {
-      this.notify(errorMessage(error), "error");
+      this.notify(safeErrorMessage(error), "error");
     } finally {
       if (this.ui === controller) this.ui = undefined;
     }
@@ -191,30 +189,22 @@ export class PromptManager {
       return;
     }
 
-    let ownsGuard = false;
+    const recordedAt = new Date().toISOString();
+    const text = this.ports.editor.read();
+    if (!text.trim()) return this.open("drafts");
+    const revision = this.restorationRevision;
+    this.saving = true;
 
     try {
-      const recordedAt = this.ports.now().toISOString();
-      const text = this.ports.editor.read();
-
-      if (!text.trim()) {
-        await this.open("drafts");
-
-        return;
-      }
-
-      const revision = this.restorationRevision;
-      this.saving = true;
-      ownsGuard = true;
       const result = await this.mutate("drafts", { kind: "add", text, recordedAt });
 
       if (!this.reportMutation(result, "Draft saved.") || !this.isActive()) return;
       if (this.restorationRevision === revision && this.ports.editor.read() === text)
         this.ports.editor.write("");
     } catch (error) {
-      this.notify(errorMessage(error), "error");
+      this.notify(safeErrorMessage(error), "error");
     } finally {
-      if (ownsGuard) this.saving = false;
+      this.saving = false;
     }
   }
 
@@ -230,7 +220,7 @@ export class PromptManager {
     this.copying = true;
 
     try {
-      await this.ports.copy(target.source.text, this.lifetime.signal);
+      await copyNative(target.source.text, this.lifetime.signal);
       this.notify("Copied to the native clipboard.", "info");
     } catch (error) {
       this.notify(
@@ -254,7 +244,7 @@ export class PromptManager {
 
       return true;
     } catch (error) {
-      this.notify(errorMessage(error), "error");
+      this.notify(safeErrorMessage(error), "error");
 
       return false;
     }
@@ -337,7 +327,7 @@ export class PromptManager {
           const result = await this.mutate("drafts", {
             kind: "add",
             text: command.text,
-            recordedAt: this.ports.now().toISOString()
+            recordedAt: new Date().toISOString()
           });
           this.reportMutation(result, "Draft saved.");
           break;
@@ -348,7 +338,7 @@ export class PromptManager {
           break;
       }
     } catch (error) {
-      this.notify(errorMessage(error), "error");
+      this.notify(safeErrorMessage(error), "error");
     }
   }
 

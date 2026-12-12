@@ -1,7 +1,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "./constants.ts";
-import type { JobDetails, ToolDetails } from "./details.ts";
+import {
+  JOB_RESULT_MESSAGE,
+  RESULT_MESSAGE,
+  type JobDetails,
+  type ToolDetails
+} from "./contract.ts";
+import { listen } from "./listen.ts";
 import { jobText, taskResult } from "./result.ts";
 
 export type ResultMessage = Parameters<ExtensionAPI["sendMessage"]>[0];
@@ -13,18 +18,10 @@ export type ResultEvent =
 export class ResultSource {
   private listeners = new Set<(event: ResultEvent) => void>();
 
-  constructor(private readonly holding: () => boolean) {}
-
-  holdsRun(): boolean {
-    return this.holding();
-  }
+  constructor(readonly holdsRun: () => boolean) {}
 
   subscribe(listener: (event: ResultEvent) => void): () => void {
-    this.listeners.add(listener);
-
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return listen(this.listeners, listener);
   }
 
   publish(event: ResultEvent): void {

@@ -12,13 +12,7 @@ import {
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 
-import {
-  DEPTH_ENV,
-  PROTOCOL_KEY,
-  PROTOCOL_VERSION,
-  STOP_GRACE_MS,
-  TASK_ID_ENV
-} from "../constants.ts";
+import { DEPTH_ENV, PROTOCOL_KEY, PROTOCOL_VERSION, TASK_ID_ENV } from "../constants.ts";
 import {
   childMessageSchema,
   decode,
@@ -53,6 +47,16 @@ const answers = <Type extends RpcCommand["type"]>(
   type: Type
 ): response is Answer<Type> => response.success && response.command === type;
 
+function answered<Type extends RpcCommand["type"]>(
+  response: RpcResponse,
+  type: Type
+): Answer<Type> {
+  if (!response.success) throw new Error(response.error);
+  if (!answers(response, type)) throw new Error("Mismatched Pi RPC response");
+
+  return response;
+}
+
 type StreamingBehavior = NonNullable<Extract<RpcCommand, { type: "prompt" }>["streamingBehavior"]>;
 
 const CLEANUP_SUMMARY_MAX = 256;
@@ -72,7 +76,6 @@ const STOP_REASONS: ReadonlySet<string> = new Set([
 ]);
 
 export type ChildStart = {
-  taskId: string;
   sessionId: string;
   sessionFile: string;
   interrupted: boolean;
@@ -100,21 +103,20 @@ type ChildOptions = {
   sessionFile?: string;
   invocation: PiInvocation;
   cwd: string;
-  env?: NodeJS.ProcessEnv;
   depth: number;
-  shutdownGraceMs?: number;
+  shutdownGraceMs: number;
   parentSession?: string;
   sessionName?: string;
   prompt: string;
-  streamingBehavior?: StreamingBehavior;
+  streamingBehavior: StreamingBehavior;
   taskId: string;
   runId: string;
   previousRunId: string | null;
   sessionId?: string;
-  onSpawn?: (pid: number) => Promise<void>;
-  onStart?: (start: ChildStart) => void | Promise<void>;
-  onActivity?: (activity: string) => void;
-  onUIRequest?: (request: RpcExtensionUIRequest) => void;
+  onSpawn: (pid: number) => Promise<void>;
+  onStart: (start: ChildStart) => Promise<void>;
+  onActivity: (activity: string) => void;
+  onUIRequest: (request: RpcExtensionUIRequest) => void;
 };
 
 export class ChildRun {
@@ -167,7 +169,7 @@ export class ChildRun {
     const child = spawn(options.invocation.command, args, {
       cwd: options.cwd,
       env: {
-        ...(options.env ?? process.env),
+        ...process.env,
         [DEPTH_ENV]: String(options.depth),
         [TASK_ID_ENV]: options.taskId
       },
@@ -222,10 +224,9 @@ export class ChildRun {
       this.cancellation ??= reason;
       this.closing = true;
       clearTimeout(this.stopTimer);
-      const stop = () =>
-        terminateTree(this.connection.process, (error) => this.stopFailed("terminate_tree", error));
-      if (process.platform === "win32") this.forced ??= stop();
-      else void stop();
+      this.forced ??= terminateTree(this.connection.process, (error) =>
+        this.stopFailed("terminate_tree", error)
+      );
     }
 
     return this.done;
@@ -235,11 +236,8 @@ export class ChildRun {
     command: Extract<RpcCommand, { type: Type }>
   ): Promise<Answer<Type>> {
     this.step = command.type;
-    const response = await this.connection.request(command);
-    if (!response.success) throw new Error(response.error);
-    if (!answers(response, command.type)) throw new Error("Mismatched Pi RPC response");
 
-    return response;
+    return answered(await this.connection.request(command), command.type);
   }
 
   async stats(): Promise<SessionStats | undefined> {
@@ -255,14 +253,12 @@ export class ChildRun {
   }
 
   async input(message: string, streamingBehavior: StreamingBehavior) {
-    if (this.closing || this.finished) return;
+    if (!this.acceptingInput()) return;
     this.epoch++;
     this.usageEnd = undefined;
     const response = await this.connection.request({ type: "prompt", message, streamingBehavior });
-    if (!response.success) throw new Error(response.error);
-    if (response.command !== "prompt") throw new Error("Mismatched child prompt response");
 
-    return response.data.disposition;
+    return answered(response, "prompt").data.disposition;
   }
 
   listen(listener: (message: ChildMessage) => void): () => void {
@@ -299,13 +295,12 @@ export class ChildRun {
     name: Name,
     payload: ChildCommands[Name]
   ): Promise<boolean> {
-    if (this.closing || this.finished) return false;
+    if (!this.acceptingInput()) return false;
     const response = await this.connection.request({
       type: "prompt",
       message: `/subagents ${name} ${encode(payload)}`
     });
-    if (!response.success) throw new Error(response.error);
-    if (response.command !== "prompt" || response.data.disposition !== "handled")
+    if (answered(response, "prompt").data.disposition !== "handled")
       throw new Error("Subagent command was not handled");
 
     return true;
@@ -355,7 +350,7 @@ export class ChildRun {
 
   private async launch(): Promise<void> {
     const pid = this.connection.process.pid;
-    if (pid !== undefined) await this.options.onSpawn?.(pid);
+    if (pid !== undefined) await this.options.onSpawn(pid);
     if (this.options.previousRunId === null) await this.newSession();
 
     const state = await this.request({ type: "get_state" });
@@ -366,7 +361,6 @@ export class ChildRun {
     if (this.closing) return;
     const usage = await this.request({ type: "get_session_stats" });
     this.start = {
-      taskId: this.options.taskId,
       sessionId: begun.session_id,
       sessionFile: begun.session_file,
       interrupted: begun.interrupted,
@@ -377,13 +371,13 @@ export class ChildRun {
       usageStart: usage.data
     };
     this.step = "on_start";
-    await this.options.onStart?.(this.start);
+    await this.options.onStart(this.start);
     if (!this.acceptingInput()) return;
     this.ready.resolve(this.start);
     const response = await this.request({
       type: "prompt",
       message: this.options.prompt,
-      streamingBehavior: this.options.streamingBehavior ?? "followUp"
+      streamingBehavior: this.options.streamingBehavior
     });
     this.initialised = true;
     if (response.data.disposition === "handled" && this.epoch === 0) this.settled = true;
@@ -403,7 +397,7 @@ export class ChildRun {
             ? undefined
             : decode(childMessageSchema, record.statusText);
         if (message) this.message(message);
-      } else this.options.onUIRequest?.(record);
+      } else this.options.onUIRequest(record);
 
       return;
     }
@@ -466,7 +460,7 @@ export class ChildRun {
   private setActivity(activity: string): void {
     if (activity === this.activity) return;
     this.activity = activity;
-    this.options.onActivity?.(activity);
+    this.options.onActivity(activity);
   }
 
   private scheduleCollection(): void {
@@ -557,7 +551,7 @@ export class ChildRun {
       this.forced = forceStop(this.connection.process, (error) =>
         this.stopFailed("force_stop", error)
       );
-    }, this.options.shutdownGraceMs ?? STOP_GRACE_MS);
+    }, this.options.shutdownGraceMs);
   }
 
   private async closeOutput(

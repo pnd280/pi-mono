@@ -65,11 +65,12 @@ export class DisplaySession {
   private restoring = new Map<string, boolean>();
   private redrawn = new Set<DisplayCall>();
   constructor(private options: DisplaySessionOptions) {
-    this.coordinator = new TranscriptCoordinator(options.runtime, {
-      cwd: options.cwd,
-      onSavedOutputChange: (call) => this.output.refresh(call),
-      ...(options.onFailure ? { onFailure: options.onFailure } : {})
-    });
+    this.coordinator = new TranscriptCoordinator(
+      options.runtime,
+      options.cwd,
+      (call) => this.output.refresh(call),
+      options.onFailure
+    );
     this.history = new DisplayHistory(options.history);
     this.saved = new SavedCalls({
       ...options,
@@ -133,9 +134,7 @@ export class DisplaySession {
       for (const [call, expanded] of groups.values()) this.coordinator.expand(call, expanded);
     });
   }
-  private identity(reference: CallReference): string {
-    const { messageTimestamp, contentIndex, toolCallId } = reference;
-
+  private identity({ messageTimestamp, contentIndex, toolCallId }: CallReference): string {
     return JSON.stringify([messageTimestamp, contentIndex, toolCallId]);
   }
   beginObservation(id: string, adapter: string): ObservationSink | undefined {

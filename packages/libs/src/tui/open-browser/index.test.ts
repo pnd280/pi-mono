@@ -45,8 +45,7 @@ function start(host: Host, remove: (item: Item) => Promise<undefined> = async ()
       }),
       preview: (item) => ({ text: item.label })
     },
-    onError: vi.fn(),
-    onInputRoutingUnavailable: vi.fn()
+    onError: vi.fn()
   });
   onTestFinished(async () => {
     abort.abort();

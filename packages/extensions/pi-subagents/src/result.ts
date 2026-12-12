@@ -12,14 +12,10 @@ import { utf8Prefix } from "@pi-mono/utils/utf8";
 
 import type { ModelIdentity } from "./child/run.ts";
 import { RUN_USAGE_KIND } from "./constants.ts";
-import type { JobRecord, ToolDetails } from "./details.ts";
+import type { JobRecord, ToolDetails } from "./contract.ts";
 
-export function boundedText(
-  text: string,
-  maxLines = DEFAULT_MAX_LINES,
-  maxBytes = DEFAULT_MAX_BYTES
-): string {
-  const result = truncateHead(text, { maxLines, maxBytes });
+export function boundedText(text: string, maxBytes = DEFAULT_MAX_BYTES): string {
+  const result = truncateHead(text, { maxLines: DEFAULT_MAX_LINES, maxBytes });
   if (!result.truncated) return result.content;
   const content = result.firstLineExceedsLimit
     ? utf8Prefix(text.split("\n", 1)[0] ?? "", maxBytes)

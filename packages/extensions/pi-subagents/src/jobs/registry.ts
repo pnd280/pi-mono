@@ -1,6 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,19 +21,12 @@ import { processDepth } from "../child/depth.ts";
 import { killGroupSync } from "../child/platform.ts";
 import { forwardStopFailures } from "../child/stop-failures.ts";
 import { JOB_END_ENTRY, JOB_ENTRY } from "../constants.ts";
-import type { JobDetails, JobRecord } from "../details.ts";
+import type { JobDetails, JobInput, JobRecord } from "../contract.ts";
 import { Observable } from "../history/observable.ts";
 import { boundedText, firstLine } from "../result.ts";
 import { formatLogTail, JobLog } from "./log.ts";
 import { jobOperations, type JobEnd } from "./process.ts";
-import {
-  hasJobStart,
-  jobHistory,
-  stoppedJob,
-  type JobEndEntry,
-  type JobEntry,
-  type JobInput
-} from "./records.ts";
+import { hasJobStart, jobHistory, stoppedJob, type JobEndEntry, type JobEntry } from "./records.ts";
 
 const JOB_LOG_PREFIX = "pi-job-";
 
@@ -40,7 +34,7 @@ const MAX_PENDING_LOG_BYTES = 16 * 1024 * 1024;
 
 type ShellOptions = { shellPath?: string; commandPrefix?: string };
 
-type LiveJob = {
+type JobState = {
   controller: AbortController;
   log: JobLog;
   output: Buffer;
@@ -51,8 +45,9 @@ type LiveJob = {
   writeError?: Error;
   end?: JobEnd;
   closed: Promise<void>;
-  done: Promise<JobRecord>;
 };
+
+type LiveJob = JobState & { done: Promise<JobRecord> };
 
 type Ended = Pick<JobEndEntry, "outcome" | "exit_code" | "error"> & {
   stated?: true;
@@ -78,20 +73,18 @@ export function shellOptions(settings: {
 
 const exitSchema = z.object({ exit_code: z.number() });
 
-function exited(live: Omit<LiveJob, "done">, code: number): Ended {
+function exited(code: number, signal: NodeJS.Signals | null | undefined): Ended {
   if (code === 0) return { outcome: "completed", exit_code: 0 };
-  const signal = live.end?.signal;
 
   return signal
     ? { outcome: "failed", exit_code: code, error: `terminated by ${signal}` }
     : { outcome: "failed", exit_code: code };
 }
 
-function thrown(live: Omit<LiveJob, "done">, input: JobInput, text: string): Ended {
-  const cause = live.end?.cause;
-  if (cause === "aborted")
+function thrown(end: JobEnd | undefined, input: JobInput, text: string): Ended {
+  if (end?.cause === "aborted")
     return { outcome: "cancelled", exit_code: null, error: "Cancelled", stated: true };
-  const error = cause === "timeout" ? `timed out after ${input.timeout} s` : firstLine(text);
+  const error = end?.cause === "timeout" ? `timed out after ${input.timeout} s` : firstLine(text);
 
   return { outcome: "failed", exit_code: null, error, stated: true };
 }
@@ -114,10 +107,6 @@ export class Jobs extends Observable {
   );
   readonly bindingId: string;
 
-  get activeBinding(): boolean {
-    return !this.closed;
-  }
-
   constructor(
     entries: readonly SessionEntry[],
     private options: ShellOptions & {
@@ -125,8 +114,8 @@ export class Jobs extends Observable {
       cwd: string;
       branch(): readonly SessionEntry[];
       append(type: string, data: unknown): void;
-      warn?(message: string): void;
-      started?(): void;
+      warn(message: string): void;
+      started(): void;
       foreignBash(): boolean;
     }
   ) {
@@ -160,13 +149,12 @@ export class Jobs extends Observable {
   }
 
   async start(input: JobInput, ctx: ExtensionToolContext): Promise<JobDetails> {
-    if (this.closed) throw new Error("Job session ended");
     const job_id = randomUUID();
     const log_file = join(tmpdir(), `${JOB_LOG_PREFIX}${job_id}.log`);
     const log = new JobLog(log_file);
     const controller = new AbortController();
     const closed = new Promise<void>((resolve) => log.once("close", resolve));
-    const live: Omit<LiveJob, "done"> = {
+    const live: JobState = {
       controller,
       log,
       drop: false,
@@ -188,15 +176,15 @@ export class Jobs extends Observable {
       throw new Error(`Job log file could not be opened: ${errorMessage(error)}`);
     }
 
-    if (!this.activeBinding) {
+    const discard = async (message: string): Promise<never> => {
       log.end();
-      throw new Error("Job session ended");
-    }
+      await closed;
+      await rm(log_file, { force: true }).catch(() => undefined);
+      throw new Error(message);
+    };
 
-    if (this.options.foreignBash()) {
-      log.end();
-      throw new Error("Job not started: another extension owns bash");
-    }
+    if (this.closed) return discard("Job session ended");
+    if (this.options.foreignBash()) return discard("Job not started: another extension owns bash");
 
     const entry: JobEntry = {
       job_id,
@@ -210,17 +198,17 @@ export class Jobs extends Observable {
     try {
       this.options.append(JOB_ENTRY, entry);
     } catch (error) {
-      log.end();
       if (!hasJobStart(this.options.branch(), job_id))
-        throw new Error(`Job entry could not be saved: ${errorMessage(error)}`);
+        return discard(`Job entry could not be saved: ${errorMessage(error)}`);
+      log.end();
       this.records.set(job_id, stoppedJob(entry));
       this.changed();
       throw new Error(`Job not started: ${errorMessage(error)}`);
     }
 
     this.records.set(job_id, record);
-    this.options.started?.();
-    this.live.set(job_id, Object.assign(live, { done: this.run(record, live, input, ctx) }));
+    this.options.started();
+    this.live.set(job_id, Object.assign(live, { done: this.run(entry, live, input, ctx) }));
     this.changed();
 
     return this.details(record);
@@ -236,7 +224,7 @@ export class Jobs extends Observable {
     };
   }
 
-  private operations(live: Omit<LiveJob, "done">): BashOperations {
+  private operations(live: JobState): BashOperations {
     return jobOperations({
       shellPath: this.options.shellPath,
       onData: (data) => {
@@ -262,8 +250,8 @@ export class Jobs extends Observable {
   }
 
   private async run(
-    record: JobRecord,
-    live: Omit<LiveJob, "done">,
+    entry: JobEntry,
+    live: JobState,
     input: JobInput,
     ctx: ExtensionToolContext
   ): Promise<JobRecord> {
@@ -277,7 +265,7 @@ export class Jobs extends Observable {
 
     try {
       const result = await tool.execute(
-        record.job_id,
+        entry.job_id,
         {
           command: input.command,
           ...(input.timeout === undefined ? {} : { timeout: input.timeout })
@@ -287,11 +275,11 @@ export class Jobs extends Observable {
         ctx
       );
       const code = exitSchema.parse(result.structuredContent).exit_code;
-      ended = exited(live, code);
+      ended = exited(code, live.end?.signal);
       text = code === 0 ? "" : `Command exited with code ${code}`;
     } catch (error) {
       text = errorMessage(error);
-      ended = thrown(live, input, text);
+      ended = thrown(live.end, input, text);
     }
 
     if (!live.log.destroyed) live.log.end();
@@ -312,34 +300,22 @@ export class Jobs extends Observable {
       };
     const output = formatLogTail(live.output, live.clipped);
     text = [output || (text ? "" : "(no output)"), text].filter(Boolean).join("\n\n");
-    this.live.delete(record.job_id);
-    const ended_at = Date.now();
-    const done: JobRecord & { state: "inactive" } = {
-      job_id: record.job_id,
-      description: record.description,
-      command: record.command,
-      log_file: record.log_file,
-      started_at: record.started_at,
-      state: "inactive",
+    this.live.delete(entry.job_id);
+    const end: JobEndEntry = {
+      job_id: entry.job_id,
       outcome: ended.outcome,
       exit_code: ended.exit_code,
-      ended_at,
-      ...(ended.error ? { error: ended.error } : {})
+      ...(ended.error ? { error: ended.error } : {}),
+      ended_at: Date.now()
     };
-    if (this.closed || !hasJobStart(this.options.branch(), record.job_id)) return done;
-    this.records.set(record.job_id, done);
-    const end: JobEndEntry = {
-      job_id: done.job_id,
-      outcome: done.outcome,
-      exit_code: done.exit_code,
-      ...(done.error ? { error: done.error } : {}),
-      ended_at
-    };
+    const done: JobRecord & { state: "inactive" } = { ...entry, ...end, state: "inactive" };
+    if (this.closed || !hasJobStart(this.options.branch(), entry.job_id)) return done;
+    this.records.set(entry.job_id, done);
 
     try {
       this.options.append(JOB_END_ENTRY, end);
     } catch (error) {
-      this.options.warn?.(
+      this.options.warn(
         `pi-subagents: the end of job ${done.job_id} could not be saved: ${errorMessage(error)}`
       );
     }

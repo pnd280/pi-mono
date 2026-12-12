@@ -33,11 +33,9 @@ const DETAIL_KEYS = [
 
 export type PanelAction = (typeof configured | typeof PANEL_KEYS | typeof DETAIL_KEYS)[number][0];
 
-export class PanelControls {
-  private readonly controls: KeyControls<PanelAction>;
-
+export class PanelControls extends KeyControls<PanelAction> {
   constructor(keys: KeybindingSource, kind: PanelKind) {
-    this.controls = new KeyControls<PanelAction>(keys, [
+    super(keys, [
       ...configured
         .filter(([action]) =>
           action === "confirm" ? kind === "panel" : action !== "expand" || kind === "task"
@@ -49,32 +47,20 @@ export class PanelControls {
         })),
       ...(kind === "panel" ? PANEL_KEYS : DETAIL_KEYS).map(([action, key]) => ({ action, key }))
     ]);
-    requireCancelKey(this.controls.label("cancel"), "Subagents panel");
-  }
-
-  actionFor(data: string): PanelAction | undefined {
-    return this.controls.actionFor(data);
-  }
-
-  hint(action: PanelAction, label: string): string {
-    return this.controls.hint(action, label);
+    requireCancelKey(this.label("cancel"), "Subagents panel");
   }
 
   viewHint(): string {
-    return this.hint(this.controls.label("nextView") ? "nextView" : "previousView", "view");
-  }
-
-  navigationHints(label: string): string[] {
-    return this.controls.navigationHints("up", "down", label);
+    return this.hint(this.label("nextView") ? "nextView" : "previousView", "view");
   }
 
   scrollHints(): string[] {
-    const first = this.controls.label("first");
-    const last = this.controls.label("last");
+    const first = this.label("first");
+    const last = this.label("last");
 
     return [
-      ...this.navigationHints("scroll"),
-      ...this.controls.navigationHints("pageUp", "pageDown", "page"),
+      ...this.navigationHints("up", "down", "scroll"),
+      ...this.navigationHints("pageUp", "pageDown", "page"),
       ...(first && last
         ? [`${first}/${last} first/last`]
         : [this.hint("first", "first"), this.hint("last", "last")])

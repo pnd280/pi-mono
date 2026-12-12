@@ -3,6 +3,7 @@ import { type Component, type TUI, type TuiMode, type TuiMouseEvent } from "@ear
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { clipToWidth } from "@pi-mono/libs/tui/text-budget";
 
+import { presentCompactTaskText } from "../contract.ts";
 import type { TodoController } from "../state/controller.ts";
 import {
   deriveTaskHierarchy,
@@ -10,7 +11,6 @@ import {
   type TaskHierarchyEntry
 } from "../state/hierarchy.ts";
 import type { Task, TaskStatus } from "../state/model.ts";
-import { presentCompactTaskText } from "../text.ts";
 import {
   formatTaskLine,
   TASK_STATUS_COLOR,
@@ -22,12 +22,9 @@ const WIDGET_KEY = "pi-todo";
 
 const MAX_WIDGET_LINES = 12;
 
-export type TodoWidgetFactory = (
-  tui: Pick<TUI, "requestRender" | "mode">,
-  theme: TaskTheme
-) => Component;
+type TodoWidgetFactory = (tui: Pick<TUI, "requestRender" | "mode">, theme: TaskTheme) => Component;
 
-export type TodoWidgetUI = {
+type TodoWidgetUI = {
   setWidget(
     key: string,
     content: TodoWidgetFactory | undefined,
@@ -42,7 +39,6 @@ export class TodoWidget {
   private widgetRegistered = false;
   private collapsed = false;
   private tuiMode: TuiMode | undefined;
-  private live = false;
   private generation = 0;
   private registrationEpoch = 0;
   private presentation:
@@ -53,12 +49,9 @@ export class TodoWidget {
   constructor(private readonly controller: Pick<TodoController, "getTodos" | "getRevision">) {}
 
   setUICtx(ctx: TodoWidgetUI): void {
-    if (ctx === this.uiCtx && this.live) return;
-
     this.clearRegisteredWidget();
     this.uiCtx?.setActivity();
     this.uiCtx = ctx;
-    this.live = true;
     this.generation += 1;
     this.presentation = undefined;
     this.tuiMode = undefined;
@@ -83,7 +76,7 @@ export class TodoWidget {
   }
 
   update(): void {
-    if (!this.live || !this.uiCtx) return;
+    if (!this.uiCtx) return;
 
     const { snapshot } = this.refreshPresentation();
     if (this.suppressions.size > 0) this.probeMode();
@@ -101,8 +94,7 @@ export class TodoWidget {
       this.uiCtx.setWidget(
         WIDGET_KEY,
         (tui, theme) => {
-          const isCurrent = () =>
-            this.live && this.widgetRegistered && registrationEpoch === this.registrationEpoch;
+          const isCurrent = () => registrationEpoch === this.registrationEpoch;
 
           if (isCurrent()) {
             this.tui = tui;
@@ -165,13 +157,12 @@ export class TodoWidget {
     return {
       release: () => {
         if (generation !== this.generation || !this.suppressions.delete(token)) return;
-        if (this.suppressions.size === 0 && this.live) this.update();
+        if (this.suppressions.size === 0) this.update();
       }
     };
   }
 
   dispose(): void {
-    this.live = false;
     this.generation += 1;
     this.suppressions.clear();
     this.clearRegisteredWidget();
@@ -200,7 +191,7 @@ export class TodoWidget {
   }
 
   private probeMode(): void {
-    if (!this.live || !this.uiCtx) return;
+    if (!this.uiCtx) return;
 
     this.uiCtx.setWidget(WIDGET_KEY, (tui) => {
       this.observeMode(tui.mode);

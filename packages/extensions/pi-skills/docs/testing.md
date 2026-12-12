@@ -1,16 +1,18 @@
 # Skill-reference test coverage for maintainers
 
-[Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
+[Package](../README.md)
 
-[The host test](../src/index.test.ts) sends prompts through a real SDK session. [@pi-mono/libs](../../../libs/docs/testing.md) owns the trust policy of the format setting, and Pi owns skill-file discovery, content loading, undo, persistence, queueing, and fuzzy scoring.
+[The host test](../src/index.test.ts) sends prompts through a real SDK session, with a [copy of T3 Code's hook](adr/0001-t3-hook-fixture-provenance.md) for skill chips. Pi owns skill-file discovery, content loading, undo, persistence, queueing, and fuzzy scoring.
 
 ## Must not regress
 
+- **Critical, e2e:** A project `expansionFormat` overrides the global one only when Pi trusts the project.
 - **High, e2e:** With skill commands on and a format that starts with `{command}`, typed and already-formatted `/skill:<name>` references reach the provider as the formatted reference with a leading space, and the skill body never enters provider context.
+- **High, e2e:** With `T3_PI_MCP_EXTENSION_PATH` set and T3 Code's hook loaded before or after this extension, a `$<name>` chip reaches the provider as the formatted reference, and neither the provider request nor the saved session contains T3 Code's `<skill` block. User text that resembles a skill block before T3 Code's blocks survives.
 
 ## Not tested
 
-- Other formats, prompt-template interaction, completion routing, and reload behaviour are editor conveniences below the severity bar. Use the manual checks.
+- Other formats, chip matching outside the invariants above, inactivity without `T3_PI_MCP_EXTENSION_PATH`, prompt-template interaction, completion routing, and reload behaviour are below the severity bar. Use the manual checks.
 
 ## Manual checks
 

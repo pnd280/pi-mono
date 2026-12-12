@@ -3,9 +3,9 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 import { pack, wrapRows } from "@pi-mono/libs/tui/text-budget";
-import { formatTokenCount } from "@pi-mono/libs/tui/token-count";
+import { formatTokenCount, formatTokenUsage } from "@pi-mono/libs/tui/token-count";
 
-import type { JobRecord } from "../details.ts";
+import type { JobRecord } from "../contract.ts";
 import type { TaskRecord } from "../tasks/records.ts";
 import type { Tasks } from "../tasks/registry.ts";
 import { elapsed } from "../tasks/render.ts";
@@ -38,7 +38,7 @@ export const entryId = (entry: BoardEntry): string =>
 
 export function boardEntries(
   rows: readonly TaskRecord[],
-  jobs: readonly JobRecord[] = []
+  jobs: readonly JobRecord[]
 ): BoardEntry[] {
   const { guide, branch, lastBranch, horizontal } = TUI_GLYPHS.tree;
   const listed = new Set(rows.map((task) => task.task_id));
@@ -86,16 +86,16 @@ const BACKGROUND_GLYPH = "◐";
 
 type Status = { glyph: string; color: Parameters<Theme["fg"]>[0]; label: string };
 
-export function status(task: Pick<TaskRecord, "state" | "outcome" | "background">): Status {
-  if (task.state === "active")
-    return task.background
+export function status(record: TaskRecord | JobRecord): Status {
+  if (record.state === "active")
+    return groupOf(record) === 1
       ? { glyph: BACKGROUND_GLYPH, color: "warning", label: "" }
       : { glyph: TUI_GLYPHS.taskStatus.in_progress, color: "accent", label: "" };
 
   const { success, failure, cancelled } = TUI_GLYPHS.outcome;
 
-  if (task.outcome === "completed") return { glyph: success, color: "success", label: "" };
-  if (task.outcome === "failed") return { glyph: failure, color: "error", label: "failed" };
+  if (record.outcome === "completed") return { glyph: success, color: "success", label: "" };
+  if (record.outcome === "failed") return { glyph: failure, color: "error", label: "failed" };
 
   return { glyph: cancelled, color: "error", label: "cancelled" };
 }
@@ -108,7 +108,7 @@ export function contextLabel(task: TaskRecord): string {
   return `${used}/${formatTokenCount(context.window)}`;
 }
 
-function runTime(record: TaskRecord | JobRecord): string {
+export function runTime(record: TaskRecord | JobRecord): string {
   if (record.state === "active") return elapsed(record.started_at, null);
 
   return record.ended_at === null ? "" : elapsed(record.started_at, record.ended_at);
@@ -127,16 +127,9 @@ function taskMetadata(tasks: Tasks, task: TaskRecord): string[] {
   ].filter(Boolean);
 }
 
-const jobStatus = (job: JobRecord) =>
-  status({
-    state: job.state,
-    outcome: job.state === "inactive" ? job.outcome : null,
-    background: true
-  });
-
 function jobMetadata(job: JobRecord): string[] {
   return [
-    [jobStatus(job).label, runTime(job)].filter(Boolean).join(" "),
+    [status(job).label, runTime(job)].filter(Boolean).join(" "),
     job.exit_code === null ? "" : `exit ${job.exit_code}`
   ].filter(Boolean);
 }
@@ -144,28 +137,19 @@ function jobMetadata(job: JobRecord): string[] {
 export function usageParts(task: TaskRecord, full: boolean): string[] {
   const usage = task.usage;
   if (!usage) return [];
-  const counts: (readonly [string, number])[] = [
-    ["↑", usage.input],
-    ["↓", usage.output],
-    ...(full
-      ? ([
-          ["R", usage.cache_read],
-          ["W", usage.cache_write]
-        ] as const)
-      : [])
-  ];
-  const cached = usage.cache_read > 0 || usage.cache_write > 0;
-  const hit =
-    full && cached && task.cache_hit !== undefined ? `CH${task.cache_hit.toFixed(1)}%` : "";
-  const cost = full && usage.cost > 0 ? `$${usage.cost.toFixed(3)}` : "";
 
-  return [
-    ...counts
-      .filter(([, count]) => count > 0)
-      .map(([prefix, count]) => `${prefix}${formatTokenCount(count)}`),
-    hit,
-    cost
-  ].filter(Boolean);
+  return formatTokenUsage(
+    full
+      ? {
+          input: usage.input,
+          output: usage.output,
+          cacheRead: usage.cache_read,
+          cacheWrite: usage.cache_write,
+          cacheHitPercent: task.cache_hit,
+          cost: usage.cost
+        }
+      : { input: usage.input, output: usage.output }
+  );
 }
 
 export function renderBoard(
@@ -180,7 +164,7 @@ export function renderBoard(
 
   entries.forEach((entry, index) => {
     const { lead, guides } = entry;
-    const { glyph, color } = entry.kind === "task" ? status(entry.task) : jobStatus(entry.job);
+    const { glyph, color } = status(entry.kind === "task" ? entry.task : entry.job);
     const isSelected = index === selected;
     const description = compactDisplayText(
       entry.kind === "task" ? entry.task.description : entry.job.description

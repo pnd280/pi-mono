@@ -34,7 +34,7 @@ type RowOptions = {
   styleAssistant: boolean;
   chrome: boolean;
   syncMode?: () => void;
-  action?: (action: DisplayAction) => void;
+  action: (action: DisplayAction) => void;
   failed: (stage: RowFailureStage) => void;
 };
 
@@ -70,14 +70,16 @@ export class TranscriptRows {
     const resolve = (id: string): ToolDisplayRenderers => {
       if (renderers) return renderers;
       const call = binding?.claimCall(name, id);
+      if (!binding || !call)
+        return (renderers = createToolDisplayRenderers(name, adapter, options));
+
       renderers = createToolDisplayRenderers(name, adapter, {
         ...options,
-        ...(call && binding ? { binding: { call, coordinator: binding.coordinator } } : {})
+        binding: { call, coordinator: binding.coordinator }
       });
-      if (call)
-        binding?.retainDefinition(view, call, () => {
-          renderers = createToolDisplayRenderers(name, adapter, options);
-        });
+      binding.retainDefinition(view, call, () => {
+        renderers = createToolDisplayRenderers(name, adapter, options);
+      });
 
       return renderers;
     };
@@ -320,7 +322,7 @@ class RowBinding {
     this.boundaryOwners.add(component);
     this.coordinator.setBoundary(component, call, "group");
   }
-  boundaryBefore(component: Component): void {
+  private boundaryBefore(component: Component): void {
     const call = this.precedingCall(component);
 
     if (call) this.coordinator.boundary(call);

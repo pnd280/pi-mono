@@ -46,8 +46,9 @@ export default function nullArgs(pi: ExtensionAPI): void {
       pi.getAllTools().map((tool) => [tool.name, requiredNames(tool.parameters)])
     );
     const content = message.content.map((block) => {
-      const names = block.type === "toolCall" ? required.get(block.name) : undefined;
-      if (block.type !== "toolCall" || !names) return block;
+      if (block.type !== "toolCall") return block;
+      const names = required.get(block.name);
+      if (!names) return block;
 
       const args = Object.entries(block.arguments).filter(
         ([name, value]) => value !== "null" || names.includes(name)

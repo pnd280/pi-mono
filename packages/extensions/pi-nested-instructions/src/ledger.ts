@@ -4,13 +4,19 @@ import { contentText } from "@earendil-works/pi-ai";
 import type { ProjectedSessionEntry, SessionBoundaryDraft } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
-import { absolutePathSchema, digest, noticeBody, noticeSchema, noticeType } from "./notices.ts";
+import { digest } from "./entries.ts";
+import {
+  absolutePathSchema,
+  listingList,
+  listingSchema,
+  listingType,
+  noticeBody,
+  noticeSchema,
+  noticeType
+} from "./messages.ts";
 import type { Invocation } from "./scopes.ts";
-import { listingList, listingSchema, listingType } from "./skill-listings.ts";
 
-export const readType = "pi-nested-instructions.read";
-
-const stampSchema = z.string().max(256).nullable();
+const readType = "pi-nested-instructions.read";
 
 const readSchema = z.strictObject({
   version: z.literal(1),
@@ -18,7 +24,7 @@ const readSchema = z.strictObject({
   toolCallId: z.string().max(1024),
   callEntryId: z.string().max(1024),
   callDigest: z.string().length(64),
-  stamp: stampSchema
+  stamp: z.string().max(256).nullable()
 });
 
 function projectedText(
@@ -56,18 +62,7 @@ export function ledger(entries: ProjectedSessionEntry[]) {
   const reads = new Map<string, z.infer<typeof readSchema>>();
   const scopes = new Map<string, { path: string | null; body: string }>();
   const visibleCalls = new Map<string, { name: string; arguments: unknown }>();
-  const digests = new WeakMap<object, string>();
-
-  const callDigest = (part: object) => {
-    let value = digests.get(part);
-
-    if (value === undefined) {
-      value = digest(JSON.stringify(part));
-      digests.set(part, value);
-    }
-
-    return value;
-  };
+  const callDigest = (part: object) => digest(JSON.stringify(part));
 
   for (const entry of entries) {
     for (const message of entry.messages) {

@@ -6,12 +6,6 @@ import { counterSchema, maxCounters } from "./counters.ts";
 
 export const summaryEntryType = "pi-agent-summary.summary";
 
-export const milestoneChannel = "pi-agent-summary:milestone";
-
-export const maxMilestones = 20;
-
-export const milestoneSchema = z.object({ text: z.string().trim().min(1).max(200) });
-
 const countSchema = z.int().nonnegative();
 
 type ThinkingLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
@@ -42,7 +36,6 @@ export const summarySchema = z.object({
     )
     .min(1)
     .optional(),
-  milestones: z.array(milestoneSchema.shape.text).min(1).max(maxMilestones).optional(),
   counters: z
     .array(counterSchema.extend({ count: countSchema.positive() }))
     .min(1)

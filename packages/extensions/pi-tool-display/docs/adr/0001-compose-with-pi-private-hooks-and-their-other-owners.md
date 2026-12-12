@@ -1,21 +1,18 @@
 # Compose with Pi's private hooks and their other owners
 
-[pi-tool-display](../../README.md) · [Pi compatibility](../pi-compatibility.md)
+[pi-tool-display](../../README.md)
 
-The host replaces private Pi methods that other extensions, later reloads, and Pi itself also wrap or call. This decision records how those hooks keep errors and event delivery correct while they share the methods, and how row hooks tear down safely when other wrappers outlive them or Pi releases a row during its own callback. The Pi compatibility checklist owns the fingerprints that gate each hook.
+## Context
 
-## Problem
-
-No public Pi API replaces these hooks. Another owner can wrap the same method before or after this extension and retain a wrapper after disposal. Pi delivers an event to its own handler and to public listeners in no fixed order, and Pi's original `setExpanded` can trigger a release of the current binding. Without explicit rules, the extension would mask the errors of Pi or another extension, miss events, route clicks against an old layout, or leave a released row out of cleanup.
+No public Pi API replaces the private methods that the host hooks. Other extensions, later reloads, and Pi itself also wrap or call them, in no fixed order, and may keep a wrapper after this extension is disposed. Pi's own `setExpanded` can release the row that is being bound.
 
 ## Decision
 
-### Lookups and events
+- The `getRegisteredToolDefinition` hook in `src/host/install.ts` calls `previousLookup` outside its `try` block, so errors from Pi or a predecessor propagate unchanged and only this extension's own adaptation falls back to the original definition.
+- The `handleEvent` hook forwards every event to the collector even when the public `session.subscribe` listener already delivered it; the collector deduplicates event objects with a `WeakSet`.
+- The disposer from `bindRowChrome` in `src/host/row-layout.ts` clears its click targets and cached summary before restoring hooks, so a retained `handleMouse` wrapper never routes a click against an old layout.
+- `RowBinding.bindRow` in `src/host/rows.ts` registers the row's release callback before calling Pi's `setExpanded`.
 
-- The `getRegisteredToolDefinition` hook in [install.ts](../../src/host/install.ts) calls `previousLookup` once outside the `try` block, so failures from Pi or a predecessor propagate unchanged while errors in this extension's own adaptation fall back to the original definition.
-- The `handleEvent` hook in the same file forwards every event to `binding.collector.event` even though the collector's public `session.subscribe` listener may already have run, because delivery order between the two is not fixed and the collector deduplicates each event object with a `WeakSet`.
+## Consequences
 
-### Row hook teardown and reentrant release
-
-- The disposer returned by `bindRowChrome` in [row-layout.ts](../../src/host/row-layout.ts) clears its click `targets` and cached summary before restoring the hooks, so a `handleMouse` wrapper that another wrapper retains after cleanup finds no target and never routes a click against the old layout.
-- `RowBinding.bindRow` in [rows.ts](../../src/host/rows.ts) records the row's `release` callback in `this.disposers` before calling Pi's original `setExpanded`, because Pi's callback can trigger a release of the current binding and the row must already be registered for cleanup.
+The extension never masks another owner's errors and never misses an event, at the cost of handling some events twice and keeping these orderings when the hooks change.

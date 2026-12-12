@@ -6,7 +6,8 @@ import { createPiLaunch, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-pro
 import { ChildConnection, type ProcessExit } from "../src/child/connection.ts";
 import { processOptions } from "../src/child/platform.ts";
 import type { RpcRecord } from "../src/child/rpc-records.ts";
-import { DEPTH_ENV, JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "../src/constants.ts";
+import { DEPTH_ENV } from "../src/constants.ts";
+import { JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "../src/contract.ts";
 import { FIXTURE_PROVIDER } from "./provider.ts";
 
 export class Supervisor {

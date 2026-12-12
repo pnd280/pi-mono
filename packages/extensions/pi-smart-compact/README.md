@@ -6,70 +6,68 @@ _Compaction_ replaces older conversation history with a summary that a model wri
 
 ## Controls
 
-| Control                     | Effect                                                                                                                                                                       |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `context_window` model tool | Returns Pi's context usage as JSON: `tokens`, `contextWindow`, and `percent`. Codemode scripts can also call it, and receive the usage as an object.                         |
-| `compact` model tool        | Asks Pi to compact before the model's next response, and the task then continues. The optional `instructions` add focus to the summary. Only the model can call it directly. |
-| `/compact`                  | Pi's command. With `applyToManual`, it uses the summary model of the matching rule; see [configuration](#configuration).                                                     |
+| Control                      | Effect                                                                                                                                                                       |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `context_window` model tool  | Returns Pi's context usage as JSON: `tokens`, `contextWindow`, and `percent`. Codemode scripts can also call it, and receive the usage as an object.                         |
+| `compact` model tool         | Asks Pi to compact before the model's next response, and the task then continues. The optional `instructions` add focus to the summary. Only the model can call it directly. |
+| `/compact`                   | Pi's command. With `applyToManual`, it uses the summary model of the matching rule.                                                                                          |
+| **Escape** during compaction | Cancels the compaction, not the agent run.                                                                                                                                   |
 
 ## Usage
 
-pi-smart-compact requires Pi 1.10.0. The model calls the tools like this:
-
-```typescript
-context_window({});
-compact({});
-compact({ instructions: "Preserve decisions, modified files, and remaining tests." });
-```
+pi-smart-compact requires Pi 1.10.0. On another version, `compact` is unavailable and calling it shows why.
 
 ### `context_window`
 
-- When usage is unknown, `tokens` and `percent` are `null`.
-- When usage is unavailable, the tool returns `Context usage unavailable.`, and a codemode script receives `null`.
-- Configured [docs](docs/configuration.md#docs) follow its description.
+When usage is unknown, `tokens` and `percent` are `null`. When usage is unavailable, the tool returns `Context usage unavailable.`, and a codemode script receives `null`.
 
 ### `compact`
 
-- The tool does not confirm that compaction succeeded. If the attempt is skipped, cancelled, or fails, a `pi-smart-compact.result` status message tells the model what happened.
-- `instructions` add focus to Pi's default summaries without replacing their format.
-- When you press **Escape** during compaction, Pi cancels the compaction, not the agent run.
+1. The model calls `compact`, which only confirms the request. Several calls in one response make one attempt with the last call's instructions.
+2. After the response's tool results are saved, and before the next response, Pi compacts with its native summary. The request ignores the automatic threshold and `compaction.enabled`.
+3. If the attempt is skipped, cancelled, or fails, a `pi-smart-compact.result` message tells the model what happened. Existing context is kept.
+4. The task continues unless the run is aborted. In print mode, Pi waits for the task's final response.
 
-For the full request sequence, several calls in one response, other extensions' hooks, and SDK use, read [compaction requests](docs/requests.md).
+`instructions` add focus to Pi's summaries without replacing their format. Other extensions' `session_before_compact` handlers can still cancel a compaction or supply their own summary; such summaries ignore `rules`. SDK callers must await each manual compaction before starting another.
 
 ### Context status
 
-With [`statusStep`](#configuration) set, the model does not have to ask. Each time usage passes a multiple of the step, the extension adds one message to the session that the model reads before its next response:
+With `statusStep` set, each time usage passes a multiple of the step, the extension adds a message that the model reads before its next response, so it doesn't have to ask:
 
 ```text
 Context usage: {"tokens":152340,"contextWindow":200000,"percent":76.17}
 ```
 
-The JSON is what `context_window` returns, so your [docs](docs/configuration.md#docs) apply to it. For when a status appears, and what happens after compaction or a model change, read [context status](docs/configuration.md#context-status).
+- Usage is checked before each run and after each completed response. A response that passes several multiples adds one status, and usage that moves back and forth across a multiple adds no second one.
+- After a compaction, counting starts from zero again. While usage is unknown, such as right after a compaction, no status is added.
+- A change of conversation model reports again, once with the previous model's count against the new context window, and once after the new model's first response. A virtual model keeps its count while it routes between models.
+- A status never starts a request of its own, and the check before a run doesn't count the prompt that starts it.
+- Pi counts the output of `!!` commands as zero tokens, so in a session with such output both the statuses and automatic compaction come late.
 
 ### What you see
 
-- When [pi-tool-display](../pi-tool-display/README.md) is loaded, `compact` calls show as a "Requested compaction" card with the call's focus and, when a rule sets `model`, the summary model, and context usage shows as readable totals, both for `context_window` calls and for each context status. Without it, a context status shows as its message text. The model never sees the summary-model selection.
-- The interactive terminal footer shows `compacted N×`, which counts the successful compactions on the active branch, including those from other extensions. Print, JSON, and RPC modes do not publish this decorative status.
+- With [pi-tool-display](../pi-tool-display/README.md) loaded, `compact` calls show as a "Requested compaction" card with the focus and, when a rule sets `model`, the summary model, and context usage shows as readable totals. Without it, a context status shows as its message text.
+- In the interactive terminal, the footer shows `compacted N×`, the number of compactions on the active branch, including those of other extensions.
 
 ## Configuration
 
-Without settings, compaction uses the session's current model and Pi's native thinking behaviour, called _native selection_. Put the `ext.pi-smart-compact` key at the top level of global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json`), or of `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust). A trusted project's fields override the global fields. Run `/reload` after you change settings, instruction files, or docs files.
+Without settings, compaction uses the session's current model and Pi's native thinking behaviour, called _native selection_. Put the `ext.pi-smart-compact` key in global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json`), or in `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust). A trusted project's fields replace the global fields, including whole lists such as `rules`, and inherit the fields it leaves out. Run `/reload` after you change settings, instruction files, or docs files.
 
 This example shows every field. Remove the comments before you copy it, because Pi reads `settings.json` as plain JSON:
 
 ```jsonc
 {
   "ext.pi-smart-compact": {
-    // Optional. The summary model and thinking level for compact, chosen by conversation model. The first rule that matches decides. Without a matching rule, compaction uses native selection.
+    // Optional. The summary model and thinking level, chosen by conversation model. They always apply to compact; the conversation model never changes. The first matching rule decides. [] in a project turns inherited rules off.
     "rules": [
       // A rule with only "match" keeps native selection for its models and stops later rules.
       { "match": "^local/" },
       {
-        // Required. A JavaScript regular expression, tested against the conversation model as provider/id. Unanchored and case-sensitive. "" matches every model.
+        // Required. A JavaScript regular expression, tested against the conversation model as provider/id; a virtual model matches its own ID. Unanchored and case-sensitive. "" matches every model.
         "match": "^anthropic/",
-        // Optional. A provider/model-id that Pi knows. Default: the conversation model.
+        // Optional. A provider/model-id that Pi knows. Default: the conversation model. An unavailable model fails the compaction; there is no fallback.
         "model": "anthropic/claude-haiku-4-5",
-        // Optional. off, minimal, low, medium, high, xhigh, or max. Default: Pi's native thinking behaviour. A level that the model does not support is rejected, not adjusted.
+        // Optional. off, minimal, low, medium, high, xhigh, or max. Default: the conversation's level, limited to what the summary model supports. An explicit level that the model doesn't support fails the compaction.
         "thinkingLevel": "off"
       }
     ],
@@ -77,9 +75,9 @@ This example shows every field. Remove the comments before you copy it, because 
     "applyToManual": true,
     // Optional. Also use the matching rule for automatic compaction at the threshold or on overflow. Default: false.
     "applyToAuto": true,
-    // Optional. A UTF-8 file, up to 1 MiB, of extra focus for every compaction route, whatever rules, applyToManual, and applyToAuto say. A relative path resolves from the settings file's directory. Default: no extra focus.
+    // Optional. A UTF-8 file, up to 1 MiB, of focus for every compaction, whatever the rules say. Its text comes before /compact or tool instructions, and session_before_compact handlers see both. An empty file turns an inherited one off. Default: none.
     "compactionInstructionsFile": "compaction-instructions.txt",
-    // Optional. UTF-8 files, up to 1 MiB each, whose text follows the context_window description. Default: no docs.
+    // Optional. UTF-8 files, up to 1 MiB each, whose trimmed text follows the context_window description, for example when to compact. Default: none.
     "docs": ["context-window.md"],
     // Optional. Report context usage to the model each time it passes a multiple of this many tokens. A whole number of at least 50000. 0 or null turns it off, also for a value inherited from global settings. Default: off.
     "statusStep": 50000
@@ -87,21 +85,12 @@ This example shows every field. Remove the comments before you copy it, because 
 }
 ```
 
-Create the example's `compaction-instructions.txt` and `context-window.md` beside the settings file. Put the focus that you want in the first, such as `Preserve outstanding decisions and remaining tests.`, and guidance on when to compact in the second.
+Relative paths resolve from the directory of the settings file that sets them: the agent directory, or the project's `.pi` directory. `~/` paths also work.
+
+An unreadable or invalid settings file, an unknown key, or a missing instruction or docs file makes `compact` unavailable until you fix it and run `/reload`; the error names the settings file or the setting to check. `context_window` keeps working without docs, Pi's native compaction keeps working, and no context status is added.
 
 ## Side effects
 
-- pi-smart-compact sends conversation history to the active or configured summary model through Pi's native summarisation requests, with the usual provider usage and cost.
-- It saves to the current session native compaction entries, `pi-smart-compact.model` entries for default summaries, status messages for skipped, cancelled, or failed requested attempts, and, with `statusStep`, `pi-smart-compact.context-usage` messages. Raw history stays in the session file.
-- Metadata and native compaction are separate writes. A storage error can leave one without the other. Cancellation protects them only before native persistence starts.
-- It patches private Pi methods in memory for the session. On shutdown it restores only the hooks that it still owns, and leaves later replacements by other extensions in place.
-- In interactive terminal mode, it sets and clears one footer status, `pi-smart-compact.compactions`.
-- It does not modify installed Pi files, create configuration, send user prompts, or invent continuation requests.
-
-## Docs
-
-- [Configuration reference](docs/configuration.md): rule patterns and virtual models, instruction file placement, docs, when context status appears, combining global and project settings, why `compact` can be unavailable, and edge cases.
-- [Compaction requests](docs/requests.md): request sequence, multiple calls in one response, SDK use, and failed summary models or overflow recovery.
-- [Test coverage](docs/testing.md): invariants and test placement.
-- [Pi compatibility](docs/pi-compatibility.md): supported Pi versions and host contracts to verify on upgrade.
-- [Route summaries without leaking conversation credentials](docs/adr/0001-route-summaries-without-leaking-credentials.md): how a rule identifies the trigger, and how routed requests keep conversation credentials out.
+- Summaries send conversation history to the conversation or configured summary model, with the usual cost. A configured model gets only its own provider's credentials. Its output limit caps the summary, so pick a model large enough for Pi's requests.
+- Each default summary saves a `pi-smart-compact.model` entry with the summary model, thinking level, and trigger, which the model never sees. A storage error can save the entry without the compaction, or the reverse.
+- Context statuses are saved as `pi-smart-compact.context-usage` messages.

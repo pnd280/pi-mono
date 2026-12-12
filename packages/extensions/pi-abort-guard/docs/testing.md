@@ -1,16 +1,10 @@
 # Abort-guard test coverage for maintainers
 
-[Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
-
-[The host test](../validation/host.test.ts) presses Escape in a real interactive host. Pi owns the abort itself, the shared [timed confirmation](../../../libs/src/timed-confirmation/index.ts) owns the confirmation window, and the [working-message coordinator](../../../libs/src/working-message/index.ts) owns the hint's display.
+[Package](../README.md)
 
 ## Must not regress
 
 - **High, e2e:** While the agent runs, the first Escape and any Kitty repeat events keep the run active, and a second press within the confirmation window aborts it.
-
-## Not tested
-
-- Interrupt routing for other keys, consumed keys, confirmation isolation across runs and sessions, and the hint are convenience behaviour below the severity bar. Use the manual checks.
 
 ## Manual checks
 

@@ -1,9 +1,12 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { codemodeNoticeHook } from "@pi-mono/libs/codemode-notice";
+import { toToolSchema } from "@pi-mono/libs/tool-schema";
 
+import { todoParamsSchema } from "./contract.ts";
 import type { TodoController } from "./state/controller.ts";
 import type { TaskDetails } from "./state/model.ts";
-import { TodoParamsSchema } from "./tool-schema.ts";
+
+const TodoParamsSchema = toToolSchema(todoParamsSchema);
 
 const description = "Manage a todo hierarchy.";
 

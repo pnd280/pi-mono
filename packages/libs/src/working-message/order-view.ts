@@ -1,9 +1,11 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { Component } from "@earendil-works/pi-tui";
 
+import type { SettingsScope } from "../settings-file/index.ts";
 import {
   renderSettingsMenu,
   settingsLoadFeedback,
+  settingsSaveFeedback,
   settingsSaveFailure,
   type SettingsFeedback
 } from "../tui/components/settings-menu/index.ts";
@@ -11,24 +13,24 @@ import { KeyControls, type KeybindingSource, type KeyControl } from "../tui/keyb
 
 type OrderSettingsItem = { id: string; label: string; description: string };
 
-export type OrderSettingsScope<Scope extends string> = {
-  id: Scope;
+export type OrderSettingsScope = {
+  id: SettingsScope;
   destination: string;
   isSet: boolean;
   order: readonly string[];
-  inheritFrom?: Scope;
+  inheritFrom?: SettingsScope;
 };
 
-type OrderSettingsOptions<Scope extends string> = {
+type OrderSettingsOptions = {
   items: readonly OrderSettingsItem[];
-  scopes: readonly OrderSettingsScope<Scope>[];
-  initialScope: Scope;
+  scopes: readonly OrderSettingsScope[];
+  initialScope: SettingsScope;
   warnings: readonly string[];
   theme: Pick<Theme, "fg" | "bold">;
   keys: KeybindingSource;
   rows(): number;
   requestRender(): void;
-  save(scope: Scope, order: readonly string[]): SettingsFeedback;
+  save(scope: SettingsScope, order: readonly string[]): { overridden: boolean; warnings: string[] };
   close(): void;
 };
 
@@ -54,10 +56,21 @@ const orderControls: readonly KeyControl<OrderAction>[] = [
   { action: "moveDown", key: "shift+down" }
 ];
 
-export class OrderSettingsView<Scope extends string> implements Component {
+function saveFeedback(overridden: boolean, warnings: readonly string[]): SettingsFeedback {
+  const feedback = settingsSaveFeedback(warnings);
+  if (overridden)
+    feedback.summary = warnings.length
+      ? "Saved; project override active.\nSettings warning. Check files."
+      : "Saved globally.\nProject override remains active.";
+
+  return feedback;
+}
+
+export class OrderSettingsView implements Component {
+  readonly capturesViewportInput = true;
   private items = new Map<string, OrderSettingsItem>();
   private readonly drafts: {
-    scope: OrderSettingsScope<Scope>;
+    scope: OrderSettingsScope;
     order: string[];
     saved: string[];
     isSet: boolean;
@@ -70,7 +83,7 @@ export class OrderSettingsView<Scope extends string> implements Component {
   private warning: SettingsFeedback | undefined;
   private closed = false;
 
-  constructor(private readonly options: OrderSettingsOptions<Scope>) {
+  constructor(private readonly options: OrderSettingsOptions) {
     this.controls = new KeyControls(options.keys, orderControls);
     this.drafts = options.scopes.map((scope) => {
       const source = options.scopes.find((other) => other.id === scope.inheritFrom && other.isSet);
@@ -107,10 +120,6 @@ export class OrderSettingsView<Scope extends string> implements Component {
 
     this.syncInheritedDrafts();
     this.options.requestRender();
-  }
-
-  ownsFullscreenInput(data: string): boolean {
-    return !this.closed && this.actionFor(data) !== undefined;
   }
 
   private actionFor(data: string): OrderAction | undefined {
@@ -212,7 +221,7 @@ export class OrderSettingsView<Scope extends string> implements Component {
     return draft;
   }
 
-  private isDirty(draft: ReturnType<OrderSettingsView<Scope>["current"]>): boolean {
+  private isDirty(draft: ReturnType<OrderSettingsView["current"]>): boolean {
     return (
       draft.order.length !== draft.saved.length ||
       draft.order.some((id, index) => id !== draft.saved[index])
@@ -238,7 +247,8 @@ export class OrderSettingsView<Scope extends string> implements Component {
     const draft = this.current();
 
     try {
-      this.feedback = this.options.save(draft.scope.id, [...draft.order]);
+      const { overridden, warnings } = this.options.save(draft.scope.id, [...draft.order]);
+      this.feedback = saveFeedback(overridden, warnings);
       this.warning =
         this.feedback.severity === "warning"
           ? settingsLoadFeedback([this.feedback.detail ?? this.feedback.summary])

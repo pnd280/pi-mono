@@ -169,7 +169,7 @@ it("stores a __proto__ metadata key as an own property and removes it with null"
   }).state;
   const updated = applyTaskInput(created, "update", {
     id: 1,
-    metadata: JSON.parse('{"__proto__": {"polluted": true}}')
+    metadata: Object.fromEntries([["__proto__", { polluted: true }]])
   });
   expect(updated.details.error).toBeUndefined();
   const metadata = updated.state.tasks[0]?.metadata ?? {};
@@ -181,7 +181,7 @@ it("stores a __proto__ metadata key as an own property and removes it with null"
 
   const removed = applyTaskInput(updated.state, "update", {
     id: 1,
-    metadata: JSON.parse('{"__proto__": null}')
+    metadata: Object.fromEntries([["__proto__", null]])
   });
   expect(removed.details.error).toBeUndefined();
   const remaining = removed.state.tasks[0]?.metadata ?? {};

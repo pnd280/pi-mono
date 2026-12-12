@@ -10,9 +10,8 @@ import { OutputBuffer, type OutputBufferOptions } from "@pi-mono/libs/output-buf
 import { joinOutputText, outputOmission, type OutputText } from "@pi-mono/utils/output-text";
 
 import type { DisplayFact, NativeSettings, NestedFact, Outcome } from "../contracts.ts";
-import { changedLines, mutationChange, OBSERVATION_BYTES } from "../diff.ts";
+import { changedLines, mutationChange } from "../diff.ts";
 import type { MutationSink } from "../file-mutations/index.ts";
-import { record } from "../values.ts";
 
 export type ObservationSink = {
   started(): void;
@@ -81,7 +80,6 @@ function previewPublisher(buffer: OutputBuffer, publish: (output: OutputText) =>
 
 export function displayMutationSink(observer: ObservationSink, name: string): MutationSink {
   return {
-    maxSourceBytes: OBSERVATION_BYTES,
     started: () => observer.started(),
     async completed(mutation) {
       const change = async () => observer.fact(await mutationChange(mutation));
@@ -94,7 +92,6 @@ export function displayMutationSink(observer: ObservationSink, name: string): Mu
 
 export function nestedMutationSink(report: (fact: NestedFact) => void): MutationSink {
   return {
-    maxSourceBytes: OBSERVATION_BYTES,
     async completed(mutation) {
       const { path } = mutation;
       if (mutation.outcome === "failure") return report({ path });
@@ -169,31 +166,7 @@ export function observeNativeDefinition(
             })
           : createPowerShellToolDefinition(settings.cwd, { operations });
 
-      let savedPath: string | undefined;
-
-      const update: NonNullable<typeof onUpdate> = (value) => {
-        const details = record(value.details);
-        if (typeof details.fullOutputPath === "string") savedPath = details.fullOutputPath;
-        else if (typeof details.fullOutputError === "string") savedPath = undefined;
-        onUpdate?.(value);
-      };
-
-      try {
-        const result = await definition.execute(
-          id,
-          args,
-          signal,
-          onUpdate ? update : undefined,
-          context
-        );
-        const details = record(result.details);
-        if (details.fullOutputPath === savedPath || typeof details.fullOutputError === "string")
-          savedPath = undefined;
-
-        return result;
-      } finally {
-        if (savedPath) fact({ kind: "saved-output", path: savedPath });
-      }
+      return definition.execute(id, args, signal, onUpdate, context);
     }
   };
 }

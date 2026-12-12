@@ -1,8 +1,8 @@
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
-
-import { readSettingsFile, readSettingsRecord } from "@pi-mono/libs/settings-file";
-import { expandHomePath } from "@pi-mono/utils/paths";
+import {
+  loadScopedSettings,
+  readSettingsFile,
+  resolveSettingsPath
+} from "@pi-mono/libs/settings-file";
 import { z } from "zod";
 
 const SETTINGS_KEY = "ext.pi-model-prompt";
@@ -26,8 +26,8 @@ type ModelRule = {
   append: readonly string[] | undefined;
 };
 
-export function loadModelPromptSnapshot(agentDir: string) {
-  const { rules, warnings } = loadModelPromptConfig(agentDir);
+export function loadModelPromptSnapshot() {
+  const { rules, warnings } = loadModelPromptConfig();
   const files = new Map<string, string>();
 
   for (const path of new Set(rules.flatMap((rule) => rule.append ?? []))) {
@@ -62,35 +62,12 @@ export function loadModelPromptSnapshot(agentDir: string) {
   };
 }
 
-function loadModelPromptConfig(agentDir: string): { rules: ModelRule[]; warnings: string[] } {
-  const warnings: string[] = [];
-  let record: Record<string, unknown>;
-
-  try {
-    record = readSettingsRecord(join(agentDir, "settings.json"));
-  } catch {
-    return { rules: [], warnings: ["settings.json could not be read; rules disabled"] };
-  }
-
-  const rawSection = record[SETTINGS_KEY];
-
-  if (rawSection === undefined) return { rules: [], warnings };
-
-  const section = sectionSchema.safeParse(rawSection);
-
-  if (!section.success) {
-    return {
-      rules: [],
-      warnings: [
-        `${SETTINGS_KEY} is invalid; expected only rules (at most ${MAX_RULES}); rules disabled`
-      ]
-    };
-  }
-
+function loadModelPromptConfig(): { rules: ModelRule[]; warnings: string[] } {
+  const { global, warnings } = loadScopedSettings(SETTINGS_KEY, sectionSchema, {});
   const rules: ModelRule[] = [];
-  const home = homedir();
+  if (!global) return { rules, warnings };
 
-  for (const [index, rawRule] of (section.data.rules ?? []).entries()) {
+  for (const [index, rawRule] of (global.value.rules ?? []).entries()) {
     const rule = ruleSchema.safeParse(rawRule);
 
     if (!rule.success) {
@@ -111,7 +88,7 @@ function loadModelPromptConfig(agentDir: string): { rules: ModelRule[]; warnings
 
     rules.push({
       pattern,
-      append: rule.data.append?.map((path) => resolve(agentDir, expandHomePath(path, home)))
+      append: rule.data.append?.map((path) => resolveSettingsPath(path, global.path))
     });
   }
 

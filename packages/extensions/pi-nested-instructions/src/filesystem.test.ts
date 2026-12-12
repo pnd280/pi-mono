@@ -6,7 +6,7 @@ import type { JsonObject } from "@earendil-works/pi-ai";
 import { expect, it, onTestFinished } from "vite-plus/test";
 
 import { discover } from "./discovery.ts";
-import { decodeNotice } from "./notices.ts";
+import { decodeNotice } from "./messages.ts";
 import { inferScope } from "./scopes.ts";
 import { findSkillFolders } from "./skill-folders.ts";
 

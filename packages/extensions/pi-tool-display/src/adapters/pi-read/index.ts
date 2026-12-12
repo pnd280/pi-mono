@@ -89,7 +89,7 @@ function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[
   return parts;
 }
 
-export const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
+const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-read:read",
   family: "read",
   supports: (args, result) => interpret(args, result) !== undefined,

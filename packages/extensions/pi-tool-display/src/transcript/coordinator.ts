@@ -41,8 +41,10 @@ type MutableCall = { -readonly [Key in keyof DisplayCall]: DisplayCall[Key] };
 
 export type ValidatedArgs = (name: string, args: unknown) => unknown;
 
-type CallInput = Pick<DisplayCall, "reference" | "name" | "args" | "adapter" | "origin"> &
-  Partial<Pick<DisplayCall, "expanded">> & { validated?: ValidatedArgs };
+type CallInput = Pick<
+  DisplayCall,
+  "reference" | "name" | "args" | "adapter" | "origin" | "expanded"
+> & { validated: ValidatedArgs };
 
 export type ResultStatus = { outcome: Outcome; partial?: boolean; durationMs?: number | undefined };
 
@@ -87,7 +89,6 @@ export class TranscriptCoordinator implements TranscriptView {
   private sequence: MutableCall[] = [];
   private positions = new Map<string, number>();
   private explorable = new Map<string, GroupKey>();
-  private cwd: string;
   private separators = new Set<string>();
   private groupingDepth = 0;
   private invalidationDepth = 0;
@@ -111,26 +112,14 @@ export class TranscriptCoordinator implements TranscriptView {
   private animation: ReturnType<typeof setInterval> | undefined;
   phase = 0;
   mode: DisplayMode = "compact";
-  summaries = true;
+  private summaries = true;
   constructor(
-    readonly runtime: string,
-    private options: {
-      cwd?: string;
-      onSavedOutputChange?(call: DisplayCall): void;
-      onFailure?: DisplayFailureHandler;
-    } = {}
-  ) {
-    this.cwd = options.cwd ?? process.cwd();
-  }
-  add({
-    reference,
-    name,
-    args,
-    adapter,
-    origin,
-    expanded = false,
-    validated = (_name, args) => args
-  }: CallInput): DisplayCall {
+    private runtime: string,
+    private cwd: string,
+    private onSavedOutputChange: (call: DisplayCall) => void,
+    private onFailure: DisplayFailureHandler | undefined
+  ) {}
+  add({ reference, name, args, adapter, origin, expanded, validated }: CallInput): DisplayCall {
     const key = callKey(this.runtime, reference);
     const identity = JSON.stringify([reference.messageTimestamp, reference.toolCallId]);
     const existing =
@@ -301,7 +290,7 @@ export class TranscriptCoordinator implements TranscriptView {
     if (!evaluator) {
       evaluator = new AdapterEvaluator(
         () => view.adapter,
-        this.options.onFailure,
+        this.onFailure,
         () => {
           this.interpretations.delete(view);
           const call = this.mutable(view);
@@ -434,15 +423,15 @@ export class TranscriptCoordinator implements TranscriptView {
     }
 
     this.changed(call);
-    if (completed) this.options.onSavedOutputChange?.(call);
+    if (completed) this.onSavedOutputChange(call);
   }
   fact(view: DisplayCall, fact: DisplayFact): void {
     if (fact.kind === "saved-output") return this.setSavedPath(view, fact.path);
     const call = this.mutable(view);
     if (!call) return;
-    if (fact.kind === "operation") call.operation = { ...fact };
-    if (fact.kind === "cancellation") call.cancellation = { ...fact };
-    if (fact.kind === "change") call.change = { ...fact };
+    if (fact.kind === "operation") call.operation = fact;
+    if (fact.kind === "cancellation") call.cancellation = fact;
+    if (fact.kind === "change") call.change = fact;
     this.changed(call);
   }
   setNestedChanges(view: DisplayCall, changes: readonly NestedChange[]): void {
@@ -456,7 +445,7 @@ export class TranscriptCoordinator implements TranscriptView {
   preview(view: DisplayCall, output: OutputText): void {
     const call = this.mutable(view);
     if (!call || !isLive(call)) return;
-    call.liveOutput = { ...output };
+    call.liveOutput = output;
     this.changed(call);
   }
   setReferenceEntry(view: DisplayCall, messageEntryId: string): void {
@@ -472,12 +461,12 @@ export class TranscriptCoordinator implements TranscriptView {
     else call.savedPath = path;
     delete call.savedOutput;
     this.changed(call);
-    this.options.onSavedOutputChange?.(call);
+    this.onSavedOutputChange(call);
   }
   setSavedOutput(view: DisplayCall, output: SavedOutput | undefined): void {
     const call = this.mutable(view);
     if (!call || call.savedOutput === output) return;
-    if (output) call.savedOutput = { ...output };
+    if (output) call.savedOutput = output;
     else delete call.savedOutput;
     this.changed(call);
   }
@@ -704,7 +693,7 @@ export class TranscriptCoordinator implements TranscriptView {
     call.expanded = expanded;
     if (user) call.revision++;
     for (const row of this.rows.get(call.key) ?? []) row.setExpanded(expanded);
-    this.options.onSavedOutputChange?.(call);
+    this.onSavedOutputChange(call);
   }
   private refreshGrouping(call: MutableCall): void {
     const grouping = this.interpretation(call).group;

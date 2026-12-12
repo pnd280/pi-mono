@@ -18,12 +18,12 @@ Follow the six stages in order. Audit and planning requests skip stages 4 and 5:
 2. Record target, declared workspace, and consumer-resolved versions. Run executable, terminal, and API checks against workspace-resolved Pi (`node_modules/.bin/pi`); a global CLI is not target evidence. Global Pi updates require an explicit request.
 3. Read every intervening changelog section and linked migration note. Fetch the current and target releases with the [release fetch](references/compatibility-checks.md#fetch-a-release); only `pi-coding-agent` ships `docs/`, and packages such as `pi-ai` and `pi-tui` ship no `CHANGELOG.md`, so read those changelogs from the GitHub tag with `gh`. Give subagents the fetched paths, and keep `.tmp/pi-releases/` until the session ends.
 4. Read relevant [Pi documentation](../../../docs/agents/pi-docs.md) fully and inspect examples, then declarations, exports, and implementation for unsettled contracts.
-5. Read every package's `docs/pi-compatibility.md` (including shared packages) and inventory Pi contracts across imports, events, provider streams, helpers, private hooks, manifests, settings, tests, launchers, and compatibility claims, following [shared consumers](../../../docs/agents/architecture.md#reuse-decision). Where a package has no compatibility guide, inspect its code and tests and report unverified contracts.
+5. Inventory Pi contracts across imports, events, provider streams, helpers, private hooks, manifests, settings, tests, and launchers, following [shared consumers](../../../docs/agents/architecture.md#reuse-decision). Start from the private methods that [fingerprints.ts](scripts/fingerprints.ts) hashes and the private Pi behaviour that each package's `AGENTS.md` lists, including shared packages; nothing else checks the latter. Report contracts that neither covers and that code and tests do not verify.
 6. Run baseline checks for affected areas to distinguish existing failures from regressions. Record versions, release evidence, package coverage, shared consumers, and baseline results, and identify missing evidence or checks.
 
 ### 2. Classify release changes
 
-Review in both directions: map release changes to package contracts, and revisit every package's limitations and replacement opportunities against target APIs. Package checklists are minimum coverage; historical evidence is not target-version proof. Apply the [compatibility checks](references/compatibility-checks.md) for each affected area. For replacement candidates, also apply the [Pi API reuse checks](../_aux/audit-reusability/references/pi-apis.md). Apply the [private hook replacement](references/compatibility-checks.md#private-hook-replacement) check to every private hook, even when the release does not change it.
+Review in both directions: map release changes to package contracts, and revisit every package's limitations and replacement opportunities against target APIs. Package `AGENTS.md` entries are minimum coverage; historical evidence is not target-version proof. Apply the [compatibility checks](references/compatibility-checks.md) for each affected area. For replacement candidates, also apply the [Pi API reuse checks](../_aux/audit-reusability/references/pi-apis.md). Apply the [private hook replacement](references/compatibility-checks.md#private-hook-replacement) check to every private hook, even when the release does not change it.
 
 Give each Pi-family package that the target introduces a disposition: whether extensions can import it at runtime, from the target's `docs/extensions.md#available-imports`, and whether to adopt it.
 
@@ -50,7 +50,7 @@ Personal-setting changes and validation with paid providers or real credentials 
 2. In `minimumReleaseAgeExclude`, add Pi-family packages the target introduces and remove Pi-family names absent from the lockfile; preserve unrelated exclusions. Review transitive scope and verify installed, not merely declared, versions.
 3. Capture upgraded-dependency failures before adaptation, including [changed host fingerprints](references/compatibility-checks.md#host-fingerprints). Verify listed invariants under [testing conventions](../../../docs/agents/testing.md#coverage).
 4. Migrate runtime, every affected consumer (including shared consumers), helpers, providers, launchers, and tests together. Use real offline Pi where stubs miss normalisation or authentication, such as an in-memory model runtime with a scripted provider.
-5. Update documentation and reusable compatibility checklists with target-version evidence. Keep historical external results and limitations version-qualified; local fixtures do not prove live-provider or external-adapter compatibility.
+5. Update the fingerprints, package `AGENTS.md` entries, and user documentation whose contracts changed. Keep target-specific evidence in the handoff, not in the docs; local fixtures do not prove live-provider or external-adapter compatibility.
 
 Record unresolved or blocked work rather than treating it as complete.
 
@@ -58,7 +58,7 @@ Record unresolved or blocked work rather than treating it as complete.
 
 Follow [required verification](../../../docs/agents/verification.md). Start with [focused checks](../../../docs/development.md#focused-validation), fix migration failures, then run the documented workspace-wide checks and tests for the shared upgrade.
 
-Select behavioural checks from the affected [compatibility areas](references/compatibility-checks.md) so that every affected contract and consumer has verification evidence. Distinguish source, automated, terminal, and external evidence; report unavailable checks, and explicitly identify unverified terminal, external, or platform behaviour. Failed required checks leave the migration incomplete.
+Select behavioural checks from the affected [compatibility areas](references/compatibility-checks.md) so that every affected contract and consumer has verification evidence, and run the manual checks in each affected package's `docs/testing.md`. Distinguish source, automated, terminal, and external evidence; report unavailable checks, and explicitly identify unverified terminal, external, or platform behaviour. Failed required checks leave the migration incomplete.
 
 ### 6. Hand off the result
 

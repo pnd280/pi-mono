@@ -1,5 +1,8 @@
 import {
   createAssistantMessageEventStream,
+  createProvider,
+  type ModelInputModality,
+  type ProviderStreams,
   type Api,
   type AssistantMessage,
   type AssistantMessageEventStream,
@@ -92,4 +95,39 @@ export function createFixtureStream({
   })();
 
   return events;
+}
+
+type FixtureProviderOptions = {
+  id: string;
+  stream: ProviderStreams["stream"];
+  models?: { id: string; name?: string; input?: ModelInputModality[] }[];
+};
+
+export function createFixtureProvider({
+  id,
+  stream,
+  models = [{ id: "offline" }]
+}: FixtureProviderOptions) {
+  return createProvider({
+    id,
+    auth: {
+      apiKey: {
+        name: "Offline fixture",
+        resolve: async () => ({ auth: { apiKey: "offline" }, source: "fixture" })
+      }
+    },
+    models: models.map((model) => ({
+      id: model.id,
+      name: model.name ?? `${id} ${model.id}`,
+      api: id,
+      provider: id,
+      baseUrl: "http://localhost.invalid",
+      reasoning: false,
+      input: model.input ?? ["text"],
+      contextWindow: 200000,
+      maxTokens: 4096,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+    })),
+    api: { stream, streamSimple: stream }
+  });
 }

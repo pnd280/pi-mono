@@ -6,7 +6,7 @@
 2. Run the checks for the kind of change; for workspace-wide and partial commands, see [focused validation](../development.md#focused-validation). Done when every check passes, or each failure is recorded as existing before the change.
    - When you change Markdown, check the changed files with `vp fmt --check <files>` and `node .scripts/check-docs.ts <files>`. Docs-only changes need no application tests.
    - For code or tooling changes, run `vp check <package-dir>` from the repository root for each package on the list. It does not run `check-docs.ts`.
-   - For code or tooling changes in a package with tests, also run `vp test run <package-dir>` from the repository root and follow the [testing policy](testing.md#coverage). For a package without tests, do any documented manual validation.
+   - For code or tooling changes in a package with tests, also run `vp test run <package-dir>` from the repository root and follow the [testing policy](testing.md#coverage). Run the manual checks in the package's `docs/testing.md` that your change affects.
 
 3. Review the final diff. Done when every hunk is correct and in scope, and no temporary file remains outside `.tmp/`.
 4. Report:

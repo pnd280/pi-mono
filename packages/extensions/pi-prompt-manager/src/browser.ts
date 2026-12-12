@@ -14,7 +14,7 @@ import {
   type ViewRequest
 } from "./manager.ts";
 import {
-  errorMessage,
+  safeErrorMessage,
   PromptError,
   type Collection,
   type Repository,
@@ -107,7 +107,7 @@ export async function openBrowser(
 
       return true;
     } catch (error) {
-      manager.notify(errorMessage(error), "error");
+      manager.notify(safeErrorMessage(error), "error");
 
       return false;
     }
@@ -187,12 +187,7 @@ export async function openBrowser(
     ui,
     signal: request.signal,
     browser,
-    onError: (error) => manager.notify(errorMessage(error), "error"),
-    onInputRoutingUnavailable: () =>
-      manager.notify(
-        "Prompt browser fullscreen input routing is unavailable on this host. Use regular mode if controls do not respond.",
-        "warning"
-      ),
+    onError: (error) => manager.notify(safeErrorMessage(error), "error"),
     afterClose: () => request.afterClose(restoration)
   }).catch((error: unknown) => {
     throw error instanceof MissingCancelKeyError ? new PromptError(error.message) : error;

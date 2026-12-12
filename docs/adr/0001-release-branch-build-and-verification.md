@@ -1,8 +1,6 @@
 # Build and verify the release branch
 
-[Workspace overview](../../README.md) · [Workspace development](../development.md#release-branch)
-
-This decision covers the release build and its verification, the workflows' action pins, and version tag recovery. It leaves GitHub Actions publication, branch protection, and release tagging in [release branch](../development.md#release-branch) and [release a version](../release.md) unchanged.
+[Release branch](../development.md#release-branch)
 
 ## Problem
 

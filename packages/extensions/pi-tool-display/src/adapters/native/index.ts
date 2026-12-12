@@ -25,12 +25,7 @@ const nativeFamilies = {
 
 export type NativeToolName = keyof typeof nativeFamilies;
 
-function isNativeToolName(name: string): name is NativeToolName {
-  return Object.hasOwn(nativeFamilies, name);
-}
-
-export function nativeAdapter(name: string): ToolDisplayAdapter | undefined {
-  if (!isNativeToolName(name)) return undefined;
+function createNativeAdapter(name: NativeToolName): ToolDisplayAdapter {
   const family = nativeFamilies[name];
   if (family === "read") return nativeReadAdapter;
 
@@ -89,4 +84,14 @@ export function nativeAdapter(name: string): ToolDisplayAdapter | undefined {
         }
       : {})
   };
+}
+
+const nativeAdapters: ReadonlyMap<string, ToolDisplayAdapter> = new Map(
+  Object.keys(nativeFamilies)
+    .filter((name): name is NativeToolName => Object.hasOwn(nativeFamilies, name))
+    .map((name) => [name, createNativeAdapter(name)])
+);
+
+export function nativeAdapter(name: string): ToolDisplayAdapter | undefined {
+  return nativeAdapters.get(name);
 }

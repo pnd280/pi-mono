@@ -28,6 +28,7 @@ describe("resolveLaunchPaths", () => {
 describe("checkLaunchArgs", () => {
   test.each([
     [["--name", "--agent-dir", "x"], "launch_args cannot end with --name: give it a value"],
+    [["--mode", "json"], "launch_args cannot contain --mode: a child always runs in RPC mode"],
     [["--agent-dir", ""], "launch_args cannot contain --agent-dir without a directory"],
     [["--name", "n", "--agent-dir"], "launch_args cannot contain --agent-dir without a directory"]
   ])("rejects %j", (args, message) => {

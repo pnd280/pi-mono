@@ -1,7 +1,7 @@
 import type { JsonObject, TextContent } from "@earendil-works/pi-ai";
 import type { z } from "zod";
 
-import type { mutationParamsSchema, todoInputSchema } from "../tool-schema.ts";
+import type { todoDetailsSchema, todoParamsSchema } from "../contract.ts";
 
 export const TASK_DETAILS_VERSION = 2;
 
@@ -32,16 +32,13 @@ export type TodoState = {
   nextId: number;
 };
 
-export type TaskMutationParams = z.output<typeof mutationParamsSchema>;
+export type TodoParams = z.output<typeof todoParamsSchema>;
 
-export type TaskInputParams = Omit<z.output<typeof todoInputSchema>, "action">;
+export type TaskInputParams = Omit<TodoParams, "action">;
 
-export type TaskDetails = {
-  version: typeof TASK_DETAILS_VERSION;
-  tasks: Task[];
-  nextId: number;
-  error?: string;
-};
+export type TaskMutationParams = Omit<TaskInputParams, "metadata"> & { metadata?: TaskMetadata };
+
+export type TaskDetails = Omit<z.output<typeof todoDetailsSchema>, "tasks"> & { tasks: Task[] };
 
 export type TaskMutationResult = {
   state: TodoState;

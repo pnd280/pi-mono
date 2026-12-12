@@ -3,47 +3,29 @@ import { access, mkdir, readFile, readlink, realpath, writeFile } from "node:fs/
 import { basename, dirname, join, resolve } from "node:path";
 
 import {
-  AgentSession,
   createEditToolDefinition,
   createWriteToolDefinition,
-  type ExtensionContext,
   type ToolDefinition
 } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
-import {
-  createBoundedPatch,
-  type BoundedPatchResult,
-  type PatchLimits
-} from "../bounded-diff/index.ts";
-import { observeNativeTools } from "../host/native-tools/index.ts";
-import { parsePatch } from "../patch.ts";
+import { OBSERVATION_BYTES } from "../diff.ts";
 import { decodeTextFile, observeTextFile, type FileObservation } from "./source.ts";
-
-export type MutationPatch = Readonly<BoundedPatchResult | { status: "source-unavailable" }>;
 
 export type FileMutation = {
   readonly path: string;
-  readonly sequence: number;
   readonly before: FileObservation;
   readonly after: FileObservation;
   readonly outcome: "success" | "failure";
-  readonly patch: (limits: PatchLimits) => Promise<MutationPatch>;
+  readonly nativePatch?: string | undefined;
 };
 
 export type MutationSink = {
-  maxSourceBytes: number;
   started?(): void;
   completed(mutation: FileMutation): void | Promise<void>;
 };
 
-export type MutationObserver = {
-  eligible(session: AgentSession, name: string): boolean;
-  begin(session: AgentSession, name: string, id: string): MutationSink | undefined;
-};
-
 const patchSchema = z.object({ patch: z.string() });
-let sequence = 0;
 const MAX_LINK_HOPS = 40;
 
 function safely<T>(action: () => T): T | undefined {
@@ -69,79 +51,36 @@ async function canonicalPath(path: string, hops = 0): Promise<string> {
   }
 }
 
-function observedSource(observation: FileObservation): string | undefined {
-  if (observation.status === "ready") return observation.text;
-  if (observation.status === "missing") return "";
-
-  return undefined;
-}
-
 export function observeMutationDefinition(
   original: ToolDefinition,
   cwd: string,
-  begin: (id: string) => readonly MutationSink[]
+  begin: (id: string) => MutationSink | undefined
 ): ToolDefinition {
   return {
     ...original,
     async execute(id, args, signal, onUpdate, context) {
-      const sinks = begin(id);
-      if (!sinks.length) return original.execute(id, args, signal, onUpdate, context);
-      const maxBytes = Math.max(...sinks.map((sink) => sink.maxSourceBytes));
+      const sink = safely(() => begin(id));
+      if (!sink) return original.execute(id, args, signal, onUpdate, context);
       let before: FileObservation = { status: "unavailable" };
       let mutation: FileMutation | undefined;
       let nativePatch: string | undefined;
-      const patches = new Map<string, Promise<MutationPatch>>();
 
       const performWrite = async (path: string, content: string) => {
-        if (original.name === "write") before = await observeTextFile(path, maxBytes);
+        if (original.name === "write") before = await observeTextFile(path, OBSERVATION_BYTES);
         const identity = await canonicalPath(path);
         if (signal?.aborted) throw new Error("Operation aborted");
-        const after: FileObservation =
-          Buffer.byteLength(content) <= maxBytes
-            ? { status: "ready", text: content.toWellFormed() }
-            : { status: "too-large" };
-        const order = ++sequence;
-        sinks.forEach((sink) => safely(() => sink.started?.()));
-        let outcome: FileMutation["outcome"] = "failure";
-
-        try {
-          await writeFile(path, content, "utf8");
-          outcome = "success";
-        } finally {
-          const generate = (data: PatchLimits): MutationPatch | Promise<MutationPatch> => {
-            const previous = observedSource(before);
-            const next = observedSource(after);
-            if (nativePatch && Buffer.byteLength(nativePatch) > data.maxPatchBytes)
-              return { status: "patch-too-large" };
-            if (nativePatch && parsePatch(nativePatch, data.maxPatchBytes))
-              return { status: "ready", patch: nativePatch };
-            if (previous === undefined || next === undefined)
-              return { status: "source-unavailable" };
-
-            return createBoundedPatch({ ...data, path: identity, before: previous, after: next });
-          };
-
-          mutation = {
-            path: identity,
-            sequence: order,
-            before,
-            after,
-            outcome,
-            patch(data) {
-              const key = JSON.stringify([
-                data.maxSourceBytes,
-                data.maxPatchBytes,
-                data.maxEditLength,
-                data.timeoutMs,
-                data.contextLines
-              ]);
-              const pending = patches.get(key) ?? Promise.resolve(generate(data));
-              patches.set(key, pending);
-
-              return pending;
-            }
-          };
-        }
+        mutation = {
+          path: identity,
+          before,
+          after:
+            Buffer.byteLength(content) <= OBSERVATION_BYTES
+              ? { status: "ready", text: content.toWellFormed() }
+              : { status: "too-large" },
+          outcome: "failure"
+        };
+        safely(() => sink.started?.());
+        await writeFile(path, content, "utf8");
+        mutation = { ...mutation, outcome: "success" };
       };
 
       const definition: Pick<ToolDefinition, "execute"> =
@@ -151,7 +90,7 @@ export function observeMutationDefinition(
                 access: (path) => access(path, constants.R_OK | constants.W_OK),
                 async readFile(path) {
                   const bytes = await readFile(path);
-                  before = decodeTextFile(bytes, maxBytes);
+                  before = decodeTextFile(bytes, OBSERVATION_BYTES);
 
                   return bytes;
                 },
@@ -174,70 +113,11 @@ export function observeMutationDefinition(
 
         return result;
       } finally {
-        const completed = mutation;
-        if (completed)
-          await Promise.allSettled(sinks.map(async (sink) => sink.completed(completed)));
+        if (mutation)
+          try {
+            await sink.completed({ ...mutation, nativePatch });
+          } catch {}
       }
     }
   };
-}
-
-const sharedKey = Symbol.for("pi-mono.file-mutations");
-const prototype: object & { [sharedKey]?: SharedMutations } = AgentSession.prototype;
-
-class SharedMutations {
-  private observers = new Set<{ observer: MutationObserver }>();
-  private native = observeNativeTools({
-    names: ["edit", "write"],
-    eligible: (session, name) =>
-      [...this.observers].some(
-        (subscription) =>
-          this.observers.has(subscription) &&
-          safely(() => subscription.observer.eligible(session, name))
-      ),
-    wrap: (session, original, settings) =>
-      observeMutationDefinition(original, settings.cwd, (id) =>
-        [...this.observers].flatMap((subscription) => {
-          if (!this.observers.has(subscription)) return [];
-          const { observer } = subscription;
-          const sink = safely(() =>
-            observer.eligible(session, original.name) && this.observers.has(subscription)
-              ? observer.begin(session, original.name, id)
-              : undefined
-          );
-
-          if (!sink) return [];
-
-          return [
-            {
-              maxSourceBytes: sink.maxSourceBytes,
-              started: () => {
-                if (this.observers.has(subscription)) sink.started?.();
-              },
-              completed: (mutation: FileMutation) => {
-                if (this.observers.has(subscription)) return sink.completed(mutation);
-              }
-            }
-          ];
-        })
-      )
-  });
-  subscribe(observer: MutationObserver) {
-    const subscription = { observer };
-    this.observers.add(subscription);
-
-    return {
-      bind: (manager: ExtensionContext["sessionManager"]) =>
-        this.native.bindSessionManager(manager),
-      dispose: () => {
-        if (!this.observers.delete(subscription) || this.observers.size) return;
-        this.native.dispose();
-        delete prototype[sharedKey];
-      }
-    };
-  }
-}
-
-export function observeFileMutations(observer: MutationObserver) {
-  return (prototype[sharedKey] ??= new SharedMutations()).subscribe(observer);
 }

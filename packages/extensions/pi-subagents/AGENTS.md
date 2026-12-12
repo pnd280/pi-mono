@@ -1,16 +1,27 @@
 # [pi-subagents](README.md) development
 
-## Code navigation
-
-Start at [index.ts](src/index.ts) and the [session binding](src/binding.ts). Before you change a module's behaviour, read its ADR in the [decision record index](docs/adr/README.md), which says what each ADR decides.
+Start at [index.ts](src/index.ts) and the [session binding](src/binding.ts). The ADRs in [docs/adr](docs/adr) hold the reasons behind history, delivery, jobs, and process stops; read the one for the area that you change.
 
 ## Boundaries
 
-- Talk to [children](GLOSSARY.md#tasks-and-processes) through `ChildConnection`. Pi's `RpcClient` stays out: it cannot answer child dialogs or stop process trees, and its environment merging breaks fixture isolation.
-- [index.ts](src/index.ts) only maps Pi events, tools, and commands to the [session binding](GLOSSARY.md#tasks-and-processes). Tools and commands get the current binding at each use and keep no reference. Views belong to one binding and are disposed with it.
-- Register the tools and the open-event listener in the extension factory. A later registration sets only the session's docs, template list, delivery text, and `hidden` or `model-only` exposure, and runs only when one of them changed since the last registration. The [registration contracts](docs/pi-compatibility.md#extension-ui-and-registration) give the `--tools` reasons.
-- Add a child's [result instructions](docs/children.md#result-instructions) only through its [prompt part](src/child/prompt.ts), which keeps the text that Pi and earlier handlers append. Never force `systemPrompt`.
-- Claim the panel shortcut through the lifecycle startup arrival ([shortcut claims](../../libs/src/lifecycle/coordinator.ts)), not `registerShortcut`.
-- Stop new work in the lifecycle shutdown revoke, through `SessionBinding.revoke`, and stop processes only in its cleanup. For the order against other extensions, see the [lifecycle coordinator](../../libs/src/lifecycle/coordinator.ts).
-- Hold [capacity](GLOSSARY.md#tasks-and-processes) as long as the [immediate stop](docs/shutdown.md#immediate-stop) rule requires, including during forced shutdown. Claim inactive tasks before waiting for capacity to prevent concurrent resumes.
-- The [tool-display adapter](../pi-tool-display/src/adapters/pi-subagents/README.md) validates tool details and job results with the `pi-subagents/details` [contract](src/details.ts), which imports only Zod. Both packages use the [task envelope](../../utils/src/task-envelope.ts) for result text.
+- Talk to children through `ChildConnection`. Pi's `RpcClient` cannot answer child dialogs or stop process trees, and its environment merging breaks fixture isolation.
+- [index.ts](src/index.ts) only maps Pi events, tools, and commands to the session binding. Tools and commands get the current binding at each use and keep no reference.
+- Register the tools in the extension factory. Register again only when the docs, template list, delivery text, or exposure changed: with a `--tools` list, every registration reactivates the listed tools.
+- Add a child's result instructions only through its [prompt part](src/child/prompt.ts). Never force `systemPrompt`.
+- Claim the panel shortcut through the lifecycle startup arrival, not `registerShortcut`. Stop new work in the lifecycle shutdown revoke and stop processes only in its cleanup.
+- Hold a capacity slot until the child's exit and any forced stop end, also during forced shutdown. Claim an inactive task before waiting for capacity.
+- No `agent_settled` handler may wait for a coordination reply: Pi defers prompts until those handlers finish.
+- [contract.ts](src/contract.ts) is what pi-tool-display imports: keep it and its imports free of I/O, registration, and Pi runtime code.
+- E2e tests hold windows with barrier files in `work/`, never sleeps, and read the depth from `processDepth`, because the depth variable is removed at load.
+
+## Private Pi behaviour
+
+Nothing checks these copies of Pi internals; recheck each on a Pi update.
+
+- `takeAgentDirs` in [tool-schema.ts](src/tasks/tool-schema.ts) mirrors `takeAgentDirArg` in Pi's `dist/cli/agent-dir-arg.js`.
+- `VALUE_FLAGS` lists every Pi flag that requires the next argument in Pi's `dist/cli/args.js` (`args[++i]`, or `i++` after a check), apart from flags that `checkLaunchArgs` refuses.
+- `REMOTE_SOURCE` mirrors the prefixes that Pi's private `DefaultPackageManager.parseSource` reads as remote sources.
+- `STOP_REASONS` in [run.ts](src/child/run.ts) must equal pi-ai's `StopReason`; another value fails the run.
+- [rpc-records.ts](src/child/rpc-records.ts) and [entry-schema.ts](src/history/entry-schema.ts) mirror Pi's RPC records and session entries, which Pi exports no schema for. Do not substitute Pi's permissive `parseSessionEntries` or `SessionManager.open`.
+- `editorText` in [dialogs.ts](src/child/dialogs.ts) copies the interactive editor's whitespace changes to detect an unchanged prefill.
+- The `--last` digest skips the empty message that Pi saves after an abort during a tool call, and the thinking that it saves after an abort while thinking.

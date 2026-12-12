@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { PROTOCOL_VERSION, RECORD_MAX_BYTES } from "../constants.ts";
-import { deliverySchema, detailsSchema, idSchema as id } from "../details.ts";
+import { deliverySchema, detailsSchema, idSchema as id } from "../contract.ts";
 import { taskRecordSchema } from "../tasks/records.ts";
 
 const version = z.literal(PROTOCOL_VERSION);

@@ -12,9 +12,7 @@ import {
   Roster,
   rendezvous,
   reportFailure,
-  uiNotify,
-  type Host,
-  type Participant
+  uiNotify
 } from "../coordination/index.ts";
 
 type InputChainAPI = Pick<ExtensionAPI, "events" | "on">;
@@ -29,30 +27,26 @@ type InputChainParticipant = {
 };
 
 type Shared = {
-  host: Host;
   roster: Roster;
   emissions: Emissions;
   observers: Registry<InputObserver>;
   transforms: Registry<InputTransform>;
 };
 
-const protocol = { name: "input-chain", version: 1 };
+const protocol = { name: "input-chain", version: 2 };
 
 export function joinInputChain(pi: InputChainAPI, options: { id: string }): InputChainParticipant {
-  const shared = rendezvous(pi.events, protocol, (host): Shared => ({
-    host,
-    roster: new Roster(host),
+  const shared = rendezvous(pi.events, protocol, (): Shared => ({
+    roster: new Roster(protocol.name),
     emissions: new Emissions(),
     observers: new Registry(),
     transforms: new Registry()
   }));
   const participant = shared.roster.join(options.id);
-  pi.on("session_start", (_event, ctx) => shared.roster.arrive(participant, pi.events, ctx));
-  pi.on("input", (event, ctx) => {
-    if (shared.host.disabled(pi.events)) return runChain(shared, participant, event, ctx);
-
-    return shared.emissions.first(ctx) ? runChain(shared, undefined, event, ctx) : undefined;
-  });
+  pi.on("session_start", () => shared.roster.arrive(participant));
+  pi.on("input", (event, ctx) =>
+    shared.emissions.first(ctx) ? runChain(shared, event, ctx) : undefined
+  );
 
   return {
     observe: (observer) => shared.observers.register(participant, 0, observer),
@@ -62,13 +56,12 @@ export function joinInputChain(pi: InputChainAPI, options: { id: string }): Inpu
 
 async function runChain(
   shared: Shared,
-  only: Participant | undefined,
   event: InputEvent,
   ctx: ExtensionContext
 ): Promise<InputEventResult> {
   const notify = uiNotify(ctx);
 
-  for (const entry of shared.observers.ordered(only)) {
+  for (const entry of shared.observers.ordered()) {
     if (!shared.observers.has(entry)) continue;
 
     try {
@@ -81,7 +74,7 @@ async function runChain(
   let text = event.text;
   let images = event.images;
 
-  for (const entry of shared.transforms.ordered(only)) {
+  for (const entry of shared.transforms.ordered()) {
     if (!shared.transforms.has(entry)) continue;
 
     try {

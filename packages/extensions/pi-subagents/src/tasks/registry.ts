@@ -4,6 +4,7 @@ import { ResultSource, taskResultMessage } from "../background-result.ts";
 import type { PiInvocation } from "../child/invocation.ts";
 import { forwardStopFailures } from "../child/stop-failures.ts";
 import type { SubagentsConfig } from "../config.ts";
+import type { ToolDetails, ToolInput } from "../contract.ts";
 import {
   errorText,
   type ChildMessage,
@@ -11,7 +12,6 @@ import {
   type SlotReply
 } from "../coordination/protocol.ts";
 import { Relay } from "../coordination/relay.ts";
-import type { ToolDetails } from "../details.ts";
 import type { RunConnection } from "../history/reader.ts";
 import { listen } from "../listen.ts";
 import { boundedText } from "../result.ts";
@@ -27,7 +27,7 @@ import {
   type Selection
 } from "./run.ts";
 import { applyTemplate } from "./templates.ts";
-import { checkLaunchArgs, type ToolInput } from "./tool-schema.ts";
+import { checkLaunchArgs } from "./tool-schema.ts";
 import { TaskTree } from "./tree.ts";
 
 type TaskEvent = { kind: "changed" } | { kind: "run"; record: TaskRecord; run: RunConnection };

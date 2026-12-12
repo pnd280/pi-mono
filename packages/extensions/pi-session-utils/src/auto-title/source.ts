@@ -4,7 +4,7 @@ import { sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
 
 const sourceLimit = 4_000;
 
-export type ModelContext = SessionProjection["messages"];
+type ModelContext = SessionProjection["messages"];
 
 export function firstRequestSource(messages: ModelContext): string {
   for (const message of messages) {

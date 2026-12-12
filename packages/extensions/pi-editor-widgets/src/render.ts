@@ -44,9 +44,7 @@ function compactWidth(line: string): number {
   return visibleWidth(active.replace(styleSgr, "").includes("\x1b") ? line : trimmed);
 }
 
-type Output = { component: Component; lines: readonly string[] };
-
-function measure(row: string[], outputs: ReadonlyMap<string, Output>, width: number): Item[] {
+function measure(row: string[], sources: ReadonlyMap<string, Component>, width: number): Item[] {
   const items: Item[] = [];
   let group = 0;
   let bullet = false;
@@ -63,16 +61,16 @@ function measure(row: string[], outputs: ReadonlyMap<string, Output>, width: num
       continue;
     }
 
-    const source = outputs.get(id);
-    if (!source) continue;
-    const output = source.lines;
+    const component = sources.get(id);
+    if (!component) continue;
+    const output = component.render(width);
     const images = output.some(
       (line) => line.includes("\x1b_G") || line.includes("\x1b]1337;File=")
     );
     const lines = images ? output : output.map((line) => clipToWidth(line, width));
     if (!images && !lines.some(painted)) continue;
     items.push({
-      component: source.component,
+      component,
       lines,
       width: images ? width : lines.reduce((max, line) => Math.max(max, compactWidth(line)), 1),
       group,
@@ -174,115 +172,21 @@ function compose(
   return { lines, cells };
 }
 
-type RowOptions = {
-  sources: ReadonlyMap<string, Component>;
-  width: number;
-  separator: string;
-  align?: Align;
-};
-
-function sameLines(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
-
-  return true;
-}
-
-type RowOutputs = ReadonlyMap<string, Output>;
-
-function sameOutputs(a: readonly RowOutputs[], b: readonly RowOutputs[]): boolean {
-  if (a.length !== b.length) return false;
-
-  for (let row = 0; row < a.length; row++) {
-    const current = a[row];
-    const previous = b[row];
-    if (!current || !previous || current.size !== previous.size) return false;
-    const previousEntries = previous.entries();
-
-    for (const [id, output] of current) {
-      const next = previousEntries.next();
-      if (next.done) return false;
-      const [otherId, other] = next.value;
-      if (
-        id !== otherId ||
-        other.component !== output.component ||
-        !sameLines(other.lines, output.lines)
-      )
-        return false;
-    }
-  }
-
-  return true;
-}
-
-export class RegionRenderer {
-  private last:
-    | {
-        rows: string[][];
-        width: number;
-        separator: string;
-        align: Align;
-        outputs: readonly RowOutputs[];
-        rendered: Rendered;
-      }
-    | undefined;
-
-  render(rows: string[][], { sources, width, separator, align = "top" }: RowOptions): Rendered {
-    const outputs = rows.map((row) => {
-      const rowOutputs = new Map<string, Output>();
-
-      for (const id of row) {
-        const component = sources.get(id);
-        if (component) rowOutputs.set(id, { component, lines: component.render(width) });
-      }
-
-      return rowOutputs;
-    });
-
-    const last = this.last;
-    if (
-      last?.rows === rows &&
-      last.width === width &&
-      last.separator === separator &&
-      last.align === align &&
-      sameOutputs(outputs, last.outputs)
-    )
-      return last.rendered;
-    const rendered = renderRows(rows, outputs, { width, separator, align });
-    const snapshot = outputs.map(
-      (rowOutputs) =>
-        new Map(
-          [...rowOutputs].map(
-            ([id, output]) => [id, { ...output, lines: [...output.lines] }] as const
-          )
-        )
-    );
-    this.last = { rows, width, separator, align, outputs: snapshot, rendered };
-
-    return rendered;
-  }
-
-  reset(): void {
-    this.last = undefined;
-  }
-}
-
-function renderRows(
+export function renderRows(
   rows: string[][],
-  outputs: readonly RowOutputs[],
-  { width, separator, align }: { width: number; separator: string; align: Align }
+  {
+    sources,
+    width,
+    separator,
+    align
+  }: { sources: ReadonlyMap<string, Component>; width: number; separator: string; align: Align }
 ): Rendered {
   const lines: string[] = [];
   const cells: Cell[] = [];
 
-  for (const [index, row] of rows.entries()) {
-    for (const items of wrap(measure(row, outputs[index] ?? new Map(), width), width)) {
-      const rendered = compose(items, {
-        width,
-        hasFlex: row.includes("flex"),
-        separator,
-        align
-      });
+  for (const row of rows) {
+    for (const items of wrap(measure(row, sources, width), width)) {
+      const rendered = compose(items, { width, hasFlex: row.includes("flex"), separator, align });
       const offset = lines.length;
       cells.push(...rendered.cells.map((cell) => ({ ...cell, y: cell.y + offset })));
       lines.push(...rendered.lines);

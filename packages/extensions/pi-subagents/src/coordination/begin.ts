@@ -6,7 +6,14 @@ import type {
 
 import { MARKER_ENTRY, PROTOCOL_KEY, PROTOCOL_VERSION } from "../constants.ts";
 import { resumePoint } from "../history/sessions.ts";
-import { beginSchema, decode, encode, errorText, type ChildMessage } from "./protocol.ts";
+import {
+  beginSchema,
+  decode,
+  encode,
+  errorText,
+  type ChildCommands,
+  type ChildMessage
+} from "./protocol.ts";
 
 const runKey = Symbol.for("pi-subagents.run");
 
@@ -22,11 +29,9 @@ export function send(ui: Pick<ExtensionUIContext, "setStatus">, message: ChildMe
 
 async function start(
   pi: ExtensionAPI,
-  text: string,
+  request: ChildCommands["begin"],
   ctx: ExtensionCommandContext
-): Promise<Extract<ChildMessage, { kind: "begun" }>> {
-  const request = decode(beginSchema, text);
-  if (!request) throw new Error("Invalid subagent begin request");
+): Promise<ChildMessage> {
   const sessionFile = ctx.sessionManager.getSessionFile();
   if (sessionFile === undefined) throw new Error("Subagent session is not saved");
   let leafId = ctx.sessionManager.getLeafId();
@@ -68,16 +73,16 @@ export async function begin(
   text: string,
   ctx: ExtensionCommandContext
 ): Promise<void> {
+  const request = decode(beginSchema, text);
+  if (!request) throw new Error("Invalid subagent begin request");
   let message: ChildMessage;
 
   try {
-    message = await start(pi, text, ctx);
+    message = await start(pi, request, ctx);
   } catch (error) {
-    const runId = decode(beginSchema, text)?.run_id;
-    if (runId === undefined) throw error;
     message = {
       kind: "begin-failed",
-      run_id: runId,
+      run_id: request.run_id,
       error: errorText(error, "Subagent begin failed")
     };
   }

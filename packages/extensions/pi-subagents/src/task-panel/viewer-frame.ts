@@ -17,11 +17,10 @@ import { pack, wrapRows } from "@pi-mono/libs/tui/text-budget";
 import { formatTokenCount } from "@pi-mono/libs/tui/token-count";
 import { errorMessage } from "@pi-mono/utils/errors";
 
-import { launchArgItems, type JobRecord } from "../details.ts";
+import { launchArgItems, type JobRecord } from "../contract.ts";
 import type { Compactions } from "../history/transcript.ts";
 import type { TaskRecord } from "../tasks/records.ts";
-import { elapsed } from "../tasks/render.ts";
-import { contextLabel, status, usageParts } from "./board.ts";
+import { contextLabel, runTime, status, usageParts } from "./board.ts";
 import { PanelControls, type PanelAction } from "./controls.ts";
 
 class Spinner extends Loader {
@@ -74,6 +73,7 @@ export abstract class DetailView {
   protected abstract isWorking(): boolean;
   protected abstract abort(): void;
   protected expand(): void {}
+  invalidate(): void {}
 
   protected updateWorking(): void {
     if (this.active && this.isWorking()) this.working ??= new Spinner(this.tui);
@@ -81,10 +81,6 @@ export abstract class DetailView {
       this.working?.stop();
       this.working = undefined;
     }
-  }
-
-  ownsFullscreenInput(data: string): boolean {
-    return this.active && this.controls.actionFor(data) !== undefined;
   }
 
   handleInput(data: string): void {
@@ -206,19 +202,14 @@ function metadataTable(theme: Theme, rows: readonly MetadataRow[], width: number
 function statusValue(
   theme: Theme,
   record: TaskRecord | JobRecord,
-  background: boolean,
   frame: string | undefined
 ): string {
-  const outcome = record.state === "inactive" ? record.outcome : null;
-  const { glyph, color } = status({ state: record.state, outcome, background });
-  if (record.state === "active")
-    return theme.fg(color, `${frame ?? glyph} ${elapsed(record.started_at, null)}`);
-  const time =
-    record.ended_at === null
-      ? ""
-      : ` ${record.outcome === "completed" ? "in" : "after"} ${elapsed(record.started_at, record.ended_at)}`;
+  const { glyph, color } = status(record);
+  const time = runTime(record);
+  if (record.state === "active") return theme.fg(color, `${frame ?? glyph} ${time}`);
+  const ended = time && ` ${record.outcome === "completed" ? "in" : "after"} ${time}`;
 
-  return theme.fg(color, `${glyph} ${record.outcome}${time}`);
+  return theme.fg(color, `${glyph} ${record.outcome}${ended}`);
 }
 
 function contextValues(
@@ -266,7 +257,7 @@ export function taskRows(
     row(
       "status",
       [
-        statusValue(theme, record, record.background, frame),
+        statusValue(theme, record, frame),
         mode,
         parent ? `${theme.fg("dim", "launched by")} ${compactDisplayText(parent.description)}` : ""
       ],
@@ -303,7 +294,7 @@ export function jobRows(
   }
 
   return [
-    row("status", [statusValue(theme, record, true, frame), exit], " · "),
+    row("status", [statusValue(theme, record, frame), exit], " · "),
     row("error", [error], undefined, true),
     row("log", [compactDisplayText(record.log_file)]),
     row(

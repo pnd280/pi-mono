@@ -2,7 +2,7 @@
 
 [Return to the Pi update workflow](../SKILL.md).
 
-Apply each area affected by the target release or a package's compatibility checklist. Pair old and target contracts with versioned evidence, then select checks that can establish the changed behaviour. Record gaps where required evidence is unavailable.
+Apply each area affected by the target release or by a package's `AGENTS.md`. Pair old and target contracts with versioned evidence, then select checks that can establish the changed behaviour. Record gaps where required evidence is unavailable.
 
 ## Messages and tools
 
@@ -23,17 +23,16 @@ Owner files record reviewed SHA-256 hashes of private Pi method source: one for 
 
 Gate private methods where the native implementation can be checked without rejecting supported wrapper composition, including called-only private dependencies. Public component and session methods retain their declared contracts and need no fingerprint merely because an extension calls them.
 
-Tool display's host integration hooks and editor widgets' host and renderer hooks check compatibility with `hookCompatible` from [hook provenance](../../../../packages/libs/src/owned-hooks/index.ts), against their exported `inspectedPiVersion`. Tool-display row, assistant, and mode hooks stay strict; the version pin gives them no allowance. A failed gate must disable only the affected feature without breaking Pi startup or leaving partial hooks installed; check replacement instances before attaching their private hooks too.
+Tool display's host integration hooks and editor widgets' host and renderer hooks check compatibility with `hookCompatible` from `@pi-mono/libs/owned-hooks`, against their exported `inspectedPiVersion`. Tool-display row, assistant, and mode hooks stay strict; the version pin gives them no allowance. A failed gate must disable only the affected feature without breaking Pi startup or leaving partial hooks installed; check replacement instances before attaching their private hooks too.
 
 | Owner                                                                                                                                              | Hooked Pi source                                                                                                                                                   |
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`pi-tool-display/src/host/native-tools/compatibility.ts`](../../../../packages/extensions/pi-tool-display/src/host/native-tools/compatibility.ts) | `AgentSession` (`core/agent-session.js`)                                                                                                                           |
-| [`pi-smart-compact/src/compatibility.ts`](../../../../packages/extensions/pi-smart-compact/src/compatibility.ts)                                   | `AgentSession` (`core/agent-session.js`), `compact` (`core/compaction/compaction.js`)                                                                              |
-| [`pi-editor-widgets/src/host.ts`](../../../../packages/extensions/pi-editor-widgets/src/host.ts)                                                   | `InteractiveMode` (`modes/interactive/interactive-mode.js`), `TuiMainScreen` (`@earendil-works/pi-tui`, `tui-main-screen.js`), `TuiAltScreen` (`tui-alt-screen.js`) |
-| [`pi-tool-display/src/host/compatibility.ts`](../../../../packages/extensions/pi-tool-display/src/host/compatibility.ts)                           | `InteractiveMode` (`modes/interactive/interactive-mode.js`), `ToolExecutionComponent` (`modes/interactive/components/tool-execution.js`)                           |
-| [`pi-tool-display/src/host/assistant.ts`](../../../../packages/extensions/pi-tool-display/src/host/assistant.ts)                                   | `AssistantMessageComponent` (`modes/interactive/components/assistant-message.js`)                                                                                  |
-| [`pi-skills/src/editor.ts`](../../../../packages/extensions/pi-skills/src/editor.ts)                                                               | `Editor` (`@earendil-works/pi-tui`, `components/editor.js`)                                                                                                        |
-| [`libs/src/tui/responsive-custom-ui/fullscreen-input.ts`](../../../../packages/libs/src/tui/responsive-custom-ui/fullscreen-input.ts)               | `TuiBase` (`@earendil-works/pi-tui`, `tui.js`)                                                                                                                     |
+| `pi-tool-display/src/host/native-tools/compatibility.ts` | `AgentSession` (`core/agent-session.js`)                                                                                                                           |
+| `pi-smart-compact/src/compatibility.ts` | `AgentSession` (`core/agent-session.js`), `compact` (`core/compaction/compaction.js`)                                                                              |
+| `pi-editor-widgets/src/host.ts` | `InteractiveMode` (`modes/interactive/interactive-mode.js`), `TuiMainScreen` (`@earendil-works/pi-tui`, `tui-main-screen.js`), `TuiAltScreen` (`tui-alt-screen.js`) |
+| `pi-tool-display/src/host/compatibility.ts` | `InteractiveMode` (`modes/interactive/interactive-mode.js`), `ToolExecutionComponent` (`modes/interactive/components/tool-execution.js`)                           |
+| `pi-tool-display/src/host/assistant.ts` | `AssistantMessageComponent` (`modes/interactive/components/assistant-message.js`)                                                                                  |
+| `pi-skills/src/editor.ts` | `Editor` (`@earendil-works/pi-tui`, `components/editor.js`)                                                                                                        |
 
 Run `vpr fingerprints:check` from the workspace root. Register each new whole-build record table in `inspectedRecords` in [fingerprints.ts](../scripts/fingerprints.ts); update the table above, which the check does not read, when an owner file or hooked Pi source changes.
 
@@ -51,7 +50,7 @@ npm install --prefix .tmp/pi-releases/<version> --ignore-scripts --no-audit --no
 
 Check every private hook for a public replacement in the target release, including hooks whose fingerprints did not change. Private hooks include the [fingerprinted methods](#host-fingerprints) and every other prototype or instance property replacement; search the workspace for `OwnedHooks` and direct property assignments.
 
-1. List each hook with the package features that depend on it, from the owner code and the package's `docs/pi-compatibility.md`.
+1. List each hook with the package features that depend on it, from the owner code and the package's `AGENTS.md`.
 2. Search the target's documentation, examples, declarations, and implementation for public APIs that give the same behaviour, such as events, renderer registration, `ctx.ui` methods, tool definition fields, and exported components.
 3. Classify each hook with versioned evidence:
 
@@ -61,9 +60,9 @@ Check every private hook for a public replacement in the target release, includi
    | Partial | Keep the hook. Record each feature that the public API cannot keep, and the public API that Pi would need. |
    | None    | Keep the hook. Record the public API that Pi would need.                                                   |
 
-4. Count a replacement as full parity only when it keeps the package policies in its `AGENTS.md` and compatibility checklist. For example, a tool override is not a replacement when the package forbids registering tools.
+4. Count a replacement as full parity only when it keeps the package policies in its `AGENTS.md`. For example, a tool override is not a replacement when the package forbids registering tools.
 5. Do not remove a feature to remove a hook unless the user approves it in the decision stage.
-6. Report every result in the handoff. In an authorised migration, update the package's replacement opportunities in `docs/pi-compatibility.md`.
+6. Report every result in the handoff.
 
 ## Visible history
 
@@ -77,11 +76,11 @@ Review background and cache requests, billing and usage, credentials, writes, cl
 
 Review version claims, mirrored types, fake providers, process harnesses, and external adapters. Type-correct fakes can hide integration mismatches; identify where real offline Pi is needed and where external checks remain necessary.
 
-When a release adds or changes a CLI flag, review the consumers that enumerate Pi's flags, such as the [subagent launch checks](../../../../packages/extensions/pi-subagents/docs/pi-compatibility.md#launch-and-stop). Establish how Pi consumes the flag, not only whether it takes a value, and review the values that a consumer appends itself as well as user-supplied arguments. When a release removes an environment variable or a settings key, search fixtures, launchers, and probes for it, and delete the dead entries.
+When a release adds or changes a CLI flag, review the consumers that enumerate Pi's flags, such as `VALUE_FLAGS` and `takeAgentDirs` in pi-subagents, which its `AGENTS.md` lists. Establish how Pi consumes the flag, not only whether it takes a value, and review the values that a consumer appends itself as well as user-supplied arguments. When a release removes an environment variable or a settings key, search fixtures, launchers, and probes for it, and delete the dead entries.
 
 ## Terminal behaviour
 
-Run the relevant [offline display scenarios](../../../../packages/extensions/pi-tool-display/docs/validation.md). Retain fixtures through replay and exit all fixture sessions before removing them.
+Run the manual checks in each affected package's `docs/testing.md`. Retain fixtures through replay and exit all fixture sessions before removing them.
 
 ## External and platform behaviour
 

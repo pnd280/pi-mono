@@ -4,17 +4,19 @@ import { setTimeout } from "node:timers/promises";
 
 import {
   contentText,
-  createProvider,
   fauxToolCall,
   getCurrentTools,
   type JsonObject,
   type ProviderStreams,
   type StreamOptions
 } from "@earendil-works/pi-ai";
-import { createReadToolDefinition, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createFixtureStream, type FixtureStreamContext } from "@pi-mono/libs/validation/provider";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+  createFixtureProvider,
+  createFixtureStream,
+  type FixtureStreamContext
+} from "@pi-mono/libs/validation/provider";
 import { quotePosixShellArgument } from "@pi-mono/utils/shell";
-import { createToolDisplayRenderers } from "pi-tool-display/renderers";
 
 import { NAMED_FILES } from "./workspace.ts";
 
@@ -146,8 +148,7 @@ function scenarios(cwd: string): ReadonlyMap<string, readonly PlannedCall[]> {
         shell('process.stdout.write("published failure example\\n"); process.exitCode = 7;')
       ]
     ],
-    ["cancel", [shell('console.log("Cancel this call with Esc"); setTimeout(() => {}, 30000);')]],
-    ["public", [call("display_fixture_read", { path: path("a.ts") })]]
+    ["cancel", [shell('console.log("Cancel this call with Esc"); setTimeout(() => {}, 30000);')]]
   ]);
 }
 
@@ -270,40 +271,14 @@ function createDisplayFixtureStream(cwd: string): ProviderStreams["stream"] {
 export default function displayFixture(pi: ExtensionAPI): void {
   const cwd = process.cwd();
   const stream = createDisplayFixtureStream(cwd);
-  const model = {
-    api: "display-fixture",
-    provider: "display-fixture",
-    baseUrl: "http://localhost.invalid",
-    reasoning: false,
-    contextWindow: 200000,
-    maxTokens: 4096,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-  };
-
   pi.registerProvider(
-    createProvider({
+    createFixtureProvider({
       id: "display-fixture",
-      auth: {
-        apiKey: {
-          name: "Offline fixture",
-          resolve: async () => ({ auth: { apiKey: "offline-fixture" }, source: "fixture" })
-        }
-      },
+      stream,
       models: [
-        { ...model, id: "scripted", name: "Offline display fixture", input: ["text", "image"] },
-        {
-          ...model,
-          id: "scripted-text",
-          name: "Offline display fixture, text only",
-          input: ["text"]
-        }
-      ],
-      api: { stream, streamSimple: stream }
+        { id: "scripted", name: "Offline display fixture", input: ["text", "image"] },
+        { id: "scripted-text", name: "Offline display fixture, text only" }
+      ]
     })
   );
-  pi.registerTool({
-    ...createReadToolDefinition(cwd),
-    name: "display_fixture_read",
-    ...createToolDisplayRenderers("display_fixture_read")
-  });
 }

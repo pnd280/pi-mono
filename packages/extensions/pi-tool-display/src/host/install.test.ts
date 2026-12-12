@@ -1,5 +1,4 @@
 import * as fs from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
@@ -38,13 +37,13 @@ import {
   visibleWidth
 } from "@earendil-works/pi-tui";
 import { headlessTerminal } from "@pi-mono/libs/validation/interactive-host";
-import { isolateEnvironment, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { listingEntry, listingType } from "pi-nested-instructions/skill-listings";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
+import { createSdkSession, createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
+import { listingSchema, listingType } from "pi-nested-instructions/messages";
+import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import { useStepPatchDeadline } from "../../validation/bounded-diff/index.ts";
 import type { DisplayCall } from "../contracts.ts";
-import { observeFileMutations } from "../file-mutations/index.ts";
 import toolDisplay from "../index.ts";
 import type { ObservationSink } from "../observation/native.ts";
 import { assistantMessage } from "../test-fixture.ts";
@@ -58,7 +57,6 @@ import {
   type Host,
   type RenderDefinition
 } from "./compatibility.ts";
-import { offlineSession } from "./test-fixture.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 
@@ -100,9 +98,7 @@ function interactiveHost(runtime: AgentSessionRuntime, tuiMode: TUI["mode"] = "f
     isInitialized: boolean;
     chatContainer: Container;
     footerDataProvider: { dispose(): void };
-    renderSessionItems(items: unknown[]): void;
     renderSessionEntries(entries: ReturnType<SessionManager["buildContextEntries"]>): void;
-    handleEvent(event: AgentSessionEvent): Promise<void>;
   };
   boundary.ui.stop();
   boundary.isInitialized = true;
@@ -244,6 +240,7 @@ const SHELL_MARKER = "TOOL_DISPLAY_SHELL";
 async function withSession(
   run: (fixture: {
     session: AgentSession;
+    agentDir: string;
     extensionFactories: ((pi: ExtensionAPI) => void)[];
     assertNoRegistration: () => void;
     tui: (mode?: TUI["mode"]) => Tui;
@@ -260,9 +257,8 @@ async function withSession(
     project?: unknown;
   } = {}
 ): Promise<void> {
-  const directory = await fs.mkdtemp(join(tmpdir(), "pi-tool-display-"));
-  const agentDir = join(directory, "agent");
-  isolateEnvironment(directory);
+  const workspace = await createSdkWorkspace("pi-tool-display-");
+  const { directory, cwd, agentDir } = workspace;
   const registrations: ReturnType<typeof vi.spyOn>[] = [];
   const extensionFactories = [
     (pi: ExtensionAPI) => {
@@ -270,112 +266,98 @@ async function withSession(
       toolDisplay(pi);
     }
   ];
-  const hosts: Tui[] = [];
-  let session: AgentSession | undefined;
-  let replaced: AgentSession | undefined;
+  const shellPath = join(directory, "configured-shell");
+  if (process.platform !== "win32")
+    await fs.writeFile(
+      shellPath,
+      `#!/bin/bash\nexport ${SHELL_MARKER}=configured\nexec /bin/bash "$@"\n`,
+      { mode: 0o755 }
+    );
+  const settings = {
+    ...(process.platform === "win32" ? {} : { shellPath }),
+    shellCommandPrefix: "export TOOL_DISPLAY_TEST=preserved",
+    images: { autoResize: false },
+    "ext.pi-tool-display":
+      display !== null && typeof display === "object"
+        ? { collapsedMode: "compact", ...display }
+        : (display ?? { collapsedMode: "compact" })
+  };
 
-  try {
-    const shellPath = join(directory, "configured-shell");
-    if (process.platform !== "win32")
-      await fs.writeFile(
-        shellPath,
-        `#!/bin/bash\nexport ${SHELL_MARKER}=configured\nexec /bin/bash "$@"\n`,
-        { mode: 0o755 }
-      );
-    const settings = {
-      ...(process.platform === "win32" ? {} : { shellPath }),
-      shellCommandPrefix: "export TOOL_DISPLAY_TEST=preserved",
-      images: { autoResize: false },
-      "ext.pi-tool-display":
-        display !== null && typeof display === "object"
-          ? { collapsedMode: "compact", ...display }
-          : (display ?? { collapsedMode: "compact" })
-    };
-    let settingsManager = SettingsManager.inMemory(settings);
+  if (project !== undefined) {
+    await fs.mkdir(join(cwd, ".pi"));
+    await fs.writeFile(join(agentDir, "settings.json"), JSON.stringify(settings));
+    await fs.writeFile(
+      join(cwd, ".pi", "settings.json"),
+      JSON.stringify({ "ext.pi-tool-display": project })
+    );
+  }
 
-    if (project !== undefined) {
-      await fs.mkdir(join(directory, ".pi"), { recursive: true });
-      await fs.mkdir(agentDir, { recursive: true });
-      await fs.writeFile(join(agentDir, "settings.json"), JSON.stringify(settings));
-      await fs.writeFile(
-        join(directory, ".pi", "settings.json"),
-        JSON.stringify({ "ext.pi-tool-display": project })
-      );
-      settingsManager = SettingsManager.create(directory, agentDir, { projectTrusted: false });
-    }
-
-    const created = await offlineSession({
-      cwd: directory,
-      agentDir,
-      settingsManager,
-      sessionManager: persisted
-        ? SessionManager.create(directory, join(directory, "sessions"))
-        : SessionManager.inMemory(directory),
-      extensionFactories: [
-        (pi) => {
-          for (const factory of extensionFactories) factory(pi);
-        }
-      ]
-    });
-    const { resourceLoader, modelRuntime } = created;
-    session = created.session;
-
-    if (baseToolsOverride) {
-      replaced = created.session;
-      session = new AgentSession({
+  const created = await createSdkSession(workspace, {
+    extensions: [
+      (pi) => {
+        for (const factory of extensionFactories) factory(pi);
+      }
+    ],
+    settings:
+      project === undefined
+        ? settings
+        : SettingsManager.create(cwd, agentDir, { projectTrusted: false }),
+    sessionManager: persisted
+      ? SessionManager.create(cwd, join(directory, "sessions"))
+      : SessionManager.inMemory(cwd),
+    tools: "default"
+  });
+  const { settingsManager, resourceLoader, modelRuntime } = created.session;
+  const session = baseToolsOverride
+    ? new AgentSession({
         agent: created.session.agent,
         sessionManager: created.session.sessionManager,
         settingsManager,
         resourceLoader,
         modelRuntime,
-        cwd: directory,
+        cwd,
         baseToolsOverride
-      });
-    }
+      })
+    : created.session;
+  const hosts: Tui[] = [];
+  onTestFinished(async () => {
+    for (const created of hosts) created.footerDataProvider.dispose();
 
-    const runtime = new AgentSessionRuntime(
-      session,
-      { cwd: directory, agentDir, modelRuntime, settingsManager, resourceLoader, diagnostics: [] },
-      () => Promise.reject(new Error("The test host does not replace its session."))
-    );
-    initTheme("dark", false);
-    await run({
-      session,
-      extensionFactories,
-      assertNoRegistration: () => {
-        expect(registrations.length).toBeGreaterThan(0);
-        for (const registration of registrations) expect(registration).not.toHaveBeenCalled();
-      },
-      tui: (mode) => {
-        const created = interactiveHost(runtime, mode);
-        hosts.push(created);
-
-        return created;
-      }
-    });
-  } finally {
-    try {
-      for (const created of hosts) created.footerDataProvider.dispose();
-      await session?.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
-    } finally {
-      try {
-        session?.dispose();
-        replaced?.dispose();
-      } finally {
-        vi.unstubAllEnvs();
-        await fs.rm(directory, { recursive: true, force: true });
-      }
+    if (session !== created.session) {
+      await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+      session.dispose();
     }
-  }
+  });
+  const runtime = new AgentSessionRuntime(
+    session,
+    { cwd, agentDir, modelRuntime, settingsManager, resourceLoader, diagnostics: [] },
+    () => Promise.reject(new Error("The test host does not replace its session."))
+  );
+  initTheme("dark", false);
+  await run({
+    session,
+    agentDir,
+    extensionFactories,
+    assertNoRegistration: () => {
+      expect(registrations.length).toBeGreaterThan(0);
+      for (const registration of registrations) expect(registration).not.toHaveBeenCalled();
+    },
+    tui: (mode) => {
+      const created = interactiveHost(runtime, mode);
+      hosts.push(created);
+
+      return created;
+    }
+  });
 }
 
 it("applies only valid trusted settings, and an invalid global or trusted section disables rendering and observation", async () => {
   await withSession(
-    async ({ session, tui: createTui }) => {
+    async ({ session, agentDir, tui: createTui }) => {
       const tui = createTui();
       const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
       const cwd = session.sessionManager.getCwd();
-      const globalPath = join(cwd, "agent", "settings.json");
+      const globalPath = join(agentDir, "settings.json");
       const projectPath = join(cwd, ".pi", "settings.json");
       const history = [
         assistantMessage([fauxToolCall("read", { path: "example.txt" }, { id: "trusted-read" })]),
@@ -881,20 +863,19 @@ it("keeps source terminal controls of skill listings out of rendered rows", asyn
     const cwd = session.sessionManager.getCwd();
     const controls = ["\u001b]0;owned\u0007", "\u001b[2J", "\u001b[38;5;201m", "\u009b5n"];
     const unsafe = controls.join("");
-    const listing = listingEntry(
-      join(cwd, `pkg${unsafe}`),
-      {
-        action: "loaded",
-        skills: [{ name: `deploy${unsafe}`, description: `Deploys the service${unsafe}` }],
-        list: `<available_skills>${unsafe}</available_skills>`
-      },
-      cwd
-    )!;
+    const details = listingSchema.parse({
+      version: 1,
+      directory: join(cwd, `pkg${unsafe}`),
+      displayPath: `pkg${unsafe}`,
+      action: "loaded",
+      skills: [{ name: `deploy${unsafe}`, description: `Deploys the service${unsafe}` }],
+      messageDigest: "0".repeat(64)
+    });
     session.sessionManager.appendCustomMessageEntry(
-      listing.customType,
-      listing.content,
+      listingType,
+      `Listed skills <available_skills>${unsafe}</available_skills>`,
       true,
-      listing.details
+      details
     );
     session.sessionManager.appendCustomMessageEntry(listingType, `Fallback${unsafe}`, true, {});
     replay(tui, session);
@@ -953,19 +934,8 @@ it("restores only owned hooks and keeps later host, native, and mutation wrapper
       const tui = createTui();
       tui.renderSessionItems([]);
       await bind(session);
-      const changes: string[] = [];
-      const subscriber = observeFileMutations({
-        eligible: (candidate) => candidate.sessionManager === session.sessionManager,
-        begin: () => ({
-          maxSourceBytes: 1024,
-          completed: (mutation) => {
-            if (mutation.after.status === "ready") changes.push(mutation.after.text);
-          }
-        })
-      });
 
       try {
-        subscriber.bind(session.sessionManager);
         let restored: ToolExecutionComponent | undefined;
         await session.reload({
           beforeSessionStart: () => {
@@ -1017,17 +987,65 @@ it("restores only owned hooks and keeps later host, native, and mutation wrapper
         expect(session.getToolDefinition("write")?.execute === laterExecute).toBe(true);
         await tool(session, "write").execute("after-removal", {
           path: "shared.txt",
-          content: "subscriber remains"
+          content: "later wrapper remains"
         });
         expect(laterExecute).toHaveBeenCalledOnce();
-        expect(changes).toEqual(["subscriber remains"]);
+        expect(await fs.readFile(join(session.sessionManager.getCwd(), "shared.txt"), "utf8")).toBe(
+          "later wrapper remains"
+        );
         expect(saved(session, CALL_TYPE)).toEqual([]);
       } finally {
-        subscriber.dispose();
         host.getRegisteredToolDefinition = original;
       }
     }
   );
+});
+
+it("keeps a shell call's saved output through a timeout and drops it after a save failure", async () => {
+  await withSession(async ({ session, tui: createTui }) => {
+    const tui = createTui();
+    tui.renderSessionItems([]);
+    await bind(session);
+    await fauxModel(session, "display-saved-output", [
+      fauxToolCall(
+        "bash",
+        { command: "head -c 60000 /dev/zero | tr '\\0' x; sleep 5", timeout: 1 },
+        { id: "timed-out" }
+      )
+    ]);
+    await promptThroughHost(session, tui, "Run the long command");
+    const [timedOut] = toolResults(session);
+    expect(timedOut).toMatchObject({ toolCallId: "timed-out", isError: true });
+    const path = JSON.stringify(timedOut).match(/Full output: ([^\s\]]+)/u)?.[1];
+    if (!path) throw new Error("Expected Pi to save the full output");
+
+    const failed = fauxToolCall("bash", { command: "yes" }, { id: "save-failed" });
+    await stream(tui, assistantMessage([failed]), session);
+    await tui.handleEvent({
+      type: "tool_execution_start",
+      toolCallId: failed.id,
+      toolName: failed.name,
+      args: failed.arguments
+    });
+    for (const details of [{ fullOutputPath: path }, { fullOutputError: "disk full" }])
+      await tui.handleEvent({
+        type: "tool_execution_update",
+        toolCallId: failed.id,
+        toolName: failed.name,
+        args: failed.arguments,
+        partialResult: { content: [{ type: "text", text: "y" }], details }
+      });
+    const thrown = { content: [{ type: "text" as const, text: "Command timed out" }], details: {} };
+    await tui.handleEvent(executionEnd(failed.id, failed.name, thrown, true));
+    await tui.handleEvent({
+      type: "message_end",
+      message: toolResult(failed.id, failed.name, thrown.content, true)
+    });
+
+    const rows = toolRows(tui);
+    for (const row of rows) row.setExpanded(true);
+    expect(rows.map((row) => text(row).includes(`Saved output: ${path}`))).toEqual([true, false]);
+  });
 });
 
 it("keeps highlighted diff rows within the terminal width", async () => {

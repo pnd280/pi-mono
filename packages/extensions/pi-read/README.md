@@ -44,6 +44,7 @@ In a direct call, the extension appends the preview after the file content and l
 - If the selection extends beyond the read window, the preview may be partial.
 - If the selected span has no text, the preview says so. When the selection also extends beyond the read window, it asks the model to check the coordinates, offset, and limit.
 - For exact edits, use the original read content, not the preview.
+- A read whose returned text starts with `Read image file [image/` gets no preview, because Pi reports a failed image conversion as text with that prefix.
 
 Expand a successful text read to see the selection highlighted in context. Pi's image handling and truncation limits still apply.
 
@@ -51,23 +52,19 @@ Expand a successful text read to see the selection highlighted in context. Pi's 
 
 Don't load another `read` replacement alongside this extension.
 
-With [pi-tool-display](../pi-tool-display/README.md#configuration), choose how reads render with `rendererOverrides.read`:
+With [pi-tool-display](../pi-tool-display/README.md), choose how reads render with `rendererOverrides.read`:
 
-| Value            | Rendering                                                                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `auto` (default) | [Selective-read cards](../pi-tool-display/docs/tools.md#selective-read) group compatible reads and highlight selections without repeating the preview. |
-| `original`       | This extension's own rendering, ungrouped.                                                                                                             |
-| `generic`        | No highlighting, and the appended preview is shown.                                                                                                    |
+| Value            | Rendering                                                                                           |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| `auto` (default) | Selective-read cards group compatible reads and highlight selections without repeating the preview. |
+| `original`       | This extension's own rendering, ungrouped.                                                          |
+| `generic`        | No highlighting, and the appended preview is shown.                                                 |
 
 ## Side effects
 
 - pi-read replaces the built-in `read` tool and adds prompt guidance about source references.
 - Previews become part of tool results and session history.
-- pi-read writes no files, makes no network requests, and keeps no other state.
 
 ## Docs
 
-- [Selective-read result interpretation](docs/result.md): interpreting pi-read results in a display adapter or other tool.
-- [Test coverage](docs/testing.md): the abort-forwarding invariant and what is left to manual checks.
-- [Manual appearance checks](docs/testing.md#manual-checks): checking how reads render.
-- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.
+[Test coverage](docs/testing.md) lists the abort-forwarding invariant and the manual appearance checks.

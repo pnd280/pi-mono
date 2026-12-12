@@ -1,20 +1,21 @@
 # Route summaries without leaking conversation credentials
 
-[pi-smart-compact](../../README.md) · [Pi compatibility](../pi-compatibility.md) · [Test coverage](../testing.md)
+[pi-smart-compact](../../README.md)
 
-A rule can send a compaction summary to a configured model or with a configured thinking level. This decision fixes how a rule identifies the trigger of a summary, and how a routed summary request keeps the conversation provider's credentials, headers, and environment away from the request.
+## Context
 
-## Problem
-
-Pi runs `_runDefaultCompaction` for manual `/compact`, tool-requested compaction, and automatic compaction, and resolves summary authentication through the conversation session's stream and runtime. A routed summary that matched the wrong trigger, or that carried the conversation's pre-resolved credentials, could send conversation text or credentials to a provider that the user did not choose.
+A rule can send a summary to another provider than the conversation's. Pi prepares summary requests with the conversation provider's key, headers, and environment, and the conversation model is always at hand as a fallback.
 
 ## Decision
 
-### Trigger identification
+- A routed summary drops the conversation's pre-resolved credentials and authenticates through the model registry for the configured provider.
+- A thinking-only rule also drops them, so the model runtime authenticates the conversation provider itself, including a stored OAuth login.
+- When the configured model is unavailable or fails, the compaction fails; it never falls back to the conversation model.
+- Routing stays inside Pi's own summariser through private hooks, although Pi offers public routes, because each public route breaks something:
+  - A summary supplied from `session_before_compact` skips other extensions' `before_provider_headers` handlers, is saved with `fromHook: true` so the next compaction drops the earlier read-file and modified-file lists, and lets the last handler's summary win.
+  - `ctx.compact()` called from `turn_end` aborts the run first.
+  - A compaction entry returned from `turn_end` skips `session_before_compact` and `session_compact`, which pi-abort-guard, pi-todo, and pi-subagents rely on.
 
-- `classifySummary` identifies the trigger from the abort signal rather than `reason` alone, because manual API calls and tool requests both arrive with `reason: "manual"` while using different controllers: `_compactionAbortController` for manual calls and `_autoCompactionAbortController` for tool requests.
+## Consequences
 
-### Credentials
-
-- When a rule configures `model`, the `agent.streamFunction` override deletes `apiKey`, `headers`, and `env` from the request options and dispatches through `overrides.registry.streamSimple`, extending [model and credential isolation](../testing.md#must-not-regress), because the model registry owns request-time authentication and conversation credentials must never reach the configured provider.
-- `summarize.ts` imports `streamSimple` from `@earendil-works/pi-ai/compat` because Pi's `AgentSession` compares `agent.streamFunction` by reference identity with that export of the same entry point.
+Conversation credentials never reach a provider the user chose for summaries, and conversation text never reaches a provider the user did not choose. An SDK host with its own stream function gets no pre-resolved credentials for thinking-only summaries.

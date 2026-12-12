@@ -16,8 +16,9 @@ import type { PiInvocation } from "../child/invocation.ts";
 import type { ChildResult, ChildRun, ChildStart, ModelIdentity } from "../child/run.ts";
 import type { SubagentsConfig } from "../config.ts";
 import { END_ENTRY, KILL_GRACE_MS, RUN_ENTRY, STOP_GRACE_MS } from "../constants.ts";
+import type { ToolDetails } from "../contract.ts";
+import type { ToolInput } from "../contract.ts";
 import type { ChildMessage } from "../coordination/protocol.ts";
-import type { ToolDetails } from "../details.ts";
 import { WriterLease } from "../history/lease.ts";
 import { checkSession } from "../history/sessions.ts";
 import { boundedText, detailsUsage, runUsage, usageDifference } from "../result.ts";
@@ -31,7 +32,6 @@ import {
   type RunRecord,
   type TaskRecord
 } from "./records.ts";
-import type { ToolInput } from "./tool-schema.ts";
 
 const loadChild = lazyImport(() => import("../child/run.ts"));
 
@@ -102,32 +102,6 @@ export type RunHost = {
 
 type Resumed = { record: TaskRecord; lease: WriterLease };
 
-function callDetails(
-  identity: Pick<ToolDetails, "task_id" | "binding_id">,
-  request: ToolInput,
-  {
-    model,
-    thinking,
-    launchArgs
-  }: Pick<ToolDetails, "model" | "thinking"> & { launchArgs: string[] },
-  state: "queued" | "running"
-): ToolDetails {
-  return {
-    ...identity,
-    description: request.description,
-    model,
-    thinking,
-    ...(launchArgs.length ? { launch_args: launchArgs } : {}),
-    background: request.background ?? false,
-    delivery: request.delivery ?? "follow_up",
-    state,
-    started_at: Date.now(),
-    ended_at: null,
-    activity: "",
-    usage: detailsUsage()
-  };
-}
-
 function failure(details: ToolDetails, error: unknown, aborted: boolean): RunReturn {
   return {
     kind: "result",
@@ -161,7 +135,6 @@ async function resume(
 export class Run {
   readonly taskId: string;
   readonly child: ChildRun;
-  readonly details: ToolDetails;
   usageError: string | undefined;
   private readonly runId = randomUUID();
   private readonly previous: TaskRecord | undefined;
@@ -179,22 +152,26 @@ export class Run {
   private finished = false;
 
   static async launch(host: RunHost, call: RunCall): Promise<RunReturn> {
-    const { signal } = call;
+    const { signal, request, selection } = call;
     let open = true;
     let reservation: Slot | undefined;
     let resumed: Resumed | undefined;
     let run: Run | undefined;
-    const { request, selection } = call;
-    let details = callDetails(
-      request.task_id === undefined ? {} : { task_id: request.task_id },
-      request,
-      {
-        model: boundedText(selection.model),
-        thinking: boundedText(selection.thinking),
-        launchArgs: selection.launchArgs
-      },
-      "queued"
-    );
+    let details: ToolDetails = {
+      ...(request.task_id === undefined ? {} : { task_id: request.task_id }),
+      binding_id: host.bindingId,
+      description: request.description,
+      model: boundedText(selection.model),
+      thinking: boundedText(selection.thinking),
+      ...(selection.launchArgs.length ? { launch_args: selection.launchArgs } : {}),
+      background: request.background ?? false,
+      delivery: request.delivery ?? "follow_up",
+      state: "queued",
+      started_at: Date.now(),
+      ended_at: null,
+      activity: "",
+      usage: detailsUsage()
+    };
 
     const change = () => {
       if (!open || host.lifetime.aborted) return;
@@ -216,8 +193,7 @@ export class Run {
       resumed = await resume(host, request.task_id, selection.launch.cwd);
       if (signal?.aborted) throw new Error("Cancelled by turn abort");
       details = { ...details, state: "running", started_at: Date.now() };
-      run = new Run(ChildRun, host, call, reservation, resumed, change);
-      details = run.details;
+      run = new Run(ChildRun, host, call, reservation, resumed, details, change);
       change();
       signal?.addEventListener("abort", abort, { once: true });
 
@@ -243,6 +219,7 @@ export class Run {
     private readonly call: RunCall,
     private readonly reservation: Slot,
     resumed: Resumed | undefined,
+    readonly details: ToolDetails,
     private readonly change: () => void
   ) {
     if (host.lifetime.aborted) throw new Error("Subagent session ended");
@@ -254,7 +231,6 @@ export class Run {
     this.previous = resumed?.record;
     this.lease = resumed?.lease;
     this.taskId = resumed?.record.task_id ?? randomUUID();
-    this.details = callDetails({ binding_id: host.bindingId }, request, call.selection, "running");
     this.child = new Child({
       invocation: host.invocation,
       cwd: launch.cwd,

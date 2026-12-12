@@ -15,80 +15,94 @@ Ask two subagents to review the parser and the documentation, then summarise the
 
 ## Controls
 
-| Control                           | Effect                                                                                                                                                                                                                                                                                                                     |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ctrl+Alt+S**                    | Open the [task panel](docs/interface.md#task-panel) in TUI mode. Change the key with `shortcut`.                                                                                                                                                                                                                           |
-| `/subagents`                      | Open the task panel in TUI mode. In RPC mode, return the first JSON page.                                                                                                                                                                                                                                                  |
-| `/subagents list`                 | Return a JSON page of tasks. The other subcommands `show`, `abort`, `jobs`, and `background` show, cancel, list jobs, and move work to the background; see [commands](docs/commands.md).                                                                                                                                   |
-| Left click on a task or job card  | In fullscreen mode, open the task's transcript viewer or the job's log viewer, instead of Pi's normal card expansion; see [widget](docs/interface.md#widget).                                                                                                                                                              |
-| Left click on the widget          | In fullscreen mode, open the task panel.                                                                                                                                                                                                                                                                                   |
-| `/working-message`                | Reorder the "Background wait" item, which shows "Waiting for background results" in the TUI working message, and save the order. This extension or another extension that uses the working message registers the command; see [waiting for background results](docs/background-results.md#waiting-for-background-results). |
-| `subagent` model tool             | Start a task with a short `description` and a detailed `prompt`, or continue a task with `task_id`. A foreground call waits for completion. With `background: true`, the call returns the task ID after capacity is available and the child starts, and the result arrives automatically. Hidden at `maxDepth`.            |
-| `subagent_abort` model tool       | Cancel an active task that the session owns, by `task_id`. The task session remains resumable; see [cancel a task](docs/tasks.md#cancel-a-task). Hidden at `maxDepth`.                                                                                                                                                     |
-| `job` and `job_abort` model tools | Start a shell command in the background, or stop it. The result arrives like a task result, with the exit code and the end of the output. Only when `jobs` is `true`; see [background jobs](docs/jobs.md).                                                                                                                 |
+| Control                           | Effect                                                                                                                                                                                                                             |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ctrl+Alt+S**                    | Open the task panel in TUI mode. Change the key with `shortcut`.                                                                                                                                                                   |
+| `/subagents`                      | Open the task panel in TUI mode. In RPC mode, return the first JSON page of tasks.                                                                                                                                                 |
+| `/subagents list`                 | Return a JSON page of tasks. The subcommands `show`, `abort`, `jobs`, and `background` show, cancel, list jobs, and move foreground work to the background; see [commands](docs/commands.md).                                      |
+| Left click on a task or job card  | In fullscreen mode, open the task's transcript viewer or the job's log viewer instead of expanding the card.                                                                                                                       |
+| Left click on the widget          | In fullscreen mode, open the task panel.                                                                                                                                                                                           |
+| `subagent` model tool             | Start a task with a short `description` and a detailed `prompt`, or continue a task with `task_id`. A foreground call waits for the result; with `background: true`, the call returns once the child starts. Hidden at `maxDepth`. |
+| `subagent_abort` model tool       | Cancel an active task that the session owns, by `task_id`. The task stays resumable. Hidden at `maxDepth`.                                                                                                                         |
+| `job` and `job_abort` model tools | Start a shell command in the background, or stop it. Only when `jobs` is `true`; see [background jobs](#background-jobs).                                                                                                          |
+| `/working-message`                | Reorder the "Background wait" item among the other working-message items, and save the order. This extension or another extension that uses the working message registers the command.                                             |
 
-The tools are model-only, so codemode scripts cannot invoke them.
+The tools are model-only, so codemode scripts cannot call them.
 
 ## Usage
 
-Your current Pi session is the supervisor. Each child runs in the same working directory. A new task starts with a fresh conversation, so its prompt must supply the context that the child needs; a resume continues the task's conversation. Keep parallel edits in different files. The child's system prompt tells it that only its final reply returns; see [result instructions](docs/children.md#result-instructions).
+Your Pi session is the supervisor. Each task is delegated work with one ID and one Pi session file, the child file, for its whole life. Each run of a task is one child: a separate Pi process in RPC mode, in the same working directory. A new task starts with a fresh conversation, so its prompt must supply the context; a resume continues the task's conversation. Keep parallel edits in different files.
 
-- The model sets `task_id` to resume an inactive task or send input to an active one, `model` to select a `provider/id` model, `launch_args` to give the child more Pi CLI arguments, and `template` to fill in the values that a call leaves out from a template in the `templates` setting. See [continue and cancel tasks](docs/tasks.md).
-- A turn abort stops running foreground work, and tree navigation, fork, and session switch stop all running work. Restored tasks never restart automatically. See [turn aborts](docs/tasks.md#turn-aborts) and [branch changes](docs/history.md#branch-changes).
-- Top-level launches queue in FIFO order when capacity is full. Nested launches fail immediately with the configured capacity in the error, so a task never waits for capacity that its own ancestors hold.
+- The model sets `task_id` to resume an inactive task or send input to an active one, `model` and `thinking` to override the selection, `launch_args` to pass more Pi CLI arguments, and `template` to fill in omitted values from a template in the `templates` setting. See [tasks, templates, and launch arguments](docs/tasks.md).
+- The child's system prompt tells it that only its final reply returns, so it should be complete on its own. An extension in the child that replaces the whole system prompt removes this instruction.
+- Child dialogs appear in the supervisor with a `[subagent: <description>]` prefix. Pi cannot dismiss a forwarded editor dialog when its run ends; close it with **Esc**.
+- Top-level launches wait in FIFO order when capacity is full. Nested launches fail at once, so a task never waits for capacity that its ancestors hold.
+- Aborting your turn stops running foreground tasks. Tree navigation to another entry, a fork, and a session switch stop all running tasks and jobs. Restored tasks never restart by themselves.
+- Only the supervisor that launched a task can resume it, so inactive tasks of a child are read-only.
 
-Use background tasks only for independent work, and wait for their automatic result instead of polling or duplicating their work. By default, a ready result joins the run after the model's reply and its tool calls, before the next model request. After a normal reply, the supervisor stays busy while its direct background tasks run, until new input or an abort. See [background results](docs/background-results.md).
+### Background results
 
-In the task panel, the list shows task trees and jobs, and **Enter** opens a read-only transcript or log viewer. See [task panel, viewers, and cards](docs/interface.md).
+A background task's result arrives by itself; the model should not poll or repeat the work. With `resultDelivery: "turn_end"`, a ready result joins the run after the model's reply and its tool calls, before the next model request; with `"settle"`, it joins after the final reply. `turn_end` puts large results into more requests, which uses more input tokens.
 
-Limits:
+After a normal reply, the supervisor stays busy while its direct background tasks or held jobs run, and each result continues the same run. The TUI working message then shows "Waiting for background results". `/working-message` lists it as "Background wait" (saved as `pi-subagents.waiting` in the top-level `workingMessage.order` setting; see [pi-todo configuration](../pi-todo/README.md#configuration)); run it and save to change its position. New input or **Esc** ends the wait; the tasks continue, and a later result starts a new turn. Commands that need an idle session are blocked during the wait.
 
-- Force-kill does not reverse file changes and can bypass child cleanup. See [process shutdown limits](docs/shutdown.md#limits).
-- In a job, keep each process in the foreground of its command. See [job limits](docs/jobs.md#limits).
-- Tool output is truncated with Pi's defaults of 2,000 lines and 50 KiB.
-- Linux has automated coverage. macOS uses the same process-group path but has not been verified. Windows code paths are untested and not officially supported.
-- For the depth-limit and SDK-host limits of children, see [child process limits](docs/children.md#limits).
+When a run ends, its measured usage is added to the supervisor's session totals once, whether or not its result arrives. A session change stops runs without reading their final statistics, so those runs add no usage.
+
+### Background jobs
+
+With `jobs` on, the model can run a build, test run, server, or watcher with `job`. A job runs in the session's working directory with Pi's `shellPath` and `shellCommandPrefix` settings. It has no child, capacity slot, or usage, and there is no limit on the number of jobs. `timeout` is optional, in seconds, at most 2,147,483.
+
+- By default the supervisor does not wait for a job. Its result, with the exit code and the last 2,000 lines or 50 KiB of output, arrives like a task result, or starts a new turn when the supervisor is idle.
+- With `hold_run: true`, the job holds the run like a background task. A held server or watcher keeps the run busy until **Esc**, new input, its timeout, or an abort.
+- A print or JSON supervisor, or a child, stops its remaining jobs when its run ends, and their results are lost.
+- A turn abort does not stop jobs. **Ctrl+D** in the panel, `/subagents abort <job_id>`, the timeout, `/new`, `/resume`, `/reload`, navigation, and exit do.
+- On Linux and macOS, a job stop ends the shell's whole process group: SIGTERM, then SIGKILL after 2 seconds.
+- If another extension registers `bash`, such as a sandbox, the job tools are hidden with a warning, so that no command bypasses it.
+
+### Task panel
+
+The panel lists task trees and jobs under the "all", "running", "background", and "finished" views; **Tab** and **Shift+Tab** switch views. Rows show the status (`•` running, `◐` background, `✓` completed, `✗` failed, `⊘` cancelled), the model, the elapsed time, and the usage or context. **Enter** opens a read-only transcript or job log viewer, **Ctrl+B** moves a foreground task to the background, **Ctrl+D** aborts, and **Ctrl+O** expands tool calls in the transcript. Navigation, confirm, cancel, and expand follow Pi's `tui.select.*` and `app.tools.expand` keybindings. The panel does not open when `tui.select.cancel` has no key other than **Ctrl+C**.
 
 ## Configuration
 
-Put the `ext.pi-subagents` section in Pi's global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json`), in `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust), or in both. Valid trusted-project values override global values, and invalid values are ignored. Settings load at session start and at `/reload`, so run `/reload` after you edit settings or a docs file. See Pi's [settings reference](https://pi.dev/docs/latest/settings) for its own settings.
+Put the `ext.pi-subagents` section in Pi's global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json`), in `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust), or in both. Valid project values override global values. When a settings file is unreadable or its `ext.pi-subagents` section has an unknown field or an invalid value outside `docs` and `templates`, a warning names the file and that file's whole section is ignored. Run `/reload` after you edit settings, a docs file, or a template file.
 
-This example shows every field with its default, except `docs` and `templates`, which have no default. Remove the comments before you copy it, because Pi reads `settings.json` as plain JSON:
+Every field is shown with its default, except `docs` and `templates`, which have none. Remove the comments before you copy it, because Pi reads `settings.json` as plain JSON:
 
 ```jsonc
 {
   "ext.pi-subagents": {
-    // Optional. An integer from 0 to 100. 0 disables launches; 2 permits children and grandchildren. Default: 2.
+    // Optional. Nesting depth, 0 to 100. 0 disables launches; 2 permits children and grandchildren. Default: 2.
     "maxDepth": 2,
-    // Optional. An integer from 1 to 100 that limits the whole live task tree, including reserved launches and stopping processes. Default: 8.
+    // Optional. 1 to 100 processes in the whole live task tree, including reserved launches and stopping processes. Default: 8.
     "maxConcurrent": 8,
-    // Optional. A non-negative integer that limits the launches that wait for capacity in FIFO order. 0 rejects a launch when all slots are occupied. Default: 8.
+    // Optional. Launches that may wait for capacity. 0 rejects a launch when capacity is full. Default: 8.
     "maxQueued": 8,
-    // Optional. true gives the model the job and job_abort tools. Default: false.
+    // Optional. true gives the model the job and job_abort tools, at every depth. Default: false.
     "jobs": false,
-    // Optional. When task and job results reach a busy supervisor: "turn_end" or "settle". Default: "turn_end". See docs/background-results.md#delivery-timing.
+    // Optional. When results reach a busy supervisor: "turn_end" or "settle". Default: "turn_end".
     "resultDelivery": "turn_end",
-    // Optional. The key that opens the task panel, in Pi key syntax. A modified Esc is invalid. Default: "ctrl+alt+s".
+    // Optional. The panel key in Pi key syntax. A modified Esc is invalid. Default: "ctrl+alt+s".
     "shortcut": "ctrl+alt+s",
-    // Optional. Markdown files whose text is added to the subagent tool description. Default: no docs. A relative path resolves from the directory of this settings file. Each file is at most 1 MiB. A project list replaces the global list, and an empty array removes the docs.
+    // Optional. Markdown files, at most 1 MiB each, appended to the subagent tool description. Relative paths resolve from this settings file. A project list replaces the global list. Default: none.
     "docs": ["prompts/subagent.md"],
-    // Optional. Named default values for new tasks and resumes; a call sets `template` to use one. Default: no templates. For merge and validation rules, see docs/tasks.md#template-settings. Each entry is a template object, or the path of a JSON file that holds one template object. A relative path resolves from the directory of this settings file.
+    // Optional. Named defaults that a call selects with `template`; see docs/tasks.md#templates. Each entry is a template object or the path of a JSON file with one. Default: none.
     "templates": [
       "templates/reviewer.json",
       {
         // Required. A lowercase letter, then lowercase letters, digits, or hyphens.
         "name": "scout",
-        // Required. Tells the model when to use the template. At least one character that is not white space.
+        // Required. Tells the model when to use the template.
         "description": "File and symbol discovery, narrow test runs.",
-        // Optional. A provider/id model. Default: none; the call's default applies.
+        // Optional. A provider/id model. Default: the call's default.
         "model": "openai/gpt-5-mini",
-        // Optional. "off", "minimal", "low", "medium", "high", "xhigh", or "max". Default: none; the call's default applies.
+        // Optional. "off", "minimal", "low", "medium", "high", "xhigh", or "max". Default: the call's default.
         "thinking": "low",
         // Optional. true starts the task in the background. Default: false.
         "background": false,
-        // Optional. Pi CLI arguments, always added after the call's launch_args. At most 32 items of at most 2,048 characters. Nothing expands $VAR. Default: no arguments.
+        // Optional. Pi CLI arguments added after the call's launch_args. At most 32 items of 2,048 characters. Default: none.
         "launchArgs": ["--tools", "read,bash"],
-        // Optional. Files that the child adds to its system prompt. A relative path resolves from the directory of the file that holds the template. Each file must be readable when settings load. At most 32 items of at most 2,048 characters. Default: no files.
+        // Optional. Files appended to the child's system prompt, readable when settings load. Relative paths resolve from the file that holds the template. Default: none.
         "appendSystemPrompts": ["prompts/scout.md"]
       }
     ]
@@ -96,32 +110,33 @@ This example shows every field with its default, except `docs` and `templates`, 
 }
 ```
 
-For key names, see [Pi key syntax](https://pi.dev/docs/latest/keybindings#key-syntax). For how `docs` files are read and the warnings for invalid ones, see [subagent tool docs](docs/tool-docs.md).
+If the `shortcut` overlaps another extension's claimed key, neither extension gets it, and a warning names the conflict. Use `/subagents` instead, or choose another key. Unreadable `docs` files and invalid templates are left out with a warning. The built-in tool description sets no rule for when to delegate; put such a rule in a `docs` file.
 
 ## Side effects
 
-- Children have normal Pi tools and permissions, with no read-only mode and no workspace isolation. They inherit the environment, working directory, and project-trust decision; see [child processes](docs/children.md).
-- Each task saves one Pi session for the child, and the child adds a `pi-subagents.marker` entry at the start of each run. Child session files are not automatically deleted.
-- The supervisor adds two small task or job history records for each run and for each job, whatever the child or the command writes.
-- While a run is live, a `<session_file>.lease/` directory blocks other resumes of the task. See [writer lease](docs/history.md#writer-lease).
-- Child model calls can incur provider charges. When a run ends, the supervisor also adds the run's measured usage to its session totals once, whether or not the result arrives; for the exceptions, see [usage accounting](docs/background-results.md#usage-accounting).
-- Successful compaction adds a hidden reminder of direct task IDs, and of jobs when `jobs` is on, without starting a new turn.
-- Each job writes to `pi-job-<job_id>.log` in the OS temporary directory. Files are not automatically deleted. See [log files](docs/jobs.md#log-files).
+- Children are full Pi sessions, not sandboxes: they have normal tools and permissions and inherit the environment, working directory, and project-trust decision. They load their own configured extensions, and this package through `-e` when Pi reports its path; settings that load another copy of the package make the launch fail. The supervisor's other CLI flags are not forwarded, so a model that only a supervisor flag or SDK code registers is not available to a child.
+- Each task keeps one child session file, with a `pi-subagents.marker` entry for each run. The supervisor adds a `pi-subagents.run` and a `pi-subagents.end` entry for each run, and a `pi-subagents.job` and `pi-subagents.job-end` entry for each job. Child files are not deleted.
+- While a run is live, a `<session_file>.lease/` directory blocks other processes from resuming the task with "Task is running in another process". A crash can leave it behind; the next resume removes it when its processes are dead.
+- Each job writes `pi-job-<job_id>.log` in the OS temporary directory, readable only by the owner on Linux and macOS. A log keeps at most 16 MiB, then the newest 8 MiB, behind a JSON header line. Logs of started jobs are not deleted.
+- Child model calls incur provider charges, and a hidden `pi-subagents.run` usage entry adds each run's usage to the supervisor's totals.
+- A successful compaction adds a hidden reminder of direct task IDs, and of jobs when `jobs` is on.
 - Saving in `/working-message` writes the order to the global or trusted project `settings.json` shown in the menu, and keeps other settings.
+
+## Limits
+
+- A model can bypass `maxDepth` by running Pi itself through `bash`.
+- Force-kill does not reverse file changes, can bypass child cleanup, and can lose an OAuth token that a child was refreshing.
+- After the supervisor is killed with SIGKILL, children stop only when they read stdin EOF, and jobs are not stopped. A process that leaves its job's process group, for example through `setsid`, is never stopped.
+- History of a child file over 64 MiB is unavailable, and the task can no longer be resumed. A new task has no history until Pi writes its first message. Editing a child file by hand changes the task's history.
+- A resume fails when the child file's working directory differs from the supervisor's.
+- The task viewer shows no images.
+- A child cache-warming request that completes after the run's final statistics adds usage that the supervisor misses.
+- Linux has automated coverage. macOS uses the same process-group path but is unverified. Windows is not supported: `taskkill /T` misses descendants whose parent exited, and an SDK host without a script file finds only `pi.exe` or `pi.com`, not npm's `pi.cmd`.
 
 ## Docs
 
-- [Continue and cancel tasks](docs/tasks.md): sending input to a task, resuming, picking its model, and cancelling.
-- [Child processes](docs/children.md): what a child inherits and which extensions it loads.
-- [Background results](docs/background-results.md): when background results arrive and how waits work.
-- [Background jobs](docs/jobs.md): enabling and running background shell commands.
+- [Tasks, templates, and launch arguments](docs/tasks.md): input, resume, model selection, `launch_args`, templates, and cancellation.
 - [Commands](docs/commands.md): scripting `/subagents` and reading its JSON pages and transcript digests.
-- [Task panel, viewers, and cards](docs/interface.md): the task panel, viewers, tool cards, and widget.
-- [Task history and branches](docs/history.md): what a task keeps across navigation, forks, and resumes.
-- [Process shutdown](docs/shutdown.md): how and when child processes stop.
-- [Subagent tool docs](docs/tool-docs.md): adding custom instructions to the `subagent` tool.
-- [Test coverage](docs/testing.md): invariants and test placement.
-- [Terminal checks](docs/validation.md): [launching the offline terminal fixture](docs/validation.md#launch-the-terminal-fixture) and manual checks for cards, the panel, and viewers.
-- [Test fixtures](validation/README.md): writing and changing e2e fixtures.
-- [Maintainer compatibility checklist](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.
-- [README banner](docs/assets/README.md): re-rendering the banner screenshots and the banner layout.
+- [Test coverage](docs/testing.md): invariants and manual terminal checks, for maintainers.
+
+The text that a background task start returns (`BACKGROUND_STARTED` in `src/tasks/tool.ts`) is adapted from OpenCode's [`task.ts`](https://github.com/anomalyco/opencode/blob/907b3bc518fa48e90e8ec24dd327d13eee71c36c/packages/opencode/src/tool/task.ts) at commit `907b3bc`, under the [MIT License](https://github.com/anomalyco/opencode/blob/907b3bc518fa48e90e8ec24dd327d13eee71c36c/LICENSE), Copyright (c) 2025 opencode.

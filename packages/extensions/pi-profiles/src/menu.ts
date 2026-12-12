@@ -176,9 +176,7 @@ export async function openMenu({ ui, signal, choices, onSwitch }: MenuOptions): 
     preview: (choice) => ({ text: displayText(profileDetails(choice)) })
   };
 
-  await browse(ui, signal, browser, () =>
-    chosen && !signal.aborted ? onSwitch(chosen.profile) : undefined
-  );
+  await browse(ui, signal, browser, () => chosen && onSwitch(chosen.profile));
 }
 
 function browse<T>(
@@ -192,11 +190,6 @@ function browse<T>(
     signal,
     browser,
     onError: (error) => ui.notify(displayText(errorMessage(error)), "error"),
-    onInputRoutingUnavailable: () =>
-      ui.notify(
-        "Fullscreen input routing is unavailable. Use regular mode if controls do not respond.",
-        "warning"
-      ),
     ...(afterClose && { afterClose })
   });
 }

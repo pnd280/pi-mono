@@ -16,6 +16,7 @@ export class Capacity {
   ) {}
 
   acquire(signal?: AbortSignal): Promise<Slot> {
+    if (signal?.aborted) return Promise.reject(new Error("Cancelled by turn abort"));
     if (this.used < this.maxConcurrent) return Promise.resolve(this.reserve());
     if (this.queue.length >= this.maxQueued)
       return Promise.reject(

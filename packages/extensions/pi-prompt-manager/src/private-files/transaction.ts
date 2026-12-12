@@ -7,7 +7,7 @@ export type PrivateFileUpdate<Value> =
   | { status: "unchanged"; value: Value }
   | { status: "replace"; content: string; value: Value };
 
-export type PrivateTransactionResult<Value> = (
+type PrivateTransactionResult<Value> = (
   | { status: "committed"; value: Value; warnings: AtomicWriteWarning[] }
   | { status: "unchanged"; value: Value }
   | { status: "failed"; cause: unknown }

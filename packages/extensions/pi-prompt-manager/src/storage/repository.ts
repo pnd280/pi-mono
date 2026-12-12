@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import {
-  errorMessage,
+  safeErrorMessage,
   limits,
   PromptError,
   type Collection,
@@ -30,7 +30,7 @@ function storageErrorMessage(error: unknown): string {
   if (error instanceof LockTimeoutError)
     return "Collection is busy (two-second lock deadline). Abandoned locks require manual removal with all participating sessions stopped.";
 
-  return error instanceof PrivateFileError ? error.message : errorMessage(error);
+  return error instanceof PrivateFileError ? error.message : safeErrorMessage(error);
 }
 
 type RepositoryOptions = {

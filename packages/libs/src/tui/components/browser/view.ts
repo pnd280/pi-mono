@@ -38,6 +38,7 @@ const navigationActions: ReadonlySet<BrowserAction> = new Set(["up", "down", "pa
 const searchQuery = (text: string) => text.replace(/\s+/gu, " ");
 
 export class Browser<Item> implements Component, Focusable {
+  readonly capturesViewportInput = true;
   private section: BrowserSection<Item>;
   private status: "loading" | "ready" | "unavailable" = "loading";
   private error = "";
@@ -428,12 +429,6 @@ export class Browser<Item> implements Component, Focusable {
   invalidate(): void {
     this.input.invalidate();
     this.cancelConfirmation();
-  }
-
-  ownsFullscreenInput(data: string): boolean {
-    const action = this.controls.browserAction(data);
-
-    return !this.closed && action !== "search" && action !== "ignore";
   }
 
   handleInput(data: string): void {

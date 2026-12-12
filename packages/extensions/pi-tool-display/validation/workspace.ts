@@ -1,14 +1,13 @@
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
   createPiLaunch,
   createValidationWorkspace,
+  ISOLATED_PI_ARGS,
   writeFixtureSettings
 } from "@pi-mono/libs/validation/pi-process";
-
-const marker = ".pi-tool-display-fixture";
 
 export const NAMED_FILES = [
   "space name.txt",
@@ -38,7 +37,6 @@ export async function createFixtureWorkspace(): Promise<string> {
     );
     await Promise.all([
       writeFile(join(work, "src", "c.ts"), "export const value = 1;\n"),
-      writeFile(join(work, marker), "disposable tool-display workspace\n"),
       writeFile(join(work, "a.ts"), 'export const label = "before";\n'),
       writeFile(
         join(work, "b.ts"),
@@ -66,26 +64,17 @@ export async function createFixtureWorkspace(): Promise<string> {
 }
 
 export async function fixtureLaunch(directory: string) {
-  const content = await readFile(join(directory, "work", marker), "utf8").catch(() => undefined);
-  if (content !== "disposable tool-display workspace\n")
-    throw new Error("Use the terminal fixture launcher to create a disposable workspace.");
-
   return createPiLaunch({
     directory,
     args: [
-      "--offline",
-      "--no-extensions",
-      "--no-skills",
+      ...ISOLATED_PI_ARGS,
       "--no-prompt-templates",
-      "--no-context-files",
-      "--no-themes",
-      "--approve",
       "--provider",
       "display-fixture",
       "--model",
       "scripted",
       "--tools",
-      "read,ls,grep,bash,edit,write,display_fixture_read",
+      "read,ls,grep,bash,edit,write",
       "--session",
       join(directory, "session.jsonl"),
       "-e",

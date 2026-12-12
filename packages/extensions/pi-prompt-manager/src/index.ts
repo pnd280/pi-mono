@@ -3,10 +3,9 @@ import { joinInputChain } from "@pi-mono/libs/input-chain";
 import { lazyImport } from "@pi-mono/libs/lazy-import";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
 
-import { copyNative } from "./clipboard.ts";
 import { completions } from "./commands.ts";
 import { PromptManager } from "./manager.ts";
-import { errorMessage, type Repository } from "./model.ts";
+import { safeErrorMessage, type Repository } from "./model.ts";
 import { loadSettings } from "./settings.ts";
 import { FileRepository } from "./storage/repository.ts";
 
@@ -43,7 +42,7 @@ export default function promptManager(pi: ExtensionAPI): void {
         retention: settings.historyRetention
       });
     } catch (error) {
-      const message = errorMessage(error);
+      const message = safeErrorMessage(error);
       warnings.push(message);
       repository = {
         read: async () => ({ status: "unavailable", message }),
@@ -58,14 +57,9 @@ export default function promptManager(pi: ExtensionAPI): void {
         read: () => ctx.ui.getEditorText(),
         write: (text) => ctx.ui.setEditorText(text)
       },
-      copy: copyNative,
       notify: (message, severity) => ctx.ui.notify(message, severity),
-      open: async (request) => {
-        const { ui } = ctx;
-
-        return (await loadBrowser()).openBrowser(ui, repository, current, request);
-      },
-      now: () => new Date()
+      open: async (request) =>
+        (await loadBrowser()).openBrowser(ctx.ui, repository, current, request)
     });
     manager = current;
     pi.registerCommand("prompts", {

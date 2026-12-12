@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { notice } from "@pi-mono/libs/notices";
 import { registerWorkingMessage } from "@pi-mono/libs/working-message";
 
 import {
@@ -26,21 +27,20 @@ export default function piTodo(pi: ExtensionAPI): void {
   const activity = registerWorkingMessage(pi, {
     id: "pi-todo.activity",
     label: "Activity",
-    contributor: "pi-todo",
-    ownerRank: 100
+    contributor: "pi-todo"
   });
   const controller = new TodoController();
   const widget = new TodoWidget(controller);
-  const views = new TodosCustomViewHost(widget);
+  const views = new TodosCustomViewHost(controller, widget);
   pi.registerTool(createTodoTool(controller));
   pi.registerCommand("todos", {
     description: "Review todos or control the above-editor todo widget",
     getArgumentCompletions: getTodosArgumentCompletions,
-    handler: (args, ctx) =>
-      runTodosCommand(args, ctx, controller, { customViewHost: views, widgetStateHost: widget })
+    handler: (args, ctx) => runTodosCommand(args, ctx, views, widget)
   });
   pi.on("session_start", (_event, ctx) => {
     const config = loadTodoConfig(ctx.cwd, { projectTrusted: ctx.isProjectTrusted() });
+    for (const warning of config.warnings) notice(ctx, `pi-todo: ${warning}`, "warning");
 
     controller.reconstructFromBranch(ctx.sessionManager.getBranch());
     ctx.ui.addAutocompleteProvider(todosArgumentAutocompleteProvider);

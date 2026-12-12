@@ -44,8 +44,8 @@ export class Delivery {
 
   constructor(
     private pi: Pick<ExtensionAPI, "sendMessage">,
-    private ctx: Pick<ExtensionContext, "isIdle" | "hasPendingMessages" | "mode">,
-    private depth: number,
+    private ctx: Pick<ExtensionContext, "isIdle" | "hasPendingMessages">,
+    private deliversAfterSettle: boolean,
     private message: WorkingMessageHandle,
     private resultDelivery: ResultDelivery
   ) {}
@@ -63,15 +63,8 @@ export class Delivery {
   }
 
   private receive(event: ResultEvent): void {
-    if (event.kind === "changed") return this.wake?.();
-    this.pending.push(event);
-
-    if (this.waiting) {
-      this.wake?.();
-
-      return;
-    }
-
+    if (event.kind === "result") this.pending.push(event);
+    this.wake?.();
     this.handoff();
   }
 
@@ -160,13 +153,7 @@ export class Delivery {
   }
 
   async settle(): Promise<AgentBeforeSettleEventResult | undefined> {
-    if (
-      !this.pending.length &&
-      this.depth === 0 &&
-      this.ctx.mode !== "print" &&
-      this.ctx.mode !== "json"
-    )
-      return;
+    if (!this.pending.length && this.deliversAfterSettle) return;
     this.waiting = true;
 
     try {

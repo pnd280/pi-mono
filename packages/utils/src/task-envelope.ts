@@ -1,3 +1,5 @@
+import { escapeXml } from "./xml.ts";
+
 type TaskState = "queued" | "running" | "completed" | "failed" | "cancelled";
 
 type TaskEnvelope = {
@@ -21,14 +23,6 @@ type JobEnvelope = JobAttributes & {
 
 type Frame = { head: string; open: string; close: string };
 
-export function escapeAttribute(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
-
 function frame(
   name: "task" | "job",
   attributes: Readonly<Record<string, string | number | null | undefined>>,
@@ -37,7 +31,7 @@ function frame(
   const tag = `${name}_${error ? "error" : "result"}`;
   const written = Object.entries(attributes)
     .flatMap(([key, value]) =>
-      value === undefined || value === null ? [] : [` ${key}="${escapeAttribute(String(value))}"`]
+      value === undefined || value === null ? [] : [` ${key}="${escapeXml(String(value))}"`]
     )
     .join("");
 
@@ -61,7 +55,7 @@ function jobFrame({ id, state, outcome, exit_code }: JobAttributes): Frame {
 }
 
 function format({ head, open, close }: Frame, summary: string | undefined, body: string): string {
-  return `${head}${summary ? `<summary>${escapeAttribute(summary)}</summary>\n` : ""}${open}${body}${close}`;
+  return `${head}${summary ? `<summary>${escapeXml(summary)}</summary>\n` : ""}${open}${body}${close}`;
 }
 
 function parse(text: string, { head, open, close }: Frame): string | undefined {

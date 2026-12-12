@@ -1,14 +1,9 @@
-import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import { raceWithAbortSignal } from "./abort-race.ts";
-import { generateTitle, TitleError, type GenerationRequest } from "./generate.ts";
-import { conversationSource, firstRequestSource, type ModelContext } from "./source.ts";
-
-type TitleHost = Pick<ExtensionAPI, "getSessionName" | "setSessionName" | "appendUsage"> &
-  Pick<GenerationRequest, "settings" | "registry"> & {
-    getContext(): ModelContext;
-    notify: ExtensionUIContext["notify"];
-  };
+import type { TitleSettings } from "./config.ts";
+import { generateTitle, TitleError } from "./generate.ts";
+import { conversationSource, firstRequestSource } from "./source.ts";
 
 type TitleRun = { signal: AbortSignal; settled: Promise<void> };
 
@@ -17,13 +12,17 @@ export class SessionTitle {
   private attempted: boolean;
   private disposed = false;
 
-  constructor(private readonly host: TitleHost) {
-    this.attempted = Boolean(host.getSessionName());
+  constructor(
+    private readonly pi: ExtensionAPI,
+    private readonly ctx: ExtensionContext,
+    private readonly settings: TitleSettings
+  ) {
+    this.attempted = Boolean(pi.getSessionName());
   }
 
   async automatic(run: TitleRun): Promise<void> {
-    if (this.disposed || this.attempted || this.host.getSessionName()) return;
-    const source = firstRequestSource(this.host.getContext());
+    if (this.disposed || this.attempted || this.pi.getSessionName()) return;
+    const source = firstRequestSource(this.messages());
     if (!source) return;
     await this.run(source, false, run);
   }
@@ -33,12 +32,12 @@ export class SessionTitle {
 
     if (args === "clear") {
       this.nameChanged();
-      this.host.setSessionName("");
-      this.host.notify("Session title cleared.", "info");
+      this.pi.setSessionName("");
+      this.ctx.ui.notify("Session title cleared.", "info");
     } else if (args === "") {
-      await this.run(conversationSource(this.host.getContext()), true);
+      await this.run(conversationSource(this.messages()), true);
     } else {
-      this.host.notify("Usage: /sesh auto-name [clear]", "error");
+      this.ctx.ui.notify("Usage: /sesh auto-name [clear]", "error");
     }
   }
 
@@ -57,33 +56,36 @@ export class SessionTitle {
     this.cancel();
   }
 
+  private messages() {
+    return this.ctx.sessionManager.buildSessionProjection().messages;
+  }
+
   private async run(source: string, manual: boolean, owner?: TitleRun): Promise<void> {
     this.cancel();
     if (source) this.attempted = true;
     const controller = new AbortController();
     this.controller = controller;
     const signal = owner ? AbortSignal.any([controller.signal, owner.signal]) : controller.signal;
-    const originalName = this.host.getSessionName();
-    if (manual) this.host.notify("Generating session title…", "info");
+    const originalName = this.pi.getSessionName();
+    if (manual) this.ctx.ui.notify("Generating session title…", "info");
 
     try {
       const title = await generateTitle({
-        settings: this.host.settings,
-        registry: this.host.registry,
+        settings: this.settings,
+        registry: this.ctx.modelRegistry,
         source,
         signal,
         recordUsage: (record) => {
-          if (!this.disposed) this.host.appendUsage(record);
+          if (!this.disposed) this.pi.appendUsage(record);
         }
       });
       if (title && owner) await raceWithAbortSignal(owner.settled, signal);
-      if (!title || signal.aborted || this.host.getSessionName() !== originalName) return;
-      this.controller = undefined;
-      this.host.setSessionName(title);
-      if (manual) this.host.notify(`Session title: ${title}`, "info");
+      if (!title || signal.aborted || this.pi.getSessionName() !== originalName) return;
+      this.pi.setSessionName(title);
+      if (manual) this.ctx.ui.notify(`Session title: ${title}`, "info");
     } catch (error) {
       if (manual && !signal.aborted)
-        this.host.notify(
+        this.ctx.ui.notify(
           error instanceof TitleError
             ? error.message
             : "Session title generation failed. Check Pi's provider setup.",

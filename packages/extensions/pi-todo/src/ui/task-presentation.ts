@@ -1,8 +1,8 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 
+import { presentCompactTaskText, TASK_STATUS_TEXT } from "../contract.ts";
 import type { Task, TaskStatus } from "../state/model.ts";
-import { presentCompactTaskText, TASK_STATUS_TEXT } from "../text.ts";
 
 export type TaskTheme = Pick<Theme, "fg" | "strikethrough">;
 

@@ -1,8 +1,6 @@
 # Model-prompt test coverage for maintainers
 
-[Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
-
-This package tests global-only settings, preservation of other append text, and safe warnings. Pi owns `APPEND_SYSTEM.md` discovery, transcript recording, prompt caching, and project-trust resolution.
+[Package](../README.md)
 
 ## Must not regress
 
@@ -13,9 +11,3 @@ This package tests global-only settings, preservation of other append text, and 
 - **High, e2e:** The selected model uses its first matching append rule, not a later matching one.
 - **High, e2e:** Model switches do not retain previous-model instructions.
 - **High, e2e:** After `/reload`, the next prompt uses the edited rules and prompt-file contents.
-
-## Not tested
-
-- The wording of warnings, and rule fallbacks after a failed selected file, are below the severity bar.
-- Configuration and file-size limit cases are below the severity bar.
-- Warning visibility in modes without a UI is below the severity bar.

@@ -1,10 +1,11 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
   createPiLaunch,
   createValidationWorkspace,
+  ISOLATED_PI_ARGS,
   writeFixtureSettings
 } from "@pi-mono/libs/validation/pi-process";
 
@@ -13,13 +14,6 @@ import { seedPagingCollections } from "./paging.ts";
 export async function createWorkspace(): Promise<string> {
   return createValidationWorkspace("pi-prompt-manager-terminal-", async (directory) => {
     await mkdir(join(directory, "bin"), { mode: 0o700 });
-    await writeFile(
-      join(directory, ".prompt-manager-fixture"),
-      "offline prompt-manager fixture\n",
-      {
-        mode: 0o600
-      }
-    );
     await mkdir(join(directory, "agent", "prompts"), { mode: 0o700 });
     await writeFile(
       join(directory, "agent", "prompts", "raw-template.md"),
@@ -38,21 +32,10 @@ export async function createWorkspace(): Promise<string> {
 }
 
 export async function launch(directory: string) {
-  if (
-    (await readFile(join(directory, ".prompt-manager-fixture"), "utf8")) !==
-    "offline prompt-manager fixture\n"
-  )
-    throw new Error("Not a prompt-manager fixture directory.");
-
   return createPiLaunch({
     directory,
     args: [
-      "--offline",
-      "--no-extensions",
-      "--no-skills",
-      "--no-context-files",
-      "--no-themes",
-      "--approve",
+      ...ISOLATED_PI_ARGS,
       "--no-session",
       "--provider",
       "prompt-fixture",

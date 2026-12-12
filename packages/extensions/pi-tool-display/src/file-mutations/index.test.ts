@@ -1,8 +1,15 @@
 import * as fs from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+  createEditToolDefinition,
+  createWriteToolDefinition,
+  defineTool
+} from "@earendil-works/pi-coding-agent";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { createToolContext } from "@pi-mono/libs/validation/tool-context";
+import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import { useStepPatchDeadline } from "../../validation/bounded-diff/index.ts";
 import { createBoundedPatch } from "../bounded-diff/index.ts";
@@ -10,9 +17,8 @@ import type { DisplayFact } from "../contracts.ts";
 import { parseRetainedPatch } from "../diff.ts";
 import { displayMutationSink } from "../observation/native.ts";
 import { record } from "../values.ts";
-import type { FileMutation } from "./index.ts";
+import { observeMutationDefinition, type FileMutation, type MutationSink } from "./index.ts";
 import { observeTextFile } from "./source.ts";
-import { observedMutationTool as fixture, temporaryDirectory } from "./test-fixture.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 
@@ -20,10 +26,33 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+async function temporaryDirectory(): Promise<string> {
+  const directory = await fs.mkdtemp(join(tmpdir(), "tool-display-mutations-"));
+  onTestFinished(() => fs.rm(directory, { recursive: true, force: true }));
+
+  return directory;
+}
+
+async function fixture(kind: "edit" | "write", begin: (id: string) => MutationSink | undefined) {
+  const directory = await temporaryDirectory();
+  const context = await createToolContext(directory);
+  const definition =
+    kind === "edit"
+      ? defineTool(createEditToolDefinition(directory))
+      : defineTool(createWriteToolDefinition(directory));
+  const tool = observeMutationDefinition(definition, directory, begin);
+
+  return {
+    directory,
+    run: (id: string, args: object, signal?: AbortSignal) =>
+      tool.execute(id, args, signal, undefined, context)
+  };
+}
+
 it("attributes concurrent aliased edits from each call's native patch without rereading the target", async () => {
   useStepPatchDeadline();
   const changes = new Map<string, DisplayFact>();
-  const { directory, run } = await fixture("edit", (id) => [
+  const { directory, run } = await fixture("edit", (id) =>
     displayMutationSink(
       {
         started() {},
@@ -34,7 +63,7 @@ it("attributes concurrent aliased edits from each call's native patch without re
       },
       "edit"
     )
-  ]);
+  );
   const path = join(directory, "file");
   await fs.writeFile(path, "before\nbeta\n");
   const alias = process.platform === "win32" ? join("linked", "file") : "alias";
@@ -72,17 +101,14 @@ it("attributes concurrent aliased edits from each call's native patch without re
 it("writes nothing when aborted before commit and reports a committed write despite a later abort", async () => {
   const changes: FileMutation[] = [];
   const late = new AbortController();
-  const { directory, run } = await fixture("write", (id) => [
-    {
-      maxSourceBytes: 100,
-      started: () => {
-        if (id === "late") late.abort();
-      },
-      completed: (change) => {
-        changes.push(change);
-      }
+  const { directory, run } = await fixture("write", (id) => ({
+    started: () => {
+      if (id === "late") late.abort();
+    },
+    completed: (change) => {
+      changes.push(change);
     }
-  ]);
+  }));
   const path = join(directory, "file");
   const early = new AbortController();
   vi.mocked(fs.open).mockImplementationOnce(async (target, flags) => {

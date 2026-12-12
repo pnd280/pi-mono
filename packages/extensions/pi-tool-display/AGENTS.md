@@ -1,21 +1,18 @@
 # [pi-tool-display](README.md) development
 
-For diff-panel changes, see [diff view](src/rendering/diff-view/README.md). Before you change how a layer behaves, read its records in the [architecture decision index](docs/adr/README.md).
+Before you change a host hook, collection, saved records, or diff work, read the matching [architecture decision](docs/adr/).
 
 ## Constraints
 
-Presentation preserves tool execution and leaves borrowed data unchanged. The transcript owns call state and boundaries. [Display adapters](GLOSSARY.md#interpretation) interpret verified tool contracts, and rendering consumes that interpretation.
+- Keep all private Pi access under `src/host/`.
+- Presentation never changes tool execution: a wrapped native `execute()` forwards its arguments and returns Pi's result or error unchanged, and observation work in it must not throw.
+- Adapters and renderers must not run tools, read files, persist data, change model context, or modify borrowed arguments and results.
+- Select an adapter only from verified provenance and the parameter structure it needs (types, required fields, strictness); never from tool names or output text alone, and never by fingerprinting a whole schema, because provider projection drops bounds and descriptions.
+- A throwing adapter callback makes the whole call generic for as long as it keeps that adapter; never mix specialised and generic data in one card.
+- Grouped calls and notices stay in their original Pi rows. Draw row chrome and its click targets together in `layoutRow` (`src/rendering/row-layout.ts`).
+- Keep diagnostics and images attached to their source call in every mode.
 
-### Pi host access
+## Unfingerprinted Pi behaviour
 
-- Keep all private Pi access under `host/`.
-- Collection belongs to the session, not the terminal binding.
-
-### Borrowed data
-
-- Interpret a call only from [verified provenance](docs/adapters.md#recognise-tool-contracts), never by guessing from output text.
-- Display code (adapter lookup and renderers) must not take the [prohibited adapter actions](docs/adapters.md#prohibited-actions).
-
-### Rows
-
-Grouped calls and notices stay in their original Pi rows. Draw [row chrome](GLOSSARY.md#transcript-structure) and its click targets together in `layoutRow`. Keep diagnostics and images attached to their source call, following the [mode visibility rules](README.md#usage).
+- `src/observation/native.ts` tells a shell abort from a timeout only by the error messages `aborted` and `timeout:<seconds>` from Pi's local Bash and PowerShell backends.
+- Nested codemode facts rely on Pi joining a nested call's ID to its caller's as `<caller ID>/<n>`.

@@ -9,9 +9,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
-    "./constants": "./src/constants.ts",
-    "./details": "./src/details.ts",
-    "./text": "./src/text.ts"
+    "./contract": "./src/contract.ts"
   },
   "scripts": {
     "validate:terminal": "node validation/launch-terminal.ts"

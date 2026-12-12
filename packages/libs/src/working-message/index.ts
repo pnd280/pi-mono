@@ -1,287 +1,345 @@
 import type {
   ExtensionAPI,
-  ExtensionContext,
-  ExtensionUIContext
+  ExtensionCommandContext,
+  ExtensionContext
 } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
-import { Emissions, rendezvous, report, type Host, type Notify } from "../coordination/index.ts";
+import { participantIdSchema, rendezvous, report, uiNotify } from "../coordination/index.ts";
 import { lazyImport } from "../lazy-import/index.ts";
+import { notice } from "../notices/index.ts";
 import {
-  settingsSection,
-  type SettingsScope,
-  type SettingsSection
+  loadScopedSettings,
+  replaceSettingsField,
+  settingsPaths,
+  type SettingsScope
 } from "../settings-file/index.ts";
-import {
-  WorkingMessageCoordinator,
-  completeOrder,
-  type Participant,
-  type WorkingMessageComponent,
-  type WorkingMessageHandle
-} from "./coordinator.ts";
+import { compactDisplayText, displayText, styledOutput } from "../tui/terminal-text/index.ts";
 import type { OrderSettingsScope } from "./order-view.ts";
 
-export type { WorkingMessageHandle } from "./coordinator.ts";
+type WorkingMessageAPI = Pick<ExtensionAPI, "events" | "on" | "registerCommand">;
 
-export type WorkingMessageContext = Pick<ExtensionContext, "cwd" | "mode" | "isProjectTrusted"> & {
-  ui: Pick<ExtensionUIContext, "setWorkingMessage" | "notify">;
+export type WorkingMessageHandle = {
+  setText(text?: string): void;
+  dispose(): void;
 };
 
-type WorkingMessageAPI = Pick<ExtensionAPI, "events" | "registerCommand"> & {
-  on(
-    event: "session_start" | "session_shutdown",
-    handler: (event: unknown, ctx: WorkingMessageContext) => void
-  ): void;
+const componentSchema = z.object({
+  id: participantIdSchema,
+  label: z.string().trim().min(1).max(200),
+  contributor: z.string().trim().min(1).max(200)
+});
+
+type Component = z.infer<typeof componentSchema>;
+
+type Item = {
+  readonly pi: WorkingMessageAPI;
+  readonly component: Component | undefined;
+  text: string;
 };
 
-type CommandOwner = {
-  readonly rank: number;
-  readonly contributor: string;
-  readonly id: string;
-};
+const protocol = { name: "working-message", version: 4 };
 
-type Shared = {
-  register(
-    pi: WorkingMessageAPI,
-    component: WorkingMessageComponent,
-    owner: CommandOwner
-  ): WorkingMessageHandle;
-  registerOverride(pi: WorkingMessageAPI): WorkingMessageHandle;
-};
-
-const protocol = { name: "working-message", version: 2 };
-
-const ownerRankSchema = z.number();
+const settingsKey = "workingMessage";
 const orderSchema = z
   .array(z.string().min(1).max(200))
   .max(1000)
   .transform((ids) => [...new Set(ids)]);
-
-const scopeIds: readonly SettingsScope[] = ["global", "project"];
-
-const probeChannel = "pi-mono:coordinator:probe";
+const sectionSchema = z.looseObject({ order: orderSchema.optional() });
 
 const loadMenuModules = lazyImport(() =>
-  Promise.all([
-    import("./order-view.ts"),
-    import("../tui/components/settings-menu/index.ts"),
-    import("../tui/responsive-custom-ui/index.ts")
-  ])
+  Promise.all([import("./order-view.ts"), import("../tui/responsive-custom-ui/index.ts")])
 );
 
 export function registerWorkingMessage(
   pi: WorkingMessageAPI,
-  registration: WorkingMessageComponent & { ownerRank: number }
+  component: Component
 ): WorkingMessageHandle {
-  const { ownerRank, ...component } = registration;
-  const rank = ownerRankSchema.parse(ownerRank);
+  const parsed = componentSchema.parse(component);
 
-  return rendezvous(pi.events, protocol, installCoordinator).register(pi, component, {
-    rank,
-    contributor: component.contributor,
-    id: component.id
-  });
+  return join(pi).track({ pi, component: parsed, text: "" }, (text) => oneLine(displayText(text)));
 }
 
 export function overrideWorkingMessage(pi: WorkingMessageAPI): WorkingMessageHandle {
-  return rendezvous(pi.events, protocol, installCoordinator).registerOverride(pi);
+  return join(pi).track({ pi, component: undefined, text: "" }, (text) =>
+    oneLine(styledOutput(text))
+  );
 }
 
-function installCoordinator(host: Host): Shared {
-  const participants = new WeakMap<WorkingMessageAPI, Participant>();
-  const coordinator = new WorkingMessageCoordinator<CommandOwner>(host);
-  const starts = new Emissions();
-  const reported = new Set<string>();
-  const lifetime = new AbortController();
-  let settings: SettingsSection<string[]> | undefined;
-  let menuOpen = false;
-  let commandRegistered = false;
+function join(pi: WorkingMessageAPI): WorkingMessage {
+  const coordinator = rendezvous(pi.events, protocol, () => new WorkingMessage());
+  coordinator.join(pi);
 
-  const command: Parameters<WorkingMessageAPI["registerCommand"]>[1] = {
-    description: "Inspect and reorder working-message components",
-    handler: async (args, ctx) => {
-      if (ctx.mode !== "tui") {
-        ctx.ui.notify("/working-message requires interactive TUI mode.", "error");
+  return coordinator;
+}
 
-        return;
-      }
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
 
-      if (args.trim()) {
-        ctx.ui.notify("Usage: /working-message", "error");
+function completeOrder(order: readonly string[], available: readonly string[]): string[] {
+  return [...new Set([...order, ...[...available].sort()])];
+}
 
-        return;
-      }
+class OrderSettings {
+  readonly paths: Record<SettingsScope, string>;
 
-      if (!settings || lifetime.signal.aborted || menuOpen) return;
-      const store = settings;
-      const preferences = store.load();
-      const ids = coordinator.snapshot().map((entry) => entry.id);
-      const scopes = (store.projectTrusted ? scopeIds : scopeIds.slice(0, 1)).map(
-        (id): OrderSettingsScope<SettingsScope> => ({
-          id,
-          destination: store.paths[id],
-          isSet: preferences[id] !== undefined,
-          order: completeOrder(preferences[id] ?? [], ids),
-          ...(id === "project" && { inheritFrom: "global" })
-        })
-      );
-      const items = () =>
-        coordinator.snapshot().map((entry) => ({
-          id: entry.id,
-          label: `${entry.label} [${entry.contributor}]`,
-          description: entry.text || "inactive"
-        }));
+  constructor(private readonly options: { cwd: string; projectTrusted: boolean }) {
+    this.paths = settingsPaths(options.cwd);
+  }
 
-      let stopUpdates = () => {};
+  get projectTrusted(): boolean {
+    return this.options.projectTrusted;
+  }
 
-      const ui = ctx.ui;
-      const signal = ctx.signal ? AbortSignal.any([ctx.signal, lifetime.signal]) : lifetime.signal;
-
-      menuOpen = true;
-
-      try {
-        const [{ OrderSettingsView }, { settingsSaveFeedback }, { openResponsiveCustomUI }] =
-          await loadMenuModules();
-        if (signal.aborted || settings !== store) return;
-        await openResponsiveCustomUI({
-          ui,
-          signal,
-          onInputRoutingUnavailable: () =>
-            ui.notify(
-              "/working-message fullscreen input routing is unavailable on this host. Use regular mode if controls do not respond.",
-              "warning"
-            ),
-          useOverlay: () => false,
-          create: (tui, theme, keys, close) => {
-            const view = new OrderSettingsView({
-              items: items(),
-              scopes,
-              initialScope: preferences.project ? "project" : "global",
-              warnings: preferences.warnings,
-              theme,
-              keys,
-              rows: () => tui.terminal.rows,
-              requestRender: () => tui.requestRender(),
-              close,
-              save: (destination, order) => {
-                if (lifetime.signal.aborted) throw new Error("This session has ended.");
-                store.save(destination, order);
-                const saved = store.load();
-                coordinator.setOrder(saved.project ?? saved.global ?? []);
-
-                return settingsSaveFeedback(
-                  destination === "global" && saved.project !== undefined,
-                  saved.warnings
-                );
-              }
-            });
-            stopUpdates = coordinator.subscribe(() => view.updateItems(items()));
-
-            return view;
-          }
-        });
-      } finally {
-        stopUpdates();
-        menuOpen = false;
-      }
-    }
-  };
-
-  const ownsCommand = (participant: Participant): boolean => {
-    const candidates = coordinator
-      .owners()
-      .filter(
-        (candidate) =>
-          host.isLive(candidate.participant) ||
-          (candidate.participant !== participant && busActive(candidate.participant))
-      );
-
-    return candidates.some(
-      (candidate) =>
-        candidate.participant === participant &&
-        candidates.every(({ owner }) => compareOwners(candidate.owner, owner) <= 0)
+  load(): Record<SettingsScope, string[] | undefined> & { warnings: string[] } {
+    const { global, project, warnings } = loadScopedSettings(
+      settingsKey,
+      sectionSchema,
+      this.options
     );
-  };
 
-  const join = (pi: WorkingMessageAPI): Participant => {
-    const existing = participants.get(pi);
-    if (existing) return existing;
-    const participant: Participant = { events: pi.events };
-    participants.set(pi, participant);
+    return { global: global?.value.order, project: project?.value.order, warnings };
+  }
 
-    pi.on("session_start", (_event, ctx) => {
-      const notify: Notify | undefined =
-        ctx.mode === "tui" ? (message, type) => ctx.ui.notify(message, type) : undefined;
-      coordinator.markLive(participant);
-      host.warnIfDisabled(pi.events, notify);
+  save(scope: SettingsScope, order: readonly string[]): void {
+    if (scope === "project" && !this.projectTrusted)
+      throw new Error("Trust this project before saving project settings.");
+    const parsed = orderSchema.safeParse(order);
+    if (!parsed.success)
+      throw new Error("Cannot save this component order: too many or invalid component ids.");
 
-      if (starts.first(ctx)) {
-        settings = settingsSection({
-          cwd: ctx.cwd,
-          projectTrusted: ctx.isProjectTrusted(),
-          key: "workingMessage",
-          field: "order",
-          schema: orderSchema,
-          invalidValue: "Cannot save this component order: too many or invalid component ids.",
-          loadWarning: (path) =>
-            `Cannot load working-message order from ${path}. Check access, syntax, and the 1 MiB regular-file limit.`
-        });
-        const preferences = settings.load();
-        coordinator.start(preferences.project ?? preferences.global ?? []);
-        if (ctx.mode === "tui")
-          for (const warning of preferences.warnings)
-            ctx.ui.notify(`@pi-mono/libs: ${warning}`, "warning");
-      }
-
-      coordinator.attach(
-        participant,
-        ctx.mode === "tui" ? (text) => ctx.ui.setWorkingMessage(text) : undefined
+    try {
+      replaceSettingsField(this.paths[scope], {
+        key: settingsKey,
+        field: "order",
+        value: parsed.data
+      });
+    } catch (cause) {
+      throw new Error(
+        `Check access, JSON, size and locks.\nFile: ${compactDisplayText(this.paths[scope])}`,
+        { cause }
       );
-
-      for (const id of coordinator.duplicates())
-        if (!reported.has(id)) {
-          reported.add(id);
-          report(
-            notify,
-            `@pi-mono/libs: working-message component ${id} is registered more than once, so it is not shown.`,
-            "warning"
-          );
-        }
-
-      if (!commandRegistered && ownsCommand(participant)) {
-        commandRegistered = true;
-        pi.registerCommand("working-message", command);
-      }
-    });
-    pi.on("session_shutdown", () => {
-      lifetime.abort();
-      coordinator.shutdown();
-      settings = undefined;
-    });
-
-    return participant;
-  };
-
-  return {
-    register: (pi, component, owner) => coordinator.register(join(pi), component, owner),
-    registerOverride: (pi) => coordinator.registerOverride(join(pi))
-  };
-}
-
-function busActive({ events }: Participant): boolean {
-  try {
-    events.emit(probeChannel, undefined);
-
-    return true;
-  } catch {
-    return false;
+    }
   }
 }
 
-function compareOwners(a: CommandOwner, b: CommandOwner): number {
-  if (a.rank !== b.rank) return a.rank < b.rank ? -1 : 1;
-  if (a.contributor !== b.contributor) return a.contributor < b.contributor ? -1 : 1;
-  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+class WorkingMessage {
+  private readonly items = new Set<Item>();
+  private readonly joined = new WeakSet<WorkingMessageAPI>();
+  private readonly live = new WeakSet<WorkingMessageAPI>();
+  private readonly reported = new Set<string>();
+  private readonly listeners = new Set<() => void>();
+  private readonly lifetime = new AbortController();
+  private writer: ((text: string | undefined) => void) | undefined;
+  private written: string | undefined;
+  private order: string[] = [];
+  private settings: OrderSettings | undefined;
+  private commandRegistered = false;
+  private menuOpen = false;
 
-  return 0;
+  join(pi: WorkingMessageAPI): void {
+    if (this.joined.has(pi)) return;
+    this.joined.add(pi);
+    pi.on("session_start", (_event, ctx) => this.start(pi, ctx));
+    pi.on("session_shutdown", () => this.shutdown());
+  }
+
+  track(item: Item, normalize: (text: string) => string): WorkingMessageHandle {
+    this.items.add(item);
+    this.publish();
+
+    return {
+      setText: (text) => {
+        if (!this.items.has(item)) return;
+        const normalized = normalize(text ?? "");
+        if (item.text === normalized) return;
+        item.text = normalized;
+
+        if (!item.component) {
+          this.items.delete(item);
+          this.items.add(item);
+        }
+
+        this.publish();
+      },
+      dispose: () => {
+        if (this.items.delete(item)) this.publish();
+      }
+    };
+  }
+
+  private start(pi: WorkingMessageAPI, ctx: ExtensionContext): void {
+    this.live.add(pi);
+
+    if (!this.settings) {
+      this.settings = new OrderSettings({ cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() });
+      const preferences = this.settings.load();
+      this.order = preferences.project ?? preferences.global ?? [];
+      if (ctx.mode === "tui")
+        for (const warning of preferences.warnings)
+          notice(ctx, `@pi-mono/libs: ${warning}`, "warning");
+    }
+
+    this.writer = ctx.mode === "tui" ? (text) => ctx.ui.setWorkingMessage(text) : undefined;
+    this.written = this.text();
+    this.writer?.(this.written);
+
+    for (const [id, item] of this.components())
+      if (!item && !this.reported.has(id)) {
+        this.reported.add(id);
+        report(
+          uiNotify(ctx),
+          `@pi-mono/libs: working-message component ${id} is registered more than once, so it is not shown.`,
+          "warning"
+        );
+      }
+
+    if (
+      !this.commandRegistered &&
+      [...this.items].some((item) => item.pi === pi && item.component !== undefined)
+    ) {
+      this.commandRegistered = true;
+      pi.registerCommand("working-message", {
+        description: "Inspect and reorder working-message components",
+        handler: (args, commandCtx) => this.openOrder(args, commandCtx)
+      });
+    }
+  }
+
+  private shutdown(): void {
+    this.lifetime.abort();
+    this.items.clear();
+    this.publish();
+    this.writer = undefined;
+    this.listeners.clear();
+  }
+
+  private async openOrder(args: string, ctx: ExtensionCommandContext): Promise<void> {
+    if (ctx.mode !== "tui") {
+      ctx.ui.notify("/working-message requires interactive TUI mode.", "error");
+
+      return;
+    }
+
+    if (args.trim()) {
+      ctx.ui.notify("Usage: /working-message", "error");
+
+      return;
+    }
+
+    const store = this.settings;
+    if (!store || this.lifetime.signal.aborted || this.menuOpen) return;
+    const preferences = store.load();
+    const ids = this.snapshot().map((entry) => entry.id);
+    const scopeIds: SettingsScope[] = store.projectTrusted ? ["global", "project"] : ["global"];
+    const scopes = scopeIds.map((id): OrderSettingsScope => ({
+      id,
+      destination: store.paths[id],
+      isSet: preferences[id] !== undefined,
+      order: completeOrder(preferences[id] ?? [], ids),
+      ...(id === "project" && { inheritFrom: "global" })
+    }));
+    const items = () =>
+      this.snapshot().map((entry) => ({
+        id: entry.id,
+        label: `${entry.label} [${entry.contributor}]`,
+        description: entry.text || "inactive"
+      }));
+    const ui = ctx.ui;
+    const lifetime = this.lifetime.signal;
+    const signal = ctx.signal ? AbortSignal.any([ctx.signal, lifetime]) : lifetime;
+
+    let stopUpdates = () => {};
+
+    this.menuOpen = true;
+
+    try {
+      const [{ OrderSettingsView }, { openResponsiveCustomUI }] = await loadMenuModules();
+      if (signal.aborted) return;
+      await openResponsiveCustomUI({
+        ui,
+        signal,
+        useOverlay: () => false,
+        create: (tui, theme, keys, close) => {
+          const view = new OrderSettingsView({
+            items: items(),
+            scopes,
+            initialScope: preferences.project ? "project" : "global",
+            warnings: preferences.warnings,
+            theme,
+            keys,
+            rows: () => tui.terminal.rows,
+            requestRender: () => tui.requestRender(),
+            close,
+            save: (destination, order) => {
+              if (lifetime.aborted) throw new Error("This session has ended.");
+              store.save(destination, order);
+              const saved = store.load();
+              this.order = saved.project ?? saved.global ?? [];
+              this.publish();
+
+              return {
+                overridden: destination === "global" && saved.project !== undefined,
+                warnings: saved.warnings
+              };
+            }
+          });
+          const update = () => view.updateItems(items());
+          this.listeners.add(update);
+          stopUpdates = () => this.listeners.delete(update);
+
+          return view;
+        }
+      });
+    } finally {
+      stopUpdates();
+      this.menuOpen = false;
+    }
+  }
+
+  private components(): Map<string, Item | undefined> {
+    const components = new Map<string, Item | undefined>();
+
+    for (const item of this.items)
+      if (item.component && this.live.has(item.pi))
+        components.set(item.component.id, components.has(item.component.id) ? undefined : item);
+
+    return components;
+  }
+
+  private snapshot(): (Component & { text: string })[] {
+    const components = this.components();
+
+    return completeOrder(this.order, [...components.keys()]).flatMap((id) => {
+      const item = components.get(id);
+
+      return item?.component ? [{ ...item.component, text: item.text }] : [];
+    });
+  }
+
+  private text(): string | undefined {
+    let override = "";
+    for (const item of this.items)
+      if (!item.component && item.text && this.live.has(item.pi)) override = item.text;
+    if (override) return override;
+
+    return (
+      this.snapshot()
+        .map((entry) => entry.text)
+        .filter(Boolean)
+        .join(" · ") || undefined
+    );
+  }
+
+  private publish(): void {
+    const text = this.text();
+
+    if (this.writer && text !== this.written) {
+      this.written = text;
+      this.writer(text);
+    }
+
+    for (const listener of this.listeners) listener();
+  }
 }

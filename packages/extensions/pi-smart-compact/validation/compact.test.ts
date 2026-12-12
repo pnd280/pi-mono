@@ -11,15 +11,17 @@ import {
 import {
   AgentSession,
   CONFIG_DIR_NAME,
+  type ExtensionAPI,
   type ToolDefinition
 } from "@earendil-works/pi-coding-agent";
+import { createSdkSession, createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
+import { Type } from "typebox";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import smartCompact from "../index.ts";
 import type { CompactSettings } from "../src/config.ts";
 import { compactionResultType } from "../src/outcome.ts";
 import { summaryModelEntryType } from "../src/summary-model-entry.ts";
-import { registerWorkTool, sdkSessionFixture } from "./sdk-session.ts";
 
 const prototypeHooks = [
   "_compactBeforeNextAssistantResponse",
@@ -155,6 +157,18 @@ function seedHistory(session: AgentSession) {
   });
 }
 
+function registerWorkTool(pi: ExtensionAPI, text: (ctx: ToolContext) => Promise<string>) {
+  pi.registerTool({
+    name: "fixture_work",
+    label: "Fixture work",
+    description: "Offline fixture",
+    parameters: Type.Object({}),
+    async execute(_id, _args, _signal, _update, ctx) {
+      return { content: [{ type: "text", text: await text(ctx) }], details: undefined };
+    }
+  });
+}
+
 async function compactingSession({
   providers,
   global,
@@ -169,30 +183,33 @@ async function compactingSession({
   onWork?: (ctx: ToolContext) => Promise<void>;
 }) {
   let workCalls = 0;
-  const fixture = await sdkSessionFixture([
-    smartCompact,
-    (pi) => {
-      for (const { provider } of providers) pi.registerProvider(provider);
-      pi.on("before_provider_headers", (event) => {
-        event.headers["X-Hook"] = "applied";
-      });
-      registerWorkTool(pi, async (ctx) => {
-        if (++workCalls === 1) return "OLD_WORK ".repeat(3000);
-        await onWork?.(ctx);
+  const workspace = await createSdkWorkspace("pi-smart-compact-sdk-");
+  const { session, bind } = await createSdkSession(workspace, {
+    extensions: [
+      smartCompact,
+      (pi) => {
+        for (const { provider } of providers) pi.registerProvider(provider);
+        pi.on("before_provider_headers", (event) => {
+          event.headers["X-Hook"] = "applied";
+        });
+        registerWorkTool(pi, async (ctx) => {
+          if (++workCalls === 1) return "OLD_WORK ".repeat(3000);
+          await onWork?.(ctx);
 
-        return "Recent work.";
-      });
-    }
-  ]);
-  const { session } = fixture;
+          return "Recent work.";
+        });
+      }
+    ],
+    tools: "default"
+  });
   onTestFinished(() => {
     vi.restoreAllMocks();
   });
-  if (global) await writeFile(join(fixture.agentDir, "settings.json"), global);
+  if (global) await writeFile(join(workspace.agentDir, "settings.json"), global);
 
   if (project) {
-    await mkdir(join(fixture.cwd, CONFIG_DIR_NAME), { recursive: true });
-    await writeFile(join(fixture.cwd, CONFIG_DIR_NAME, "settings.json"), project);
+    await mkdir(join(workspace.cwd, CONFIG_DIR_NAME), { recursive: true });
+    await writeFile(join(workspace.cwd, CONFIG_DIR_NAME, "settings.json"), project);
   }
 
   session.settingsManager.setProjectTrusted(trusted);
@@ -204,7 +221,7 @@ async function compactingSession({
   if (!main) throw new Error("A conversation provider is required.");
   await session.setModel(main.model);
   session.setThinkingLevel("high");
-  await fixture.bind();
+  await bind("print");
   const runner = session.extensionRunner;
   const hooks = {
     stream: session.agent.streamFunction,
@@ -222,7 +239,7 @@ async function compactingSession({
       );
 
   return {
-    ...fixture,
+    session,
     entries,
     expectHooksRestored() {
       expect(session.agent.streamFunction).toBe(hooks.stream);
@@ -431,7 +448,7 @@ it.each([
     if (!routed)
       expect(result).toHaveProperty(
         "content.0.text",
-        expect.stringContaining("invalid or unreadable settings")
+        expect.stringContaining("compact is unavailable")
       );
   }
 );

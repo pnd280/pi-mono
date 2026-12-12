@@ -17,23 +17,20 @@ export type PiLaunch = {
 
 export const STEP_TIMEOUT_MS = 60_000;
 
-const compileCaches = ["jiti", "node-compile-cache"];
+export const ISOLATED_PI_ARGS = [
+  "--offline",
+  "--no-extensions",
+  "--no-skills",
+  "--no-context-files",
+  "--no-themes",
+  "--approve"
+] as const;
+
+const MARKER = ".pi-validation-workspace";
+
+const MARKER_TEXT = "disposable pi-mono validation workspace\n";
 
 export const COMPILE_CACHES_ENV = "PI_MONO_VALIDATION_COMPILE_CACHES";
-
-export async function createCompileCaches(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "pi-validation-caches-"));
-  let ready = false;
-
-  try {
-    for (const name of compileCaches) await mkdir(join(directory, name), { mode: 0o700 });
-    ready = true;
-
-    return directory;
-  } finally {
-    if (!ready) await rm(directory, { recursive: true, force: true });
-  }
-}
 
 export async function createValidationWorkspace(
   prefix: string,
@@ -45,6 +42,7 @@ export async function createValidationWorkspace(
   try {
     for (const name of ["work", "home", "agent", "tmp"])
       await mkdir(join(directory, name), { mode: 0o700 });
+    await writeFile(join(directory, MARKER), MARKER_TEXT, { mode: 0o600 });
     const caches = process.env[COMPILE_CACHES_ENV];
     if (caches) await symlink(join(caches, "jiti"), join(directory, "tmp", "jiti"), "junction");
     await prepare?.(directory);
@@ -82,6 +80,9 @@ export async function createPiLaunch(options: {
   env?: NodeJS.ProcessEnv;
 }): Promise<PiLaunch> {
   const { directory } = options;
+  const marker = await readFile(join(directory, MARKER), "utf8").catch(() => undefined);
+  if (marker !== MARKER_TEXT)
+    throw new Error(`${directory} is not a disposable validation workspace.`);
   const caches = process.env[COMPILE_CACHES_ENV];
 
   return {

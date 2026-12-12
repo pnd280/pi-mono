@@ -12,103 +12,27 @@ type NotifyContext = Pick<ExtensionContext, "hasUI"> & {
 
 type Protocol = { readonly name: string; readonly version: number };
 
-type Offer<Shared> = {
-  readonly version: number;
-  readonly shared: Shared;
-  live(): boolean;
-  warned(): boolean;
-};
-
-const participantIdSchema = z
+export const participantIdSchema = z
   .string()
   .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/)
   .max(200);
 
-const rankSchema = z.number();
-
-export class Host {
-  private readonly live = new WeakSet<object>();
-  private anyLive = false;
-  private warned = false;
-
-  constructor(
-    readonly protocol: Protocol,
-    private readonly channel: string
-  ) {}
-
-  markLive(participant: object): boolean {
-    if (this.live.has(participant)) return false;
-    this.live.add(participant);
-    this.anyLive = true;
-
-    return true;
-  }
-
-  isLive(participant: object): boolean {
-    return this.live.has(participant);
-  }
-
-  hasLive(): boolean {
-    return this.anyLive;
-  }
-
-  disabled(events: EventBus): boolean {
-    return offers(events, this.channel).some(
-      (offer) => offer.version !== this.protocol.version && offer.live()
-    );
-  }
-
-  warnIfDisabled(events: EventBus, notify: Notify | undefined): void {
-    const found = offers(events, this.channel);
-    if (found.some((offer) => offer.warned())) return;
-    if (!found.some((offer) => offer.version !== this.protocol.version && offer.live())) return;
-    this.warned = true;
-    const { name } = this.protocol;
-    report(
-      notify,
-      `@pi-mono/libs: extensions use different ${name} protocol versions, so each extension runs its own ${name} behaviour. Update them to one @pi-mono/libs release.`,
-      "warning"
-    );
-  }
-
-  hasWarned(): boolean {
-    return this.warned;
-  }
-}
-
 export function rendezvous<Shared>(
   events: EventBus,
   protocol: Protocol,
-  install: (host: Host) => Shared
+  install: () => Shared
 ): Shared {
-  const channel = `pi-mono:coordinator:${protocol.name}`;
-  let offer = offers<Shared>(events, channel).find((answer) => answer.version === protocol.version);
-
-  if (!offer) {
-    const host = new Host(protocol, channel);
-    offer = {
-      version: protocol.version,
-      shared: install(host),
-      live: () => host.hasLive(),
-      warned: () => host.hasWarned()
-    };
-  }
-
-  const answer = offer;
+  const channel = `pi-mono:coordinator:${protocol.name}@${protocol.version}`;
+  let found: Shared | undefined;
+  events.emit(channel, (answer: Shared) => {
+    found ??= answer;
+  });
+  const shared = found ?? install();
   events.on(channel, (request: unknown) => {
-    if (typeof request === "function") Reflect.apply(request, undefined, [answer]);
+    if (typeof request === "function") Reflect.apply(request, undefined, [shared]);
   });
 
-  return answer.shared;
-}
-
-function offers<Shared>(events: EventBus, channel: string): Offer<Shared>[] {
-  const found = new Set<Offer<Shared>>();
-  events.emit(channel, (answer: Offer<Shared>) => {
-    found.add(answer);
-  });
-
-  return [...found];
+  return shared;
 }
 
 export class Emissions {
@@ -130,25 +54,24 @@ export type Participant = {
 export class Roster {
   private readonly live: Participant[] = [];
 
-  constructor(private readonly host: Host) {}
+  constructor(private readonly name: string) {}
 
   join(id: string): Participant {
     const parsed = participantIdSchema.parse(id);
     const participant: Participant = {
       id: parsed,
-      active: () => this.host.isLive(participant) && this.count(parsed) === 1
+      active: () => this.live.includes(participant) && this.count(parsed) === 1
     };
 
     return participant;
   }
 
-  arrive(participant: Participant, events: EventBus, ctx: NotifyContext): void {
-    if (!this.host.markLive(participant)) return;
+  arrive(participant: Participant): void {
+    if (this.live.includes(participant)) return;
     this.live.push(participant);
-    this.host.warnIfDisabled(events, uiNotify(ctx));
     if (this.count(participant.id) > 1)
       throw new Error(
-        `Duplicate ${this.host.protocol.name} participant: ${participant.id}. No participant with this ID takes part.`
+        `Duplicate ${this.name} participant: ${participant.id}. No participant with this ID takes part.`
       );
   }
 
@@ -169,7 +92,7 @@ export class Registry<T> {
   private next = 0;
 
   add(participant: Participant, rank: number, value: T): Entry<T> {
-    const entry = { rank: rankSchema.parse(rank), participant, index: this.next++, value };
+    const entry = { rank, participant, index: this.next++, value };
     this.entries.add(entry);
 
     return entry;
@@ -185,14 +108,12 @@ export class Registry<T> {
     this.entries.delete(entry);
   }
 
-  ordered(only?: Participant): Entry<T>[] {
-    return [...this.entries]
-      .filter((entry) => (only ? entry.participant === only : true) && entry.participant.active())
-      .sort(compareOrder);
+  ordered(): Entry<T>[] {
+    return [...this.entries].filter((entry) => entry.participant.active()).sort(compareOrder);
   }
 
-  take(only?: Participant): Entry<T>[] {
-    const entries = this.ordered(only);
+  take(): Entry<T>[] {
+    const entries = this.ordered();
     for (const entry of entries) this.remove(entry);
 
     return entries;

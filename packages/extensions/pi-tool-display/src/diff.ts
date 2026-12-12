@@ -2,9 +2,15 @@ import { isDeepStrictEqual } from "node:util";
 
 import { createPatch, OMIT_HEADERS } from "diff";
 
-import { PATCH_QUEUE_BYTES, type PatchLimits } from "./bounded-diff/index.ts";
+import {
+  createBoundedPatch,
+  PATCH_QUEUE_BYTES,
+  type BoundedPatchResult,
+  type PatchLimits
+} from "./bounded-diff/index.ts";
 import type { ChangeFact, ChangeUnavailableReason } from "./contracts.ts";
 import type { FileMutation } from "./file-mutations/index.ts";
+import type { FileObservation } from "./file-mutations/source.ts";
 import { parsePatch, type ParsedPatch } from "./patch.ts";
 
 export const OBSERVATION_BYTES = 8 * 1024 * 1024;
@@ -107,8 +113,30 @@ export function isChangeUnavailableReason(value: unknown): value is ChangeUnavai
   return typeof value === "string" && Object.hasOwn(changeReasons, value);
 }
 
+export type MutationPatch = Readonly<BoundedPatchResult | { status: "source-unavailable" }>;
+
+function observedSource(observation: FileObservation): string | undefined {
+  if (observation.status === "ready") return observation.text;
+  if (observation.status === "missing") return "";
+
+  return undefined;
+}
+
+async function mutationPatch(mutation: FileMutation): Promise<MutationPatch> {
+  const { nativePatch } = mutation;
+  if (nativePatch && Buffer.byteLength(nativePatch) > PATCH_BYTES)
+    return { status: "patch-too-large" };
+  if (nativePatch && parsePatch(nativePatch, PATCH_BYTES))
+    return { status: "ready", patch: nativePatch };
+  const before = observedSource(mutation.before);
+  const after = observedSource(mutation.after);
+  if (before === undefined || after === undefined) return { status: "source-unavailable" };
+
+  return createBoundedPatch({ ...PATCH_LIMITS, path: mutation.path, before, after });
+}
+
 export async function mutationChange(mutation: FileMutation): Promise<ChangeFact> {
-  const result = await mutation.patch(PATCH_LIMITS);
+  const result = await mutationPatch(mutation);
   const change = mutation.before.status === "missing" ? "creation" : "modification";
 
   return result.status === "ready"

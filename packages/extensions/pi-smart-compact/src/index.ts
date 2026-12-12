@@ -11,7 +11,12 @@ import { z } from "zod";
 import { loadCompactConfig, selectRule, type CompactConfig } from "./config.ts";
 import { bindNativeCompaction } from "./native.ts";
 import { compactionResultType, renderOutcome } from "./outcome.ts";
-import { compactAcknowledgement, type CompactDetails } from "./result.ts";
+import {
+  compactAcknowledgement,
+  compactArgsSchema,
+  contextWindowArgsSchema,
+  type CompactDetails
+} from "./result.ts";
 import { contextStatus } from "./status.ts";
 import { selectSummaryModel } from "./summarize.ts";
 import {
@@ -35,7 +40,7 @@ function updateCompactionStatus(ctx: ExtensionContext) {
   );
 }
 
-const contextWindowParameters = toToolSchema(z.object({}));
+const contextWindowParameters = toToolSchema(z.object(contextWindowArgsSchema.shape));
 
 const contextWindowOutput = toToolSchema(
   z
@@ -47,11 +52,7 @@ const contextWindowOutput = toToolSchema(
     .nullable()
 );
 
-const compactInput = z.object({
-  instructions: z.string().describe("What to preserve or emphasize in the summary.").optional()
-});
-
-const compactParameters = toToolSchema(compactInput);
+const compactParameters = toToolSchema(z.object(compactArgsSchema.shape));
 const compactDescription = "Compact the session context";
 
 function contextWindowTool(docs: string) {
@@ -85,6 +86,7 @@ export default function smartCompact(pi: ExtensionAPI) {
   pi.registerEntryRenderer(summaryModelEntryType, renderSummaryModel);
   pi.registerMessageRenderer(compactionResultType, renderOutcome);
   pi.registerTool(contextWindowTool(""));
+  let registeredDocs = "";
   let binding: ReturnType<typeof bindNativeCompaction> | undefined;
   let config: CompactConfig = {};
   let statusStep = 0;
@@ -118,7 +120,7 @@ export default function smartCompact(pi: ExtensionAPI) {
       binding = bindNativeCompaction(
         ctx.sessionManager,
         (entry) => pi.appendEntry<SummaryModelEntry>(summaryModelEntryType, entry),
-        Object.keys(config).length ? { config, registry: ctx.modelRegistry } : undefined
+        { config, registry: ctx.modelRegistry }
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : "initialization failed.";
@@ -128,7 +130,13 @@ export default function smartCompact(pi: ExtensionAPI) {
       notice(ctx, unavailable, "error");
     }
 
+    if (docs === registeredDocs) return;
+    registeredDocs = docs;
+    const active = pi.getActiveTools();
     pi.registerTool(contextWindowTool(docs));
+    const now = pi.getActiveTools();
+    if (now.some((name) => !active.includes(name)))
+      pi.setActiveTools(now.filter((name) => active.includes(name)));
   });
   pi.on("before_agent_start", (_event, ctx) => {
     const message = status(ctx);
@@ -162,9 +170,7 @@ export default function smartCompact(pi: ExtensionAPI) {
     prepareLoadout: codemodeNoticeHook("compact", compactDescription),
     async execute(_id, args, signal, _onUpdate, ctx) {
       if (!binding) throw new Error(unavailable);
-      const parsed = compactInput.safeParse(args);
-      if (!parsed.success) throw new Error("Invalid compact parameters");
-      binding.request(parsed.data.instructions, signal);
+      binding.request(args.instructions, signal);
       const { model } = ctx;
       const rule = model && selectRule(config, model);
       const details: CompactDetails =

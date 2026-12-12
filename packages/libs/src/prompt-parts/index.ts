@@ -11,7 +11,6 @@ import {
   rendezvous,
   reportFailure,
   uiNotify,
-  type Host,
   type Participant
 } from "../coordination/index.ts";
 
@@ -25,14 +24,13 @@ type PromptPartsParticipant = {
 };
 
 type Shared = {
-  host: Host;
   roster: Roster;
   emissions: Emissions;
   parts: Registry<PromptPart>;
   holds: Map<Promise<void>, Participant>;
 };
 
-const protocol = { name: "prompt-parts", version: 1 };
+const protocol = { name: "prompt-parts", version: 2 };
 
 const separator = "\n\n";
 
@@ -40,18 +38,16 @@ export function joinPromptParts(
   pi: PromptPartsAPI,
   options: { id: string }
 ): PromptPartsParticipant {
-  const shared = rendezvous(pi.events, protocol, (host): Shared => ({
-    host,
-    roster: new Roster(host),
+  const shared = rendezvous(pi.events, protocol, (): Shared => ({
+    roster: new Roster(protocol.name),
     emissions: new Emissions(),
     parts: new Registry(),
     holds: new Map()
   }));
   const participant = shared.roster.join(options.id);
-  pi.on("session_start", (_event, ctx) => shared.roster.arrive(participant, pi.events, ctx));
+  pi.on("session_start", () => shared.roster.arrive(participant));
   pi.on("before_agent_start", async (event, ctx) => {
-    if (shared.host.disabled(pi.events)) return appendParts(shared, participant, event, ctx);
-    if (shared.emissions.first(ctx)) return appendParts(shared, undefined, event, ctx);
+    if (shared.emissions.first(ctx)) await appendParts(shared, event, ctx);
   });
 
   return {
@@ -69,15 +65,14 @@ export function joinPromptParts(
 
 async function appendParts(
   shared: Shared,
-  only: Participant | undefined,
   event: BeforeAgentStartEvent,
   ctx: ExtensionContext
 ): Promise<void> {
-  await settleHolds(shared.holds, only);
+  await settleHolds(shared.holds);
   const notify = uiNotify(ctx);
   const texts: string[] = [];
 
-  for (const entry of shared.parts.ordered(only)) {
+  for (const entry of shared.parts.ordered()) {
     if (!shared.parts.has(entry)) continue;
 
     try {
@@ -95,13 +90,10 @@ async function appendParts(
     .join(separator);
 }
 
-async function settleHolds(
-  holds: Map<Promise<void>, Participant>,
-  only: Participant | undefined
-): Promise<void> {
+async function settleHolds(holds: Map<Promise<void>, Participant>): Promise<void> {
   for (;;) {
     const pending = [...holds].flatMap(([settled, participant]) =>
-      (only ? participant === only : true) && participant.active() ? [settled] : []
+      participant.active() ? [settled] : []
     );
     if (pending.length === 0) return;
     await Promise.all(pending);

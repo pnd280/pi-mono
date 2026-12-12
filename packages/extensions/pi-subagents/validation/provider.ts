@@ -5,7 +5,6 @@ import { setTimeout } from "node:timers/promises";
 
 import {
   contentText,
-  createProvider,
   fauxToolCall,
   getCurrentTools,
   getCurrentSystemPrompt,
@@ -15,7 +14,11 @@ import {
 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { createFixtureStream, type FixtureStreamContext } from "@pi-mono/libs/validation/provider";
+import {
+  createFixtureProvider,
+  createFixtureStream,
+  type FixtureStreamContext
+} from "@pi-mono/libs/validation/provider";
 
 export const FIXTURE_PROVIDER = "subagents-fixture";
 
@@ -397,7 +400,7 @@ function createStream(
             scenario === "activity-read"
               ? fauxToolCall(
                   "read",
-                  { path: ".pi-subagents-fixture" },
+                  { path: "../.pi-validation-workspace" },
                   { id: "shared-activity-call" }
                 )
               : fauxToolCall(
@@ -489,29 +492,10 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
     () => idleWake
   );
   pi.registerProvider(
-    createProvider({
+    createFixtureProvider({
       id: FIXTURE_PROVIDER,
-      auth: {
-        apiKey: {
-          name: "Offline fixture",
-          resolve: async () => ({ auth: { apiKey: "offline-fixture" }, source: "fixture" })
-        }
-      },
-      models: [
-        {
-          id: "scripted",
-          name: "Offline subagents fixture",
-          api: FIXTURE_PROVIDER,
-          provider: FIXTURE_PROVIDER,
-          baseUrl: "http://localhost.invalid",
-          reasoning: false,
-          input: ["text"],
-          contextWindow: 200000,
-          maxTokens: 4096,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-        }
-      ],
-      api: { stream, streamSimple: stream }
+      stream,
+      models: [{ id: "scripted", name: "Offline subagents fixture" }]
     })
   );
 }

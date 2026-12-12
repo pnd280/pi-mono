@@ -6,8 +6,7 @@ import { parseSessionEntries, SessionManager } from "@earendil-works/pi-coding-a
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { describe, test } from "vite-plus/test";
 
-import { RESULT_MESSAGE } from "../src/constants.ts";
-import { detailsSchema } from "../src/details.ts";
+import { detailsSchema, RESULT_MESSAGE } from "../src/contract.ts";
 import {
   isResult,
   isRunEntry,

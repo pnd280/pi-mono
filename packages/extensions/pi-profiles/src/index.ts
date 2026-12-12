@@ -27,8 +27,7 @@ import {
   presetSummary,
   profilePresets,
   restorePresets,
-  togglePreset,
-  type PresetsEntry
+  togglePreset
 } from "./presets.ts";
 import {
   latestSelection,
@@ -54,8 +53,6 @@ const PRESETS_REFUSAL =
 const loadMenu = lazyImport(() => import("./menu.ts"));
 
 type PresetPolicy = { kind: "profile" } | { kind: "keep" } | { kind: "set"; presets: McpPreset[] };
-
-const PROFILE_PRESETS: PresetPolicy = { kind: "profile" };
 
 function unconfiguredWarning(
   name: string,
@@ -94,7 +91,7 @@ export default function profiles(pi: ExtensionAPI): void {
   const lifecycle = joinLifecycle(pi, { id: ID });
   let config: ProfileConfig | undefined;
   let session = new AbortController();
-  let switching: Promise<void> | undefined;
+  let switching: Promise<boolean> | undefined;
   const servers = new Map<string, McpServerConfig>();
   let presets: McpPreset[] = [];
 
@@ -169,7 +166,7 @@ export default function profiles(pi: ExtensionAPI): void {
   }
 
   function savePresets(active: McpPreset[], ctx: ExtensionContext): void {
-    pi.appendEntry<PresetsEntry>(PRESETS_ENTRY, presetsEntry(active));
+    pi.appendEntry(PRESETS_ENTRY, presetsEntry(active));
     showPresets(active, ctx);
   }
 
@@ -217,22 +214,17 @@ export default function profiles(pi: ExtensionAPI): void {
     profile: Profile | undefined,
     ctx: ExtensionContext,
     source = "",
-    presetPolicy = PROFILE_PRESETS
+    presetPolicy: PresetPolicy = { kind: "profile" }
   ): Promise<boolean> {
     if (!canChange(ctx, SWITCH_REFUSAL)) return false;
 
-    let applied = false;
-    switching = apply(profile, ctx, source, presetPolicy)
-      .then((result) => {
-        applied = result;
-      })
-      .finally(() => {
-        switching = undefined;
-      });
-    prompt.hold(switching);
-    await switching;
+    const applying = apply(profile, ctx, source, presetPolicy).finally(() => {
+      switching = undefined;
+    });
+    switching = applying;
+    prompt.hold(applying);
 
-    return applied;
+    return applying;
   }
 
   async function apply(
@@ -339,7 +331,7 @@ export default function profiles(pi: ExtensionAPI): void {
     const flagged =
       reason === "startup" || !savedPresets ? flagPresets(reason, loaded, ctx) : undefined;
 
-    let policy: PresetPolicy = PROFILE_PRESETS;
+    let policy: PresetPolicy = { kind: "profile" };
     if (flagged !== undefined) policy = { kind: "set", presets: flagged };
     else if (savedPresets && !target?.replacesSaved) policy = { kind: "keep" };
     const applied = target ? await switchTo(target.profile, ctx, target.source, policy) : false;
@@ -448,7 +440,6 @@ export default function profiles(pi: ExtensionAPI): void {
         const { ui } = ctx;
         const { signal } = session;
         const { openMenu } = await loadMenu();
-        if (signal.aborted) return;
         await openMenu({
           ui,
           signal,
@@ -483,15 +474,13 @@ export default function profiles(pi: ExtensionAPI): void {
     }
   });
 
-  const canChangePresets = (ctx: ExtensionContext) => canChange(ctx, PRESETS_REFUSAL);
-
   function changePresets(active: McpPreset[], ctx: ExtensionContext): void {
     savePresets(active, ctx);
     selectServers(selected(currentSelection(ctx)), ctx);
   }
 
   function toggle(preset: McpPreset, ctx: ExtensionContext): void {
-    if (!canChangePresets(ctx)) return;
+    if (!canChange(ctx, PRESETS_REFUSAL)) return;
     const result = togglePreset(preset, presets, config?.mcpPresets ?? []);
 
     if (!result.active) {
@@ -565,7 +554,7 @@ export default function profiles(pi: ExtensionAPI): void {
       }
 
       if (name === CLEAR) {
-        if (!canChangePresets(ctx)) return;
+        if (!canChange(ctx, PRESETS_REFUSAL)) return;
         changePresets([], ctx);
         ctx.ui.notify("MCP presets cleared", "info");
 

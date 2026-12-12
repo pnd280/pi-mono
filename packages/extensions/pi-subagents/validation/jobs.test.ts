@@ -6,7 +6,7 @@ import { contentText } from "@earendil-works/pi-ai";
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 
-import { JOB_RESULT_MESSAGE } from "../src/constants.ts";
+import { JOB_RESULT_MESSAGE } from "../src/contract.ts";
 import { isMessage, withFixture } from "./fixture.ts";
 import type { Supervisor } from "./supervisor.ts";
 
@@ -35,7 +35,7 @@ async function settledAfterJobResult(host: Supervisor, after: number) {
 }
 
 describe.skipIf(process.platform !== "linux").concurrent("background jobs", () => {
-  test("J4: runs jobs with the shell path and command prefix", async () => {
+  test("runs jobs with the shell path and command prefix", async () => {
     await withJobs(async (directory, start) => {
       const shell = join(directory, "agent", "fixture-shell");
       await writeFile(
@@ -65,7 +65,7 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
     });
   });
 
-  test("J4: hides job tools when another extension owns bash", async () => {
+  test("hides job tools when another extension owns bash", async () => {
     await withJobs(
       async (_directory, start) => {
         const host = await start();
@@ -82,7 +82,7 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
     );
   });
 
-  test("J4: starts no command when another extension registers bash after the binding opened", async () => {
+  test("starts no command when another extension registers bash after the binding opened", async () => {
     await withJobs(
       async (directory, start) => {
         const host = await start();

@@ -1,8 +1,14 @@
 import type { JsonValue } from "@earendil-works/pi-ai";
 import { z } from "zod";
 
-import { isPlainObject } from "./limits.ts";
 import type { TaskMetadata } from "./model.ts";
+
+function isPlainObject(value: unknown): value is object {
+  if (typeof value !== "object" || value === null) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+
+  return prototype === Object.prototype || prototype === null;
+}
 
 export const jsonMetadataSchema: z.ZodType<TaskMetadata> = z
   .custom<object>(isPlainObject)

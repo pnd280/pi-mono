@@ -33,7 +33,6 @@ export type WidgetHost = {
   editorContainer: Container;
   statusContainer: Container;
   pendingMessagesContainer: Container;
-  footerContainer: Container;
   customFooter: NativeComponent | undefined;
   footerDataProvider: ReadonlyFooterDataProvider;
   renderWidgets(): void;
@@ -98,7 +97,6 @@ function compatible(value: unknown): value is WidgetHost {
       "widgetContainerAbove",
       "widgetContainerBelow",
       "editorContainer",
-      "footerContainer",
       "statusContainer",
       "pendingMessagesContainer"
     ].every((key) => {

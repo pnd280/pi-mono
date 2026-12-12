@@ -10,7 +10,7 @@ import {
   type ToolInfo
 } from "@earendil-works/pi-coding-agent";
 
-import { observeFileMutations } from "../file-mutations/index.ts";
+import { observeMutationDefinition } from "../file-mutations/index.ts";
 import type { DisplayFailure } from "../interpretation.ts";
 import {
   displayMutationSink,
@@ -36,9 +36,9 @@ export class DisplayCollector {
   private savedPaths = new Map<string, string>();
 
   constructor(
-    readonly session: AgentSession,
+    private readonly session: AgentSession,
     private owner: DisplayCollectors,
-    private append?: ExtensionAPI["appendEntry"]
+    private append: ExtensionAPI["appendEntry"]
   ) {
     this.sessionId = session.sessionManager.getSessionId();
     this.settings = displaySettings(session);
@@ -59,7 +59,7 @@ export class DisplayCollector {
       savedPaths: this.savedPaths,
       append: (type, data) => {
         if (this.active && this.sessionId === this.session.sessionManager.getSessionId())
-          this.append?.(type, data);
+          this.append(type, data);
       }
     });
   }
@@ -165,37 +165,38 @@ export class DisplayCollectors {
   private runtimes = new WeakMap<ExtensionContext["sessionManager"], AgentSession>();
   private collectors = new Map<AgentSession, DisplayCollector>();
   private native;
-  private mutations;
   private warned = new Set<string>();
   private manager: ExtensionContext["sessionManager"] | undefined;
 
   constructor(
-    private append?: ExtensionAPI["appendEntry"],
-    private warn: (message: string) => void = () => {}
+    private append: ExtensionAPI["appendEntry"],
+    private warn: (message: string) => void
   ) {
     this.native = observeNativeTools({
-      names: ["bash", "powershell"],
+      names: ["bash", "powershell", "edit", "write"],
       eligible: (session, name) => this.eligible(session, name),
-      wrap: (session, original, settings) =>
-        observeNativeDefinition(original, settings, (id) =>
-          this.collectors.get(session)?.display.beginObservation(id, `pi:${original.name}`)
-        ),
+      wrap: (session, original, settings) => {
+        const { name } = original;
+        const display = () => this.collectors.get(session)?.display;
+        if (name === "bash" || name === "powershell")
+          return observeNativeDefinition(original, settings, (id) =>
+            display()?.beginObservation(id, `pi:${name}`)
+          );
+
+        return observeMutationDefinition(original, settings.cwd, (id) => {
+          if (!this.eligible(session, name)) return undefined;
+          const sink = display()?.beginObservation(id, `pi:${name}`);
+          if (sink) return displayMutationSink(sink, name);
+          const nested = display()?.beginNestedObservation(id);
+
+          return nested ? nestedMutationSink(nested) : undefined;
+        });
+      },
       refreshed: (session) => {
         this.runtimes.set(session.sessionManager, session);
         this.collectors.get(session)?.display.refreshAdapters();
       },
       warning: (text) => this.warning(text)
-    });
-    this.mutations = observeFileMutations({
-      eligible: (session, name) => this.eligible(session, name),
-      begin: (session, name, id) => {
-        const display = this.collectors.get(session)?.display;
-        const sink = display?.beginObservation(id, `pi:${name}`);
-        if (sink) return displayMutationSink(sink, name);
-        const nested = display?.beginNestedObservation(id);
-
-        return nested ? nestedMutationSink(nested) : undefined;
-      }
     });
   }
 
@@ -299,7 +300,6 @@ export class DisplayCollectors {
     this.active = false;
     for (const collector of this.collectors.values()) collector.dispose();
     this.collectors.clear();
-    this.mutations.dispose();
     this.native.dispose();
   }
 }

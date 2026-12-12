@@ -3,23 +3,26 @@ import type {
   ExtensionToolContext,
   ToolDefinition
 } from "@earendil-works/pi-coding-agent";
+import { toToolSchema } from "@pi-mono/libs/tool-schema";
 import { formatTaskEnvelope } from "@pi-mono/utils/task-envelope";
 
 import { forwardDialog } from "../child/dialogs.ts";
 import type { Template } from "../config.ts";
-import type { ToolDetails } from "../details.ts";
+import {
+  abortInputSchema,
+  toolInputSchema,
+  type AbortInput,
+  type ToolDetails,
+  type ToolInput
+} from "../contract.ts";
 import { taskResult } from "../result.ts";
 import { INTERRUPTED_WARNING, type Submission, type Tasks } from "./registry.ts";
 import { createRenderers, type CardState } from "./render.ts";
-import {
-  abortInputSchema,
-  abortParameters,
-  checkLaunchArgs,
-  toolInputSchema,
-  toolParameters,
-  type AbortInput,
-  type ToolInput
-} from "./tool-schema.ts";
+import { checkLaunchArgs } from "./tool-schema.ts";
+
+const toolParameters = toToolSchema(toolInputSchema);
+
+const abortParameters = toToolSchema(abortInputSchema);
 
 const PROGRESS_INTERVAL_MS = 1_000;
 
@@ -60,8 +63,6 @@ const BACKGROUND_STARTED = [
   "Meanwhile, work on something else, or end this turn with a brief progress update. The run continues automatically as results arrive."
 ].join("\n");
 
-const BACKGROUND_UPDATED = "Additional context sent to the running background task.";
-
 const INPUT_IGNORED = ["model", "thinking", "background", "launch_args", "template"] as const;
 
 function ignoredWarning(request: ToolInput, result: Submission): string | undefined {
@@ -84,7 +85,7 @@ function toolResult(request: ToolInput, result: Submission) {
     return taskResult({
       details: result.details,
       body: result.details.background
-        ? BACKGROUND_UPDATED
+        ? "Additional context sent to the running background task."
         : "Additional context sent to the running foreground task. Its original call will return the final result.",
       summary: result.details.background ? "Background task updated" : "Foreground task updated",
       notice: ignored
@@ -111,7 +112,7 @@ export function createSubagentTool({
   templates
 }: {
   current: () => Promise<Tasks>;
-  open: (id: string, binding?: string) => void;
+  open: (id: string, binding: string) => void;
   delegated: () => void;
   docs: string;
   templates: string;
@@ -137,10 +138,9 @@ export function createSubagentTool({
       const tasks = await current();
       let details: ToolDetails | undefined;
       let timer: ReturnType<typeof setInterval> | undefined;
-      let callOpen = true;
 
       const update = () => {
-        if (!callOpen || !details || !tasks.activeBinding) return;
+        if (!details || !tasks.activeBinding) return;
         onUpdate?.({ content: [], details: { ...details } });
       };
 
@@ -164,7 +164,6 @@ export function createSubagentTool({
           })
         );
       } finally {
-        callOpen = false;
         clearInterval(timer);
       }
     }
@@ -173,7 +172,7 @@ export function createSubagentTool({
 
 export function createAbortTool(
   current: () => Promise<Tasks>,
-  open: (id: string, binding?: string) => void
+  open: (id: string, binding: string) => void
 ) {
   return {
     name: "subagent_abort",

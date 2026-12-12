@@ -2,21 +2,20 @@
 
 [pi-prompt-manager](../../README.md) · [Storage and recovery](../storage.md)
 
-Stored collections hold the user's prompt text. This decision records how [`collection.ts`](../../src/storage/collection.ts), [`processing.ts`](../../src/storage/processing.ts), [`manager.ts`](../../src/manager.ts), [`model.ts`](../../src/model.ts), and [`clipboard.ts`](../../src/clipboard.ts) avoid changing that text or its documents, and avoid showing it in notifications.
+Stored collections hold the user's prompt text and documents that users may have edited by hand.
 
 ## Problem
 
-Zod drops own `__proto__` keys and skips them during validation, so a document rewritten from a parsed copy can lose data. Transferring a buffer to the collection worker can detach memory that other code still uses, or fail for a pooled buffer. Parse, host, and clipboard errors can contain prompt text, which must never reach a notification.
+Zod drops own `__proto__` keys from parsed copies, so a document rewritten from one loses data. Transferring a buffer to the collection worker can detach memory that other code still uses. Parse, host, and clipboard errors can contain prompt text.
 
 ## Decision
 
-### Stored documents and buffers
+### Stored documents
 
-- Extending [document format](../storage.md#document-format), `finiteNumbers` walks every own property with `Object.values` rather than a Zod JSON schema because Zod skips own `__proto__` keys, and rewriting a parsed document writes every other value as the JavaScript value `JSON.parse` produced, so negative zero becomes `0` in addition to rounding numbers beyond double precision.
-- Extending [runtime validation](../../../../../docs/agents/runtime-validation.md), `validDocument` uses only the `success` flag of `documentEnvelopeSchema.safeParse` and keeps the original parsed object, because Zod's parsed copies omit keys such as own `__proto__` that must stay intact in stored documents.
-- `processRequest` copies `request.options.raw` with `Uint8Array.from` before transferring its `ArrayBuffer` to the worker, because transferring a `Buffer`'s own backing store would detach the caller's buffer, and Node refuses to transfer the shared pool that backs a pooled `Buffer`.
+- `validDocument` keeps the original parsed object and uses only the `success` flag of `safeParse`, and `finiteNumbers` walks own properties with `Object.values`, so no key is lost on rewrite.
+- `retainHistory` estimates each entry's encoded size instead of re-encoding every candidate, which is quadratic. The estimate must equal `encode` exactly: one too low fails the final size check, but one too high silently drops history that would have fit.
+- `processRequest` copies the raw bytes with `Uint8Array.from` before transferring them, because transferring a `Buffer`'s store detaches the caller's buffer and Node refuses to transfer the shared pool.
 
 ### Error messages
 
-- `errorMessage` in [`model.ts`](../../src/model.ts) returns the message only for `PromptError` instances and replaces every other exception with a fixed generic text, because arbitrary JSON parse or host exceptions can include prompt source text.
-- `NativeClipboardError` holds only fixed diagnostic texts that never include clipboard contents or helper output, so `PromptManager.copy` can show `NativeClipboardError` messages to the user and replace every other error with a generic message.
+- `safeErrorMessage` shows the message only of a `PromptError`, and `PromptManager.copy` only of a `NativeClipboardError`, whose texts are fixed; every other error becomes a generic text, because it may contain prompt text.

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { McpServerConfig, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
@@ -20,9 +22,7 @@ const presetsEntrySchema = z.strictObject({
     .max(MAX_MERGED_PRESETS)
 });
 
-export type PresetsEntry = z.output<typeof presetsEntrySchema>;
-
-type PresetRef = PresetsEntry["presets"][number];
+type PresetRef = z.output<typeof presetsEntrySchema>["presets"][number];
 
 export const mcpNamespace = (name: string) => name.replace(/-/g, "_");
 
@@ -117,7 +117,7 @@ export function planServers(
   const kept = (name: string) => {
     const config = registered.get(name);
 
-    return config !== undefined && JSON.stringify(config) === JSON.stringify(target.get(name));
+    return config !== undefined && isDeepStrictEqual(config, target.get(name));
   };
 
   return {
@@ -140,7 +140,7 @@ export function togglePreset(
     : { active: inDeclarationOrder([...active, preset], presets), enabled: true };
 }
 
-export const presetsEntry = (active: readonly McpPreset[]): PresetsEntry => ({
+export const presetsEntry = (active: readonly McpPreset[]) => ({
   presets: active.map(({ name, scope }) => ({ name, scope }))
 });
 

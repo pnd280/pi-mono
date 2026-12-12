@@ -1,21 +1,17 @@
 # Keep saved records and patches faithful to disk
 
-[pi-tool-display](../../README.md) · [Recorded data and replay](../recording.md) · [File mutation observation](../../src/file-mutations/README.md)
+[pi-tool-display](../../README.md)
 
-Saved call entries and patches outlive the process: forks, copies, and later sessions replay them. This decision records how saved references keep locating their calls, how nested facts find their caller, and how captured source and observed patches describe the bytes on disk rather than the strings that tools were given. Recorded data and replay lists which facts are saved.
+## Context
 
-## Problem
-
-Session history is shared with Pi and survives forks and compaction, so a change to how a saved reference locates its call breaks replay of the records that rely on it. Transcript call IDs can themselves contain `/`, which Pi also uses to join a nested call's ID to its caller's. Node replaces unpaired UTF-16 surrogates when it writes UTF-8, so captured source or a patch from Pi can describe text that differs from the bytes written. Getting these wrong would replay facts against the wrong calls, or save captured source and patches that do not match the file.
+Saved call entries outlive the process: forks, copies, compaction, and later sessions replay them. Transcript call IDs can contain `/`, which Pi also uses to join a nested call's ID to its caller's. Node replaces unpaired UTF-16 surrogates when it writes UTF-8, so a tool's string can differ from the bytes on disk.
 
 ## Decision
 
-### Record keys and fields
+- Every saved reference in `src/contracts.ts` keeps `messageTimestamp` and `contentIndex` beside `toolCallId`, so calls stay locatable in the tail that compaction retains.
+- `DisplaySession.beginNestedObservation` tries slash-delimited prefixes of a nested ID from longest to shortest, selecting the most specific caller at any depth.
+- Captured write content and created-file patches use `toWellFormed()`, and a native edit patch is reused only when `isWellFormed()`, so saved source and patches describe the bytes written.
 
-- `messageTimestamp` and `contentIndex` stay on every reference in [contracts.ts](../../src/contracts.ts) so that `DisplayHistory.messageEntry`, which looks up the assistant entry by timestamp, content index, and `toolCallId`, can still locate calls in the retained tail left behind by compaction.
-- `DisplaySession.beginNestedObservation` in [session.ts](../../src/transcript/session.ts) tries slash-delimited prefixes of Pi's `<caller ID>/<n>` nested call ID from longest to shortest, because transcript call IDs can themselves contain `/`, so the longest matching prefix selects the most specific caller at any nesting depth.
+## Consequences
 
-### Patches and captured source
-
-- `performWrite` in [file-mutations/index.ts](../../src/file-mutations/index.ts) records `after` as `content.toWellFormed()` when within `maxBytes`, because Node replaces unpaired UTF-16 surrogates when writing UTF-8 and observation must describe the bytes on disk rather than a JavaScript string that cannot be read back (even when a native patch describes the pre-encoding text). `creationPatch` in [diff.ts](../../src/diff.ts) normalises created content the same way.
-- `observeMutationDefinition` reuses Pi's native `result.details.patch` only when it contains no unpaired surrogates (`candidate?.isWellFormed()`), because a patch containing unpaired surrogates describes pre-encoding text rather than the bytes written to disk.
+Changing how a reference locates its call breaks replay of existing sessions, so the reference fields are fixed. A native patch with lone surrogates is replaced by an observed one.

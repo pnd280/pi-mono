@@ -19,7 +19,7 @@ import { getPiInvocation, type PiInvocation } from "./child/invocation.ts";
 import { joinChildPrompt } from "./child/prompt.ts";
 import { remindTasks } from "./compaction.ts";
 import { loadConfig } from "./config.ts";
-import { OPEN_EVENT } from "./constants.ts";
+import { OPEN_EVENT } from "./contract.ts";
 import { begin, currentRun, send } from "./coordination/begin.ts";
 import {
   controlSchema,
@@ -56,14 +56,13 @@ export default function subagents(
   options: { invocation?: PiInvocation } = {}
 ): void {
   const depth = processDepth;
-  const taskId = processTaskId;
+  const taskId = depth > 0 ? processTaskId : undefined;
   const lifecycle = joinLifecycle(pi, { id: "pi-subagents" });
-  if (depth > 0 && taskId) joinChildPrompt(pi);
+  if (taskId) joinChildPrompt(pi);
   const waiting = registerWorkingMessage(pi, {
     id: "pi-subagents.waiting",
     label: "Background wait",
-    contributor: "pi-subagents",
-    ownerRank: 300
+    contributor: "pi-subagents"
   });
   const binding = new SessionBinding();
 
@@ -81,20 +80,20 @@ export default function subagents(
         return bound.panels.open(parsed.task_id);
     });
   });
-  const emitOpen = (task_id: string, binding_id?: string) =>
+  const emitOpen = (task_id: string, binding_id: string) =>
     pi.events.emit(OPEN_EVENT, { task_id, binding_id });
-  const emitOpenJob = (job_id: string, binding_id?: string) =>
+  const emitOpenJob = (job_id: string, binding_id: string) =>
     pi.events.emit(OPEN_EVENT, { job_id, binding_id });
 
-  const bound = async (ended: string) => {
-    const current = await binding.current();
-    if (!current) throw new Error(ended);
+  const requireBound = async (ended: string) => {
+    const bound = await binding.current();
+    if (!bound) throw new Error(ended);
 
-    return current;
+    return bound;
   };
 
-  const currentTasks = async () => (await bound("Subagent session ended")).tasks;
-  const currentJobs = async () => (await bound("Job session ended")).jobs;
+  const currentTasks = async () => (await requireBound("Subagent session ended")).tasks;
+  const currentJobs = async () => (await requireBound("Job session ended")).jobs;
 
   let jobsOn = false;
   const foreignBash = () =>
@@ -105,7 +104,7 @@ export default function subagents(
     handler: async (args, ctx) => {
       const reserved = /^(begin|slot|control) (.*)$/s.exec(args.trim());
 
-      if (reserved && depth > 0 && taskId) {
+      if (reserved && taskId) {
         const [, name, payload = ""] = reserved;
         if (name === "begin") return begin(pi, payload, ctx);
         const tasks = (await binding.current())?.tasks;
@@ -136,7 +135,9 @@ export default function subagents(
     }
   });
 
-  const session = (ctx: ExtensionContext): BindingSession & { docs: string } => {
+  const session = (
+    ctx: ExtensionContext
+  ): BindingSession & { docs: string; deliversAfterSettle: boolean } => {
     const { docs, warnings, ...config } = loadConfig(ctx.cwd, {
       projectTrusted: ctx.isProjectTrusted()
     });
@@ -146,9 +147,11 @@ export default function subagents(
       .find((command) => command.source === "extension" && command.name === "subagents")
       ?.sourceInfo.path;
     const sessionId = ctx.sessionManager.getSessionId();
+    const deliversAfterSettle = depth === 0 && ctx.mode !== "print" && ctx.mode !== "json";
 
     return {
       docs,
+      deliversAfterSettle,
       config,
       branch: () => ctx.sessionManager.getBranch(),
       tasks: {
@@ -164,9 +167,7 @@ export default function subagents(
           parentSession: ctx.sessionManager.getSessionFile()
         }),
         ...(extension && isAbsolute(extension) ? { extension } : {}),
-        ...(depth > 0 && taskId
-          ? { taskId, send: (message: ChildMessage) => send(ctx.ui, message) }
-          : {})
+        ...(taskId ? { taskId, send: (message: ChildMessage) => send(ctx.ui, message) } : {})
       },
       jobs: {
         ...shellOptions(pi.getSettings()),
@@ -177,7 +178,7 @@ export default function subagents(
       },
       append: (type, data) => pi.appendEntry(type, data),
       warn: (message) => notice(ctx, message, "warning"),
-      delivery: new Delivery(pi, ctx, depth, waiting, config.resultDelivery),
+      delivery: new Delivery(pi, ctx, deliversAfterSettle, waiting, config.resultDelivery),
       ui: ctx
     };
   };
@@ -236,19 +237,21 @@ export default function subagents(
 
   registerTools({ tasks: true, jobs: true, docs: "", templates: "", delivers: depth === 0 });
 
-  const open = async (ctx: ExtensionContext, { docs, ...opened } = session(ctx)) => {
+  const open = async (
+    ctx: ExtensionContext,
+    { docs, deliversAfterSettle, ...opened } = session(ctx)
+  ) => {
     await binding.open(opened);
     const { maxDepth, jobs, templates } = opened.config;
     const foreign = jobs && foreignBash();
     if (foreign) notice(ctx, FOREIGN_BASH_WARNING, "warning");
     jobsOn = jobs && !foreign;
-    const delivers = depth === 0 && ctx.mode !== "print" && ctx.mode !== "json";
     registerTools({
       tasks: depth < maxDepth,
       jobs: jobsOn,
       docs,
       templates: templateGuidance(templates),
-      delivers
+      delivers: deliversAfterSettle
     });
   };
 

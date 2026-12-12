@@ -112,18 +112,23 @@ export function resumePoint(
   return { leafId: last.id, interrupted: pending.size > 0 };
 }
 
-function parseSession(buffer: Buffer) {
-  const complete = buffer.subarray(0, buffer.lastIndexOf(0x0a) + 1);
-  let records: unknown[];
+const utf8 = new TextDecoder("utf-8", { fatal: true });
 
+function parseLine(line: Buffer): unknown {
   try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(complete);
-    records = text
-      .split("\n")
-      .filter((line) => line.trim())
-      .map((line): unknown => JSON.parse(line));
+    return JSON.parse(utf8.decode(line));
   } catch {
-    throw new Error(UNAVAILABLE);
+    return undefined;
+  }
+}
+
+function parseSession(buffer: Buffer) {
+  const records: unknown[] = [];
+
+  for (let start = 0, end = buffer.indexOf(0x0a); end >= 0; end = buffer.indexOf(0x0a, start)) {
+    const record = parseLine(buffer.subarray(start, end));
+    if (record !== undefined) records.push(record);
+    start = end + 1;
   }
 
   if (records.length === 0) return undefined;

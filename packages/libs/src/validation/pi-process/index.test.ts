@@ -52,6 +52,9 @@ it("creates private fixture directories and prepares credential-free offline Pi 
   expect(launch.options.env).not.toHaveProperty("SSH_CONNECTION");
   const defaults = await createPiLaunch({ directory, args: [] });
   expect(defaults.options.env).not.toHaveProperty("DISPLAY");
+  await expect(createPiLaunch({ directory: join(directory, "work"), args: [] })).rejects.toThrow(
+    "is not a disposable validation workspace"
+  );
 
   isolateEnvironment(directory);
   expect(process.env).not.toHaveProperty("ANTHROPIC_API_KEY");

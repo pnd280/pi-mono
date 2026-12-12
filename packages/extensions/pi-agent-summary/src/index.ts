@@ -5,13 +5,7 @@ import { registerWorkingMessage } from "@pi-mono/libs/working-message";
 
 import { counterChannel, counterSchema, maxCounters } from "./counters.ts";
 import { createSummaryRenderer } from "./render.ts";
-import {
-  maxMilestones,
-  milestoneChannel,
-  milestoneSchema,
-  summaryEntryType,
-  type RunSummary
-} from "./summary.ts";
+import { summaryEntryType, type RunSummary } from "./summary.ts";
 import { RunThroughput } from "./throughput.ts";
 
 const virtualModelApi = "pi-virtual";
@@ -22,21 +16,18 @@ export default function piAgentSummary(pi: ExtensionAPI): void {
   const elapsed = registerWorkingMessage(pi, {
     id: "pi-agent-summary.elapsed",
     label: "Elapsed time",
-    contributor: "pi-agent-summary",
-    ownerRank: 200
+    contributor: "pi-agent-summary"
   });
   const rate = registerWorkingMessage(pi, {
     id: "pi-agent-summary.throughput",
     label: "Output rate",
-    contributor: "pi-agent-summary",
-    ownerRank: 200
+    contributor: "pi-agent-summary"
   });
   let run:
     | {
         startedAt: number;
         bashCalls: Set<string>;
         models: NonNullable<RunSummary["models"]>;
-        milestones: string[];
         counters: NonNullable<RunSummary["counters"]>;
         throughput: RunThroughput;
       }
@@ -57,13 +48,6 @@ export default function piAgentSummary(pi: ExtensionAPI): void {
   };
 
   pi.registerEntryRenderer(summaryEntryType, createSummaryRenderer());
-  pi.events.on(milestoneChannel, (data) => {
-    const parsed = milestoneSchema.safeParse(data);
-    if (!run || !parsed.success) return;
-    const { text } = parsed.data;
-    if (run.milestones.length < maxMilestones && !run.milestones.includes(text))
-      run.milestones.push(text);
-  });
   pi.events.on(counterChannel, (data) => {
     const parsed = counterSchema.safeParse(data);
     if (!run || !parsed.success) return;
@@ -77,20 +61,14 @@ export default function piAgentSummary(pi: ExtensionAPI): void {
   });
   lifecycle.onAgentStart((_event, ctx, at) => {
     if (revoked || run) return;
-    run = {
-      startedAt: at,
-      bashCalls: new Set(),
-      throughput: new RunThroughput(),
-      models: [],
-      milestones: [],
-      counters: []
-    };
+    const throughput = new RunThroughput();
+    run = { startedAt: at, bashCalls: new Set(), throughput, models: [], counters: [] };
     if (ctx.mode !== "tui") return;
 
     const update = () => {
       const ms = performance.now() - at;
       elapsed.setText(formatRunningDuration(Math.floor(ms)));
-      rate.setText(run?.throughput.text());
+      rate.setText(throughput.text());
       tick = setTimeout(update, 1000 - (ms % 1000) + earlyTimerMarginMs);
       tick.unref();
     };
@@ -129,7 +107,6 @@ export default function piAgentSummary(pi: ExtensionAPI): void {
       finishedAt,
       ...(finished.models.length > 0 && { models: finished.models }),
       ...(throughput && { throughput }),
-      ...(finished.milestones.length > 0 && { milestones: finished.milestones }),
       ...(finished.counters.length > 0 && { counters: finished.counters }),
       bashCalls: finished.bashCalls.size
     });

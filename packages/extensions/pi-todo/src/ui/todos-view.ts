@@ -12,6 +12,7 @@ import { renderOverflowBorder } from "@pi-mono/libs/tui/components/text-preview"
 import { KeyControls, requireCancelKey } from "@pi-mono/libs/tui/keybindings";
 import { wrapRows } from "@pi-mono/libs/tui/text-budget";
 
+import { formatTodosSummary, presentCompactTaskText, TASK_STATUS_TEXT } from "../contract.ts";
 import {
   deriveTaskHierarchy,
   projectTaskTreeEntries,
@@ -19,12 +20,6 @@ import {
 } from "../state/hierarchy.ts";
 import type { Task } from "../state/model.ts";
 import { blockedTaskIds } from "../state/reducer.ts";
-import {
-  formatTodosSummary,
-  presentCompactTaskText,
-  presentTaskDescription,
-  TASK_STATUS_TEXT
-} from "../text.ts";
 import {
   formatTaskLine,
   formatTaskSubject,
@@ -58,6 +53,7 @@ function clampScroll(scroll: number, totalRows: number, capacity: number): numbe
 }
 
 export class TodosView implements Component {
+  readonly capturesViewportInput = true;
   private selected = 0;
   private detail = false;
   private scroll = 0;
@@ -196,7 +192,7 @@ export class TodosView implements Component {
         width
       )
     ];
-    const description = presentTaskDescription(task.description ?? "");
+    const description = task.description ?? "";
 
     if (description.trim()) {
       rows.push(
@@ -294,10 +290,6 @@ export class TodosView implements Component {
     }
 
     return hints;
-  }
-
-  ownsFullscreenInput(data: string): boolean {
-    return this.controls.actionFor(data) !== undefined;
   }
 
   handleInput(data: string): void {

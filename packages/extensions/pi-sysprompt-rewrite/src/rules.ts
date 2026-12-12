@@ -15,7 +15,7 @@ const ruleSchema = z.strictObject({
 
 const rulesSchema = z.array(z.unknown()).max(MAX_RULES);
 
-export type RewriteRule = {
+type RewriteRule = {
   pattern: RegExp;
   replace: string;
   sections: ReadonlySet<string> | undefined;

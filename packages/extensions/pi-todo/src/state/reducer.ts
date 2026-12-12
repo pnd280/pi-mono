@@ -1,7 +1,6 @@
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 
-import { matchesTodoList } from "../result.ts";
-import { presentTaskMetadata, sanitizeTaskDescription } from "../text.ts";
+import { matchesTodoList, presentTaskMetadata, sanitizeTaskDescription } from "../contract.ts";
 import { deriveTaskHierarchy, isTaskId, type TaskHierarchyEntry } from "./hierarchy.ts";
 import {
   MAX_LIST_CHARACTERS,
@@ -157,16 +156,14 @@ function renderListEntry(entry: TaskHierarchyEntry, statusFilter: TaskStatus | u
       ? ` blockedBy: ${references(task.blockedBy, ",")}`
       : "";
   const inProgressLabel =
-    task.status === "in_progress" && task.inProgressLabel
-      ? ` (${compactDisplayText(task.inProgressLabel)})`
-      : "";
+    task.status === "in_progress" && task.inProgressLabel ? ` (${task.inProgressLabel})` : "";
   const prefix = statusFilter === undefined ? "  ".repeat(entry.depth - 1) : "";
   const path =
     statusFilter !== undefined && entry.ancestorIds.length > 0
       ? ` path: ${references(entry.ancestorIds, "/")}`
       : "";
 
-  return `${prefix}[${task.status}] #${task.id} ${compactDisplayText(task.subject)}${inProgressLabel}${dependencies}${path}`;
+  return `${prefix}[${task.status}] #${task.id} ${task.subject}${inProgressLabel}${dependencies}${path}`;
 }
 
 function taskDetailResultText(taskList: readonly Task[], task: Task): string {
@@ -174,21 +171,18 @@ function taskDetailResultText(taskList: readonly Task[], task: Task): string {
   const children = (validHierarchy(taskList).childrenByParentId.get(task.id) ?? []).filter(
     (child) => child.status !== "deleted"
   );
-  const lines = [`#${task.id} [${task.status}] ${compactDisplayText(task.subject)}`];
+  const lines = [`#${task.id} [${task.status}] ${task.subject}`];
   if (task.parentId !== undefined) lines.push(`  parent: #${task.parentId}`);
   if (children.length > 0) lines.push(`  children: ${references(children.map(({ id }) => id))}`);
-  if (task.description) lines.push(`  description: ${sanitizeTaskDescription(task.description)}`);
-
-  if (task.inProgressLabel) {
-    lines.push(`  inProgressLabel: ${compactDisplayText(task.inProgressLabel)}`);
-  }
+  if (task.description) lines.push(`  description: ${task.description}`);
+  if (task.inProgressLabel) lines.push(`  inProgressLabel: ${task.inProgressLabel}`);
 
   if (task.blockedBy !== undefined && task.blockedBy.length > 0) {
     lines.push(`  blockedBy: ${references(task.blockedBy)}`);
   }
 
   if (blocks.length > 0) lines.push(`  blocks: ${references(blocks)}`);
-  if (task.owner) lines.push(`  owner: ${compactDisplayText(task.owner)}`);
+  if (task.owner) lines.push(`  owner: ${task.owner}`);
 
   if (task.metadata !== undefined && Object.keys(task.metadata).length > 0) {
     lines.push(`  metadata: ${presentTaskMetadata(task.metadata)}`);
@@ -198,10 +192,6 @@ function taskDetailResultText(taskList: readonly Task[], task: Task): string {
 }
 
 function textResult(state: TodoState, text: string, error?: string): TaskMutationResult {
-  if (!stateFitsCurrentLimits(state)) {
-    throw new Error("todo result details cannot be emitted as a valid version 2 snapshot");
-  }
-
   const details: TaskDetails = {
     version: TASK_DETAILS_VERSION,
     tasks: state.tasks.map(cloneTask),
@@ -217,11 +207,9 @@ function errorResult(state: TodoState, error: string): TaskMutationResult {
 }
 
 function mutationResult(previous: TodoState, next: TodoState, text: string): TaskMutationResult {
-  try {
-    return textResult(next, text);
-  } catch {
-    return errorResult(previous, `result snapshot exceeds ${MAX_SNAPSHOT_BYTES} serialized bytes`);
-  }
+  return serializedValueFitsLimit(next, MAX_SNAPSHOT_BYTES)
+    ? textResult(next, text)
+    : errorResult(previous, `result snapshot exceeds ${MAX_SNAPSHOT_BYTES} serialized bytes`);
 }
 
 export function applyTaskInput(
@@ -231,15 +219,13 @@ export function applyTaskInput(
 ): TaskMutationResult {
   const { metadata, ...params } = input;
   if (metadata === undefined) return applyTaskMutation(state, action, params);
-  const limitError =
-    typeof metadata === "object" && metadata !== null ? metadataLimitError(metadata) : undefined;
-  const parsed = limitError === undefined ? jsonMetadataSchema.safeParse(metadata) : undefined;
+  const limitError = metadataLimitError(metadata);
+  if (limitError !== undefined) return errorResult(state, limitError);
+  const parsed = jsonMetadataSchema.safeParse(metadata);
 
-  if (parsed?.success) {
-    return applyTaskMutation(state, action, { ...params, metadata: parsed.data });
-  }
-
-  return errorResult(state, limitError ?? "metadata must be JSON-serializable");
+  return parsed.success
+    ? applyTaskMutation(state, action, { ...params, metadata: parsed.data })
+    : errorResult(state, "metadata must be JSON-serializable");
 }
 
 const TEXT_FIELDS = ["subject", "description", "inProgressLabel", "owner"] as const;
@@ -419,9 +405,7 @@ function parentError(
   if (parentId !== undefined && !isTaskId(parentId)) return `parentId: invalid todo id ${parentId}`;
   if (parentId === current.parentId) return undefined;
   if (parentId === current.id) return `cannot parent #${current.id} on itself`;
-  const hierarchy = deriveTaskHierarchy(state.tasks);
-  if (!hierarchy) return "todo hierarchy is invalid";
-
+  const hierarchy = validHierarchy(state.tasks);
   const missing = parentId === undefined ? undefined : referenceError(state, "parentId", parentId);
   if (missing !== undefined) return missing;
   const currentDepth = hierarchy.depthById.get(current.id) ?? 0;
@@ -442,9 +426,7 @@ function parentError(
 }
 
 function liveDescendantDeletionError(tasks: readonly Task[], taskId: number): string | undefined {
-  const hierarchy = deriveTaskHierarchy(tasks);
-  if (!hierarchy) return "todo hierarchy is invalid";
-  const liveDescendant = hierarchy.entries.find(
+  const liveDescendant = validHierarchy(tasks).entries.find(
     (entry) => entry.ancestorIds.includes(taskId) && entry.task.status !== "deleted"
   );
 
@@ -525,15 +507,5 @@ function applyDeleteTaskMutation(state: TodoState, params: TaskMutationParams): 
       nextId: state.nextId
     },
     `Deleted #${updated.id}: ${updated.subject}`
-  );
-}
-
-export function stateFitsCurrentLimits(state: TodoState): boolean {
-  return (
-    state.tasks.every(
-      (task) =>
-        fieldLimitFailure(task) === undefined &&
-        (task.metadata === undefined || metadataLimitError(task.metadata) === undefined)
-    ) && serializedValueFitsLimit({ tasks: state.tasks, nextId: state.nextId }, MAX_SNAPSHOT_BYTES)
   );
 }

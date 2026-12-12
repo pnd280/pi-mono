@@ -1,41 +1,23 @@
 import { z } from "zod";
 
+import { todoDetailsSchema, todoTaskSchema } from "../contract.ts";
 import { deriveTaskHierarchy } from "./hierarchy.ts";
 import {
-  FIELD_LIMITS,
   MAX_DETAILS_OVERHEAD_BYTES,
   MAX_METADATA_DEPTH,
   MAX_SNAPSHOT_BYTES,
   MAX_TASKS,
   exceedsDepth,
+  fieldLimitFailure,
+  metadataLimitError,
   serializedValueFitsLimit
 } from "./limits.ts";
 import { jsonMetadataSchema } from "./metadata.ts";
-import { TASK_DETAILS_VERSION, TASK_STATUSES, type TodoState } from "./model.ts";
-import {
-  cloneTask,
-  emptyTodoState,
-  hasDependencyCycle,
-  stateFitsCurrentLimits
-} from "./reducer.ts";
+import { TASK_DETAILS_VERSION, type TodoState } from "./model.ts";
+import { cloneTask, emptyTodoState, hasDependencyCycle } from "./reducer.ts";
 
-const taskIdSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-
-const taskSchema = z.object({
-  id: taskIdSchema,
-  subject: z.string().max(FIELD_LIMITS.subject.maximum),
-  description: z.string().max(FIELD_LIMITS.description.maximum).optional(),
-  inProgressLabel: z.string().max(FIELD_LIMITS.inProgressLabel.maximum).optional(),
-  status: z.enum(TASK_STATUSES),
-  blockedBy: z.array(taskIdSchema).max(FIELD_LIMITS.blockedBy.maximum).optional(),
-  owner: z.string().max(FIELD_LIMITS.owner.maximum).optional(),
-  metadata: jsonMetadataSchema.optional(),
-  parentId: taskIdSchema.optional()
-});
-const snapshotSchema = z.object({
-  version: z.literal(TASK_DETAILS_VERSION),
-  tasks: z.array(taskSchema).max(MAX_TASKS),
-  nextId: taskIdSchema
+const snapshotSchema = todoDetailsSchema.extend({
+  tasks: z.array(todoTaskSchema.extend({ metadata: jsonMetadataSchema.optional() })).max(MAX_TASKS)
 });
 const versionEnvelopeSchema = z.object({ version: z.literal(TASK_DETAILS_VERSION) });
 const todoSnapshotEntrySchema = z.object({
@@ -48,19 +30,9 @@ const todoSnapshotEntrySchema = z.object({
   })
 });
 
-export function todoStateFromBranch<Entry>(entries: readonly Entry[]): TodoState {
+export function todoStateFromBranch(entries: readonly unknown[]): TodoState {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index];
-    const message =
-      typeof entry === "object" && entry !== null && "message" in entry ? entry.message : undefined;
-    if (
-      typeof message !== "object" ||
-      message === null ||
-      !("toolName" in message) ||
-      message.toolName !== "todo"
-    )
-      continue;
-    const parsed = todoSnapshotEntrySchema.safeParse(entry);
+    const parsed = todoSnapshotEntrySchema.safeParse(entries[index]);
     const snapshot = parsed.success
       ? parseTodoStateSnapshot(parsed.data.message.details)
       : undefined;
@@ -73,22 +45,23 @@ export function todoStateFromBranch<Entry>(entries: readonly Entry[]): TodoState
 export function parseTodoStateSnapshot(value: unknown): TodoState | undefined {
   if (!versionEnvelopeSchema.safeParse(value).success) return undefined;
   if (exceedsDepth(value, MAX_METADATA_DEPTH + 3)) return undefined;
-
-  try {
-    if (!serializedValueFitsLimit(value, MAX_SNAPSHOT_BYTES + MAX_DETAILS_OVERHEAD_BYTES)) {
-      return undefined;
-    }
-  } catch {
+  if (!serializedValueFitsLimit(value, MAX_SNAPSHOT_BYTES + MAX_DETAILS_OVERHEAD_BYTES))
     return undefined;
-  }
-
   const parsed = snapshotSchema.safeParse(value);
   if (!parsed.success) return undefined;
-  const { tasks, nextId } = parsed.data;
-  if (!serializedValueFitsLimit({ tasks, nextId }, MAX_SNAPSHOT_BYTES)) return undefined;
-  const state: TodoState = { tasks: tasks.map(cloneTask), nextId };
+  const state: TodoState = { tasks: parsed.data.tasks.map(cloneTask), nextId: parsed.data.nextId };
 
-  return stateFitsCurrentLimits(state) && isSemanticallyValidSnapshot(state) ? state : undefined;
+  return fitsLimits(state) && isSemanticallyValidSnapshot(state) ? state : undefined;
+}
+
+function fitsLimits(state: TodoState): boolean {
+  return (
+    state.tasks.every(
+      (task) =>
+        fieldLimitFailure(task) === undefined &&
+        (task.metadata === undefined || metadataLimitError(task.metadata) === undefined)
+    ) && serializedValueFitsLimit(state, MAX_SNAPSHOT_BYTES)
+  );
 }
 
 function isSemanticallyValidSnapshot(state: TodoState): boolean {

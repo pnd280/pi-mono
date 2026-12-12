@@ -8,14 +8,9 @@ import {
   type SessionEntry
 } from "@earendil-works/pi-coding-agent";
 import { OwnedHooks } from "@pi-mono/libs/owned-hooks";
-import { z } from "zod";
 
 import { resolveParentSession } from "./parent.ts";
 
-const referenceSchema = z
-  .string()
-  .min(1)
-  .refine((value) => value.trim().length > 0);
 const startupClaim = Symbol.for("pi-session-utils.parent-session-startup");
 const FRESH_ENTRIES: ReadonlySet<SessionEntry["type"]> = new Set([
   "model_change",
@@ -36,8 +31,8 @@ function applyStartupParent(manager: SessionManager, args: Args): void {
     );
   }
 
-  const reference = referenceSchema.safeParse(args.unknownFlags.get("parent-session"));
-  if (!reference.success)
+  const reference = args.unknownFlags.get("parent-session");
+  if (typeof reference !== "string" || !reference.trim())
     throw new Error("--parent-session requires a session file or exact session ID");
   const file = manager.getSessionFile();
   const header = manager.getHeader();
@@ -49,10 +44,7 @@ function applyStartupParent(manager: SessionManager, args: Args): void {
 
   const sessionDir =
     manager.getSessionDir() || args.sessionDir || process.env.PI_CODING_AGENT_SESSION_DIR;
-  header.parentSession = resolveParentSession(reference.data, {
-    cwd: manager.getCwd(),
-    sessionDir
-  });
+  header.parentSession = resolveParentSession(reference, { cwd: manager.getCwd(), sessionDir });
 }
 
 export function installParentSessionStartup(pi: Pick<ExtensionAPI, "on" | "getFlag">): void {

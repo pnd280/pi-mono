@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { record } from "./values.ts";
 
-export const SETTINGS_KEY = "ext.pi-tool-display";
+const SETTINGS_KEY = "ext.pi-tool-display";
 
 const rendererModeSchema = z.enum(["auto", "generic", "original"]);
 const rendererOverridesSchema = z.preprocess(

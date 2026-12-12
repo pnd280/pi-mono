@@ -69,10 +69,12 @@ class TaskSource extends Observable {
         this.unavailable = "Transcript update unavailable";
       }
     });
-    void connection.done.then(() => this.finish(record));
+    void connection.done.then(() => {
+      this.finish(record);
+      this.drop(connection);
+    });
     this.changed();
     this.refresh();
-    void connection.done.then(() => this.drop(connection));
   }
 
   drop(connection = this.hold): void {

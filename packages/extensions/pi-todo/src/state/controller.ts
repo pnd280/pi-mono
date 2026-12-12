@@ -1,5 +1,4 @@
-import { todoInputSchema } from "../tool-schema.ts";
-import type { Task, TaskMutationResult, TodoState } from "./model.ts";
+import type { Task, TaskMutationResult, TodoParams, TodoState } from "./model.ts";
 import { applyTaskInput, cloneTask, emptyTodoState } from "./reducer.ts";
 import { todoStateFromBranch } from "./session-state.ts";
 
@@ -15,19 +14,15 @@ export class TodoController {
     return this.revision;
   }
 
-  apply(input: unknown): Pick<TaskMutationResult, "content" | "details"> {
-    const parsed = todoInputSchema.safeParse(input);
-    if (!parsed.success) throw new Error("Invalid todo parameters");
-    const { action, ...params } = parsed.data;
+  apply({ action, ...params }: TodoParams): Pick<TaskMutationResult, "content" | "details"> {
     const result = applyTaskInput(this.state, action, params);
-    const changed = result.state !== this.state;
+    if (result.state !== this.state) this.revision += 1;
     this.state = result.state;
-    if (changed) this.revision += 1;
 
     return { content: result.content, details: result.details };
   }
 
-  reconstructFromBranch<Entry>(entries: readonly Entry[]): void {
+  reconstructFromBranch(entries: readonly unknown[]): void {
     this.state = todoStateFromBranch(entries);
     this.revision += 1;
   }

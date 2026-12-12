@@ -14,7 +14,9 @@ import {
   type Selection
 } from "./selection.ts";
 
-export { selectionLabel, type Selection } from "./selection.ts";
+export { selectionLabel } from "./selection.ts";
+
+const failedImagePrefix = "Read image file [image/";
 
 const optionalCoordinate = z.preprocess(
   (value) => (value === null ? undefined : value),
@@ -59,7 +61,7 @@ export type SelectiveReadDetails = ReadToolDetails & {
 
 export type ReadResult = AgentToolResult<SelectiveReadDetails | undefined>;
 
-export type ReadResultView = {
+type ReadResultView = {
   readonly content: readonly Readonly<TextContent | ImageContent>[];
   readonly details?: unknown;
 };
@@ -138,7 +140,7 @@ export function interpretReadResult(
     get document() {
       if (!allText) return undefined;
       const text = contentText(sourceContent);
-      if (text.startsWith("Read image file [image/")) return undefined;
+      if (text.startsWith(failedImagePrefix)) return undefined;
       const all = sourceLines(text);
       const lines = all.slice(0, sourceLimit());
 
@@ -157,7 +159,7 @@ export function interpretReadResult(
         const blockFirstLine = firstLine + precedingLines;
         const remaining = Math.max(0, returned - precedingLines);
         if (block.type === "text") precedingLines += block.text.split("\n").length;
-        if (!allText || block.type !== "text" || block.text.startsWith("Read image file [image/"))
+        if (!allText || block.type !== "text" || block.text.startsWith(failedImagePrefix))
           return undefined;
 
         return {

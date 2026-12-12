@@ -1,23 +1,23 @@
-# Private-file descriptor checks and commit draining
+# Check private files by descriptor and drain started commits
 
-[pi-prompt-manager](../../README.md) · [Private-file integration](../../src/private-files/README.md)
+[pi-prompt-manager](../../README.md) · [Storage and recovery](../storage.md)
 
-Prompt collections hold private text that several Pi sessions read and write at once. This decision records the descriptor and lock checks in [`src/private-files/`](../../src/private-files/index.ts) that a path-based shortcut would weaken, and the ordering that lets shutdown stop new writes without abandoning a started commit or its lock. It leaves the Windows user-profile rules to [ADR 0001](0001-windows-private-storage.md).
+Several Pi sessions read and write the same private collections. A path check can pass for one file while the following open or permission change reaches a replacement, and shutdown can abandon a started write with its lock.
 
 ## Problem
 
-A check on a path can pass for one file and an open or a permission change can then reach another that replaced it. Opening a device or a FIFO can block, a file can grow after its size check, and another owner's lock file must not be read. At shutdown, a write must not start after disposal began, and a started write that disposal does not track can be abandoned with its lock.
+Opening a device or FIFO can block, a file can grow after its size check, another owner's lock file must not be read, and a write must not start after shutdown began.
 
 ## Decision
 
-### Descriptors, reads, and locks
+### Descriptors and locks
 
-- `checkHandle` refuses files with `nlink > 1` while accepting `nlink === 0`, because lock release or atomic replacement can unlink a file while its descriptor is open, and an unlinked descriptor stays private whereas multiple links expose another path to the same file.
-- `removeMacAcl` passes the already validated descriptor to `/bin/chmod -N /dev/fd/3` on stdio fd `3` instead of reopening the path, so a file that replaces the path after validation cannot receive the ACL change.
-- `privateOpen` runs an `lstat` preflight before `open` to reject symlinks, hard links, and nonregular files before opening them, because opening a device or FIFO can block or trigger side effects; the descriptor checks that follow remain authoritative.
-- `boundedRead` reads up to `maxBytes + 1` bytes and throws `ReadLimitError` if it gets them, because the file can grow past the limit after its size check.
-- When `open` reports `EEXIST`, `acquireLock` opens and closes the existing lock path through `privateOpen` without reading its bytes, so unsafe artifacts such as symlinks or foreign-owned files are refused without inspecting a competing owner's contents.
+- `privateOpen` runs an `lstat` preflight to refuse symlinks, hard links, and nonregular files before opening them; the descriptor checks that follow stay authoritative.
+- `checkHandle` refuses `nlink > 1` but accepts `nlink === 0`, because lock release and atomic replacement unlink files whose descriptors are still open.
+- `removeMacAcl` runs `/bin/chmod -N /dev/fd/3` on the validated descriptor instead of the path, so a replaced file can't receive the change.
+- `boundedRead` reads `maxBytes + 1` bytes and fails if it gets them, because the file can grow after its size check.
+- On `EEXIST`, `acquireLock` opens the existing lock through `privateOpen` without reading it, and never reclaims it, whatever its age.
 
-### Cancellation and shutdown draining
+### Shutdown
 
-- The atomic scope that `transact` passes its write to must check its signal synchronously before it calls the write and must track the whole returned promise, as `WriteLifetime.atomic` does, so no write starts after disposal began and `WriteLifetime.dispose` waits for every write that did start.
+- A write scope must check its signal synchronously before it calls the atomic write and must track the whole returned promise, as `WriteLifetime.atomic` does, so no write starts after disposal and `dispose` waits for every write that did.

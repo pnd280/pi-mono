@@ -62,11 +62,7 @@ export default function nestedInstructions(pi: ExtensionAPI) {
 
     return { entries: [...event.entries, ...discovered] };
   });
-  pi.on("session_shutdown", () => {
-    nestedCalls = [];
-  });
   lifecycle.onSessionStart(async (_event, ctx, arrival) => {
-    nestedCalls = [];
     skillFolders = ctx.isProjectTrusted() ? await findSkillFolders(ctx.cwd) : new Map();
     const messages = await refresh(
       ctx.cwd,
