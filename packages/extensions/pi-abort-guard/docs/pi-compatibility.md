@@ -2,7 +2,7 @@
 
 [pi-abort-guard](../README.md)
 
-> Last verified against Pi 1.9.1 with package checks, offline tests, a source review of the Pi 1.9.0 to 1.9.1 changes, and offline fullscreen tmux runs through the pi-todo fixture launcher: single and double **Escape** presses during a run and **Escape** with an open autocomplete list with pi-editor-widgets also loaded, and a double press when idle without it. Not covered: a physical terminal; regular mode; **Escape** near the end of a run; the pi-profiles composition; the disposable input probes; live dialogs, including stacked dialogs over a running agent; live compactions, retries, and branch summaries.
+> Last verified against Pi 1.10.0 with package checks, offline tests, a source review of the Pi 1.9.1 to 1.10.0 changes, and offline tmux runs in regular and fullscreen modes through the pi-todo fixture launcher without pi-editor-widgets: single **Escape** presses during a run, including a second one after the hint expired, **Escape** with an open autocomplete list, a double press during a run, and a double press when idle. Not covered: a physical terminal; the pi-editor-widgets composition at 1.10.0; **Escape** near the end of a run; the pi-profiles composition; the disposable input probes; the hint colour; live dialogs, including stacked dialogs over a running agent; live compactions, retries, and branch summaries.
 
 ## Checklist
 
@@ -22,9 +22,24 @@
 - [ ] `keyText("app.interrupt")` still names the active interrupt keys.
 - [ ] Retries, compactions, and branch summaries still show their own status indicators instead of the working message, as the [README](../README.md#usage) states.
 
+[Host test](../validation/host.test.ts):
+
+- [ ] The private `InteractiveMode.setupKeyHandlers` still sets the native interrupt handler on the default editor when the test calls it on the [interactive host fixture](../../../libs/docs/pi-compatibility.md#offline-fixtures) before binding.
+
 ## Limitations
 
 - If Pi adds a setting that requires a double press to interrupt, remove this extension.
-- In Pi 1.8.0 to 1.9.1, `/tree` reaches `session_before_tree` when the selected user or custom message is the current leaf, so the guard can clear a pending **Escape** confirmation. Pi emits `session_tree` only after successful navigation (`navigateTree` in `agent-session.js`).
-- In Pi 1.5.1 to 1.9.1, Pi calls the replacement editor factory immediately, but shows that editor only after the last inline extension dialog closes. The replacement editor is guarded before it appears.
-- In Pi 1.5.1 to 1.9.1, the docs recommend the injected `keyText()` over the imported one, because an extension's own copy of Pi does not see the configured keys. The hint imports `keyText()` outside a renderer, where no injected copy exists. Pi's extension loader maps that import to Pi's own copy, so the hint names the configured keys.
+- In Pi 1.8.0 to 1.10.0, `/tree` reaches `session_before_tree` when the selected user or custom message is the current leaf, so the guard can clear a pending **Escape** confirmation. Pi emits `session_tree` only after successful navigation (`navigateTree` in `agent-session.js`).
+- In Pi 1.5.1 to 1.10.0, Pi calls the replacement editor factory immediately, but shows that editor only after the last inline extension dialog closes. The replacement editor is guarded before it appears.
+- In Pi 1.5.1 to 1.10.0, the docs recommend the injected `keyText()` over the imported one, because an extension's own copy of Pi does not see the configured keys. The hint imports `keyText()` outside a renderer, where no injected copy exists. Pi's extension loader maps that import to Pi's own copy, so the hint names the configured keys.
+
+## Replacement opportunities
+
+Keep both editor changes: Pi 1.10.0 has no public replacement for either that works on an editor another extension built.
+
+| Change                                                               | Parity  | Public API needed                                                                                         |
+| -------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------- |
+| Replacing `handleInput` and `onEscape` on the editor instance        | None    | A cancellable interrupt event with a key-repeat flag, or a native setting that requires a double press    |
+| Setting `embedWorkingStatus` on an editor that another factory built | Partial | A way for a wrapping factory or `setEditorComponent` to choose the working-status placement of any editor |
+
+Pi 1.10.0 declares no interrupt event in `core/extensions/types.d.ts`. The `embedWorkingStatus` constructor option of `CustomEditor` covers only editors that this extension builds itself.

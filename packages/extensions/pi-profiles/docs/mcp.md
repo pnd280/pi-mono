@@ -8,6 +8,8 @@ A profile's `mcpServers` field defines MCP servers that pi-profiles registers wh
 
 - pi-profiles passes each entry to Pi unchanged: a relative `cwd` resolves from the session working directory, and `~/` names the home directory, as in `mcp.json`. This differs from `appendSystemPrompts`, which resolves from the settings file's directory.
 - A new or changed server connects in the background after the switch, so its tools register after the switch.
+- When Pi's codemode tool is active, the model's prompt can list a server whose entry gives tools `codemode` or `deferred` exposure as connecting while its connection attempt runs. A codemode call to one of its tools waits for that attempt, a minute at most per call, and fails if the server fails to connect, needs a sign-in, is still connecting after the minute, or connects without that tool.
+- After a switch removes a server that is still connecting, and no server with the same name, or a name that differs from it only in `-` and `_`, replaces it, a new prompt can still list the server as connecting until Pi's connection attempt ends. A codemode call to one of its tools then waits for that attempt and can fail with `mcp__<server> has no tools`. Once the attempt has ended, the prompt no longer lists the server, and a call fails at once because the tool does not exist.
 - To choose how the model reaches a server's tools, set `exposure` and `toolExposure` in the profile's entry, as in `mcp.json`.
 - A profile server whose name is the name of a server in `mcp.json`, or differs from it only in `-` and `_`, loses: Pi uses the `mcp.json` server, and `/mcp` shows the override. pi-profiles cannot detect this.
 - pi-profiles cannot turn off or change servers from `mcp.json`. To keep their tools away from the model, give them `hidden` exposure in `mcp.json`, which applies with every profile.
@@ -25,4 +27,4 @@ An MCP preset is a named set of MCP servers in the section's `mcpPresets` field.
 - `/mcp-presets <name>` turns a preset on or off, and `/mcp-presets clear` turns all of them off. Like a switch, a change is refused while the agent runs or a switch is in progress.
 - The active presets stay in [settings order](configuration.md#preset-order), whatever order you turn them on in.
 - In the interactive terminal, the footer shows the active presets by default as dim `MCP: <names>`, for example `MCP: github, tracker`, and the status clears when no preset is active. [pi-editor-widgets](../../pi-editor-widgets/README.md) can place or hide this status as `status:pi-profiles.mcp-presets`.
-- Background connection, a relative `cwd`, the precedence of `mcp.json`, and `--no-mcp` work for preset servers as for [profile MCP servers](#profile-mcp-servers).
+- Background connection, codemode waits, a relative `cwd`, the precedence of `mcp.json`, and `--no-mcp` work for preset servers as for [profile MCP servers](#profile-mcp-servers).

@@ -56,17 +56,13 @@ export async function createValidationWorkspace(
   }
 }
 
-const fullscreenIntroSettings = { radiusIntroShown: true };
-
 export async function writeFixtureSettings(
   directory: string,
   settings: Record<string, unknown>
 ): Promise<void> {
-  await writeFile(
-    join(directory, "agent", "settings.json"),
-    JSON.stringify({ ...settings, ...fullscreenIntroSettings }),
-    { mode: 0o600 }
-  );
+  await writeFile(join(directory, "agent", "settings.json"), JSON.stringify(settings), {
+    mode: 0o600
+  });
 }
 
 async function resolvePiExecutable(): Promise<string> {

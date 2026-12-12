@@ -26,7 +26,9 @@ Scripts from Pi's built-in `codemode` tool appear as cards with the highlighted 
 - Headings read "Running script" while pending, "Ran script" after success, and "Script failed" after failure. Other outcomes follow the shared [outcome rules](presentation.md#outcomes).
 - The script follows as JavaScript-highlighted code. Compact cards show up to 10 rows, or all 11 when only one row would be omitted, within the [heading formatting limit](presentation.md#resource-limits). An expansion hint marks omitted source.
 - The result lists the calls that the script made, also while the script runs. Each row shows a status icon (`…` running, `✓` success, `✗` failure, `⊘` cancelled), the tool name, Pi's argument preview, and any reported duration or model-call cost.
-- Compact cards show the latest 8 calls, one row each. Expansion shows every call with wrapped arguments and error previews.
+- A call to an MCP server that is still connecting gets its row at once and shows `…` while it waits. Once the server connects, the row can switch to the registered tool name. The row's time includes the wait. When the server fails to connect or the script is cancelled first, the row shows `✗` or `⊘` although the call never reached the tool.
+- Discovery calls such as `api()` and `searchTools()` get no row. Their results appear only in what the script returns or passes to `text()`, such as the servers that an `api({ query })` search reports as still connecting.
+- Compact cards show the latest 8 calls, one row each, without per-call error previews. Expansion shows every call with wrapped arguments and error previews.
 - Multiple calls with positive costs add a "Model calls" total.
 - Finished scripts show Pi's measured script time, such as `Took 1.5s`. It stays `dim` when the script fails or is cancelled, because it states no outcome.
 - The output follows without Pi's `Script completed` or `Script failed` header when that header is the first text block. Output from separate `text()` calls shares one compact preview. Failed scripts keep Pi's error output.
@@ -62,7 +64,7 @@ Limits:
 
 - The resource tools `list_mcp_resources`, `list_mcp_resource_templates`, and `read_mcp_resource` get generic cards.
 - Calls made inside codemode scripts appear only in the [codemode](#codemode) card's call list.
-- In Pi 1.5.2 to 1.9.1, the registered tool names replace every character outside `[A-Za-z0-9_]` with `_` and add a hash suffix to colliding or overlong names. Exact-name [renderer overrides](../README.md#configuration) must use the registered names.
+- In Pi 1.5.2 to 1.10.0, the registered tool names replace every character outside `[A-Za-z0-9_]` with `_` and add a hash suffix to colliding or overlong names. Exact-name [renderer overrides](../README.md#configuration) must use the registered names.
 
 ## Tool search
 

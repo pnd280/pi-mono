@@ -2,7 +2,7 @@
 
 [@pi-mono/utils](../README.md)
 
-> Last verified against Pi 1.9.1 with package checks, the offline boundary tests, and a source review of the Pi 1.9.0 to 1.9.1 changes. Not covered: platform-specific and live-provider checks.
+> Last verified against Pi 1.10.0 with package checks, the offline boundary tests, a source review of the Pi 1.9.1 to 1.10.0 changes, and offline loads of the thinking-level subpath through Node, the installed CLI, and Pi's unbundled extension loader. Not covered: platform-specific and live-provider checks.
 
 ## Checklist
 
@@ -15,6 +15,9 @@
 
 The current host offers these related helpers, and none replaces a module here:
 
-- `MODEL_THINKING_LEVELS` in `@earendil-works/pi-ai/providers/model-schema`: in Pi 1.7.0 to 1.9.1, installed extensions can't import it. In Pi 1.8.0 to 1.9.1, Node can resolve this exported subpath, but Pi's extension loader rewrites it through the `@earendil-works/pi-ai` root alias and can't resolve the result. [Thinking levels](../src/thinking-levels.ts) keep a copy.
+- `MODEL_THINKING_LEVELS` in `@earendil-works/pi-ai/providers/model-schema`: Pi's documented imports for extensions don't include it, and the copy in [thinking levels](../src/thinking-levels.ts) stays. In Pi 1.10.0, offline loads gave these results:
+  - Node imports the exported subpath as ESM. The package exports the subpath for `import` only, with no `require` export.
+  - The installed CLI loads an extension that imports it in this workspace, where `@earendil-works/pi-ai` resolves from the extension's directory. This shows the extension's dependency resolving, not an import that Pi supplies.
+  - Pi's unbundled extension loader rewrites it through the `@earendil-works/pi-ai` root alias and fails to resolve the result, even with the package installed. Pi 1.8.0 to 1.9.1 behaved the same, by an earlier source review.
 - `resolveCliModel` from the `@earendil-works/pi-coding-agent` root resolves CLI provider and model options against the model registry. [`model-reference`](../src/model-reference.ts) only checks the `provider/model-id` syntax and looks it up with the caller's `find(provider, id)`, with no CLI selection rules.
 - `truncateHead`, `truncateTail`, and `truncateLine` from the `@earendil-works/pi-coding-agent` root truncate decoded strings. [`decodeUtf8Window`](../src/utf8.ts) decodes a raw byte window and counts the bytes that it drops at a clipped edge.

@@ -2,7 +2,7 @@
 
 [pi-todo](../README.md)
 
-> Last verified against Pi 1.9.1 with package checks, offline tests, a source review of the Pi 1.9.0 to 1.9.1 changes, and offline fullscreen tmux runs of the [terminal launcher](validation.md#terminal-launcher): startup at the editor without Pi's first-run intro, and, with pi-abort-guard and pi-editor-widgets loaded, `seed`, `/todos collapse`, and `hold` with the widget collapsed. Not covered: the `validateToolArguments` probe of the model-facing schema, which last ran on Pi 1.5.1; `seed` and `hold` in regular mode, **Escape** during a run, the `/todos` browser, and **Alt+Enter** on the `/todos` command-name and argument completions, idle and during a run, whose offline tmux run with the terminal launcher last ran on Pi 1.7.0; a physical terminal; the other manual terminal checks.
+> Last verified against Pi 1.10.0 by source review, package checks, offline tests, and offline tmux runs of the installed CLI through the [terminal launcher](validation.md#terminal-launcher). The tmux runs covered, in regular mode, startup at the editor, `seed` with the expanded widget, `hold` and its cancellation with **Escape**, the `/todos` list and details, the `/todos collapse` error, and paging with **PageDown**; and in fullscreen mode, `seed`, `/todos collapse`, and `hold` until **Escape**. Not covered: the `validateToolArguments` probe of the model-facing schema, which last ran on Pi 1.5.1; **Alt+Enter** on the `/todos` command-name and argument completions, idle and during a run, last run in tmux on Pi 1.7.0; runs with pi-abort-guard and pi-editor-widgets loaded; a physical terminal; and the other manual terminal checks.
 
 ## Upgrade procedure
 
@@ -39,6 +39,6 @@ The [browser controls](controls.md#the-todos-browser) describe what users see.
 
 ## Limitations
 
-- In Pi 1.5.2 to 1.9.1, Pi coerces and validates the model-facing schema with `@earendil-works/pi-schema` before execution. Numeric strings become numbers, a single ID becomes a one-item `blockedBy` array, and a real `null` in an optional non-nullable field is dropped. A real `null` `parentId` stays `null`, because the schema accepts it, so it still means a root or a detach. The text `"null"` for `parentId` fails validation. Pi validates a copy, so the saved tool call keeps the model's arguments; replay reads only result snapshots.
+- In Pi 1.5.2 to 1.10.0, Pi coerces and validates the model-facing schema with `@earendil-works/pi-schema` before execution. Numeric strings become numbers, a single ID becomes a one-item `blockedBy` array, and a real `null` in an optional non-nullable field is dropped. A real `null` `parentId` stays `null`, because the schema accepts it, so it still means a root or a detach. The text `"null"` for `parentId` fails validation. Pi validates a copy, so the saved tool call keeps the model's arguments; replay reads only result snapshots.
 - The `/todos` browser is a read-only view, not a prompt, so it does not set the [`blocked` option](../../../libs/docs/pi-compatibility.md#limitations) of `ctx.ui.custom()`.
 - The shared [working-message composition](../../../libs/src/working-message/index.ts) can't stop extensions that don't use it from overwriting the message.

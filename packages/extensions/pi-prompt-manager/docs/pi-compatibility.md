@@ -2,7 +2,7 @@
 
 [pi-prompt-manager](../README.md)
 
-> Last verified against Pi 1.9.1 with package checks, offline API and storage tests, a source review of the Pi 1.9.0 to 1.9.1 changes, and the [basic scenario](validation.md#basic-scenario) in an offline fullscreen tmux run of the terminal launcher, copying to the fixture clipboard file. Not covered: the offline installed-CLI print-mode test, which last ran on Pi 1.8.0; the basic scenario, `/prompts drafts add`, and **Alt+Enter** on the idle `/prompts` argument completion in regular mode with the terminal launcher; the randomised comparison of search scores with the installed `fuzzyMatch` and the interaction measurement, which both last ran on Pi 1.5.0; a physical terminal; `/prompts drafts add` and **Alt+Enter** in fullscreen mode; the other manual terminal checks, including the fullscreen remount between the 19-row inline and 18-row overlay layouts, literal-plus launch shortcuts, and the search cursor with `showHardwareCursor`; another extension's dialog over the inline browser; closure of an open inline or overlay browser at session replacement or `/reload`; delivery to the native clipboard, and Ctrl+Z with a clipboard owner; and platform checks.
+> Last verified against Pi 1.10.0 by source review, package checks, offline API and storage tests, and offline tmux runs of the installed CLI through the terminal launcher. The tmux runs covered the [basic scenario](validation.md#basic-scenario) in regular and fullscreen mode, copying to the fixture clipboard file, and, in regular mode, `/prompts drafts add` with a literal `"a b" $HOME --flag` and resizing between the 19-row inline and 18-row overlay layouts in both directions, keeping the search and selection. Not covered: the offline installed-CLI print-mode test, which last ran on Pi 1.8.0; **Alt+Enter** on the idle `/prompts` argument completion in either mode; the randomised comparison of search scores with the installed `fuzzyMatch` and the interaction measurement, which both last ran on Pi 1.5.0; a physical terminal; `/prompts drafts add` and the layout remount in fullscreen mode; the other manual terminal checks, including literal-plus launch shortcuts and the search cursor with `showHardwareCursor`; another extension's dialog over the inline browser; closure of an open inline or overlay browser at session replacement or `/reload`; delivery to the native clipboard, and **Ctrl+Z** with a clipboard owner; and platform checks.
 
 ## Checklist
 
@@ -52,7 +52,7 @@ The [editor host mapping](../src/index.ts) and the [source refusal](../src/manag
 
 [Native-only clipboard transport](../src/clipboard.ts), private storage, and capture exclusions are deliberate policies.
 
-Like the clipboard commands of Pi 1.5.2 to 1.9.1 (`utils/clipboard-command.js`), the native clipboard transport starts its helpers from `/`, because WSL cannot start `powershell.exe` when the path of the current directory is longer than the Windows `MAX_PATH` limit. If Pi changes that rule, compare the transport with it.
+Like the clipboard commands of Pi 1.5.2 to 1.10.0 (`utils/clipboard-command.js`), the native clipboard transport starts its helpers from `/`, because WSL cannot start `powershell.exe` when the path of the current directory is longer than the Windows `MAX_PATH` limit. If Pi changes that rule, compare the transport with it.
 
 ### Restoring
 

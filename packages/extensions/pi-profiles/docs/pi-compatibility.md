@@ -2,7 +2,7 @@
 
 [pi-profiles](../README.md)
 
-> Last verified against Pi 1.9.1 with package checks, offline host tests, a source review of the Pi 1.9.0 to 1.9.1 changes, and an offline fullscreen startup compatibility check in tmux through the pi-todo terminal launcher. Not covered: live providers; real MCP servers; installed-CLI sessions beyond that startup check; and the manual checks, including the editor label.
+> Last verified against Pi 1.10.0 by source review, package checks, offline host tests, an offline Pi SDK probe with Pi's MCP and codemode extensions and a local stdio MCP server that never answers, and offline regular and fullscreen tmux runs of the installed CLI. The tmux runs covered the `--profile` label in the editor's top border, **Alt+I** cycling through both profiles and no profile with a notification each, the label next to Pi's working status during a run, and the refusal warning for **Alt+I** during a run. Not covered: live providers; real MCP servers and external MCP adapters; the other manual checks, including the menus, MCP presets, notices, and an earlier editor with a hyperlink in its border; and a physical terminal.
 
 ## Checklist
 
@@ -34,8 +34,10 @@ The [adapter](../src/index.ts) relies on these contracts.
 - [ ] `pi.registerMcpServer()` validates the name and the entry, and throws for an invalid entry, a name that another extension registered, or a name that differs from a registered one only in `-` and `_` (`registerMcpServer` in `core/extensions/loader.js`).
 - [ ] Pi loads the extension again for each session and on `/reload`, and drops the registrations of the previous load.
 - [ ] A server in `mcp.json` takes precedence over a registered server whose name is the same, or differs only in `-` and `_` (`registeredServers` in `extensions/mcp/index.js`).
-- [ ] `pi.unregisterMcpServer()` frees the server's namespace at once, so a server whose name differs only in `-` and `_` can register next.
+- [ ] `pi.unregisterMcpServer()` removes the registration at once, so a server whose name differs only in `-` and `_` can register next.
 - [ ] Server namespaces are `mcp__<server>` with `-` replaced by `_` (`mcpNamespace` in `naming.js` in pi-mcp).
+- [ ] Pi's MCP extension lists an enabled server configured with `codemode` or `deferred` exposure in `pi.getPendingNamespaces()` during its first connection attempt, and during a reconnect only while none of its tools is registered (`declarePending` and `declarePendingReconnect` in `extensions/mcp/index.js`).
+- [ ] A pending entry clears when its connection attempt settles, also after the server is unregistered, unless a later declaration of the namespace replaced it (`registerPendingNamespace` in `core/extensions/loader.js`).
 
 The extension unregisters a profile server before it registers the MCP preset server that replaces it in the same namespace. The [presets](../src/presets.ts) module repeats the namespace rule, because pi-mcp is not a dependency.
 
@@ -89,8 +91,9 @@ The [adapter](../src/index.ts) and the [label](../src/editor-label.ts) rely on t
 - [ ] Pi's default editor is a `CustomEditor` with `embedWorkingStatus: true`.
 - [ ] The first line of `Editor.render()` is the top border, drawn with `─` and `borderColor`.
 
-The label replaces `render` on the editor instance and returns a new array with a labelled first line. Public API parity is partial in Pi 1.9.1: a `CustomEditor` subclass can override the protected `renderTopBorder()`, but only when no earlier extension set an editor, so the label would no longer compose with that editor. A public editor border decoration, such as a label slot in `ctx.ui`, would replace the instance hook.
+The label replaces `render` on the editor instance and returns a new array with a labelled first line. Public API parity is partial in Pi 1.10.0: a `CustomEditor` subclass can override the protected `renderTopBorder()`, but only when no earlier extension set an editor, so the label would no longer compose with that editor. A public editor border decoration, such as a label slot in `ctx.ui`, would replace the instance hook.
 
 ## Limitations
 
+- In Pi 1.10.0, Pi's MCP extension closes a removed connection asynchronously, and an attempt that has not created a connection yet stops once the server is unregistered (`startConnection` and the `mcp_servers_change` handler in `extensions/mcp/index.js`). [Profile MCP servers](mcp.md#profile-mcp-servers) states what the model sees while a server connects and just after a switch away from it. A switch [is refused while the agent runs](switching.md#when-a-switch-does-not-apply), so it cannot remove a server that a running script waits on.
 - The extension uses `getAgentDir()`, not the SDK resource loader's directory override, so SDK hosts with a custom `agentDir` must set `PI_CODING_AGENT_DIR` to match.
