@@ -65,10 +65,15 @@ export class DisplayCollector {
   }
 
   reconstruct(): DisplaySession {
-    if (this.session.isStreaming) return this.display;
-    this.display.dispose();
-    this.display = this.createDisplay();
-    this.messages = new TranscriptMessages(true);
+    const groups = this.display.groupExpansion();
+
+    if (!this.session.isStreaming) {
+      this.display.dispose();
+      this.display = this.createDisplay();
+      this.messages = new TranscriptMessages(true);
+    }
+
+    this.display.restoreGroups(groups);
 
     return this.display;
   }

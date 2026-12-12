@@ -525,7 +525,7 @@ export class Browser<Item> implements Component, Focusable {
     if (!this.preview && this.options.preview) hints.push(this.controls.hint("preview", "preview"));
     if (this.section.remove?.enabled(selected))
       hints.push(this.controls.hint("delete", this.section.remove.label));
-    if (this.section.alternate)
+    if (this.section.alternate && (this.section.alternate.hinted?.(selected) ?? true))
       hints.push(this.controls.hint("alternate", this.section.alternate.label));
 
     return hints;

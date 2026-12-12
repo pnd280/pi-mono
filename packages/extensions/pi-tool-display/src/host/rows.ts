@@ -163,6 +163,7 @@ class RowBinding {
   private predecessors = new WeakMap<Component, DisplayCall>();
   private pendingRows = new Set<ToolExecutionComponent>();
   private theme: DisplayTheme | undefined;
+  private reportingFailure = false;
   constructor(
     private host: RowHost,
     readonly coordinator: TranscriptCoordinator,
@@ -239,9 +240,17 @@ class RowBinding {
     return added;
   }
   finishInsertion(message?: unknown): void {
+    const added = this.indexChildren();
+
+    if (this.reportingFailure) {
+      for (const component of added) this.groupBoundaryBefore(component);
+
+      return;
+    }
+
     const nested = nestedMessage(message);
 
-    for (const component of this.indexChildren()) {
+    for (const component of added) {
       if (
         nested &&
         this.options.chrome &&
@@ -304,6 +313,12 @@ class RowBinding {
     this.indexChildren();
 
     return this.predecessors.get(component);
+  }
+  private groupBoundaryBefore(component: Component): void {
+    const call = this.precedingCall(component);
+    if (!call) return;
+    this.boundaryOwners.add(component);
+    this.coordinator.setBoundary(component, call, "group");
   }
   boundaryBefore(component: Component): void {
     const call = this.precedingCall(component);
@@ -392,7 +407,7 @@ class RowBinding {
       if (index >= 0) this.disposers.splice(index, 1);
       release();
       this.standalone(child, call);
-      this.options.failed("bind");
+      this.bindFailed();
     }
   }
   private standalone(child: ToolExecutionComponent, call: DisplayCall): void {
@@ -411,9 +426,18 @@ class RowBinding {
     try {
       return install();
     } catch {
-      this.options.failed("bind");
+      this.bindFailed();
 
       return undefined;
+    }
+  }
+  private bindFailed(): void {
+    this.reportingFailure = true;
+
+    try {
+      this.options.failed("bind");
+    } finally {
+      this.reportingFailure = false;
     }
   }
   dispose(): void {

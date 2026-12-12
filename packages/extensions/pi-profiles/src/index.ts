@@ -57,6 +57,22 @@ type PresetPolicy = { kind: "profile" } | { kind: "keep" } | { kind: "set"; pres
 
 const PROFILE_PRESETS: PresetPolicy = { kind: "profile" };
 
+function unconfiguredWarning(
+  name: string,
+  scope: Profile["scope"],
+  profiles: readonly Profile[]
+): string {
+  const missing =
+    scope === "project"
+      ? `pi-profiles: selected project profile ${name} is no longer configured or the project is untrusted`
+      : `pi-profiles: selected global profile ${name} is no longer configured`;
+  const other = profiles.find((profile) => profile.name === name);
+
+  return other
+    ? `${missing}; a ${other.scope} profile ${name} is configured, run /profile ${name} to select it`
+    : missing;
+}
+
 function nameCompletions(
   prefix: string,
   choices: readonly { name: string; description: string }[]
@@ -305,7 +321,7 @@ export default function profiles(pi: ExtensionAPI): void {
     }
 
     if (selection.name !== undefined && !selected(selection))
-      notice(ctx, "pi-profiles: the selected profile is no longer configured", "warning");
+      notice(ctx, unconfiguredWarning(selection.name, selection.scope, loaded.profiles), "warning");
 
     return undefined;
   }

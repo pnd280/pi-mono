@@ -17,8 +17,9 @@ Run the e2e test and the [manual checks](testing.md#manual-checks).
 - [ ] Pi stores each section except `preamble` as `<name>\n…\n</name>`.
 - [ ] The bash and PowerShell tools' guideline is still `You can inspect PI_* environment variables for current model and session details.`, and Pi still renders it in `rules` as a bullet of its own line.
 - [ ] The `docs` section still holds only documentation paths and reading hints, which the [docs collapse](../README.md#docs-collapse) moves to the file.
+- [ ] Pi still runs `before_agent_start` before each run's requests, passes all its handlers one `systemPromptOptions` object, and sets that object's `forceSystemPrompt` when a handler returns `systemPrompt` (`emitBeforeAgentStart` in `extensions/runner.js`, `_installAgentForcedPromptProjection` in `agent-session.js`).
 
-If Pi changes the wrapper, rules see the tags and `^` or `$` stop matching the start and end of the section body. If the example stops matching, it rewrites nothing, and the user sees Pi's wording without a warning. If the guideline changes, the docs collapse leaves it in `rules` and the pointer line omits the PI_* hint, also without a warning.
+If Pi changes the wrapper, rules see the tags and `^` or `$` stop matching the start and end of the section body. If the example stops matching, it rewrites nothing, and the user sees Pi's wording without a warning. If the guideline changes, the docs collapse leaves it in `rules` and the pointer line omits the PI_* hint, also without a warning. If Pi stops recording the force in that object, the extension writes a docs file that no request points to, also without a warning.
 
 ## Limitations
 

@@ -26,12 +26,12 @@ type Item = {
 
 const content = (line: string) => stripTerminalSequences(line).trim().length > 0;
 
-const painted = (line: string) =>
-  content(line) ||
-  line
-    // oxlint-disable-next-line no-control-regex -- Only resets and known non-painting SGR codes are neutral.
-    .replace(/\x1b\[(?:0|1|2|3|22|23|3[0-7]|39|9[0-7]|38;5;\d+|38;2;\d+;\d+;\d+)?m/gu, "")
-    .includes("\x1b");
+const styleCodes = String.raw`1|2|3|22|23|3[0-7]|39|9[0-7]|38;5;\d+|38;2;\d+;\d+;\d+`;
+const codeList = (codes: string) => `(?:${codes})(?:;(?:${codes}))*`;
+const neutralSgr = new RegExp(String.raw`\x1b\[(?:${codeList(`0|${styleCodes}`)})?m`, "gu");
+const styleSgr = new RegExp(String.raw`\x1b\[${codeList(styleCodes)}m`, "gu");
+
+const painted = (line: string) => content(line) || line.replace(neutralSgr, "").includes("\x1b");
 
 function compactWidth(line: string): number {
   if (!line.endsWith(" ")) return visibleWidth(line);
@@ -40,13 +40,8 @@ function compactWidth(line: string): number {
   const trimmed = line.replace(/ +$/u, "");
   const reset = trimmed.lastIndexOf("\x1b[0m");
   const active = trimmed.slice(reset < 0 ? 0 : reset + 4);
-  const neutral = active.replace(
-    // oxlint-disable-next-line no-control-regex -- Only known non-painting SGR codes are neutral.
-    /\x1b\[(?:1|2|3|22|23|3[0-7]|39|9[0-7]|38;5;\d+|38;2;\d+;\d+;\d+)m/gu,
-    ""
-  );
 
-  return visibleWidth(neutral.includes("\x1b") ? line : trimmed);
+  return visibleWidth(active.replace(styleSgr, "").includes("\x1b") ? line : trimmed);
 }
 
 type Output = { component: Component; lines: readonly string[] };

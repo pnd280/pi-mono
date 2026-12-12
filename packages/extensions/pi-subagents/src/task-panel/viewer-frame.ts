@@ -48,7 +48,7 @@ function scrollFor(scroll: ScrollView, action: PanelAction | undefined): void {
   else if (action === "down") scroll.scrollBy(1);
   else if (action === "pageUp") scroll.scrollBy(-Math.max(1, scroll.viewportHeight));
   else if (action === "pageDown") scroll.scrollBy(Math.max(1, scroll.viewportHeight));
-  else if (action === "first") scroll.scrollToStart();
+  else if (action === "first") scroll.scrollTo(0, { disableFollow: true });
   else if (action === "last") scroll.scrollToEnd();
 }
 

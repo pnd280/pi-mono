@@ -15,6 +15,7 @@ import {
 import { RunThroughput } from "./throughput.ts";
 
 const virtualModelApi = "pi-virtual";
+const earlyTimerMarginMs = 10;
 
 export default function piAgentSummary(pi: ExtensionAPI): void {
   const lifecycle = joinLifecycle(pi, { id: "pi-agent-summary" });
@@ -40,12 +41,12 @@ export default function piAgentSummary(pi: ExtensionAPI): void {
         throughput: RunThroughput;
       }
     | undefined;
-  let interval: ReturnType<typeof setInterval> | undefined;
+  let tick: ReturnType<typeof setTimeout> | undefined;
   let revoked = false;
 
   const stopTimer = () => {
-    clearInterval(interval);
-    interval = undefined;
+    clearTimeout(tick);
+    tick = undefined;
     elapsed.setText(undefined);
     rate.setText(undefined);
   };
@@ -87,13 +88,14 @@ export default function piAgentSummary(pi: ExtensionAPI): void {
     if (ctx.mode !== "tui") return;
 
     const update = () => {
-      elapsed.setText(formatRunningDuration(Math.floor(performance.now() - at)));
+      const ms = performance.now() - at;
+      elapsed.setText(formatRunningDuration(Math.floor(ms)));
       rate.setText(run?.throughput.text());
+      tick = setTimeout(update, 1000 - (ms % 1000) + earlyTimerMarginMs);
+      tick.unref();
     };
 
     update();
-    interval = setInterval(update, 1000);
-    interval.unref();
   });
   pi.on("message_update", (event) => run?.throughput.update(event));
   pi.on("message_end", (event) => {

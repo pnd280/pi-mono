@@ -89,10 +89,32 @@ export function installHostIntegration(
     sessions.delete(binding.host.session);
   }
 
+  function warnUnavailable(): void {
+    if (!modeHooks) {
+      const expand = keyText("app.tools.expand");
+      collection.warning(
+        expand
+          ? `mode cycling unavailable; ${expand} toggles collapsed ↔ verbose.`
+          : "mode cycling unavailable; app.tools.expand has no key."
+      );
+    }
+
+    if (!rowChrome)
+      collection.warning(
+        "row contract unavailable; summaries, card actions, and click modifiers disabled."
+      );
+
+    if (!assistantPresentation)
+      collection.warning(
+        "assistant presentation unavailable; prose markers and early thinking hiding disabled."
+      );
+  }
+
   function ensure(host: Host, reset = false): Binding | undefined {
     if (!active) return undefined;
     let binding = hosts.get(host);
     const collector = collection.get(host.session);
+    const display = reset ? collector?.reconstruct() : collector?.display;
 
     if (
       binding &&
@@ -108,29 +130,9 @@ export function installHostIntegration(
       return binding;
     }
 
-    if (!collector) return;
+    if (!collector || !display) return;
     const configuration = collector.settings;
-
-    if (!modeHooks && configuration.valid) {
-      const expand = keyText("app.tools.expand");
-      collection.warning(
-        expand
-          ? `mode cycling unavailable; ${expand} toggles collapsed ↔ verbose.`
-          : "mode cycling unavailable; app.tools.expand has no key."
-      );
-    }
-
-    if (!rowChrome && configuration.valid)
-      collection.warning(
-        "row contract unavailable; summaries, card actions, and click modifiers disabled."
-      );
-
-    if (!assistantPresentation && configuration.valid)
-      collection.warning(
-        "assistant presentation unavailable; prose markers and early thinking hiding disabled."
-      );
-
-    const display = reset ? collector.reconstruct() : collector.display;
+    if (configuration.valid) warnUnavailable();
     display.coordinator.setMode(initialMode(host, configuration));
     display.coordinator.setSummaries(summaries(host, rowChrome));
     const rows = rowsFor(host);

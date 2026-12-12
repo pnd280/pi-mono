@@ -140,6 +140,7 @@ export async function openBrowser(
         ? {
             alternate: {
               label: "restore then delete",
+              hinted: (item: PromptItem) => item.removable,
               run: (item: PromptItem) => requestRestoration(item, true)
             }
           }

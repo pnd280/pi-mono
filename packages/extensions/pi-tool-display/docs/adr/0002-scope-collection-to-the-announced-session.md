@@ -13,7 +13,7 @@ Collection saves call facts through the runtime's `appendEntry` callback, which 
 ### Session ownership
 
 - [Host limitations](../pi-compatibility.md#limitations) tie `DisplayCollectors.manager` in [collection.ts](../../src/host/collection.ts) to the session manager announced by this runtime's `session_start`, and `DisplayCollectors.start` then disposes any collector created earlier for another session manager, because the `appendEntry` callback writes to this runtime's session: collection must reject every other manager, and an earlier collector could belong to another runtime's session.
-- While `session.isStreaming` is true, `DisplayCollector.reconstruct` returns the current `DisplaySession` unchanged so a terminal remount never invalidates in-flight native observation sinks or loses the current run.
+- While `session.isStreaming` is true, `DisplayCollector.reconstruct` returns the current `DisplaySession` with its call state so a terminal remount never invalidates in-flight native observation sinks or loses the current run.
 
 ### Per-call native observation
 

@@ -22,8 +22,35 @@ import { JobLogView } from "./job-viewer.ts";
 import { DetailView, errorRows, renderViewer, taskRows, type ViewerBody } from "./viewer-frame.ts";
 import { TranscriptViewer } from "./viewer.ts";
 
-const FRAME_ROWS = 7;
+const LIST_FRAME_ROWS = 6;
 const PI_CHROME_ROWS = 4;
+
+function allocateListRows(
+  free: number,
+  parts: { diagnostics: string[]; position: string[]; hints: string[] }
+) {
+  const take = <T>(list: readonly T[]): T[] => {
+    const taken = list.slice(0, free);
+    free -= taken.length;
+
+    return taken;
+  };
+
+  const diagnostics = take(parts.diagnostics);
+  const position = take(parts.position);
+  const hintRows = 1 + take(parts.hints.slice(1)).length;
+  const [afterTitle = [], afterTabs = [], beforeHints = []] = take([[""], [""], [""]]);
+
+  return {
+    diagnostics,
+    position,
+    hintRows,
+    afterTitle,
+    afterTabs,
+    beforeHints,
+    listRows: 1 + free
+  };
+}
 
 class TranscriptView extends DetailView {
   private shown:
@@ -309,6 +336,7 @@ export class TaskPanel implements Component {
     { scrollbar: "hidden" }
   );
   private bodyRows = 0;
+  private bodyTop = 0;
   private detail: TranscriptView | JobLogView | undefined;
   private active = true;
   private error = "";
@@ -513,10 +541,11 @@ export class TaskPanel implements Component {
 
     const tabs = this.tabs();
     const entry = this.selectedEntry;
+    const free = this.tui.terminal.rows - PI_CHROME_ROWS - LIST_FRAME_ROWS;
     const footer = (selection: BoardEntry | undefined) =>
       renderHintFooter({
         width,
-        maxRows: Math.max(1, this.tui.terminal.rows - FRAME_ROWS - PI_CHROME_ROWS - 2),
+        maxRows: 1 + free,
         hints: [
           this.controls.hint("cancel", "close"),
           ...this.controls.navigationHints("select"),
@@ -529,22 +558,21 @@ export class TaskPanel implements Component {
         style: (text) => theme.fg("dim", text)
       });
     const help = footer(entry);
-    const position = this.entries.length
-      ? [theme.fg("dim", `  (${this.selected + 1}/${this.entries.length})`)]
-      : [];
-    const diagnostics = (this.error ? errorRows(theme, this.error, width) : []).slice(
-      0,
-      Math.max(0, this.tui.terminal.rows - FRAME_ROWS - 1 - position.length - help.length)
-    );
-    const height = Math.max(
-      1,
-      this.tui.terminal.rows -
-        FRAME_ROWS -
-        PI_CHROME_ROWS -
-        position.length -
-        help.length -
-        diagnostics.length
-    );
+    const {
+      diagnostics,
+      position,
+      hintRows,
+      afterTitle,
+      afterTabs,
+      beforeHints,
+      listRows: height
+    } = allocateListRows(free, {
+      diagnostics: this.error ? errorRows(theme, this.error, width) : [],
+      position: this.entries.length
+        ? [theme.fg("dim", `  (${this.selected + 1}/${this.entries.length})`)]
+        : [],
+      hints: help
+    });
     const lines = this.listScroll.render(width);
     this.listScroll.updateLayout(lines.length, height, () => this.tui.requestRender());
     const start = entry ? this.rowTargets.indexOf(entry) : -1;
@@ -567,18 +595,22 @@ export class TaskPanel implements Component {
       : [theme.fg("dim", `  ${(views[this.view] ?? views[0]).empty}`)];
     this.bodyRows = body.length;
     const border = theme.fg("border", "─".repeat(width));
-
-    return [
+    const header = [
       border,
       theme.fg("accent", theme.bold("Subagents")),
-      "",
+      ...afterTitle,
       truncateToWidth(`${theme.fg("muted", "View: ")}${tabs}`, width, "…"),
-      "",
+      ...afterTabs
+    ];
+    this.bodyTop = header.length;
+
+    return [
+      ...header,
       ...body,
       ...position,
       ...diagnostics,
-      "",
-      ...(visible ? help : footer(undefined)),
+      ...beforeHints,
+      ...(visible ? help : footer(undefined)).slice(0, hintRows),
       border
     ].map((row) => truncateToWidth(row, width, ""));
   }
@@ -587,7 +619,7 @@ export class TaskPanel implements Component {
     if (!this.active) return;
     if (this.detail) return this.detail.handleMouse(event);
 
-    if (event.y < 5 || event.y > this.bodyRows + 4) return;
+    if (event.y < this.bodyTop || event.y >= this.bodyTop + this.bodyRows) return;
 
     if (event.type === "wheel") {
       this.listScroll.scrollBy(event.wheelDelta ?? 0);
@@ -596,7 +628,7 @@ export class TaskPanel implements Component {
     }
 
     if (event.type === "click" && event.button === "left") {
-      const entry = this.rowTargets[this.renderedTop + event.y - 5];
+      const entry = this.rowTargets[this.renderedTop + event.y - this.bodyTop];
       if (!entry) return;
       const current = this.entries.findIndex((item) => entryId(item) === entryId(entry));
       if (current < 0) return;

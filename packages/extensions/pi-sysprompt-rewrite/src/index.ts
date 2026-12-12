@@ -1,4 +1,8 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  NormalizedBuildSystemPromptOptions
+} from "@earendil-works/pi-coding-agent";
 import { notice } from "@pi-mono/libs/notices";
 
 import { loadRewriteConfig } from "./config.ts";
@@ -7,6 +11,7 @@ import { rewriteSection } from "./rules.ts";
 
 export default function syspromptRewrite(pi: ExtensionAPI): void {
   let config: ReturnType<typeof loadRewriteConfig> | undefined;
+  let runPromptOptions: NormalizedBuildSystemPromptOptions | undefined;
 
   const warn = (ctx: ExtensionContext, warning: string): void => {
     notice(ctx, `pi-sysprompt-rewrite: ${warning}`, "warning");
@@ -18,9 +23,14 @@ export default function syspromptRewrite(pi: ExtensionAPI): void {
     for (const warning of config.warnings) warn(ctx, warning);
   });
 
+  pi.on("before_agent_start", (event) => {
+    runPromptOptions = event.systemPromptOptions;
+  });
+
   pi.on("context_with_system", async (event, ctx) => {
     const rules = config?.rules ?? [];
-    const docsFile = config?.docsFile;
+    const docsFile =
+      runPromptOptions?.forceSystemPrompt === undefined ? config?.docsFile : undefined;
     const sectionsList = [];
 
     for (const message of event.messages) {

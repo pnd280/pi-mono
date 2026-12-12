@@ -1,6 +1,7 @@
 import type {
   CallReference,
   DisplayCall,
+  DisplayGroup,
   NestedFact,
   Outcome,
   SummaryNotice,
@@ -61,6 +62,8 @@ export class DisplaySession {
   private noticeAnchor: DisplayCall | undefined;
   private disposed = false;
   private snapshot: ToolSnapshot | undefined;
+  private restoring = new Map<string, boolean>();
+  private redrawn = new Set<DisplayCall>();
   constructor(private options: DisplaySessionOptions) {
     this.coordinator = new TranscriptCoordinator(options.runtime, {
       cwd: options.cwd,
@@ -97,8 +100,43 @@ export class DisplaySession {
     try {
       return this.coordinator.batch(update);
     } finally {
-      if (outer) this.snapshot = undefined;
+      if (outer) {
+        this.snapshot = undefined;
+        this.restoreRedrawnGroups();
+      }
     }
+  }
+  groupExpansion(): Map<string, boolean> {
+    const expansion = new Map<string, boolean>();
+
+    for (const call of this.coordinator.calls.values()) {
+      const group = this.coordinator.group(call);
+      if (group) expansion.set(this.identity(call.reference), group.expanded);
+    }
+
+    return expansion;
+  }
+  restoreGroups(expansion: Map<string, boolean>): void {
+    this.restoring = expansion;
+  }
+  private restoreRedrawnGroups(): void {
+    const groups = new Map<DisplayGroup, [DisplayCall, boolean]>();
+
+    for (const call of this.redrawn) {
+      const expanded = this.restoring.get(this.identity(call.reference));
+      const group = this.coordinator.group(call);
+      if (group && expanded !== undefined) groups.set(group, [call, expanded]);
+    }
+
+    this.redrawn.clear();
+    this.coordinator.batch(() => {
+      for (const [call, expanded] of groups.values()) this.coordinator.expand(call, expanded);
+    });
+  }
+  private identity(reference: CallReference): string {
+    const { messageTimestamp, contentIndex, toolCallId } = reference;
+
+    return JSON.stringify([messageTimestamp, contentIndex, toolCallId]);
   }
   beginObservation(id: string, adapter: string): ObservationSink | undefined {
     const call = this.coordinator.byId(id);
@@ -246,6 +284,7 @@ export class DisplaySession {
           validated: tools.args
         });
         this.noticeAnchor = call;
+        if (this.snapshot) this.redrawn.add(call);
         if (origin === "live" && complete) coordinator.update(call, "queued");
         if (call.lifecycle !== "complete" && input.interruption)
           coordinator.result(

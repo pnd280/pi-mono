@@ -101,11 +101,13 @@ Groups split at these boundaries:
 
 - Visible assistant content and diagnostics split groups. Assistant content separates its message's tools even when it arrives later.
 - Cache-miss, cache-warming, and dropped-thinking notices split groups.
-- Compaction summaries and compaction notices split groups.
+- Compaction summaries and compaction notices split groups where Pi places them in the transcript. Live, a boundary compaction places its summary between the calls before and after its boundary, which splits a group there. When Pi rebuilds a session, for example after a restart, it shows the summary above all retained calls, so calls on both sides of the old boundary can form one group.
 - Custom entries and non-exploration tools split groups.
 - Public extension notifications (`ctx.ui.notify`) of any severity split groups when Pi inserts a visible component.
 
 Edge cases: groups continue across hidden content, no-op notifications, and Pi's thinking-toggle status messages.
+
+A group keeps its expansion when Pi redraws the transcript of the same session, for example after `/compact` or a boundary compaction while the agent runs, if its retained calls still form a group. After a restart or a switch to another session, groups start collapsed unless the display mode expands them.
 
 Groups appear in `compact` and `verbose` modes. In [summary mode](#summary-mode), their members are counted within their run.
 
@@ -122,7 +124,7 @@ In [summary mode](../README.md#usage), each ended run becomes one line, placed i
 A [run](../GLOSSARY.md#transcript-structure) is the longest sequence of this extension's calls between visible non-thinking boundaries.
 
 - Assistant prose or diagnostics split runs.
-- An unrelated visible message, notice, or custom entry splits a run.
+- An unrelated visible message, notice, or custom entry splits a run. The extension's own "row hooks unavailable" warning is the exception: it splits groups but not runs.
 - A call that uses its original renderer splits a run.
 
 Visible thinking separates exploration groups, but never splits or ends a run, so tools on both sides of thinking stay compact until a non-thinking boundary or the agent's end. A single call is a run of one.
