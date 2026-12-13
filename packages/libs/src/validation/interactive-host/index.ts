@@ -19,6 +19,7 @@ import {
   type ExtensionContext,
   type ExtensionError,
   type ReadonlyFooterDataProvider,
+  type SessionStartEvent,
   type TuiMode
 } from "@earendil-works/pi-coding-agent";
 import {
@@ -58,9 +59,16 @@ type FixtureHost = {
   footerDataProvider: ReadonlyFooterDataProvider & { dispose(): void };
   createExtensionUIContext(): ExtensionContext["ui"];
   setupAutocompleteProvider(): void;
+  setupKeyHandlers(): void;
+  setupEditorSubmitHandler(): void;
+  rebindCurrentSession(): Promise<void>;
+  getUserInput(): Promise<string>;
   clearExtensionWidgets(): void;
   renderWidgets(): void;
   setExtensionFooter: ExtensionContext["ui"]["setFooter"];
+  handleReloadCommand(): Promise<void>;
+  showExtensionError(extensionPath: string, error: string, stack?: string): void;
+  showError(message: string): void;
 };
 
 async function bindExtensions(session: AgentSession, uiContext: ExtensionContext["ui"]) {
@@ -108,8 +116,13 @@ export async function hostFixture(
   const directory = await mkdtemp(join(tmpdir(), "pi-interactive-host-"));
   const agentDir = join(directory, "agent");
   const resources: { session?: AgentSession; host?: FixtureHost } = {};
+  let replacementErrors: string[] | undefined;
+  let stopped = false;
+  const loopFailures: unknown[] = [];
+  const isStopped = () => stopped;
 
   const dispose = async () => {
+    stopped = true;
     const steps = [
       () => resources.session?.abort(),
       () => resources.session?.extensionRunner.emit({ type: "session_shutdown", reason: "quit" }),
@@ -121,7 +134,7 @@ export async function hostFixture(
       () => rm(directory, { recursive: true, force: true }),
       () => vi.unstubAllEnvs()
     ];
-    const errors: unknown[] = [];
+    const errors: unknown[] = [...loopFailures];
 
     for (const step of steps) {
       try {
@@ -139,24 +152,6 @@ export async function hostFixture(
   try {
     isolateEnvironment(directory);
     const settingsManager = SettingsManager.inMemory();
-    const loader = new DefaultResourceLoader({
-      cwd: directory,
-      agentDir,
-      settingsManager,
-      noExtensions: true,
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      noContextFiles: true,
-      extensionFactories: factories
-    });
-    await loader.reload();
-    const { errors } = loader.getExtensions();
-    if (errors.length)
-      throw new AggregateError(
-        errors.map(({ path, error }) => `${path}: ${error}`),
-        "Extensions failed to load."
-      );
     const modelRuntime = await ModelRuntime.create({
       authPath: join(agentDir, "auth.json"),
       modelsPath: null,
@@ -164,27 +159,63 @@ export async function hostFixture(
       refreshOnCreate: false,
       allowModelNetwork: false
     });
-    const { session } = await createAgentSession({
-      cwd: directory,
-      agentDir,
-      settingsManager,
-      resourceLoader: loader,
-      modelRuntime,
-      sessionManager: SessionManager.inMemory(directory)
-    });
-    resources.session = session;
-    initTheme("dark");
-    const services: AgentSessionServices = {
-      cwd: directory,
-      agentDir,
-      modelRuntime,
-      settingsManager,
-      resourceLoader: loader,
-      diagnostics: []
+
+    const createSession = async (
+      cwd: string,
+      sessionManager: SessionManager,
+      sessionStartEvent?: SessionStartEvent
+    ) => {
+      const loader = new DefaultResourceLoader({
+        cwd,
+        agentDir,
+        settingsManager,
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        noContextFiles: true,
+        extensionFactories: factories
+      });
+      await loader.reload();
+      const { errors } = loader.getExtensions();
+
+      if (errors.length)
+        throw new AggregateError(
+          errors.map(({ path, error }) => `${path}: ${error}`),
+          "Extensions failed to load."
+        );
+
+      const created = await createAgentSession({
+        cwd,
+        agentDir,
+        settingsManager,
+        resourceLoader: loader,
+        modelRuntime,
+        sessionManager,
+        ...(sessionStartEvent && { sessionStartEvent })
+      });
+      resources.session = created.session;
+      const services: AgentSessionServices = {
+        cwd,
+        agentDir,
+        modelRuntime,
+        settingsManager,
+        resourceLoader: loader,
+        diagnostics: []
+      };
+
+      return { ...created, services, diagnostics: [] };
     };
-    const createRuntime: CreateAgentSessionRuntimeFactory = () =>
-      Promise.reject(new Error("The interactive host fixture does not replace its session."));
-    const runtime = new AgentSessionRuntime(session, services, createRuntime);
+
+    const initial = await createSession(directory, SessionManager.inMemory(directory));
+    initTheme("dark");
+
+    const createRuntime: CreateAgentSessionRuntimeFactory = ({
+      cwd,
+      sessionManager,
+      sessionStartEvent
+    }) => createSession(cwd, sessionManager, sessionStartEvent);
+    const runtime = new AgentSessionRuntime(initial.session, initial.services, createRuntime);
     const terminal = headlessTerminal();
     const mode = new InteractiveMode(runtime, {
       terminal,
@@ -216,22 +247,121 @@ export async function hostFixture(
     const viewport = viewportModule.createChatViewport(containers);
     host.fullscreenLayoutRoot = viewport.root;
     host.mountInteractiveTui(host.renderer, Object.values(containers));
+    const views: Component[] = [];
+    const createExtensionUIContext = host.createExtensionUIContext.bind(host);
+
+    host.createExtensionUIContext = () => {
+      const created = createExtensionUIContext();
+      const custom = created.custom.bind(created);
+
+      created.custom = (factory, options) =>
+        custom(async (...args) => {
+          const view = await factory(...args);
+          views.push(view);
+
+          return view;
+        }, options);
+
+      return created;
+    };
+
     const ui = host.createExtensionUIContext();
+    const extensionErrors: string[] = [];
+    const showExtensionError = host.showExtensionError.bind(host);
+
+    host.showExtensionError = (extensionPath, error, stack) => {
+      extensionErrors.push(`${extensionPath}: ${error}`);
+      replacementErrors?.push(`${extensionPath}: ${error}`);
+      showExtensionError(extensionPath, error, stack);
+    };
+
+    const showError = host.showError.bind(host);
+
+    host.showError = (message) => {
+      replacementErrors?.push(message);
+      showError(message);
+    };
+
+    const replace = async <T>(action: () => Promise<T>): Promise<T> => {
+      const errors: string[] = [];
+      replacementErrors = errors;
+
+      try {
+        const result = await action();
+        errors.push(
+          ...runtime.session.resourceLoader
+            .getExtensions()
+            .errors.map(({ path, error }) => `${path}: ${error}`)
+        );
+
+        if (errors.length) throw new Error(`Pi reported errors:\n${errors.join("\n")}`);
+
+        return result;
+      } finally {
+        replacementErrors = undefined;
+      }
+    };
+
     ready = true;
 
     return {
       host,
       ui,
-      session,
+      get session() {
+        return runtime.session;
+      },
       modelRuntime,
       directory,
       agentDir,
       terminal,
       transcript: viewport.transcript,
+      views,
+      extensionErrors,
       async bind() {
-        await bindExtensions(session, ui);
+        await bindExtensions(runtime.session, ui);
         host.setupAutocompleteProvider();
       },
+      async start({ submit = false }: { submit?: boolean } = {}) {
+        Reflect.set(host, "isInitialized", true);
+        host.setupKeyHandlers();
+        host.setupEditorSubmitHandler();
+        await replace(() => host.rebindCurrentSession());
+
+        let input: ((data: string) => void) | undefined;
+        const started: Terminal = terminal;
+
+        started.start = (onInput) => {
+          input = onInput;
+        };
+
+        host.ui.setFocus(host.editor);
+        host.ui.start();
+        const prompts: Promise<void>[] = [];
+
+        if (submit)
+          void (async () => {
+            while (!isStopped()) {
+              const text = await host.getUserInput();
+              if (isStopped()) return;
+              const prompt = runtime.session.prompt(text);
+              prompts.push(prompt);
+              await prompt;
+            }
+          })().catch((error: unknown) => {
+            if (!stopped) loopFailures.push(error);
+          });
+
+        return {
+          send: (data: string) => {
+            if (!input) throw new Error("The renderer has not started.");
+            input(data);
+          },
+          prompts
+        };
+      },
+      newSession: () => replace(() => runtime.newSession()),
+      resume: (sessionPath: string) => replace(() => runtime.switchSession(sessionPath)),
+      reload: () => replace(() => host.handleReloadCommand()),
       dispose
     };
   } finally {
@@ -246,34 +376,13 @@ export async function inputHostFixture(tuiMode: TuiMode = "fullscreen") {
   fixture.modelRuntime.registerNativeProvider(faux.provider);
   await fixture.session.setModel(faux.models[0]);
 
-  let input = (_data: string) => {};
-
-  const terminal: Terminal = fixture.terminal;
-
-  terminal.start = (callback) => {
-    input = callback;
-  };
-
-  let presentation: Component | undefined;
-  const ui: ExtensionContext["ui"] = {
-    ...fixture.ui,
-    custom: (factory, options) =>
-      fixture.ui.custom(async (...args) => {
-        const component = await factory(...args);
-        presentation = component;
-
-        return component;
-      }, options)
-  };
-  await bindExtensions(fixture.session, ui);
-  fixture.host.ui.setFocus(fixture.host.editor);
-  fixture.host.ui.start();
+  const { send } = await fixture.start();
 
   return {
-    ui,
+    ui: fixture.ui,
     get presentation() {
-      return presentation;
+      return fixture.views.at(-1);
     },
-    send: (data: string) => input(data)
+    send
   };
 }

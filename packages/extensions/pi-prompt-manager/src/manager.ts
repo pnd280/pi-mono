@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { displayText, hasUnsafeTerminalControls } from "@pi-mono/libs/tui/terminal-text";
 
-import { copyNative, NativeClipboardError } from "./clipboard.ts";
+import { NativeClipboardError, type CopyText } from "./clipboard.ts";
 import { parseCommand, usage, type NumberedAction } from "./commands.ts";
 import {
   safeErrorMessage,
@@ -31,6 +31,7 @@ type Severity = NonNullable<Parameters<ExtensionContext["ui"]["notify"]>[1]>;
 type ManagerPorts = {
   repository: Repository;
   editor: { read(): string; write(text: string): void };
+  copy: CopyText;
   notify(this: void, message: string, severity: Severity): void;
   open(request: ViewRequest): Promise<void>;
 };
@@ -220,7 +221,7 @@ export class PromptManager {
     this.copying = true;
 
     try {
-      await copyNative(target.source.text, this.lifetime.signal);
+      await this.ports.copy(target.source.text, this.lifetime.signal);
       this.notify("Copied to the native clipboard.", "info");
     } catch (error) {
       this.notify(

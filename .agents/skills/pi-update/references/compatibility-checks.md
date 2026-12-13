@@ -76,11 +76,7 @@ Review background and cache requests, billing and usage, credentials, writes, cl
 
 Review version claims, mirrored types, fake providers, process harnesses, and external adapters. Type-correct fakes can hide integration mismatches; identify where real offline Pi is needed and where external checks remain necessary.
 
-When a release adds or changes a CLI flag, review the consumers that enumerate Pi's flags, such as `VALUE_FLAGS` and `takeAgentDirs` in pi-subagents, which its `AGENTS.md` lists. Establish how Pi consumes the flag, not only whether it takes a value, and review the values that a consumer appends itself as well as user-supplied arguments. When a release removes an environment variable or a settings key, search fixtures, launchers, and probes for it, and delete the dead entries.
-
-## Terminal behaviour
-
-Run the manual checks in each affected package's `docs/testing.md`. Retain fixtures through replay and exit all fixture sessions before removing them.
+When a release adds or changes a CLI flag, review the consumers that enumerate Pi's flags, such as `VALUE_FLAGS` and `takeAgentDirs` in pi-subagents, which its `AGENTS.md` lists. Establish how Pi consumes the flag, not only whether it takes a value, and review the values that a consumer appends itself as well as user-supplied arguments. When a release removes an environment variable or a settings key, search fixtures and probes for it, and delete the dead entries.
 
 ## External and platform behaviour
 

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
@@ -13,7 +13,6 @@ import {
   type SimpleStreamOptions
 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import {
   createFixtureProvider,
   createFixtureStream,
@@ -23,8 +22,6 @@ import {
 export const FIXTURE_PROVIDER = "subagents-fixture";
 
 export const FIXTURE_MODEL = `${FIXTURE_PROVIDER}/scripted`;
-
-const IDLE_RELEASE = "idle-release";
 
 export const CONTROL_TEXT = "\u001b[2J\u001b]0;unsafe title\u0007\u009b2J";
 
@@ -40,19 +37,14 @@ type Call =
       background?: boolean;
       delivery?: "follow_up";
     }
-  | { tool: "job"; description: string; command: string; hold_run?: boolean }
-  | { tool: "subagent_abort"; task_id: string };
+  | { tool: "job"; description: string; command: string; hold_run?: boolean };
 
 const JOB_COMMANDS = new Map<string, string>([
   ["marker", ": > job-ran"],
   ["barrier", "while [ ! -e job-release ]; do sleep 0.05; done; printf 'Fixture job output'"],
   [
-    "stream",
-    `i=0; while [ ! -e job-release ]; do i=$((i + 1)); printf 'Fixture job line %s\\n' "$i"; sleep 0.2; done`
-  ],
-  [
     "retention",
-    `node -e 'let n = 0; const timer = setInterval(() => { n++; const line = ("Fixture retention chunk " + n).padEnd(63, ".") + "\\n"; process.stdout.write(line.repeat(16384)); process.stdout.write("Fixture retention checkpoint " + n + "\\n"); if (n === 64) clearInterval(timer); }, 100);'; while [ ! -e job-release ]; do sleep 0.05; done; printf 'Fixture retention complete\\n'`
+    `node -e 'const run = async () => { for (let n = 1; n <= 64; n++) { const chunk = (("Fixture retention chunk " + n).padEnd(63, ".") + "\\n").repeat(16384); if (!process.stdout.write(chunk)) await new Promise((resolve) => process.stdout.once("drain", resolve)); } if (!process.stdout.write("Fixture retention complete\\n")) await new Promise((resolve) => process.stdout.once("drain", resolve)); }; run();'`
   ],
   ["shell", `printf '%s %s' "$FIXTURE_JOB_SHELL" "$FIXTURE_JOB_PREFIX"`]
 ]);
@@ -89,8 +81,6 @@ function resumePlan(scenario: string): Call[] | undefined {
 }
 
 function continuationPlan(scenario: string): Call[] | undefined {
-  const abort = /^abort-id ([0-9a-f-]{36})$/.exec(scenario)?.[1];
-  if (abort) return [{ tool: "subagent_abort", task_id: abort }];
   const update = /^update-id ([0-9a-f-]{36})$/.exec(scenario)?.[1];
   if (update)
     return [
@@ -172,54 +162,19 @@ function supervisorPlan(scenario: string): Call[] | undefined {
     Call[] | undefined
   >((plan, next) => plan ?? next(scenario), undefined);
   if (continuation) return continuation;
-  if (scenario === "activity-pair")
-    return [
-      { description: "Read activity task", prompt: "activity-read" },
-      { description: "Write activity task", prompt: "activity-write" }
-    ];
   const nested = new Map([
-    ["background-idle", "finite-idle"],
     ["background-late", "finite-late"],
     ["background-isolated", "finite-late"],
-    ["background-slow", "slow"],
     ["background-input", "input-hold"],
-    ["background-owner", "background-input"],
-    ["nested-background", "background-idle"],
-    ["nested-slow", "background-slow"]
+    ["background-owner", "background-input"]
   ]).get(scenario);
-  if (nested)
-    return [
-      {
-        description: `Fixture ${scenario}`,
-        prompt: nested,
-        background: scenario.startsWith("background-")
-      }
-    ];
+  if (nested) return [{ description: `Fixture ${scenario}`, prompt: nested, background: true }];
   const child = new Map([
-    ["delegate-reply", "reply"],
-    ["delegate-error", "error"],
-    ["delegate-slow", "slow"],
     ["delegate-stubborn", "ignore-abort"],
     ["delegate-remember", "remember"],
-    ["delegate-dialog", "dialog"],
     ["delegate-trust", "report-trust"]
   ]).get(scenario);
   if (child) return [{ description: `Fixture ${child} task`, prompt: child }];
-  if (scenario === "delegate-display")
-    return [
-      {
-        description: "Review 界面 é 👩‍💻\u001b[31m unsafe label\u001b[0m",
-        prompt: [
-          "display",
-          ...Array.from({ length: 11 }, (_, index) => `Prompt line ${index + 2}`)
-        ].join("\n")
-      }
-    ];
-  if (scenario === "capacity")
-    return ["slow", "reply", "reply", "reply"].map((prompt, index) => ({
-      description: `${["First", "Second", "Third", "Overflow"][index]} capacity task`,
-      prompt
-    }));
 }
 
 function planCall(call: Call, id: string) {
@@ -230,29 +185,25 @@ function planCall(call: Call, id: string) {
 }
 
 async function holdChildReply(scenario: string, signal: AbortSignal | undefined): Promise<void> {
-  if (scenario === "finite-idle") await runRelease(signal, IDLE_RELEASE);
-  if (["finite-late", "input-hold"].includes(scenario)) await runRelease(signal);
-}
+  if (!["finite-late", "input-hold"].includes(scenario)) return;
 
-async function runRelease(signal: AbortSignal | undefined, file = "run-release"): Promise<void> {
-  while (!existsSync(join(process.cwd(), file))) await setTimeout(25, undefined, { signal });
+  while (!existsSync(join(process.cwd(), "run-release")))
+    await setTimeout(25, undefined, { signal });
 }
 
 function emitToolCall(
   { message, events }: FixtureStreamContext,
-  call: ReturnType<typeof fauxToolCall>,
-  delta = false
+  call: ReturnType<typeof fauxToolCall>
 ): "toolUse" {
   const contentIndex = message.content.length;
   message.content.push(call);
   events.push({ type: "toolcall_start", contentIndex, partial: message });
-  if (delta)
-    events.push({
-      type: "toolcall_delta",
-      contentIndex,
-      delta: JSON.stringify(call.arguments),
-      partial: message
-    });
+  events.push({
+    type: "toolcall_delta",
+    contentIndex,
+    delta: JSON.stringify(call.arguments),
+    partial: message
+  });
   events.push({ type: "toolcall_end", contentIndex, toolCall: call, partial: message });
 
   return "toolUse";
@@ -269,7 +220,7 @@ const toolReport = (name: string) => (context: StreamContext) => {
   return `${name} tools: ${tools.includes(name)} ${tools.includes(`${name}_abort`)}`;
 };
 
-const REPLIES = new Map<string, (context: StreamContext, answer: boolean) => string>([
+const REPLIES = new Map<string, (context: StreamContext) => string>([
   ["remember", () => "Fixture seed recorded"],
   ["control-text", () => `Control reply ${CONTROL_TEXT}`],
   [
@@ -285,7 +236,6 @@ const REPLIES = new Map<string, (context: StreamContext, answer: boolean) => str
         ? "Remembered fixture seed"
         : "No earlier fixture seed"
   ],
-  ["dialog", (_, answer) => (answer ? "Dialog accepted" : "Dialog declined")],
   [
     "report-trust",
     () =>
@@ -315,21 +265,16 @@ const REPLIES = new Map<string, (context: StreamContext, answer: boolean) => str
   ["report-context", (context) => userTexts(context).join("\n")]
 ]);
 
-function plainResponse(scenario: string, context: StreamContext, answer: boolean): string {
-  if (scenario.startsWith("display\n"))
-    return "Wide 界面 e\u0301 👩‍💻\n\u001b[2J\u001b]0;unsafe title\u0007Literal child text";
+function plainResponse(scenario: string, context: StreamContext): string {
   const reply = REPLIES.get(scenario);
-  if (reply) return reply(context, answer);
+  if (reply) return reply(context);
 
-  return ["reply", "finite", "finite-idle", "finite-late"].includes(scenario)
+  return ["reply", "finite-late"].includes(scenario)
     ? "Fixture reply"
     : "Choose a subagents fixture scenario.";
 }
 
-function createStream(
-  dialogAnswer: () => boolean,
-  idleWake: () => boolean
-): ProviderStreams["streamSimple"] {
+function createStream(idleWake: () => boolean): ProviderStreams["streamSimple"] {
   return (model, context, { signal }: SimpleStreamOptions = {}) => {
     let userIndex = context.messages.length - 1;
 
@@ -378,47 +323,13 @@ function createStream(
           for (const [index, args] of plan.entries())
             emitToolCall(
               stream,
-              planCall(args, `fixture-subagent-${userIndex}-${results.length}-${index}`),
-              true
+              planCall(args, `fixture-subagent-${userIndex}-${results.length}-${index}`)
             );
 
           return "toolUse";
         }
 
-        if (scenario === "error") throw new Error("Fixture provider error");
-
-        if (scenario === "activity-read" || scenario === "activity-write") {
-          if (results.length) {
-            await setTimeout(1200, undefined, { signal });
-            text("Activity fixture finished");
-
-            return "stop";
-          }
-
-          return emitToolCall(
-            stream,
-            scenario === "activity-read"
-              ? fauxToolCall(
-                  "read",
-                  { path: "../.pi-validation-workspace" },
-                  { id: "shared-activity-call" }
-                )
-              : fauxToolCall(
-                  "write",
-                  { path: "activity.txt", content: "Fixture activity\n" },
-                  { id: "shared-activity-call" }
-                )
-          );
-        }
-
         await holdChildReply(scenario, signal);
-
-        if (scenario === "slow") {
-          await setTimeout(60_000, undefined, { signal });
-          text("Fixture slow reply");
-
-          return "stop";
-        }
 
         if (scenario === "ignore-abort") {
           if (!results.length)
@@ -428,14 +339,13 @@ function createStream(
                 "bash",
                 { command: "printf completed > interrupted-effect; sleep 600" },
                 { id: "fixture-sleep" }
-              ),
-              true
+              )
             );
 
           for (;;) await setTimeout(60_000);
         }
 
-        text(plainResponse(scenario, context, dialogAnswer()));
+        text(plainResponse(scenario, context));
 
         return "stop";
       }
@@ -452,21 +362,11 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
     }
   });
   let ignoreShutdown = false;
-  let answer = false;
   let idleWake = false;
-  let idleRelease = false;
   pi.on("before_agent_start", async (event, ctx) => {
     idleWake = event.messageType === "custom";
     const prompt = event.messageType === "user" ? event.prompt : undefined;
-
-    idleRelease = prompt === "background-idle";
-    if (idleRelease) await rm(join(ctx.cwd, IDLE_RELEASE), { force: true });
     ignoreShutdown = prompt === "ignore-abort";
-
-    if (prompt === "dialog")
-      answer = await ctx.ui.confirm("Fixture question", "Continue this child task?", {
-        timeout: STEP_TIMEOUT_MS
-      });
 
     if (prompt === "control-text")
       await ctx.ui.select(`Control dialog ${CONTROL_TEXT}`, [
@@ -476,21 +376,12 @@ export default function subagentsFixture(pi: ExtensionAPI): void {
 
     return { systemPrompt: `${event.systemPrompt}\nSUBAGENTS_PREPARED_CONTEXT` };
   });
-  pi.on("turn_end", async (event, ctx) => {
-    if (!idleRelease || event.message.role !== "assistant" || event.message.stopReason !== "stop")
-      return;
-    idleRelease = false;
-    await writeFile(join(ctx.cwd, IDLE_RELEASE), "");
-  });
   pi.on("session_shutdown", async () => {
     if (ignoreShutdown) await writeFile(join(process.cwd(), "shutdown-ready"), "ready");
 
     while (ignoreShutdown) await setTimeout(60_000);
   });
-  const stream = createStream(
-    () => answer,
-    () => idleWake
-  );
+  const stream = createStream(() => idleWake);
   pi.registerProvider(
     createFixtureProvider({
       id: FIXTURE_PROVIDER,

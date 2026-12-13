@@ -5,14 +5,18 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { contentText } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import {
   createPiLaunch,
   createValidationWorkspace,
-  STEP_TIMEOUT_MS
+  STEP_TIMEOUT_MS,
+  writeFixtureSettings
 } from "@pi-mono/libs/validation/pi-process";
 import { it, type TestContext } from "vite-plus/test";
 import { z } from "zod";
+
+import { FIXTURE_TITLE } from "./fixture.ts";
 
 async function createWorkspace({ onTestFinished }: TestContext) {
   const directory = await createValidationWorkspace("pi-session-utils-process-");
@@ -94,4 +98,44 @@ it("sets the parent before JSON output, preserves it across reload, and does not
   expect(firstChild).toBeDefined();
   expect(sessions.some((session) => session.parentSessionPath === firstChild.path)).toBe(true);
   expect(await readFile(parent, "utf8")).toBe(before);
+});
+
+it("/sesh persist switches Pi to the saved file, so later turns see the history, are saved there, and name it with the title model", async (context) => {
+  const { expect } = context;
+  const directory = await createValidationWorkspace("pi-session-utils-persist-");
+  context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  await writeFixtureSettings(directory, {
+    "ext.pi-session-utils": {
+      titleModel: { model: "fixture/title", thinkingLevel: "off" },
+      autoTitle: true
+    }
+  });
+
+  const { stderr } = await run(directory, [
+    "--no-session",
+    "First request",
+    "/sesh persist",
+    "Second request",
+    "/fixture-await-name"
+  ]);
+
+  expect(stderr).toBe("");
+  const sessions = await childSessions(directory);
+  expect(sessions).toHaveLength(1);
+  const saved = SessionManager.open(sessions[0]!.path);
+  expect(saved.getSessionName()).toBe(FIXTURE_TITLE);
+  expect(
+    saved
+      .buildSessionContext()
+      .messages.flatMap((message) =>
+        message.role === "assistant" || message.role === "user"
+          ? [contentText(message.content)]
+          : []
+      )
+  ).toEqual([
+    "First request",
+    "Seen: First request",
+    "Second request",
+    "Seen: First request | Second request"
+  ]);
 });

@@ -61,7 +61,3 @@ pi.events.emit("pi-agent-summary:counter", {
 
 - Appends one `pi-agent-summary.summary` entry per run, hidden from the model. Entries don't start turns.
 - Saving in `/working-message` writes the order to the global or trusted project `settings.json` shown in the menu, and keeps other settings.
-
-## Docs
-
-[Test coverage](docs/testing.md) lists the manual TUI checks.

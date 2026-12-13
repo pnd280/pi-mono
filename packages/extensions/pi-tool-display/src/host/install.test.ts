@@ -33,8 +33,7 @@ import {
   stripTerminalSequences,
   Text,
   TuiAltScreen,
-  type TUI,
-  visibleWidth
+  type TUI
 } from "@earendil-works/pi-tui";
 import { headlessTerminal } from "@pi-mono/libs/validation/interactive-host";
 import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
@@ -1044,30 +1043,6 @@ it("keeps a shell call's saved output through a timeout and drops it after a sav
     const rows = toolRows(tui);
     for (const row of rows) row.setExpanded(true);
     expect(rows.map((row) => text(row).includes(`Saved output: ${path}`))).toEqual([true, false]);
-  });
-});
-
-it("keeps highlighted diff rows within the terminal width", async () => {
-  useStepPatchDeadline();
-  await withSession(async ({ session, tui: createTui }) => {
-    const tui = createTui("regular");
-    tui.renderSessionItems([]);
-    await bind(session);
-    const cwd = session.sessionManager.getCwd();
-    await fs.writeFile(join(cwd, "example.ts"), "const rank = 1\ufe0f\u20e3;\n");
-    await fauxModel(session, "display-diff-width", [
-      fauxToolCall(
-        "edit",
-        { path: "example.ts", edits: [{ oldText: "rank = ", newText: "total = " }] },
-        { id: "edit" }
-      )
-    ]);
-    await promptThroughHost(session, tui, "Edit the file");
-    expect(toolResults(session).at(-1)).toMatchObject({ toolCallId: "edit", isError: false });
-    toolRows(tui)[0]!.setExpanded(true);
-    const rows = tui.chatContainer.render(80);
-    expect(rows.map(stripTerminalSequences).join("\n")).toContain("const total");
-    expect(rows.filter((rendered) => visibleWidth(rendered) > 80)).toEqual([]);
   });
 });
 

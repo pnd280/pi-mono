@@ -299,6 +299,10 @@ importers:
       '@pi-mono/libs':
         specifier: workspace:*
         version: link:../../libs
+    devDependencies:
+      pi-profiles:
+        specifier: workspace:*
+        version: link:../pi-profiles
 
   packages/extensions/pi-agent-summary:
     dependencies:

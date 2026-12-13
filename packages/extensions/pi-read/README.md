@@ -67,4 +67,4 @@ With [pi-tool-display](../pi-tool-display/README.md), choose how reads render wi
 
 ## Docs
 
-[Test coverage](docs/testing.md) lists the abort-forwarding invariant and the manual appearance checks.
+[Test coverage](docs/testing.md) lists the invariants that must not regress.

@@ -2,11 +2,13 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
+  contentText,
   fauxAssistantMessage,
   fauxProvider,
   getCurrentSystemPrompt,
   getCurrentTools,
-  type FauxResponseFactory
+  type FauxResponseFactory,
+  type Message
 } from "@earendil-works/pi-ai";
 import {
   createMcpExtension,
@@ -147,6 +149,7 @@ async function host(
   }: HostOptions = {}
 ) {
   const requests: Request[] = [];
+  const userTexts: string[][] = [];
   const faux = fauxProvider({ provider: "faux", models: [{ id: "first", reasoning: true }] });
   faux.setResponses(
     Array.from({ length: 20 }, (): FauxResponseFactory => (context) => {
@@ -156,6 +159,7 @@ async function host(
           .sort(),
         append: addendum(getCurrentSystemPrompt(context.messages))
       });
+      userTexts.push(userMessageTexts(context.messages));
 
       return fauxAssistantMessage("done");
     })
@@ -175,7 +179,7 @@ async function host(
     session.extensionRunner.setFlagValue(name, value);
   await bind(mode);
 
-  return { session, requests };
+  return { session, requests, userTexts };
 }
 
 async function mcpHost(dirs: Awaited<ReturnType<typeof workspace>>, options: HostOptions = {}) {
@@ -184,6 +188,9 @@ async function mcpHost(dirs: Awaited<ReturnType<typeof workspace>>, options: Hos
 
   return { ...fixture, mcp };
 }
+
+const userMessageTexts = (messages: readonly Message[]) =>
+  messages.flatMap((message) => (message.role === "user" ? [contentText(message.content)] : []));
 
 const appended = (requests: readonly Request[]) => requests.map(({ append }) => append);
 
@@ -395,4 +402,68 @@ it("saves only the names and scopes of active MCP presets, and restores a saved 
   const saved = await readFile(file, "utf8");
   expect(saved).not.toContain("SECRET-");
   expect(saved).not.toContain(MCP_COMMAND);
+});
+
+it("tells the model about a profile switch in the next run only, after its prompt", async () => {
+  const dirs = await workspace({
+    profiles: [
+      { name: "one", description: "First profile" },
+      { name: "two", description: "Second profile" }
+    ]
+  });
+  const fixture = await host(dirs);
+
+  await fixture.session.prompt("/profile one");
+  await fixture.session.prompt("a");
+  await fixture.session.prompt("/profile two");
+  await fixture.session.prompt("b");
+  await fixture.session.prompt("c");
+  await fixture.session.prompt("/profile one");
+  await fixture.session.prompt("/profile two");
+  await fixture.session.prompt("d");
+
+  const notice =
+    "The active profile switched from one to two (Second profile). The user did not send this message.";
+  expect(fixture.userTexts).toEqual([
+    ["a"],
+    ["a", "b", notice],
+    ["a", "b", notice, "c"],
+    ["a", "b", notice, "c", "d"]
+  ]);
+});
+
+it("lets an MCP preset server replace a profile server whose name differs only in - and _ until the preset is turned off, and keeps a clashing preset off", async () => {
+  const server = (tool: string) => ({ command: MCP_COMMAND, args: [tool], exposure: "direct" });
+  const dirs = await workspace({
+    profiles: [{ name: "p", description: "P", mcpServers: { "my-db": server("profile_query") } }],
+    mcpPresets: {
+      db: { mcpServers: { my_db: server("preset_query") } },
+      a: { mcpServers: { "x-y": server("a_tool") } },
+      b: { mcpServers: { x_y: server("b_tool") } }
+    }
+  });
+  const fixture = await mcpHost(dirs);
+
+  const turn = async (commands: string[], tools: string[]) => {
+    for (const command of commands) await fixture.session.prompt(command);
+    await settles(() => fixture.mcp.registered(fixture.session), tools);
+    await fixture.session.prompt("run");
+  };
+
+  await turn(["/profile p"], ["mcp__my_db__profile_query"]);
+  await turn(["/mcp-presets db"], ["mcp__my_db__preset_query"]);
+  await turn(["/mcp-presets db"], ["mcp__my_db__profile_query"]);
+  await turn(
+    ["/mcp-presets a", "/mcp-presets b"],
+    ["mcp__my_db__profile_query", "mcp__x_y__a_tool"]
+  );
+  await turn(["/mcp-presets a"], ["mcp__my_db__profile_query"]);
+
+  expect(mcpTools(fixture.requests)).toEqual([
+    ["mcp__my_db__profile_query"],
+    ["mcp__my_db__preset_query"],
+    ["mcp__my_db__profile_query"],
+    ["mcp__my_db__profile_query", "mcp__x_y__a_tool"],
+    ["mcp__my_db__profile_query"]
+  ]);
 });

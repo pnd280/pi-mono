@@ -109,4 +109,4 @@ The whole settings file, including unrelated settings, is limited to 1 MiB. An i
 
 ## Docs
 
-[Testing](docs/testing.md) lists the invariants and the manual terminal checks.
+[Testing](docs/testing.md) lists the invariants that the tests protect.

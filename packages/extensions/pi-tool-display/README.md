@@ -129,4 +129,4 @@ Mode changes from **Ctrl+O** survive `/reload` and session switches within the p
 
 ## Docs
 
-- [Test coverage and terminal checks](docs/testing.md): invariants and manual checks, for maintainers.
+- [Test coverage](docs/testing.md): invariants that must not regress, for maintainers.

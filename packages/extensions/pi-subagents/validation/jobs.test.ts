@@ -6,7 +6,7 @@ import { contentText } from "@earendil-works/pi-ai";
 import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 
-import { JOB_RESULT_MESSAGE } from "../src/contract.ts";
+import { JOB_RESULT_MESSAGE, jobDetailsSchema } from "../src/contract.ts";
 import { isMessage, withFixture } from "./fixture.ts";
 import type { Supervisor } from "./supervisor.ts";
 
@@ -33,6 +33,9 @@ async function settledAfterJobResult(host: Supervisor, after: number) {
 
   return result;
 }
+
+const MAX_LOG_BYTES = 16 * 1024 * 1024;
+const RETENTION_OUTPUT_BYTES = 64 * 64 * 16_384 + Buffer.byteLength("Fixture retention complete\n");
 
 describe.skipIf(process.platform !== "linux").concurrent("background jobs", () => {
   test("runs jobs with the shell path and command prefix", async () => {
@@ -62,6 +65,26 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
       expect(contentText((await host.jobResults())[0]?.content ?? "")).toContain(
         "shell-applied prefix-applied"
       );
+    });
+  });
+
+  test("ends a job log at most 16 MiB and records the omitted bytes", async () => {
+    await withJobs(async (directory, start) => {
+      const host = await start();
+      const after = host.records.length;
+      await host.prompt("job-retention");
+      const [started] = await host.results("job");
+      const { job_id } = jobDetailsSchema.parse(started?.details);
+      await settledAfterJobResult(host, after);
+
+      const content = await readFile(join(directory, "tmp", `pi-job-${job_id}.log`));
+      expect(content.length).toBeLessThanOrEqual(MAX_LOG_BYTES);
+      const headerBytes = content.indexOf(0x0a) + 1;
+      const header = z
+        .object({ type: z.literal("pi-subagents.job-log"), omitted_bytes: z.int().positive() })
+        .parse(JSON.parse(content.subarray(0, headerBytes).toString("utf8")));
+      expect(header.omitted_bytes + content.length - headerBytes).toBe(RETENTION_OUTPUT_BYTES);
+      expect(content.toString("utf8")).toMatch(/Fixture retention complete\n$/);
     });
   });
 

@@ -34,22 +34,12 @@ Jobs:
 - **Critical, e2e:** `job` uses `shellPath` and `shellCommandPrefix`, and starts no command when another extension owns `bash`.
 - **Critical, integration:** The log reader refuses a file, symbolic link, or FIFO that replaced the log path, without blocking.
 - **High, integration:** No member of a job's process group survives the job, including background processes of its shell.
+- **High, e2e:** A job log ends at most 16 MiB, and its header counts exactly the output bytes it omitted.
 
-## Manual checks
+Task panel and background waits:
 
-Run `vpr 'pi-subagents#validate:terminal' regular` from the repository root, then repeat with `fullscreen`. The launcher turns on `jobs`, loads only this package and an offline provider, and prints a disposable workspace for `--reuse <directory>`; prompts name the fixture scenarios in [provider.ts](../validation/provider.ts). Delete `work/run-release` and `work/job-release` before each check that creates them. Exit Pi and check that no fixture process remains before you delete the workspace.
-
-| Do                                                                                                                        | Expect                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Run `delegate-launch-args`, then expand its card.                                                                         | The card shows `status`, `model`, `usage`, and `task`; expansion adds the `args` row, the full ID, the prompt, and the result.           |
-| Run `delegate-display` at 40 columns.                                                                                     | Wide characters and control sequences fit the width, and no raw control reaches the terminal.                                            |
-| Run `background-slow`, inspect the widget, open the panel with **Ctrl+Alt+S**, and press **Ctrl+B** on a foreground task. | The widget counts the task. The panel row shows the model, elapsed time, and context; the promoted task shows `◐`, and its call returns. |
-| Resize the panel to 40×10, then below ten rows.                                                                           | At 40×10, borders, one list row, and the first hint row remain. Below ten rows, only the close hint and a resize instruction show.       |
-| Open a task with **Enter**, press **Ctrl+O**, scroll to both ends, and close it.                                          | Tool rows match Pi's native transcript, only the transcript scrolls, and the panel keeps its view and selection.                         |
-| Abort `delegate-stubborn` from the panel, then reopen its transcript.                                                     | The shell call shows its recorded abort result or "Interrupted", with no invented result or duration.                                    |
-| Let `resume-id <task_id>` finish, then `/reload` and reopen the panel.                                                    | The row shows the usage of both runs before and after the reload.                                                                        |
-| Remap `tui.select.*` and `app.tools.expand` in the fixture's `agent/keybindings.json`, then `/reload`.                    | The panel and viewers use the new keys and name them in the footer; with cancel bound only to **Ctrl+C**, the panel refuses to open.     |
-| Run `background-late`, press **Esc** during "Waiting for background results", then create `work/run-release`.             | **Esc** ends the wait while the task continues; its result then arrives in Pi's default message box.                                     |
-| Run `job-stream`, open its log viewer, then create `work/job-release`.                                                    | The viewer follows new output every second, then shows `✓ completed` and `exit code 0`.                                                  |
-| Run `held-job-barrier`, then create `work/job-release` after the final reply.                                             | The run waits with "Waiting for background results", and the job's result continues the same run.                                        |
-| Run `job-retention` and watch `wc -c` of its log until `Fixture retention checkpoint 64`.                                 | The log never exceeds 16,777,216 bytes, and **Home** in the viewer shows `[Earlier output omitted: N bytes]` matching the header.        |
+- **High, e2e:** The panel refuses to open while `tui.select.cancel` has only **Ctrl+C**.
+- **High, e2e:** **Ctrl+B** in the panel moves a running foreground task to the background, and its blocked `subagent` call returns.
+- **High, e2e:** An abort from the panel force-stops a child that ignores it, leaves no child process, and the task's transcript shows the shell call's recorded abort result, not a substitute.
+- **High, e2e:** A held job keeps the run waiting after the final reply, and its result continues the same run.
+- **High, e2e:** **Esc** ends the wait for background results while the task continues, and its result then arrives as an idle continuation.

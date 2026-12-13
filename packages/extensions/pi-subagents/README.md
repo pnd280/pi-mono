@@ -137,6 +137,6 @@ If the `shortcut` overlaps another extension's claimed key, neither extension ge
 
 - [Tasks, templates, and launch arguments](docs/tasks.md): input, resume, model selection, `launch_args`, templates, and cancellation.
 - [Commands](docs/commands.md): scripting `/subagents` and reading its JSON pages and transcript digests.
-- [Test coverage](docs/testing.md): invariants and manual terminal checks, for maintainers.
+- [Test coverage](docs/testing.md): invariants, for maintainers.
 
 The text that a background task start returns (`BACKGROUND_STARTED` in `src/tasks/tool.ts`) is adapted from OpenCode's [`task.ts`](https://github.com/anomalyco/opencode/blob/907b3bc518fa48e90e8ec24dd327d13eee71c36c/packages/opencode/src/tool/task.ts) at commit `907b3bc`, under the [MIT License](https://github.com/anomalyco/opencode/blob/907b3bc518fa48e90e8ec24dd327d13eee71c36c/LICENSE), Copyright (c) 2025 opencode.

@@ -34,4 +34,4 @@ The extension holds back the first press by wrapping the input handling of Pi's 
 
 ## Docs
 
-[Test coverage](docs/testing.md) lists the double-Escape invariant and the manual checks.
+[Test coverage](docs/testing.md) lists the double-Escape invariants.

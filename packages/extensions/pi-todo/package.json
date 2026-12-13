@@ -11,9 +11,6 @@
     ".": "./index.ts",
     "./contract": "./src/contract.ts"
   },
-  "scripts": {
-    "validate:terminal": "node validation/launch-terminal.ts"
-  },
   "dependencies": {
     "@pi-mono/libs": "workspace:*",
     "zod": "catalog:"

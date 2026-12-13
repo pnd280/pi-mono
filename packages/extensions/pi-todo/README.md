@@ -98,4 +98,4 @@ Saving in `/working-message` writes only `workingMessage.order` to the global or
 
 ## Docs
 
-[Testing](docs/testing.md) lists the invariants and the manual terminal checks.
+[Testing](docs/testing.md) lists the invariants that tests must keep.

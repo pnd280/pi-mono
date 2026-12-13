@@ -3,6 +3,8 @@ import { release } from "node:os";
 
 export class NativeClipboardError extends Error {}
 
+export type CopyText = (text: string, signal: AbortSignal) => Promise<void>;
+
 type NativeHelper = { command: string; args: string[]; env?: NodeJS.ProcessEnv };
 
 function nativeHelpers(): NativeHelper[] {

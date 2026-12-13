@@ -9,22 +9,13 @@ export { isolateEnvironment } from "./environment.ts";
 
 const manifestSchema = z.object({ bin: z.object({ pi: z.string().min(1) }) });
 
-export type PiLaunch = {
+type PiLaunch = {
   command: string;
   args: string[];
   options: { cwd: string; env: NodeJS.ProcessEnv; killSignal: NodeJS.Signals };
 };
 
 export const STEP_TIMEOUT_MS = 60_000;
-
-export const ISOLATED_PI_ARGS = [
-  "--offline",
-  "--no-extensions",
-  "--no-skills",
-  "--no-context-files",
-  "--no-themes",
-  "--approve"
-] as const;
 
 const MARKER = ".pi-validation-workspace";
 

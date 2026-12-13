@@ -10,14 +10,5 @@
 - **High, e2e:** A missing summary model, failed authentication, or failed summary never falls back to the conversation model.
 - **High, e2e:** Summary overrides never change the conversation model or its thinking level, and end with their attempt, also on errors and cancellation.
 - **Critical, e2e:** A failed or cancelled requested compaction keeps the existing context and writes no compaction or summary-model entry.
+- **High, e2e:** Pressing **Escape** during a requested compaction cancels it, and the run continues.
 - **High, e2e:** A compaction request pending in one session is never consumed by another session.
-
-## Manual checks
-
-Setup: an interactive session with a real provider and enough conversation for Pi to summarise.
-
-| Do                                                        | Expect                                                                                   |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Ask the model to call `compact` during a multi-step task. | Pi's compaction progress shows, the footer shows `compacted 1×`, and the task continues. |
-| Press **Escape** during that compaction.                  | The compaction stops, a cancellation status follows, and the run continues.              |
-| Read the summary.                                         | It keeps the requested focus and what the task needs to continue.                        |

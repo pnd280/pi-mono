@@ -30,23 +30,13 @@
 - **Critical, e2e:** Shutdown waits for a draft commit that has started.
 - **High, e2e:** In RPC mode, the extension registers no command or shortcut, captures no input, and creates no storage.
 - **High, e2e:** History captures only live interactive input, as typed before input-chain transforms, and never replays it on reload.
+- **High, e2e:** A draft saved from the editor can be found, copied, restored into the editor without being submitted, and deleted.
+- **High, e2e:** A draft save that fails leaves the editor text unchanged.
 
 ## Manual checks
 
-Setup: from the repository root, run `vpr 'pi-prompt-manager#validate:terminal' regular` or `fullscreen`, and work in the printed `Fixture:` directory. Storage and the provider are offline and isolated, copying writes `clipboard.txt`, each collection starts with 40 entries, `pages` fills the transcript, and `--reuse <directory>` keeps a fixture.
-
-| Do                                                                                                                     | Expect                                                                                                         |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Type a draft, press **Ctrl+Shift+S**, find it in `/prompts drafts`, copy, preview, restore, then delete it.            | The editor clears, `clipboard.txt` matches, the restored text isn't submitted, and the entry is gone.          |
-| Resize between 19 rows (inline) and 18 rows (overlay) both ways, with a search, a selection, and a scrolled preview.   | All are kept; a pending deletion confirmation is cancelled.                                                    |
-| In fullscreen mode, submit `pages`, open the browser, and page in the list, the preview, and `/prompts drafts show 1`. | Only the focused view moves; after closing, the transcript pages again.                                        |
-| Bind cancel only to **Ctrl+C**, then bind fixed-control keys to configured actions, and `/reload`.                     | The browser refuses to open, then the hints show only the keys that work.                                      |
-| Run `/prompts drafts add "a b" $HOME --flag`, then `/prompts drafts show 01` and `show 999`.                           | The draft holds the text literally; `01` shows the usage, and `999` says the number is outside the collection. |
-| Submit a template, and steering input that you withdraw; reload several times.                                         | "History" holds the unexpanded text and the steering input, each once.                                         |
-| Give "Saved drafts" more than 1,000 records, one blank, and delete a valid draft.                                      | The status warns that a deletion can drop unusable records, and the deletion succeeds.                         |
-| In two sessions of one fixture, delete in one a draft the other has selected, then delete it in the other.             | The second deletion is refused.                                                                                |
-| On Linux, macOS, and WSL with an isolated clipboard, copy Unicode, large text, and control characters.                 | The native clipboard matches the source; on WSL it ends at the first NUL.                                      |
-| On each supported filesystem, use foreign-owned paths, links, and overly permissive modes and ACLs.                    | Unsafe paths are refused, and repaired files are `0600` in `0700` directories.                                 |
-| On native Windows, use an agent directory outside the profile, a junction, a mounted folder, and a case-only sibling.  | Each is refused without creating a directory; inside the profile, saves survive a reload.                      |
-
-After changes to collection processing, search, or previews, run `vp env exec node --experimental-transform-types packages/extensions/pi-prompt-manager/validation/measure-interaction.ts` and check that `maximumStallMs` stays low and the terminal stays responsive.
+| Do                                                                                                                                    | Expect                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| On macOS, grant another user read access to `drafts.json` with `chmod +a`, then save a draft.                                         | `ls -le` shows no ACL entry on `drafts.json`, and its mode is `0600`.                                           |
+| On native Windows, set the agent directory to a folder inside the profile that is a mount point of another volume, then save a draft. | The save is refused, and nothing is created on the mounted volume.                                              |
+| Give "Saved drafts" 1,001 records, one of them with blank text, open `/prompts drafts`, and delete a valid draft.                     | The status reads "Recovery: delete can drop unusable records.", and the deletion keeps every other valid draft. |

@@ -9,21 +9,21 @@ import {
   todosArgumentAutocompleteProvider
 } from "./commands.ts";
 import { loadTodoConfig } from "./config.ts";
-import { shouldActivate } from "./runtime.ts";
+import { type Runtime, shouldActivate } from "./runtime.ts";
 import { TodoController } from "./state/controller.ts";
 import { createTodoTool } from "./tool.ts";
 import { TodoWidget } from "./ui/todo-widget.ts";
 
-export default function piTodo(pi: ExtensionAPI): void {
-  if (
-    !shouldActivate({
-      argv: process.argv,
-      stdinIsTTY: process.stdin.isTTY,
-      stdoutIsTTY: process.stdout.isTTY,
-      title: process.title
-    })
-  )
-    return;
+export default function piTodo(
+  pi: ExtensionAPI,
+  runtime: Runtime = {
+    argv: process.argv,
+    stdinIsTTY: process.stdin.isTTY,
+    stdoutIsTTY: process.stdout.isTTY,
+    title: process.title
+  }
+): void {
+  if (!shouldActivate(runtime)) return;
   const activity = registerWorkingMessage(pi, {
     id: "pi-todo.activity",
     label: "Activity",
