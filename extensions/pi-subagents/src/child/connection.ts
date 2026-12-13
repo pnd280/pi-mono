@@ -6,11 +6,11 @@ import type {
   RpcResponse
 } from "@earendil-works/pi-coding-agent";
 import { OutputBuffer } from "@pi-mono/libs/output-buffer";
+import { asError } from "@pi-mono/utils/errors";
 import { outputOmission } from "@pi-mono/utils/output-text";
 
 import { SESSION_MAX_BYTES } from "../constants.ts";
-import { listen } from "../listen.ts";
-import { asError } from "./platform.ts";
+import { Listeners } from "../listeners.ts";
 import { isRpcRecord, type RpcRecord } from "./rpc-records.ts";
 
 export type ProcessExit = {
@@ -53,9 +53,9 @@ function decodeRecord(bytes: Buffer): RpcRecord {
 export class ChildConnection {
   readonly closed: Promise<ProcessExit>;
   private pending = new Map<string, PendingCommand>();
-  private listeners = new Set<(record: RpcRecord) => void>();
-  private drainListeners = new Set<() => void>();
-  private errorListeners = new Set<(error: Error) => void>();
+  private listeners = new Listeners<RpcRecord>();
+  private drainListeners = new Listeners();
+  private errorListeners = new Listeners<Error>();
   private nextId = 0;
   private inputClosed = false;
   private failure: Error | undefined;
@@ -106,15 +106,15 @@ export class ChildConnection {
   }
 
   subscribe(listener: (record: RpcRecord) => void): () => void {
-    return listen(this.listeners, listener);
+    return this.listeners.subscribe(listener);
   }
 
   onDrain(listener: () => void): () => void {
-    return listen(this.drainListeners, listener);
+    return this.drainListeners.subscribe(listener);
   }
 
   onError(listener: (error: Error) => void): () => void {
-    return listen(this.errorListeners, listener);
+    return this.errorListeners.subscribe(listener);
   }
 
   request(command: RpcCommand): Promise<RpcResponse> {
@@ -189,10 +189,10 @@ export class ChildConnection {
       pending?.resolve(record);
     }
 
-    for (const listener of this.listeners) listener(record);
+    this.listeners.emit(record);
 
     if (this.pending.size === 0) {
-      for (const listener of this.drainListeners) listener();
+      this.drainListeners.emit();
     }
   }
 
@@ -211,6 +211,6 @@ export class ChildConnection {
     this.failure = error;
     this.clearFraming();
     this.rejectPending(error);
-    for (const listener of this.errorListeners) listener(error);
+    this.errorListeners.emit(error);
   }
 }

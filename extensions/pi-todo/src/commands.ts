@@ -12,7 +12,7 @@ const loadBrowserModules = lazyImport(() =>
 
 const actions = ["collapse", "expand", "toggle"] as const;
 
-export type TodosCommandContext = Pick<ExtensionCommandContext, "signal"> & {
+type TodosCommandContext = Pick<ExtensionCommandContext, "signal"> & {
   ui: Pick<ExtensionUIContext, "custom" | "notify">;
 };
 
@@ -55,7 +55,10 @@ export function todosArgumentAutocompleteProvider(
 
 export class TodosCustomViewHost {
   private session = new AbortController();
-  constructor(private readonly widget: Pick<TodoWidget, "suppress">) {}
+  constructor(
+    private readonly controller: Pick<TodoController, "getTodos">,
+    private readonly widget: Pick<TodoWidget, "suppress">
+  ) {}
   start(): void {
     this.shutdown();
     this.session = new AbortController();
@@ -64,10 +67,7 @@ export class TodosCustomViewHost {
     this.session.abort();
   }
 
-  async show(
-    ctx: TodosCommandContext,
-    controller: Pick<TodoController, "getTodos">
-  ): Promise<void> {
+  async show(ctx: TodosCommandContext): Promise<void> {
     const signal = ctx.signal
       ? AbortSignal.any([ctx.signal, this.session.signal])
       : this.session.signal;
@@ -80,15 +80,10 @@ export class TodosCustomViewHost {
       await openResponsiveCustomUI({
         ui,
         signal,
-        onInputRoutingUnavailable: () =>
-          ui.notify(
-            "Todo fullscreen input routing is unavailable on this host. Use regular mode if controls do not respond.",
-            "warning"
-          ),
         useOverlay: (tui) => tui.mode !== "fullscreen" && browserLayout(tui.terminal.rows).overlay,
         overlayOptions: { width: "100%", anchor: "center" },
         create: (tui, theme, keybindings, done) =>
-          new TodosView({ tasks: controller.getTodos(), tui, theme, keybindings, done })
+          new TodosView({ tasks: this.controller.getTodos(), tui, theme, keybindings, done })
       });
     } finally {
       suppression.release();
@@ -99,25 +94,20 @@ export class TodosCustomViewHost {
 export async function runTodosCommand(
   args: string,
   ctx: TodosCommandContext,
-  controller: Pick<TodoController, "getTodos">,
-  options: {
-    customViewHost: TodosCustomViewHost;
-    widgetStateHost: Pick<TodoWidget, "canCollapse" | "toggleCollapsed" | "setCollapsed">;
-  }
+  views: TodosCustomViewHost,
+  widget: Pick<TodoWidget, "canCollapse" | "toggleCollapsed" | "setCollapsed">
 ): Promise<void> {
   const command = args.trim();
   if ((actions as readonly string[]).includes(command)) {
-    if (!options.widgetStateHost.canCollapse()) {
+    if (!widget.canCollapse()) {
       ctx.ui.notify("Todo widget collapse is only available in fullscreen mode", "error");
 
       return;
     }
 
     const collapsed =
-      command === "toggle"
-        ? options.widgetStateHost.toggleCollapsed()
-        : options.widgetStateHost.setCollapsed(command === "collapse");
+      command === "toggle" ? widget.toggleCollapsed() : widget.setCollapsed(command === "collapse");
     ctx.ui.notify(collapsed ? "Todo widget collapsed" : "Todo widget expanded");
   } else if (command) ctx.ui.notify("Usage: /todos [collapse|expand|toggle]", "error");
-  else await options.customViewHost.show(ctx, controller);
+  else await views.show(ctx);
 }

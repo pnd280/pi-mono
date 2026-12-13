@@ -5,7 +5,7 @@ import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works
 
 const SCAN_SIZE = 4096;
 
-export async function layoutPreview(
+async function layoutPreview(
   text: string,
   width: number,
   current: () => boolean
@@ -47,7 +47,6 @@ export class ScrollableTextPreview {
   private text = "";
   private height = 1;
   private offset = 0;
-  private disposed = false;
   private layout: PreviewLayout | undefined;
 
   constructor(private readonly options: { changed(): void; current(): boolean }) {}
@@ -80,7 +79,7 @@ export class ScrollableTextPreview {
     if (this.layout?.width !== width) {
       const layout: PreviewLayout = { width, lines: undefined };
       this.layout = layout;
-      const current = () => !this.disposed && this.options.current() && this.layout === layout;
+      const current = () => this.options.current() && this.layout === layout;
       void layoutPreview(text, width, current).then((lines) => {
         if (!current()) return;
         layout.lines = lines;
@@ -98,7 +97,6 @@ export class ScrollableTextPreview {
   }
 
   dispose(): void {
-    this.disposed = true;
     this.layout = undefined;
   }
 }
@@ -118,7 +116,7 @@ export function renderOverflowBorder(
   }
 ): string {
   if (width < 1) return "";
-  const border = new DynamicBorder((text: string) => color(text));
+  const border = new DynamicBorder(color);
   const label = hidden > 0 ? ` ${direction} ${hidden} more ` : "";
   const labelWidth = visibleWidth(label);
   if (labelWidth + 2 > width) return truncateToWidth(color(label), width);

@@ -55,11 +55,6 @@ export class Panels {
           signal: this.controller.signal,
           useOverlay: (tui) => tui.mode === "fullscreen" && !!this.panel?.viewingDetail,
           overlayOptions: { anchor: "center", width: "100%", maxHeight: "100%" },
-          onInputRoutingUnavailable: () =>
-            this.ctx.ui.notify(
-              "Subagent panel fullscreen input routing is unavailable on this host. Use regular mode if controls do not respond.",
-              "warning"
-            ),
           create: (tui, theme, keys, close) => {
             const panel = new TaskPanel(
               this.tasks,

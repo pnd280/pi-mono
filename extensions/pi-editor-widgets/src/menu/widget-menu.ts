@@ -44,6 +44,7 @@ type Item = SettingsMenuItem & {
 };
 
 export class WidgetMenu implements Component {
+  readonly capturesViewportInput = true;
   private readonly drafts: WidgetDrafts;
   private readonly controls: KeyControls<Navigation>;
   private feedback: SettingsFeedback | undefined;
@@ -119,10 +120,6 @@ export class WidgetMenu implements Component {
     });
   }
 
-  ownsFullscreenInput(data: string): boolean {
-    return !this.closed && this.actionFor(data) !== undefined;
-  }
-
   private actionFor(data: string): Navigation | undefined {
     const action = this.controls.actionFor(data);
 
@@ -183,7 +180,7 @@ export class WidgetMenu implements Component {
       this.drafts.saved(preferences);
       this.options.coordinator.apply(preferences.project ?? preferences.global);
       this.warning = settingsLoadFeedback(preferences.warnings);
-      const feedback = settingsSaveFeedback(false, preferences.warnings);
+      const feedback = settingsSaveFeedback(preferences.warnings);
       if (this.drafts.scope === "global" && preferences.project !== undefined)
         feedback.summary = preferences.warnings.length
           ? "Saved; project applies on close.\nSettings warning. Check files."

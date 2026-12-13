@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { setTimeout } from "node:timers/promises";
 
-import { hasErrorCode } from "@pi-mono/utils/errors";
+import { asError, hasErrorCode } from "@pi-mono/utils/errors";
 
 import { KILL_GRACE_MS } from "../constants.ts";
 
@@ -16,9 +16,6 @@ const OUTPUT_CHECK_MS = 10;
 const OUTPUT_IDLE_CHECKS = 10;
 
 const OUTPUT_DRAIN_MS = 2_000;
-
-export const asError = (error: unknown) =>
-  error instanceof Error ? error : new Error(String(error));
 
 export function processOptions(): Pick<SpawnOptions, "detached" | "windowsHide"> {
   return process.platform === "win32" ? { detached: false, windowsHide: true } : { detached: true };

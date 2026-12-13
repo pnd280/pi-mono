@@ -9,8 +9,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
-    "./notices": "./src/notices.ts",
-    "./skill-listings": "./src/skill-listings.ts"
+    "./messages": "./src/messages.ts"
   },
   "dependencies": {
     "@pi-mono/libs": "0.1.0",

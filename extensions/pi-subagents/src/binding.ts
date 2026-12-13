@@ -41,13 +41,6 @@ type Opened = {
   widget: { dispose(): void };
 };
 
-export function navigationLeaf(target: SessionEntry | undefined, targetId: string): string | null {
-  return (target?.type === "message" && target.message.role === "user") ||
-    target?.type === "custom_message"
-    ? target.parentId
-    : targetId;
-}
-
 export class SessionBinding {
   private opened: Opened | undefined;
   private queue: Promise<unknown> = Promise.resolve();

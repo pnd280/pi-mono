@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { WriteScope } from "./private-files/index.ts";
+import type { WriteScope } from "./private-files/transaction.ts";
 
 export type Collection = "history" | "drafts";
 
@@ -9,7 +9,6 @@ export const storedEntrySchema = z.looseObject({
 });
 
 export const documentSchema = z.looseObject({
-  version: z.literal(1),
   cwd: z.string(),
   entries: z.array(storedEntrySchema)
 });
@@ -35,7 +34,7 @@ export type Snapshot = {
   warnings: string[];
 };
 
-export type ReadResult = Snapshot | { status: "unavailable"; message: string };
+type ReadResult = Snapshot | { status: "unavailable"; message: string };
 
 export type Mutation =
   | { kind: "add"; text: string; recordedAt: string }
@@ -74,7 +73,7 @@ export const draftTextSchema = storedEntrySchema.shape.text.refine(
 
 export class PromptError extends Error {}
 
-export function errorMessage(error: unknown): string {
+export function safeErrorMessage(error: unknown): string {
   return error instanceof PromptError
     ? error.message
     : "Prompt storage or host operation failed. Check private access and available disk space.";

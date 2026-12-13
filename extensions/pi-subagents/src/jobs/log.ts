@@ -7,10 +7,9 @@ import {
   DEFAULT_MAX_LINES,
   truncateTail
 } from "@earendil-works/pi-coding-agent";
+import { asError } from "@pi-mono/utils/errors";
 import { decodeUtf8Window } from "@pi-mono/utils/utf8";
 import { z } from "zod";
-
-import { asError } from "../child/platform.ts";
 
 const OMITTED = "Earlier output omitted";
 
@@ -49,7 +48,7 @@ function decodeHeader(head: Buffer): { bytes: number; omitted: number } {
 export function formatLogTail(
   window: Buffer,
   clipped: boolean,
-  { maxBytes = DEFAULT_MAX_BYTES } = {}
+  maxBytes = DEFAULT_MAX_BYTES
 ): string {
   const text = clipped ? decodeUtf8Window(window, "tail").text : window.toString("utf8");
   const result = truncateTail(text, { maxBytes, maxLines: DEFAULT_MAX_LINES });
@@ -86,7 +85,7 @@ export async function readLogTail(
     const window = buffer.subarray(0, bytesRead);
     if (!(await readHead(handle)).subarray(0, header.bytes).equals(head.subarray(0, header.bytes)))
       throw new LogRewriteError("Job log was compacted while it was read");
-    const text = formatLogTail(window, output > length, { maxBytes });
+    const text = formatLogTail(window, output > length, maxBytes);
 
     return header.omitted ? `[${OMITTED}: ${header.omitted} bytes]\n${text}` : text;
   } finally {

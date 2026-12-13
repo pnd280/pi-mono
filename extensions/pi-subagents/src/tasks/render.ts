@@ -7,8 +7,7 @@ import { displayLine, pack, wrapRows, clipToWidth } from "@pi-mono/libs/tui/text
 import { parseTaskEnvelope } from "@pi-mono/utils/task-envelope";
 import { z } from "zod";
 
-import { detailsSchema, launchArgItems, type ToolDetails } from "../details.ts";
-import { usageText } from "../text.ts";
+import { detailsSchema, launchArgItems, usageText, type ToolDetails } from "../contract.ts";
 
 export type CardState = { id?: string | undefined; bindingId?: string | undefined };
 
@@ -102,10 +101,10 @@ export function field(
 export function clickable(
   card: Component,
   state: CardState,
-  open: (id: string, binding?: string) => void
+  open: (id: string, binding: string) => void
 ): Component {
   return new MouseRegion(card, (event) => {
-    if (!state.id || event.type !== "click" || event.button !== "left") return;
+    if (!state.id || !state.bindingId || event.type !== "click" || event.button !== "left") return;
     open(state.id, state.bindingId);
 
     return { handled: true };
@@ -263,7 +262,7 @@ class CardRow {
 
   update(view: View): void {
     this.view = view;
-    this.cache = undefined;
+    this.invalidate();
   }
 
   invalidate(): void {
@@ -398,7 +397,7 @@ class CardRow {
 }
 
 export function createRenderers(
-  open: (id: string, binding?: string) => void,
+  open: (id: string, binding: string) => void,
   kind: Kind = "subagent"
 ): Renderers {
   const rows = new WeakMap<CardState, { row: CardRow; result?: Result }>();

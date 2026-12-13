@@ -9,7 +9,7 @@ import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
 
 import { END_ENTRY, RUN_ENTRY } from "../constants.ts";
-import { idSchema as id, jobOutcomeSchema as outcome, usageSchema } from "../details.ts";
+import { idSchema as id, jobOutcomeSchema as outcome, usageSchema } from "../contract.ts";
 import { withinRecordLimit } from "../history/record-limit.ts";
 import { detailsUsage, firstLine, sumUsage } from "../result.ts";
 
@@ -29,12 +29,12 @@ export const runRecordSchema = z.object({
   description: z.string(),
   model: z.string(),
   thinking: z.enum(MODEL_THINKING_LEVELS),
-  launch_args: z.array(z.string()).default([]),
+  launch_args: z.array(z.string()),
   background: z.boolean(),
   started_at: z.number()
 });
 
-export const endRecordSchema = z.object({
+const endRecordSchema = z.object({
   run_id: id,
   outcome,
   error: z.string().optional(),

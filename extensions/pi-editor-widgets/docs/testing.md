@@ -1,24 +1,27 @@
 # Editor-widget test coverage for maintainers
 
-[Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
-
-This package tests settings writes from the layout menu and editor focus, while libs owns settings trust and writes, the shared settings frame, and the [interactive host fixture](../../../libs/src/validation/interactive-host/index.ts).
+[pi-editor-widgets](../README.md)
 
 ## Must not regress
 
 - **Critical, e2e:** Only an explicit **Ctrl+S** save in `/widgets` writes layout settings, so opening the menu, previewing edits, closing a dirty draft, and clicking the context widget leave the global and trusted-project settings files byte-for-byte unchanged.
+- **Critical, integration:** A layout save in an untrusted project refuses the project scope, and a save writes only its own scope's settings file.
 - **High, e2e:** Closing a dirty `/widgets` draft restores the effective saved layout.
 - **High, e2e:** When the editor has focus, clicking the context widget in fullscreen mode keeps subsequent typing in the editor.
+- **High, e2e:** After `/reload`, `/new`, `/resume`, and a switch to fullscreen mode, only the current session's widgets and statuses show, each once, and typing still reaches the editor.
+- **High, e2e:** "Git changes" runs `git` only while it is placed: no `git` command runs before it is placed or after its last copy is removed and the layout saved, and while it is placed its counts follow a repository change without input in Pi.
 
-## Not tested
+## Implementation constraints
 
-- Layout scope replacement and invalid-layout fallback, failed-save retries, coordinator ownership of native widgets and the footer through reloads and shutdown, stale-menu saves, host cancellation, and nested-edit retargeting after registration changes are below the severity bar, because they affect layout only; check them manually.
-- Token-widget formatting, general row wrapping and padding, image rendering, region clipping, menu hints, save-feedback timing, and copy visibility after removal are below the severity bar. The [manual checks](#manual-checks) cover them and mouse behaviour beyond the focus and settings-write scenarios.
-- The [git changes](settings.md#git-changes) item has no automated tests: its counts and markers are below the severity bar, and no listed invariant covers when Git runs and stops. The [manual checks](validation.md#git-changes) cover both.
-- The libs [settings-file](../../../libs/src/settings-file/index.ts) tests own project trust, preservation of unrelated settings, and refusal to overwrite malformed, oversized, or locked settings files.
-- Inactivity outside the TUI is not tested: in print, JSON, and RPC modes the extension should set no status, widget, or footer, patch no host, write no settings, and make `/widgets` report that it needs the interactive TUI. The [manual checks](validation.md#outside-the-tui) cover it.
-- The interactive session picker and physical-terminal behaviour are not tested because the host fixture does not drive them.
+The code cannot carry these reasons.
 
-## Manual checks
+- Layout measurements are invalidated in the `doRender` hook, not only in `requestRender`: keyboard input and fullscreen view-only frames bypass `requestRender`.
+- Shutdown releases borrowed native widgets without disposing them; Pi's UI reset owns their disposal.
+- [Git changes](../src/git-changes.ts) keeps one `git` process at a time and checks for cancellation before it watches the Git directory, so hiding the item never leaves a process or watch behind.
 
-Use the maintainer [terminal validation guide](validation.md).
+## Recheck on a Pi upgrade
+
+No fingerprint, test, or type check covers this reliance on private Pi behaviour.
+
+- [Built-in footer fields](../src/builtins.ts) copy Pi's native footer: the "(sub)" marker, thinking level, session name, `~` abbreviation, git branch, and the compaction threshold from the selected model's reserve. Compare them with Pi's footer source.
+- "Git changes" learns that a `!` command finished only from a changed `sessionManager.getEntryCount()`, because Pi has no event for it.

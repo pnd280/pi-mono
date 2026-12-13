@@ -3,6 +3,7 @@ import { formatDuration } from "@pi-mono/libs/tui/duration";
 import { z } from "zod";
 
 import type { NestedCall, SummaryCategory, ToolDisplayAdapter } from "../../../contracts.ts";
+import { registeredBy } from "../../provenance.ts";
 import { truncationNotices } from "../../truncation.ts";
 
 const SCRIPT_HEADER = /^Script (completed|failed)\nWall time [\d.]+ seconds\nOutput:\n$/;
@@ -74,8 +75,7 @@ const codemodeDisplayAdapter: ToolDisplayAdapter = {
 export function builtinCodemodeAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
   if (
     tool?.name !== "codemode" ||
-    tool.sourceInfo.source !== "builtin" ||
-    tool.sourceInfo.path !== "builtin:codemode" ||
+    !registeredBy(tool, "builtin:codemode") ||
     !parametersSchema.safeParse(tool.parameters).success
   )
     return undefined;

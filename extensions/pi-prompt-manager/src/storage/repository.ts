@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import {
-  errorMessage,
+  safeErrorMessage,
   limits,
   PromptError,
   type Collection,
@@ -9,18 +9,17 @@ import {
   type MutationResult,
   type Repository
 } from "../model.ts";
+import type { WriteHooks } from "../private-files/atomic.ts";
 import {
   boundedRead,
   LockTimeoutError,
   PrivateFileError,
   privateScopedDirectory,
-  PrivateFileTransactions,
   ReadLimitError,
   resolveDirectoryScope,
-  type DirectoryScope,
-  type WriteHooks,
-  type WriteScope
-} from "../private-files/index.ts";
+  type DirectoryScope
+} from "../private-files/privacy.ts";
+import { PrivateFileTransactions, type WriteScope } from "../private-files/transaction.ts";
 import { reductionGuidance } from "./collection.ts";
 import { readCollectionAsync, updateCollectionAsync } from "./processing.ts";
 
@@ -30,7 +29,7 @@ function storageErrorMessage(error: unknown): string {
   if (error instanceof LockTimeoutError)
     return "Collection is busy (two-second lock deadline). Abandoned locks require manual removal with all participating sessions stopped.";
 
-  return error instanceof PrivateFileError ? error.message : errorMessage(error);
+  return error instanceof PrivateFileError ? error.message : safeErrorMessage(error);
 }
 
 type RepositoryOptions = {

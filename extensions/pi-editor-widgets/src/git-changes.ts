@@ -7,7 +7,8 @@ export type LineCounts = { files: number; added: number; removed: number };
 
 export type GitStats = { unstaged: LineCounts; staged: LineCounts; untracked: number };
 
-const refreshDelayMs = 200;
+export const refreshDelayMs = 200;
+
 const refreshTimeoutMs = 2000;
 
 function lineCounts(numstat: string): LineCounts {

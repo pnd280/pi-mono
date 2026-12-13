@@ -2,46 +2,19 @@ import { contentText, type Usage } from "@earendil-works/pi-ai";
 import {
   buildSessionProjection,
   DEFAULT_MAX_BYTES,
-  DEFAULT_MAX_LINES,
   type SessionEntry
 } from "@earendil-works/pi-coding-agent";
-import { z } from "zod";
 
-import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT } from "./constants.ts";
-import type { ToolDetails } from "./details.ts";
-import { parseFlags } from "./flags.ts";
+import type { ToolDetails } from "./contract.ts";
 import type { RunReader } from "./history/reader.ts";
 import { boundedText, detailsUsage, sumUsage } from "./result.ts";
 import type { TaskRecord } from "./tasks/records.ts";
 
 type Item = { type: "user" | "assistant" | "tools"; text: string };
 
-type Options = { since?: string; limit: number; last: boolean };
-
-const USAGE = "Usage: /subagents show <task_id> [--since <cursor>] [--limit <n>] | --last";
-
-function options(tokens: string[]): Options {
-  if (tokens.length === 1 && tokens[0] === "--last") return { last: true, limit: 1 };
-  const flags = parseFlags(
-    tokens,
-    {
-      "--since": (value) => value,
-      "--limit": (value) => {
-        const limit = z.coerce.number().int().min(1).max(LIST_MAX_LIMIT).safeParse(value);
-        if (!limit.success) throw new Error(`limit must be 1 to ${LIST_MAX_LIMIT}`);
-
-        return limit.data;
-      }
-    },
-    USAGE
-  );
-
-  return {
-    last: false,
-    limit: flags["--limit"] ?? LIST_DEFAULT_LIMIT,
-    ...(flags["--since"] === undefined ? {} : { since: flags["--since"] })
-  };
-}
+export type ShowOptions =
+  | { last: true }
+  | { last: false; since: string | undefined; limit: number };
 
 const ITEM_MAX_BYTES = 2000;
 
@@ -71,7 +44,6 @@ function summary(names: readonly string[]): string {
 
   return boundedText(
     [...counts].map(([name, count]) => `${name} ×${count}`).join(", "),
-    DEFAULT_MAX_LINES,
     ITEM_MAX_BYTES
   );
 }
@@ -100,7 +72,7 @@ function items(entries: readonly SessionEntry[]): { id: string; index: number; i
       result.push({
         id: entry.id,
         index,
-        item: { type: message.role, text: boundedText(value, DEFAULT_MAX_LINES, ITEM_MAX_BYTES) }
+        item: { type: message.role, text: boundedText(value, ITEM_MAX_BYTES) }
       });
     if (message.role !== "assistant") continue;
     const calls = message.content.filter((block) => block.type === "toolCall");
@@ -145,7 +117,7 @@ function lastResponse(run: ReturnType<typeof runFields>, entries: readonly Sessi
     const response = {
       ...run,
       cursor,
-      text: text === null ? null : boundedText(text, DEFAULT_MAX_LINES, maxBytes)
+      text: text === null ? null : boundedText(text, maxBytes)
     };
 
     if (Buffer.byteLength(JSON.stringify(response)) <= DEFAULT_MAX_BYTES || maxBytes === 0)
@@ -153,8 +125,11 @@ function lastResponse(run: ReturnType<typeof runFields>, entries: readonly Sessi
   }
 }
 
-export async function showTask(reader: RunReader, id: string, tokens: string[]): Promise<unknown> {
-  const config = options(tokens);
+export async function showTask(
+  reader: RunReader,
+  id: string,
+  config: ShowOptions
+): Promise<unknown> {
   const {
     record: task,
     history: { entries }

@@ -1,25 +1,22 @@
 # Selective-read test coverage for maintainers
 
-[Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
-
-[The read test](../validation/read.test.ts) covers the guard around Pi's native `read`. [Tool display](../../pi-tool-display/docs/testing.md) owns adapter recognition and grouped rendering, and Pi owns file access and images.
+[Package](../README.md)
 
 ## Must not regress
 
 - **High, integration:** The replacement `read` forwards the caller's `AbortSignal` to Pi's native `read`, so an aborted call stops instead of reading the file.
+- **High, e2e:** The transcript shows exactly the source a selected read gave the model, never duplicated or mixed with the selection preview: collapsed, the call line and window; expanded, the source window once.
+- **High, e2e:** `tools.read` with a selection in a codemode script returns the source without the selection preview, while a direct call keeps it.
 
-## Not tested
+## Implementation constraints
 
-- Selection validation, preview bounds, and the [`pi-read/result` contract](result.md) are below the severity bar. Use the manual checks.
+The code cannot carry these reasons.
 
-## Manual checks
+- Preview text is recognised only through the `details.selectiveRead` marker, never from the text, so unmarked source is never hidden. A malformed marker is reported as invalid, not absent, so the adapter rejects the result instead of rendering the preview as source.
+- The read window comes from the marker's executed `offset` and `limit`, not the call arguments: Pi coerces arguments before execution (numeric strings to numbers, fractions truncated), and renderers see them as the model sent them.
 
-In Pi, read a file with a multiline selection that includes tabs and wide characters.
+## Recheck on a Pi upgrade
 
-| Do                                                         | Expect                                                             |
-| ---------------------------------------------------------- | ------------------------------------------------------------------ |
-| View the read collapsed and expanded.                      | Context stays visible, and the preview isn't shown twice.          |
-| Narrow the terminal.                                       | Highlighting stays on the selected span.                           |
-| Switch between light and dark themes.                      | The highlight is readable in both.                                 |
-| Read an image and a missing file with a selection.         | Each card matches Pi's native read and shows no selection preview. |
-| Call `tools.read` with a selection from a codemode script. | The script gets the source without the selection preview.          |
+No fingerprint, test, or type check covers this reliance on private Pi behaviour.
+
+- `src/result.ts` recognises a failed image conversion by the `Read image file [image/` text prefix of the native `read`.

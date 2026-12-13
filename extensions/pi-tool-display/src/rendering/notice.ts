@@ -10,8 +10,7 @@ import { renderTree } from "@pi-mono/libs/tui/components/tree";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { wrapHangingRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
-import { decodeNotice } from "pi-nested-instructions/notices";
-import { listingSchema } from "pi-nested-instructions/skill-listings";
+import { decodeNotice, listingSchema } from "pi-nested-instructions/messages";
 
 import { continuation } from "./format.ts";
 import { modifierHeld } from "./mouse.ts";
@@ -44,16 +43,10 @@ function instructionCard(message: CardMessage, theme: CardTheme): Card {
   const [label, explanation] = notice
     ? instructionWording[notice.action]
     : ["Nested instructions", ""];
-  const empty: Component[] =
+  const empty =
     notice?.action === "removed"
       ? []
-      : [
-          {
-            render: (width) =>
-              new Text(theme.fg("dim", "Empty instruction file."), 0, 0).render(width),
-            invalidate() {}
-          }
-        ];
+      : [new Text(theme.fg("dim", "Empty instruction file."), 0, 0)];
 
   return {
     label,

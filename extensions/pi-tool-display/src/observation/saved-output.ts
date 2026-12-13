@@ -1,6 +1,3 @@
-import { constants } from "node:fs";
-import { open } from "node:fs/promises";
-
 import {
   joinOutputText,
   outputOmission,
@@ -10,41 +7,41 @@ import {
 import { decodeUtf8Window } from "@pi-mono/utils/utf8";
 
 import type { SavedOutput } from "../contracts.ts";
+import { readStableFile } from "./stable-file.ts";
 
 const SAVED_OUTPUT_BYTES = 256 * 1024;
 
 const SAVED_OUTPUT_LINES = 4000;
 
 export async function readSavedOutput(path: string): Promise<SavedOutput> {
-  let file;
-
   try {
-    file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
-    const before = await file.stat();
-    if (!before.isFile())
+    const read = await readStableFile(path, async (file, fileSize) => {
+      const size = Math.min(fileSize, SAVED_OUTPUT_BYTES);
+      const buffer = Buffer.alloc(size);
+      const oversized = fileSize > size;
+      const head = oversized ? Math.ceil(size / 2) : size;
+      const first = await file.read(buffer, 0, head, 0);
+      const last = oversized
+        ? await file.read(buffer, head, size - head, fileSize - (size - head))
+        : undefined;
+
+      return first.bytesRead !== head || (last && last.bytesRead !== size - head)
+        ? undefined
+        : { fileSize, size, buffer, oversized, head };
+    });
+    if (read.status === "not-file")
       return {
         path,
         notice: "Saved output unavailable: not a regular file; showing retained output."
       };
-    const size = Math.min(before.size, SAVED_OUTPUT_BYTES);
-    const buffer = Buffer.alloc(size);
-    const oversized = before.size > size;
-    const head = oversized ? Math.ceil(size / 2) : size;
-    const first = await file.read(buffer, 0, head, 0);
-    const last = oversized
-      ? await file.read(buffer, head, size - head, before.size - (size - head))
-      : undefined;
-    const after = await file.stat();
-    if (
-      first.bytesRead !== head ||
-      (last && last.bytesRead !== size - head) ||
-      before.size !== after.size ||
-      before.mtimeMs !== after.mtimeMs
-    )
+    if (read.status === "changed")
       return { path, notice: "Saved output incomplete or changing; showing retained output." };
+    if (read.status !== "stable")
+      return { path, notice: "Saved output unavailable; showing retained output." };
+    const { fileSize, size, buffer, oversized, head } = read.value;
     const prefix = decodeUtf8Window(buffer.subarray(0, head), oversized ? "head" : undefined);
     const suffix = decodeUtf8Window(buffer.subarray(head), "tail");
-    const omittedBytes = before.size - size + prefix.omittedBytes + suffix.omittedBytes;
+    const omittedBytes = fileSize - size + prefix.omittedBytes + suffix.omittedBytes;
     let output: OutputText = oversized
       ? joinOutputText(
           [prefix.text, outputOmission(`… ${omittedBytes} bytes omitted …`), suffix.text],
@@ -77,7 +74,5 @@ export async function readSavedOutput(path: string): Promise<SavedOutput> {
     };
   } catch {
     return { path, notice: "Saved output unavailable; showing retained output." };
-  } finally {
-    await file?.close().catch(() => {});
   }
 }

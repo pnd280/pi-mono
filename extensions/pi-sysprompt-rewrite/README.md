@@ -22,6 +22,7 @@ Pi builds its system prompt from named sections, and each rule rewrites the sect
 | `addendum`        | Text from `APPEND_SYSTEM.md`, `--append-system-prompt`, or extensions.                         |
 | `project_context` | `AGENTS.md` and other context files.                                                           |
 | `skills`          | The list of available skills.                                                                  |
+| `model`           | The selected model's name and provider, and its ID when it differs from the name.              |
 | `cwd`             | The working directory.                                                                         |
 
 Extensions can add sections of their own, such as `mcp_servers` and `codemode`. A custom `SYSTEM.md` or `--system-prompt` replaces the `tools`, `rules`, and `docs` sections.
@@ -46,8 +47,8 @@ Read /tmp/pi-docs.md only when asked about Pi or before extending or changing th
 - The collapse runs after the rules, so the file holds the rewritten `docs` body, and the rules don't change the pointer line. A rule that rewrites the PI_* guideline keeps it in the `rules` section.
 - The file is rewritten before a request only when its content differs. It is never deleted, because other Pi sessions can use the same file.
 - Without a `docs` section, such as with a custom `SYSTEM.md`, the collapse changes nothing.
-- The file name must be a bare name without a directory, because a trusted project's settings can set it and a path could direct writes outside the system temporary directory.
-- The extension writes a new temporary file with mode `0o600`, which restricts access to the owner on Linux and macOS, and renames it over the docs file so other sessions do not read a partial write.
+- The file name must be a bare name without a directory, because a trusted project's settings can set it.
+- The file is written with mode `0o600` and renamed into place, so other sessions never read a partial write.
 
 ## Configuration
 
@@ -95,13 +96,10 @@ This example shows every field. It turns on the docs collapse, and rewrites two 
 - With the docs collapse on, the extension can replace an existing file at the docs file's path, so use a file name that no other program uses.
 - A complete `systemPrompt` override from another extension takes precedence over the rules and the docs collapse.
 - pi-sysprompt-rewrite warns at session start about each invalid rule, and skips it. An invalid `rules` list disables every rule with one warning. Warnings don't show the rule's text. Modes with a UI show warnings as notifications, and print and JSON modes write them to stderr.
-- An invalid global section or a global `settings.json` that the extension can't read disables both the rules and the docs collapse, with one warning.
-- An invalid `piDocsCollapse` in either scope, or an invalid or unreadable project section, turns the docs collapse off with one warning, and leaves valid global rules on. A project's invalid value never falls back to the global one.
+- When a `settings.json` is unreadable or its `ext.pi-sysprompt-rewrite` section is invalid, including an invalid `piDocsCollapse`, the extension ignores that file's section with one warning naming the file. An ignored global section turns the rules off; an ignored project section leaves the global `piDocsCollapse` in effect.
 - When the docs file can't be written, for example because another user owns a file with that name, the extension shows one warning and turns the docs collapse off for the session. The request keeps Pi's documentation section.
 - Sessions with different rules that share a docs file name rewrite the file in turn, so a model can read the other session's wording.
-- No live request has verified that Anthropic accepts the rewritten example prompt.
 
 ## Docs
 
-- [Testing](docs/testing.md): invariants and test placement.
-- [Compatibility checklist](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.
+[Test coverage](docs/testing.md) lists the invariants and the manual checks.

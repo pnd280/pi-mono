@@ -153,7 +153,7 @@ export function invocationParts(
   family: ToolFamily
 ): InvocationPart[] {
   const args = record(input);
-  const path = literal(args.path ?? args.file_path);
+  const path = literal(args.path);
   const target = (text: string): InvocationPart => ({ kind: "path", text });
 
   switch (family) {

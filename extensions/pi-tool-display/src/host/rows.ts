@@ -34,7 +34,7 @@ type RowOptions = {
   styleAssistant: boolean;
   chrome: boolean;
   syncMode?: () => void;
-  action?: (action: DisplayAction) => void;
+  action: (action: DisplayAction) => void;
   failed: (stage: RowFailureStage) => void;
 };
 
@@ -70,14 +70,16 @@ export class TranscriptRows {
     const resolve = (id: string): ToolDisplayRenderers => {
       if (renderers) return renderers;
       const call = binding?.claimCall(name, id);
+      if (!binding || !call)
+        return (renderers = createToolDisplayRenderers(name, adapter, options));
+
       renderers = createToolDisplayRenderers(name, adapter, {
         ...options,
-        ...(call && binding ? { binding: { call, coordinator: binding.coordinator } } : {})
+        binding: { call, coordinator: binding.coordinator }
       });
-      if (call)
-        binding?.retainDefinition(view, call, () => {
-          renderers = createToolDisplayRenderers(name, adapter, options);
-        });
+      binding.retainDefinition(view, call, () => {
+        renderers = createToolDisplayRenderers(name, adapter, options);
+      });
 
       return renderers;
     };
@@ -163,6 +165,7 @@ class RowBinding {
   private predecessors = new WeakMap<Component, DisplayCall>();
   private pendingRows = new Set<ToolExecutionComponent>();
   private theme: DisplayTheme | undefined;
+  private reportingFailure = false;
   constructor(
     private host: RowHost,
     readonly coordinator: TranscriptCoordinator,
@@ -239,9 +242,17 @@ class RowBinding {
     return added;
   }
   finishInsertion(message?: unknown): void {
+    const added = this.indexChildren();
+
+    if (this.reportingFailure) {
+      for (const component of added) this.groupBoundaryBefore(component);
+
+      return;
+    }
+
     const nested = nestedMessage(message);
 
-    for (const component of this.indexChildren()) {
+    for (const component of added) {
       if (
         nested &&
         this.options.chrome &&
@@ -305,7 +316,13 @@ class RowBinding {
 
     return this.predecessors.get(component);
   }
-  boundaryBefore(component: Component): void {
+  private groupBoundaryBefore(component: Component): void {
+    const call = this.precedingCall(component);
+    if (!call) return;
+    this.boundaryOwners.add(component);
+    this.coordinator.setBoundary(component, call, "group");
+  }
+  private boundaryBefore(component: Component): void {
     const call = this.precedingCall(component);
 
     if (call) this.coordinator.boundary(call);
@@ -392,7 +409,7 @@ class RowBinding {
       if (index >= 0) this.disposers.splice(index, 1);
       release();
       this.standalone(child, call);
-      this.options.failed("bind");
+      this.bindFailed();
     }
   }
   private standalone(child: ToolExecutionComponent, call: DisplayCall): void {
@@ -411,9 +428,18 @@ class RowBinding {
     try {
       return install();
     } catch {
-      this.options.failed("bind");
+      this.bindFailed();
 
       return undefined;
+    }
+  }
+  private bindFailed(): void {
+    this.reportingFailure = true;
+
+    try {
+      this.options.failed("bind");
+    } finally {
+      this.reportingFailure = false;
     }
   }
   dispose(): void {

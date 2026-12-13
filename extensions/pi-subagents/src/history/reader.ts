@@ -1,9 +1,9 @@
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { errorMessage } from "@pi-mono/utils/errors";
 
+import { Listeners } from "../listeners.ts";
 import type { TaskRecord } from "../tasks/records.ts";
 import type { Tasks } from "../tasks/registry.ts";
-import { Observable } from "./observable.ts";
 import { readRunFile, type RunHistory } from "./sessions.ts";
 import { Transcript } from "./transcript.ts";
 
@@ -20,7 +20,8 @@ export type RunConnection = {
   events(listener: (event: JsonAgentSessionEvent) => void): () => void;
 };
 
-class TaskSource extends Observable {
+class TaskSource {
+  private listeners = new Listeners();
   readonly transcript = new Transcript();
   cwd = "";
   unavailable: string | undefined;
@@ -37,8 +38,10 @@ class TaskSource extends Observable {
   constructor(
     private record: TaskRecord,
     private onDispose: () => void
-  ) {
-    super();
+  ) {}
+
+  subscribe(listener: () => void): () => void {
+    return this.listeners.subscribe(listener);
   }
 
   retain(): this {
@@ -69,10 +72,12 @@ class TaskSource extends Observable {
         this.unavailable = "Transcript update unavailable";
       }
     });
-    void connection.done.then(() => this.finish(record));
-    this.changed();
+    void connection.done.then(() => {
+      this.finish(record);
+      this.drop(connection);
+    });
+    this.listeners.emit();
     this.refresh();
-    void connection.done.then(() => this.drop(connection));
   }
 
   drop(connection = this.hold): void {
@@ -123,11 +128,11 @@ class TaskSource extends Observable {
       this.ready = true;
       this.transcript.replace(history, this.record.state === "active");
       this.unavailable = undefined;
-      this.changed();
+      this.listeners.emit();
     } catch (error) {
       if (!this.active || record.run_id !== this.record.run_id) return;
       this.unavailable = errorMessage(error);
-      this.changed();
+      this.listeners.emit();
     } finally {
       this.refreshing = false;
       if (this.pending) this.refresh();
@@ -154,15 +159,19 @@ class TaskSource extends Observable {
   }
 }
 
-export class TaskView extends Observable {
+export class TaskView {
+  private listeners = new Listeners();
   private source: TaskSource | undefined;
   private unsubscribe: () => void;
 
   constructor(source: TaskSource) {
-    super();
     this.source = source.retain();
-    this.unsubscribe = source.subscribe(() => this.changed());
+    this.unsubscribe = source.subscribe(() => this.listeners.emit());
     source.refresh();
+  }
+
+  subscribe(listener: () => void): () => void {
+    return this.listeners.subscribe(listener);
   }
 
   get transcript(): Transcript | undefined {

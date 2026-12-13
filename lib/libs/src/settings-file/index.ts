@@ -1,13 +1,12 @@
 export { readSettingsFile } from "./read.ts";
 
 export {
-  readScopedSections,
+  loadScopedSettings,
+  resolveSettingsPath,
   settingsPaths,
-  type ScopedSection,
   type SettingsScope,
-  type SettingsScopeOptions
+  type SettingsScopeOptions,
+  type SettingsSource
 } from "./scopes.ts";
 
-export { settingsSection, type SettingsSection, type SettingsSectionValues } from "./section.ts";
-
-export { readSettingsRecord } from "./transaction.ts";
+export { readSettingsRecord, replaceSettingsField } from "./transaction.ts";

@@ -44,11 +44,8 @@ type DisplayBinding = {
   coordinator: TranscriptView;
 };
 
-export type ToolDisplayRendererOptions = {
+export type CardRendererOptions = {
   showParameters?: boolean;
-};
-
-export type CardRendererOptions = ToolDisplayRendererOptions & {
   binding?: DisplayBinding;
   onFailure?: DisplayFailureHandler;
 };

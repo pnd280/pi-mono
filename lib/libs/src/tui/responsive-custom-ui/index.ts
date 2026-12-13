@@ -6,19 +6,9 @@ import {
   type OverlayOptions
 } from "@earendil-works/pi-tui";
 
-import { fullscreenInputRouting } from "./fullscreen-input.ts";
-
 type HostArguments = Parameters<Parameters<ExtensionContext["ui"]["custom"]>[0]>;
 
-type LogicalComponent = Component &
-  Partial<Focusable> & { dispose?(): void; ownsFullscreenInput?(data: string): boolean };
-
-type Create<ComponentType> = (
-  tui: HostArguments[0],
-  theme: HostArguments[1],
-  keys: HostArguments[2],
-  close: () => void
-) => ComponentType;
+type LogicalComponent = Component & Partial<Focusable> & { dispose?(): void };
 
 type ResponsiveCustomUIOptions = {
   ui: Pick<ExtensionContext["ui"], "custom">;
@@ -26,16 +16,13 @@ type ResponsiveCustomUIOptions = {
   useOverlay(tui: HostArguments[0]): boolean;
   overlayOptions?: OverlayOptions;
   onTransition?(): void;
-} & (
-  | {
-      create: Create<LogicalComponent>;
-      onInputRoutingUnavailable(): void;
-    }
-  | {
-      create: Create<LogicalComponent & { ownsFullscreenInput?: never }>;
-      onInputRoutingUnavailable?: never;
-    }
-);
+  create(
+    tui: HostArguments[0],
+    theme: HostArguments[1],
+    keys: HostArguments[2],
+    close: () => void
+  ): LogicalComponent;
+};
 
 export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions): Promise<void> {
   if (options.signal.aborted) return;
@@ -43,15 +30,10 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
 
   let finishPresentation = () => {};
 
-  let deactivatePresentation = () => {};
-
-  let reportedUnavailable = false;
-
   let view: LogicalComponent | undefined;
 
   const close = () => {
     closed = true;
-    deactivatePresentation();
     finishPresentation();
   };
 
@@ -67,12 +49,10 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
       };
       let settled = false;
       let focused = false;
-      let routing: ReturnType<typeof fullscreenInputRouting> | undefined;
 
       await options.ui.custom<void>(
         (tui, theme, keys, done) => {
           const finish = () => {
-            routing?.dispose();
             if (settled) return;
             settled = true;
             done();
@@ -85,13 +65,10 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
           const checkLayout = () => {
             presentation.nextOverlay = options.useOverlay(tui);
 
-            if (presentation.nextOverlay === overlay) routing?.reconcile();
-            else {
-              presentation.remount = true;
-              routing?.dispose();
-              options.onTransition?.();
-              queueMicrotask(finish);
-            }
+            if (presentation.nextOverlay === overlay) return;
+            presentation.remount = true;
+            options.onTransition?.();
+            queueMicrotask(finish);
           };
 
           checkLayout();
@@ -126,29 +103,11 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
             set focused(value: boolean) {
               focused = value;
               if (!settled && !closed && isFocusable(currentView)) currentView.focused = value;
-              routing?.reconcile();
             },
             dispose: () => {
-              routing?.dispose();
               if (!settled) close();
             }
           };
-
-          if (currentView.ownsFullscreenInput && currentView.handleInput) {
-            routing = fullscreenInputRouting({
-              tui,
-              presentation: adapter,
-              eligible: () => !overlay && !settled && !closed && !presentation.remount,
-              owns: (data) => currentView.ownsFullscreenInput?.(data) ?? false,
-              onUnavailable: () => {
-                if (reportedUnavailable) return;
-                reportedUnavailable = true;
-                options.onInputRoutingUnavailable?.();
-              }
-            });
-          }
-
-          deactivatePresentation = () => routing?.dispose();
 
           return adapter;
         },
@@ -156,17 +115,14 @@ export async function openResponsiveCustomUI(options: ResponsiveCustomUIOptions)
           overlay,
           ...(options.overlayOptions === undefined
             ? {}
-            : { overlayOptions: options.overlayOptions }),
-          onHandle: () => routing?.reconcile()
+            : { overlayOptions: options.overlayOptions })
         }
       );
-      routing?.dispose();
       if (!presentation.remount) break;
       overlay = presentation.nextOverlay;
     }
   } finally {
     closed = true;
-    deactivatePresentation();
     options.signal.removeEventListener("abort", close);
     view?.dispose?.();
   }

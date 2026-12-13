@@ -3,13 +3,12 @@ import { release } from "node:os";
 
 export class NativeClipboardError extends Error {}
 
+export type CopyText = (text: string, signal: AbortSignal) => Promise<void>;
+
 type NativeHelper = { command: string; args: string[]; env?: NodeJS.ProcessEnv };
 
-function nativeHelpers(
-  platform: string,
-  env: NodeJS.ProcessEnv,
-  osRelease: string
-): NativeHelper[] {
+function nativeHelpers(): NativeHelper[] {
+  const { env, platform } = process;
   if (env.SSH_CONNECTION || env.SSH_TTY)
     throw new NativeClipboardError(
       "Remote clipboard access is unsupported. Use a local native clipboard session."
@@ -19,7 +18,7 @@ function nativeHelpers(
   if (platform !== "linux")
     throw new NativeClipboardError("Native clipboard supports Linux, macOS, and WSL only.");
 
-  if (env.WSL_DISTRO_NAME || /microsoft/i.test(osRelease)) {
+  if (env.WSL_DISTRO_NAME || /microsoft/i.test(release())) {
     return [
       {
         command: "powershell.exe",
@@ -82,7 +81,7 @@ export async function copyNative(text: string, signal: AbortSignal): Promise<voi
   const operationSignal = AbortSignal.any([signal, deadline]);
 
   try {
-    const helpers = nativeHelpers(process.platform, process.env, release());
+    const helpers = nativeHelpers();
 
     for (const helper of helpers) {
       operationSignal.throwIfAborted();

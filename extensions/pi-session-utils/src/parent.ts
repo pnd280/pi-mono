@@ -20,7 +20,7 @@ const headerSchema = z.object({
   id: z.string().min(1),
   cwd: z.string().min(1),
   timestamp: z.string().min(1),
-  version: z.number().int().min(1).max(CURRENT_SESSION_VERSION).optional()
+  version: z.literal(CURRENT_SESSION_VERSION)
 });
 const MAX_HEADER_BYTES = 1024 * 1024;
 
@@ -28,27 +28,18 @@ function readParentHeader(path: string): z.infer<typeof headerSchema> {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
 
   try {
-    if (!fstatSync(fd).isFile()) throw new Error("Parent must be a regular session file");
+    if (!fstatSync(fd).isFile()) throw new Error("Not a regular file");
     const chunks: Buffer[] = [];
     let length = 0;
-    let ended = false;
 
-    while (length < MAX_HEADER_BYTES) {
-      const buffer = Buffer.alloc(Math.min(4096, MAX_HEADER_BYTES - length));
-      const count = readSync(fd, buffer, 0, buffer.length, null);
-      if (!count) break;
+    for (;;) {
+      const buffer = Buffer.alloc(4096);
+      const count = readSync(fd, buffer);
       const newline = buffer.subarray(0, count).indexOf(10);
       chunks.push(buffer.subarray(0, newline === -1 ? count : newline));
       length += count;
-
-      if (newline !== -1) {
-        ended = true;
-        break;
-      }
-    }
-
-    if (!ended && length === MAX_HEADER_BYTES && readSync(fd, Buffer.alloc(1), 0, 1, null)) {
-      throw new Error("Parent session header exceeds 1 MiB");
+      if (!count || newline !== -1) break;
+      if (length > MAX_HEADER_BYTES) throw new Error("Header too long");
     }
 
     return headerSchema.parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));

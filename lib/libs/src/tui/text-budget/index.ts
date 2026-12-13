@@ -66,8 +66,10 @@ export function wrapHangingRows(text: string, firstWidth: number, restWidth: num
   return [first, ...(remainder ? wrapRows(remainder, restWidth) : [""])];
 }
 
-export function displayLine(text: string, maxCharacters = 2048): string {
-  const retained = sliceTerminalText(text, 0, maxCharacters).text;
+const maxDisplayLineCharacters = 2048;
+
+export function displayLine(text: string): string {
+  const retained = sliceTerminalText(text, 0, maxDisplayLineCharacters).text;
 
   return compactDisplayText(retained) + (retained.length < text.length ? "…" : "");
 }

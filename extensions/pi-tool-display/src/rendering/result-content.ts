@@ -31,6 +31,7 @@ import {
   expansionHint,
   codeHighlightLimits,
   continuation,
+  elide,
   omission,
   output,
   wrap,
@@ -513,20 +514,13 @@ function resultPartRows(
     shell
   );
 
-  const width = bodyWidth(p.width);
-  const more = omission("more output", p);
-
-  return [
-    ...wrapRows(styleResultParts(head, p, options.outputColor), width).slice(
-      0,
-      Math.ceil((maximum - 1) / 2)
-    ),
-    more,
-    ...wrapRows(
-      trimShellTrailingRows(styleResultParts(tail, p, options.outputColor), p),
-      width
-    ).slice(-Math.floor((maximum - 1) / 2))
-  ];
+  return elide(
+    wrap(styleResultParts(head, p, options.outputColor), p),
+    "more output",
+    wrap(trimShellTrailingRows(styleResultParts(tail, p, options.outputColor), p), p),
+    p,
+    maximum
+  );
 }
 
 function partLength(parts: readonly ResultTextPart[]): number {
@@ -559,8 +553,8 @@ function describedImage(
   p: Projection
 ): boolean {
   if (p.context.isPartial || p.context.isError) return false;
-  const previous = content[index - 1],
-    image = content[index];
+  const previous = content[index - 1];
+  const image = content[index];
 
   return (
     previous?.type === "text" &&

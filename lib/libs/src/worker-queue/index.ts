@@ -3,7 +3,7 @@ import { Worker, type ResourceLimits } from "node:worker_threads";
 
 const IDLE_MS = 30000;
 
-export type WorkerSlot = {
+type WorkerSlot = {
   acquire(): Promise<Worker>;
   retire(): Promise<void>;
 };

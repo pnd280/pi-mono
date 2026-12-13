@@ -10,13 +10,13 @@ const PI_ENV_BULLET =
 
 type Sections = Record<string, string | null>;
 
-export function latestDocsBody(sectionsList: readonly Sections[]): string | undefined {
+function latestDocsBody(sectionsList: readonly Sections[]): string | undefined {
   const docs = sectionsList.filter((sections) => "docs" in sections).at(-1)?.docs;
 
   return typeof docs === "string" ? sectionBody("docs", docs) : undefined;
 }
 
-export function collapseDocs(sectionsList: readonly Sections[], docsFile: string): void {
+function applyDocsCollapse(sectionsList: readonly Sections[], docsFile: string): void {
   let docsActive = false;
   let piEnv = false;
 
@@ -43,7 +43,7 @@ export function collapseDocs(sectionsList: readonly Sections[], docsFile: string
   }
 }
 
-export async function syncDocsFile(path: string, content: string): Promise<void> {
+async function syncDocsFile(path: string, content: string): Promise<void> {
   if ((await readFile(path, "utf8").catch(() => undefined)) === content) return;
 
   const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
@@ -55,4 +55,22 @@ export async function syncDocsFile(path: string, content: string): Promise<void>
     await rm(temporary, { force: true });
     throw error;
   }
+}
+
+export async function collapseDocs(
+  sectionsList: readonly Sections[],
+  docsFile: string
+): Promise<string | undefined> {
+  const docsBody = latestDocsBody(sectionsList);
+  if (docsBody === undefined) return undefined;
+
+  try {
+    await syncDocsFile(docsFile, docsBody);
+  } catch {
+    return "piDocsCollapse disabled for this session; the docs file could not be written";
+  }
+
+  applyDocsCollapse(sectionsList, docsFile);
+
+  return undefined;
 }

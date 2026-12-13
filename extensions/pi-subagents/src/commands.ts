@@ -1,35 +1,60 @@
-import {
-  DEFAULT_MAX_BYTES,
-  DEFAULT_MAX_LINES,
-  type ExtensionUIContext
-} from "@earendil-works/pi-coding-agent";
+import { DEFAULT_MAX_BYTES, type ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { displayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 import { z } from "zod";
 
-import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT } from "./constants.ts";
-import type { JobRecord } from "./details.ts";
-import { parseFlags } from "./flags.ts";
+import type { JobRecord } from "./contract.ts";
 import type { RunReader } from "./history/reader.ts";
 import { readLogTail } from "./jobs/log.ts";
 import type { Jobs } from "./jobs/registry.ts";
 import { boundedText } from "./result.ts";
-import { showTask } from "./show.ts";
+import { showTask, type ShowOptions } from "./show.ts";
 import type { Tasks } from "./tasks/registry.ts";
 
 const USAGE =
   "Usage: /subagents list [--offset <n>] [--limit <n>] | jobs [--offset <n>] [--limit <n>] | show <task_id> [--since <cursor>] [--limit <n>] | show <task_id> --last | show <job_id> | abort <task_id|job_id> | background [task_id]";
 
-const pageSchema = z.object({
-  offset: z.coerce.number().int().nonnegative(),
-  limit: z.coerce.number().int().min(1).max(LIST_MAX_LIMIT)
-});
+const SHOW_USAGE = "Usage: /subagents show <task_id> [--since <cursor>] [--limit <n>] | --last";
+
+const LIST_DEFAULT_LIMIT = 20;
+
+const LIST_MAX_LIMIT = 100;
+
+const limitSchema = z.coerce.number().int().min(1).max(LIST_MAX_LIMIT);
+
+const pageSchema = z.object({ offset: z.coerce.number().int().nonnegative(), limit: limitSchema });
+
+function parseFlags<Flag extends string>(
+  tokens: string[],
+  flags: readonly Flag[],
+  usage: string
+): Partial<Record<Flag, string>> {
+  const result: Partial<Record<Flag, string>> = {};
+
+  for (let index = 0; index < tokens.length; index += 2) {
+    const flag = flags.find((name) => name === tokens[index]);
+    const value = tokens[index + 1];
+    if (flag === undefined || value === undefined || Object.hasOwn(result, flag))
+      throw new Error(usage);
+    result[flag] = value;
+  }
+
+  return result;
+}
+
+function showOptions(tokens: string[]): ShowOptions {
+  if (tokens.length === 1 && tokens[0] === "--last") return { last: true };
+  const flags = parseFlags(tokens, ["--since", "--limit"], SHOW_USAGE);
+  const limit = limitSchema.safeParse(flags["--limit"] ?? LIST_DEFAULT_LIMIT);
+  if (!limit.success) throw new Error(`limit must be 1 to ${LIST_MAX_LIMIT}`);
+
+  return { last: false, since: flags["--since"], limit: limit.data };
+}
 
 function listPage(key: "tasks" | "jobs", records: readonly unknown[], tokens: string[]): unknown {
-  const text = (value: string) => value;
   const flags = parseFlags(
     tokens,
-    { "--offset": text, "--limit": text },
+    ["--offset", "--limit"],
     `Usage: /subagents ${key === "tasks" ? "list" : "jobs"} [--offset <n>] [--limit <n>]`
   );
   const parsed = pageSchema.safeParse({
@@ -71,7 +96,7 @@ function listPage(key: "tasks" | "jobs", records: readonly unknown[], tokens: st
 function shortened(record: unknown, maxBytes: number): unknown {
   return JSON.parse(
     JSON.stringify(record, (_key, value: unknown) =>
-      typeof value === "string" ? boundedText(value, DEFAULT_MAX_LINES, maxBytes) : value
+      typeof value === "string" ? boundedText(value, maxBytes) : value
     )
   );
 }
@@ -83,19 +108,14 @@ const jobState = (job: JobRecord) => ({
   exit_code: job.exit_code
 });
 
-const jobItem = (job: JobRecord) => {
-  const { job_id, ...state } = jobState(job);
-
-  return {
-    job_id,
-    description: job.description,
-    command: job.command,
-    ...state,
-    started_at: job.started_at,
-    ended_at: job.ended_at,
-    log_file: job.log_file
-  };
-};
+const jobItem = (job: JobRecord) => ({
+  ...jobState(job),
+  description: job.description,
+  command: job.command,
+  started_at: job.started_at,
+  ended_at: job.ended_at,
+  log_file: job.log_file
+});
 
 async function showJob(job: JobRecord): Promise<unknown> {
   const result = (text: string | null) => ({ ...jobState(job), log_file: job.log_file, text });
@@ -134,7 +154,8 @@ async function taskCommand(
 ): Promise<unknown> {
   if (command === "list" || command === "show") await tasks.tree.refresh();
   if (command === "list") return listPage("tasks", tasks.tree.list(), tokens);
-  if (command === "show" && tokens[0]) return showTask(reader, tokens[0], tokens.slice(1));
+  if (command === "show" && tokens[0])
+    return showTask(reader, tokens[0], showOptions(tokens.slice(1)));
 
   if (command === "abort" && tokens.length === 1 && tokens[0]) {
     const { record } = await tasks.abort(tokens[0]);

@@ -39,11 +39,7 @@ export async function forwardDialog(
 
   switch (request.method) {
     case "confirm":
-      return {
-        type: "extension_ui_response",
-        id: request.id,
-        confirmed: await ui.confirm(title, clean(request.message), options)
-      };
+      return respond({ confirmed: await ui.confirm(title, clean(request.message), options) });
 
     case "select": {
       const cleaned = request.options.map(clean);
@@ -72,12 +68,9 @@ export async function forwardDialog(
       const shown = prefill === undefined ? undefined : clean(prefill);
       const answer = await ui.editor(title, shown);
       if (answer === undefined) return cancelled;
-      const unchanged =
-        prefill !== undefined &&
-        shown !== undefined &&
-        (answer === shown || answer === editorText(shown));
+      const unchanged = shown !== undefined && (answer === shown || answer === editorText(shown));
 
-      return respond({ value: unchanged ? prefill : answer });
+      return respond({ value: unchanged ? (prefill ?? answer) : answer });
     }
   }
 }

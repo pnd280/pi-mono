@@ -140,9 +140,9 @@ function replayedChange(call: DisplayCall, change: RecordedChange): ChangeFact |
 export type SavedCallsOptions = {
   coordinator: TranscriptCoordinator;
   history: DisplayHistory;
-  append?: ExtensionAPI["appendEntry"] | undefined;
+  append: ExtensionAPI["appendEntry"];
   warn(message: string): void;
-  savedPaths?: Map<string, string> | undefined;
+  savedPaths: Map<string, string>;
 };
 
 export class SavedCalls {
@@ -196,9 +196,7 @@ export class SavedCalls {
     const entry = this.sourceEntry(call);
     if (!entry) return;
     if (call.savedPath)
-      this.options.savedPaths?.set(recordKey(entry, call.reference.toolCallId), call.savedPath);
-    const { append } = this.options;
-    if (!append) return;
+      this.options.savedPaths.set(recordKey(entry, call.reference.toolCallId), call.savedPath);
     const { toolCallId } = call.reference;
     const nested = NESTED_CHANGE_ADAPTERS.has(call.adapter.id)
       ? nestedRecord(piNestedCalls(result, toolCallId), this.nested.get(call) ?? new Map())
@@ -215,7 +213,7 @@ export class SavedCalls {
       );
 
     try {
-      append(CALL_TYPE, value);
+      this.options.append(CALL_TYPE, value);
     } catch {
       this.options.warn("call record not saved: the session write failed.");
     }
@@ -229,7 +227,7 @@ export class SavedCalls {
     const recorded = history.callRecord(entry, toolCallId);
     if (recorded?.cancelled) coordinator.fact(call, { kind: "cancellation" });
     if (!OBSERVED_ADAPTERS.has(call.adapter.id)) return;
-    const path = this.options.savedPaths?.get(recordKey(entry, toolCallId));
+    const path = this.options.savedPaths.get(recordKey(entry, toolCallId));
     if (path) coordinator.fact(call, { kind: "saved-output", path });
     const change = replayedChange(call, recorded?.change);
     if (change) coordinator.fact(call, change);

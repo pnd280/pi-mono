@@ -2,50 +2,42 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
 import { formatRunningDuration } from "@pi-mono/libs/tui/duration";
 import { registerWorkingMessage } from "@pi-mono/libs/working-message";
+import { isVirtualModel } from "@pi-mono/utils/model-reference";
 
 import { counterChannel, counterSchema, maxCounters } from "./counters.ts";
 import { createSummaryRenderer } from "./render.ts";
-import {
-  maxMilestones,
-  milestoneChannel,
-  milestoneSchema,
-  summaryEntryType,
-  type RunSummary
-} from "./summary.ts";
+import { summaryEntryType, type RunSummary } from "./summary.ts";
 import { RunThroughput } from "./throughput.ts";
 
-const virtualModelApi = "pi-virtual";
+const earlyTimerMarginMs = 10;
 
 export default function piAgentSummary(pi: ExtensionAPI): void {
   const lifecycle = joinLifecycle(pi, { id: "pi-agent-summary" });
   const elapsed = registerWorkingMessage(pi, {
     id: "pi-agent-summary.elapsed",
     label: "Elapsed time",
-    contributor: "pi-agent-summary",
-    ownerRank: 200
+    contributor: "pi-agent-summary"
   });
   const rate = registerWorkingMessage(pi, {
     id: "pi-agent-summary.throughput",
     label: "Output rate",
-    contributor: "pi-agent-summary",
-    ownerRank: 200
+    contributor: "pi-agent-summary"
   });
   let run:
     | {
         startedAt: number;
         bashCalls: Set<string>;
         models: NonNullable<RunSummary["models"]>;
-        milestones: string[];
         counters: NonNullable<RunSummary["counters"]>;
         throughput: RunThroughput;
       }
     | undefined;
-  let interval: ReturnType<typeof setInterval> | undefined;
+  let tick: ReturnType<typeof setTimeout> | undefined;
   let revoked = false;
 
   const stopTimer = () => {
-    clearInterval(interval);
-    interval = undefined;
+    clearTimeout(tick);
+    tick = undefined;
     elapsed.setText(undefined);
     rate.setText(undefined);
   };
@@ -56,13 +48,6 @@ export default function piAgentSummary(pi: ExtensionAPI): void {
   };
 
   pi.registerEntryRenderer(summaryEntryType, createSummaryRenderer());
-  pi.events.on(milestoneChannel, (data) => {
-    const parsed = milestoneSchema.safeParse(data);
-    if (!run || !parsed.success) return;
-    const { text } = parsed.data;
-    if (run.milestones.length < maxMilestones && !run.milestones.includes(text))
-      run.milestones.push(text);
-  });
   pi.events.on(counterChannel, (data) => {
     const parsed = counterSchema.safeParse(data);
     if (!run || !parsed.success) return;
@@ -76,31 +61,26 @@ export default function piAgentSummary(pi: ExtensionAPI): void {
   });
   lifecycle.onAgentStart((_event, ctx, at) => {
     if (revoked || run) return;
-    run = {
-      startedAt: at,
-      bashCalls: new Set(),
-      throughput: new RunThroughput(),
-      models: [],
-      milestones: [],
-      counters: []
-    };
+    const throughput = new RunThroughput();
+    run = { startedAt: at, bashCalls: new Set(), throughput, models: [], counters: [] };
     if (ctx.mode !== "tui") return;
 
     const update = () => {
-      elapsed.setText(formatRunningDuration(Math.floor(performance.now() - at)));
-      rate.setText(run?.throughput.text());
+      const ms = performance.now() - at;
+      elapsed.setText(formatRunningDuration(Math.floor(ms)));
+      rate.setText(throughput.text());
+      tick = setTimeout(update, 1000 - (ms % 1000) + earlyTimerMarginMs);
+      tick.unref();
     };
 
     update();
-    interval = setInterval(update, 1000);
-    interval.unref();
   });
   pi.on("message_update", (event) => run?.throughput.update(event));
   pi.on("message_end", (event) => {
     const message = event.message;
     if (message.role !== "assistant" || !run) return;
     run.throughput.end(message.usage.output, message.durationMs);
-    if (message.stopReason === "error" || message.api === virtualModelApi) return;
+    if (message.stopReason === "error" || isVirtualModel(message)) return;
     const { provider, model: id, thinkingLevel } = message;
     if (
       !run.models.some(
@@ -127,7 +107,6 @@ export default function piAgentSummary(pi: ExtensionAPI): void {
       finishedAt,
       ...(finished.models.length > 0 && { models: finished.models }),
       ...(throughput && { throughput }),
-      ...(finished.milestones.length > 0 && { milestones: finished.milestones }),
       ...(finished.counters.length > 0 && { counters: finished.counters }),
       bashCalls: finished.bashCalls.size
     });

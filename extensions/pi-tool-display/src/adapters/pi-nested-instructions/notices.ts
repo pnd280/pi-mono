@@ -1,5 +1,9 @@
-import { noticeSchema, noticeType } from "pi-nested-instructions/notices";
-import { listingSchema, listingType } from "pi-nested-instructions/skill-listings";
+import {
+  listingSchema,
+  listingType,
+  noticeSchema,
+  noticeType
+} from "pi-nested-instructions/messages";
 
 import type { SummaryNotice } from "../../contracts.ts";
 import { record } from "../../values.ts";

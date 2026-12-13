@@ -37,23 +37,14 @@ export function settingsLoadFeedback(warnings: readonly string[]): SettingsFeedb
     : undefined;
 }
 
-export function settingsSaveFeedback(
-  globalOverride: boolean,
-  warnings: readonly string[] = []
-): SettingsFeedback {
-  if (warnings.length)
-    return {
-      severity: "warning",
-      summary: `${globalOverride ? "Saved; project override active." : "Saved and applied."}\nSettings warning. Check files.`,
-      detail: warnings.join("\n")
-    };
-
-  return {
-    severity: "success",
-    summary: globalOverride
-      ? "Saved globally.\nProject override remains active."
-      : "Saved and applied."
-  };
+export function settingsSaveFeedback(warnings: readonly string[]): SettingsFeedback {
+  return warnings.length
+    ? {
+        severity: "warning",
+        summary: "Saved and applied.\nSettings warning. Check files.",
+        detail: warnings.join("\n")
+      }
+    : { severity: "success", summary: "Saved and applied." };
 }
 
 export function settingsSaveFailure(error: unknown): SettingsFeedback {

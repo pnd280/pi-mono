@@ -1,91 +1,102 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  readScopedSections,
-  type ScopedSection,
-  type SettingsScopeOptions
-} from "@pi-mono/libs/settings-file";
+import { loadScopedSettings, type SettingsScopeOptions } from "@pi-mono/libs/settings-file";
 import { z } from "zod";
 
-import { parseRules } from "./rules.ts";
-
-const SETTINGS_KEY = "ext.pi-sysprompt-rewrite";
 const DEFAULT_DOCS_FILE_NAME = "pi-docs.md";
+const MAX_RULES = 100;
+const MAX_TEXT_LENGTH = 4096;
 
 const settingsSchema = z.strictObject({
   rules: z.unknown().optional(),
-  piDocsCollapse: z.unknown().optional()
-});
-
-const docsCollapseSchema = z.strictObject({
-  enabled: z.boolean().optional(),
-  fileName: z
-    .string()
-    .regex(/^[A-Za-z0-9._-]{1,128}\.md$/)
+  piDocsCollapse: z
+    .strictObject({
+      enabled: z.boolean().optional(),
+      fileName: z
+        .string()
+        .regex(/^[A-Za-z0-9._-]{1,128}\.md$/)
+        .optional()
+    })
     .optional()
 });
 
-export function loadRewriteConfig(options: SettingsScopeOptions) {
-  const [global, project] = readScopedSections(options, SETTINGS_KEY);
+const ruleSchema = z.strictObject({
+  match: z.string().min(1).max(MAX_TEXT_LENGTH),
+  flags: z
+    .string()
+    .regex(/^[imsu]*$/)
+    .optional(),
+  replace: z.string().max(MAX_TEXT_LENGTH),
+  sections: z.array(z.string().min(1).max(MAX_TEXT_LENGTH)).max(MAX_RULES).optional()
+});
+
+const rulesSchema = z.array(z.unknown()).max(MAX_RULES);
+
+export type RewriteRule = {
+  pattern: RegExp;
+  replace: string;
+  sections: ReadonlySet<string> | undefined;
+};
+
+function parseRules(rawRules: unknown): { rules: RewriteRule[]; warnings: string[] } {
+  if (rawRules === undefined) return { rules: [], warnings: [] };
+
+  const parsed = rulesSchema.safeParse(rawRules);
+
+  if (!parsed.success) {
+    return {
+      rules: [],
+      warnings: [`rules is invalid; expected a list of at most ${MAX_RULES} rules; rules disabled`]
+    };
+  }
+
+  const rules: RewriteRule[] = [];
   const warnings: string[] = [];
-  const parseDocsCollapse = (section: ScopedSection, settings: z.output<typeof settingsSchema>) =>
-    parse(
-      docsCollapseSchema,
-      settings.piDocsCollapse,
-      `piDocsCollapse in ${section.scope} settings is invalid; expected enabled and a bare .md fileName; piDocsCollapse disabled`,
-      warnings
-    );
 
-  const globalSettings = readScope(global, "rules and piDocsCollapse", warnings);
-  const { rules, warnings: ruleWarnings } = parseRules(globalSettings?.rules);
+  for (const [index, rawRule] of parsed.data.entries()) {
+    const rule = ruleSchema.safeParse(rawRule);
 
-  warnings.push(...ruleWarnings);
+    if (!rule.success) {
+      warnings.push(
+        `rules[${index}] skipped: invalid rule; check match, flags, replace, sections, and unknown fields`
+      );
+      continue;
+    }
 
-  const globalCollapse = globalSettings && parseDocsCollapse(global, globalSettings);
-  const projectSettings = project && readScope(project, "piDocsCollapse", warnings);
-  const projectCollapse = project
-    ? projectSettings && parseDocsCollapse(project, projectSettings)
-    : {};
+    let pattern: RegExp;
 
-  if (!globalCollapse || !projectCollapse) return { rules, docsFile: undefined, warnings };
+    try {
+      pattern = new RegExp(rule.data.match, `${rule.data.flags ?? ""}g`);
+    } catch {
+      warnings.push(`rules[${index}] skipped: invalid regular expression or flags`);
+      continue;
+    }
 
-  const enabled = projectCollapse.enabled ?? globalCollapse.enabled ?? false;
-  const fileName = projectCollapse.fileName ?? globalCollapse.fileName ?? DEFAULT_DOCS_FILE_NAME;
+    rules.push({
+      pattern,
+      replace: rule.data.replace,
+      sections: rule.data.sections && new Set(rule.data.sections)
+    });
+  }
+
+  return { rules, warnings };
+}
+
+export function loadRewriteConfig(options: SettingsScopeOptions) {
+  const { global, project, warnings } = loadScopedSettings(
+    "ext.pi-sysprompt-rewrite",
+    settingsSchema,
+    options
+  );
+  const { rules, warnings: ruleWarnings } = parseRules(global?.value.rules);
+  const collapse = { ...global?.value.piDocsCollapse, ...project?.value.piDocsCollapse };
 
   return {
     rules,
-    docsFile: enabled ? join(tmpdir(), fileName) : undefined,
-    warnings
+    docsFile: collapse.enabled
+      ? join(tmpdir(), collapse.fileName ?? DEFAULT_DOCS_FILE_NAME)
+      : undefined,
+    warnings: [...warnings, ...ruleWarnings]
   };
-}
-
-function parse<Schema extends z.ZodType>(
-  schema: Schema,
-  value: unknown,
-  warning: string,
-  warnings: string[]
-): z.output<Schema> | undefined {
-  const parsed = schema.safeParse(value === undefined ? {} : value);
-
-  if (parsed.success) return parsed.data;
-
-  warnings.push(warning);
-
-  return undefined;
-}
-
-function readScope(section: ScopedSection, disabled: string, warnings: string[]) {
-  if (section.status === "unreadable") {
-    warnings.push(`${section.scope} settings.json could not be read; ${disabled} disabled`);
-
-    return undefined;
-  }
-
-  return parse(
-    settingsSchema,
-    section.value,
-    `${SETTINGS_KEY} in ${section.scope} settings is invalid; expected only rules and piDocsCollapse; ${disabled} disabled`,
-    warnings
-  );
 }

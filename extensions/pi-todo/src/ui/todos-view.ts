@@ -12,6 +12,7 @@ import { renderOverflowBorder } from "@pi-mono/libs/tui/components/text-preview"
 import { KeyControls, requireCancelKey } from "@pi-mono/libs/tui/keybindings";
 import { wrapRows } from "@pi-mono/libs/tui/text-budget";
 
+import { formatTodosSummary, presentCompactTaskText, TASK_STATUS_TEXT } from "../contract.ts";
 import {
   deriveTaskHierarchy,
   projectTaskTreeEntries,
@@ -20,16 +21,11 @@ import {
 import type { Task } from "../state/model.ts";
 import { blockedTaskIds } from "../state/reducer.ts";
 import {
-  formatTodosSummary,
-  presentCompactTaskText,
-  presentTaskDescription,
-  TASK_STATUS_TEXT
-} from "../text.ts";
-import {
-  formatTaskLine,
   formatTaskSubject,
+  formatTaskText,
   statusGlyph,
-  TODO_TREE_GLYPH
+  taskTreeBranch,
+  taskTreeContinuation
 } from "./task-presentation.ts";
 
 type ViewOptions = {
@@ -58,6 +54,7 @@ function clampScroll(scroll: number, totalRows: number, capacity: number): numbe
 }
 
 export class TodosView implements Component {
+  readonly capturesViewportInput = true;
   private selected = 0;
   private detail = false;
   private scroll = 0;
@@ -196,7 +193,7 @@ export class TodosView implements Component {
         width
       )
     ];
-    const description = presentTaskDescription(task.description ?? "");
+    const description = task.description ?? "";
 
     if (description.trim()) {
       rows.push(
@@ -259,19 +256,12 @@ export class TodosView implements Component {
     const { theme } = this.options;
     const entry = this.entries[index];
     if (!entry) return [];
-    const { guide, branch, lastBranch } = TODO_TREE_GLYPH;
-    const ancestors = entry.ancestorHasFollowingSibling
-      .map((next) => (next ? `${guide}  ` : "   "))
-      .join("");
     const hasChildren = this.entries[index + 1]?.task.parentId === entry.task.id;
-    const glyph = statusGlyph(entry.task.status, theme);
-    const content = formatTaskLine(entry.task, theme, { showId: true, showStatus: true }).slice(
-      glyph.length + 1
-    );
-    const first = `${marker}${theme.fg("dim", `${ancestors}${entry.isLastSibling ? lastBranch : branch}`)} ${glyph} `;
+    const content = formatTaskText(entry.task, theme, { showId: true, showStatus: true });
+    const first = `${marker}${theme.fg("dim", taskTreeBranch(entry))} ${statusGlyph(entry.task.status, theme)} `;
     const rest = `${" ".repeat(visibleWidth(marker))}${theme.fg(
       "dim",
-      `${ancestors}${entry.isLastSibling ? "   " : `${guide}  `}${hasChildren ? guide : " "} `
+      `${taskTreeContinuation(entry, hasChildren)} `
     )}`;
 
     return wrapRows(content, Math.max(1, width - visibleWidth(first))).map((row, line) =>
@@ -294,10 +284,6 @@ export class TodosView implements Component {
     }
 
     return hints;
-  }
-
-  ownsFullscreenInput(data: string): boolean {
-    return this.controls.actionFor(data) !== undefined;
   }
 
   handleInput(data: string): void {

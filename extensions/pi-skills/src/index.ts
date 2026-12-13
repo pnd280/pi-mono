@@ -1,39 +1,46 @@
 import { CustomEditor, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { joinInputChain } from "@pi-mono/libs/input-chain";
-import { loadSkillReferenceFormat } from "@pi-mono/libs/skill-reference-settings";
-import {
-  defaultSkillReferenceFormat,
-  expandSkillReferences,
-  skillReferenceCatalog
-} from "@pi-mono/utils/skill-reference";
+import { notice } from "@pi-mono/libs/notices";
+import { loadScopedSettings } from "@pi-mono/libs/settings-file";
+import { z } from "zod";
 
 import { createSkillAutocompleteProvider } from "./autocomplete.ts";
 import { completeInlineSlash } from "./editor.ts";
+import {
+  defaultSkillReferenceFormat,
+  expandSkillReferences,
+  skillReferenceFormatSchema
+} from "./skill-reference.ts";
+import { removeT3SkillSuffix } from "./t3-suffix.ts";
 
-const INPUT_RANK = 100;
+const settingsSchema = z.strictObject({
+  expansionFormat: skillReferenceFormatSchema.optional()
+});
 
 export default function skills(pi: ExtensionAPI): void {
   const input = joinInputChain(pi, { id: "pi-skills" });
   const getCommands = () => pi.getCommands();
+  const t3Chips = Boolean(process.env["T3_PI_MCP_EXTENSION_PATH"]);
   let format = defaultSkillReferenceFormat;
 
-  input.transform(INPUT_RANK, (event) => {
-    if (!event.text.includes("/skill:") && !event.text.startsWith("/")) return undefined;
-
-    const text = expandSkillReferences(event.text, {
-      catalog: skillReferenceCatalog(getCommands()),
-      format,
-      resolve: (token) => token
-    });
+  input.transform(0, async (event) => {
+    const commands = getCommands();
+    const prompt = t3Chips ? await removeT3SkillSuffix(event.text, commands) : event.text;
+    const text = expandSkillReferences(prompt, { commands, format, t3Chips });
 
     return text === event.text ? undefined : { action: "transform", text };
   });
 
   pi.on("session_start", (_event, ctx) => {
-    format = loadSkillReferenceFormat("ext.pi-skills", {
+    const { global, project, warnings } = loadScopedSettings("ext.pi-skills", settingsSchema, {
       cwd: ctx.cwd,
       projectTrusted: ctx.isProjectTrusted()
     });
+    for (const warning of warnings) notice(ctx, `pi-skills: ${warning}`, "warning");
+    format =
+      project?.value.expansionFormat ??
+      global?.value.expansionFormat ??
+      defaultSkillReferenceFormat;
     if (ctx.mode !== "tui") return;
 
     ctx.ui.addAutocompleteProvider((current) =>
