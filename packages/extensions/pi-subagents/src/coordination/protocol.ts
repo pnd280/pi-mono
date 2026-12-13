@@ -55,7 +55,6 @@ export const childMessageSchema = z.discriminatedUnion("kind", [
     session_id: id,
     session_file: z.string().min(1),
     marker_id: id,
-    leaf_id: id.nullable(),
     interrupted: z.boolean()
   }),
   z.object({ kind: z.literal("begin-failed"), run_id: id, error: errorSchema }),

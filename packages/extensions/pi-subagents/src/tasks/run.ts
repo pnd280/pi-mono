@@ -20,6 +20,7 @@ import type { ToolDetails } from "../contract.ts";
 import type { ToolInput } from "../contract.ts";
 import type { ChildMessage } from "../coordination/protocol.ts";
 import { WriterLease } from "../history/lease.ts";
+import { createSession, discardSession, type NewSession } from "../history/session-file.ts";
 import { checkSession } from "../history/sessions.ts";
 import { boundedText, detailsUsage, runUsage, usageDifference } from "../result.ts";
 import type { Slot } from "./capacity.ts";
@@ -41,6 +42,7 @@ export type LaunchContext = {
   cwd: string;
   trusted: boolean;
   parentSession: string | undefined;
+  sessionDir: string;
 };
 
 export type Selection = {
@@ -65,12 +67,19 @@ export type CallHandlers = {
 type RunCall = CallHandlers & { request: ToolInput; selection: Selection };
 
 export type RunReturn =
-  | { kind: "background"; details: ToolDetails; interrupted: boolean }
-  | { kind: "result"; details: ToolDetails; text: string; interrupted: boolean };
+  | { kind: "background"; details: ToolDetails; notices: string[]; interrupted: boolean }
+  | {
+      kind: "result";
+      details: ToolDetails;
+      text: string;
+      notices: string[];
+      interrupted: boolean;
+    };
 
 type RunCompletion = {
   details: ToolDetails;
   text: string;
+  notices: string[];
   outcome: ChildResult["outcome"];
   dropped: boolean;
   callReturned: boolean;
@@ -102,11 +111,17 @@ export type RunHost = {
 
 type Resumed = { record: TaskRecord; lease: WriterLease };
 
-function failure(details: ToolDetails, error: unknown, aborted: boolean): RunReturn {
+function failure(
+  details: ToolDetails,
+  error: unknown,
+  aborted: boolean,
+  run: Run | undefined
+): RunReturn {
   return {
     kind: "result",
     details: { ...details, state: aborted ? "cancelled" : "failed", ended_at: Date.now() },
     text: error instanceof Error ? error.message : "Subagent call failed",
+    notices: run?.child.notices ?? [],
     interrupted: false
   };
 }
@@ -132,6 +147,18 @@ async function resume(
   return { record, lease };
 }
 
+async function create({ launch, launchArgs }: Selection): Promise<NewSession | undefined> {
+  const { cwd, sessionDir, parentSession } = launch;
+  if (parentSession === undefined) return;
+
+  return createSession({ cwd, launchArgs, sessionDir, parentSession });
+}
+
+async function abandon(resumed?: Resumed, created?: NewSession): Promise<void> {
+  await resumed?.lease.release().catch(() => {});
+  if (created) await discardSession(created.file);
+}
+
 export class Run {
   readonly taskId: string;
   readonly child: ChildRun;
@@ -147,6 +174,7 @@ export class Run {
   private starting: Promise<void> = Promise.resolve();
   private promotion = Promise.withResolvers<void>();
   private dialogs = new AbortController();
+  private unrecorded: string | undefined;
   private drop = false;
   private callReturned = false;
   private finished = false;
@@ -156,6 +184,7 @@ export class Run {
     let open = true;
     let reservation: Slot | undefined;
     let resumed: Resumed | undefined;
+    let created: NewSession | undefined;
     let run: Run | undefined;
     let details: ToolDetails = {
       ...(request.task_id === undefined ? {} : { task_id: request.task_id }),
@@ -191,9 +220,10 @@ export class Run {
       reservation = await host.capacity.acquire(signal);
       if (signal?.aborted) throw new Error("Cancelled by turn abort");
       resumed = await resume(host, request.task_id, selection.launch.cwd);
+      if (!resumed) created = await create(selection);
       if (signal?.aborted) throw new Error("Cancelled by turn abort");
       details = { ...details, state: "running", started_at: Date.now() };
-      run = new Run(ChildRun, host, call, reservation, resumed, details, change);
+      run = new Run(ChildRun, host, call, reservation, resumed, created, details, change);
       change();
       signal?.addEventListener("abort", abort, { once: true });
 
@@ -201,13 +231,13 @@ export class Run {
     } catch (error) {
       if (run && !run.callReturned) await run.child.cancel("Cancelled after subagent call failure");
 
-      return failure(details, error, signal?.aborted ?? false);
+      return failure(details, error, signal?.aborted ?? false, run);
     } finally {
       open = false;
       signal?.removeEventListener("abort", abort);
 
       if (!run) {
-        await resumed?.lease.release().catch(() => {});
+        await abandon(resumed, created);
         reservation?.();
       }
     }
@@ -219,6 +249,7 @@ export class Run {
     private readonly call: RunCall,
     private readonly reservation: Slot,
     resumed: Resumed | undefined,
+    created: NewSession | undefined,
     readonly details: ToolDetails,
     private readonly change: () => void
   ) {
@@ -228,6 +259,10 @@ export class Run {
       selection: { launch, model, thinking, launchArgs }
     } = call;
     const depth = host.depth + 1;
+    const session = resumed
+      ? { file: resumed.record.session_file, id: resumed.record.session_id }
+      : created;
+    this.unrecorded = created?.file;
     this.previous = resumed?.record;
     this.lease = resumed?.lease;
     this.taskId = resumed?.record.task_id ?? randomUUID();
@@ -239,13 +274,11 @@ export class Run {
       thinking,
       launchArgs,
       trusted: launch.trusted,
-      ...(launch.parentSession === undefined ? {} : { parentSession: launch.parentSession }),
       prompt: request.prompt,
       streamingBehavior: request.delivery === "steer" ? "steer" : "followUp",
       ...(host.extension === undefined ? {} : { extension: host.extension }),
-      ...(resumed
-        ? { sessionFile: resumed.record.session_file, sessionId: resumed.record.session_id }
-        : { sessionName: request.description }),
+      ...(session ? { sessionFile: session.file, sessionId: session.id } : {}),
+      ...(resumed ? {} : { sessionName: request.description }),
       taskId: this.taskId,
       runId: this.runId,
       previousRunId: resumed?.record.run_id ?? null,
@@ -326,6 +359,7 @@ export class Run {
           background: true,
           usage: detailsUsage(usage)
         },
+        notices: this.child.notices,
         interrupted
       };
     }
@@ -340,6 +374,7 @@ export class Run {
       kind: "result",
       details: { ...this.details, usage: detailsUsage(usage) },
       text: result.text,
+      notices: result.notices,
       interrupted
     };
   }
@@ -375,6 +410,7 @@ export class Run {
       started_at: Date.now()
     };
     host.append(RUN_ENTRY, entry);
+    this.unrecorded = undefined;
     details.task_id = this.taskId;
     const record = startRun(entry, host.parent, this.previous, {
       model: start.model ? `${start.model.provider}/${start.model.model}` : model,
@@ -486,6 +522,7 @@ export class Run {
     }
 
     await this.lease?.release().catch(() => {});
+    if (this.unrecorded !== undefined) await discardSession(this.unrecorded);
     if (finished) this.record = finished;
     this.finished = true;
     host.report(this, { kind: "ended", record: finished });
@@ -495,6 +532,7 @@ export class Run {
       completion: {
         details: { ...details },
         text: result.text,
+        notices: result.notices,
         outcome: result.outcome,
         dropped: this.drop && result.outcome === "cancelled",
         callReturned: this.callReturned

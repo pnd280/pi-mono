@@ -8,6 +8,7 @@
 - **Critical, e2e:** A saved project profile or preset restores nothing after the project becomes untrusted, also when a global one has its name.
 - **Critical, e2e:** A project profile or preset whose server uses `auth` is skipped, so none of its servers connect.
 - **Critical, e2e:** Session entries keep only profile and preset names and scopes, never MCP server entries or their secrets.
+- **High, e2e:** Startup `--profile` and `--mcp-presets` govern the first run, also after a tree navigation before it; after that run, navigation restores the branch.
 
 ## Manual checks
 

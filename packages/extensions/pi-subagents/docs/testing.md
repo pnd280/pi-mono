@@ -12,6 +12,7 @@ Launch and trust:
 - **Critical, e2e:** Children receive the supervisor's project-trust flag, and a saved run with an unknown thinking level never replaces the latest valid run.
 - **Critical, e2e:** `launch_args` reach the child before the extension's flags. Owned flags, `--`, a bare `--agent-dir`, a trailing value flag, and a `model` of `--agent-dir` are rejected before any side effect.
 - **Critical, e2e:** A resume that omits `launch_args` and `template` reuses the latest run's `launch_args`.
+- **Critical, unit:** The `subagent` description never shows a template's API key given as `--api-key KEY` or `--api-key=KEY` in its `launchArgs`.
 - **Critical, e2e:** A global template's `launchArgs` cannot load an extension, skill, prompt template, theme, agent directory, or system-prompt file from the project.
 - **Critical, e2e:** A resume from another working directory than the child file's fails before a child starts.
 - **High, e2e:** Tools that an earlier extension turns off at session start stay off after the session's registration.

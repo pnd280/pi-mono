@@ -8,7 +8,7 @@ import { createValidationWorkspace, STEP_TIMEOUT_MS } from "@pi-mono/libs/valida
 import { expect, test } from "vite-plus/test";
 
 import { MARKER_ENTRY } from "../constants.ts";
-import { checkSession } from "./sessions.ts";
+import { checkSession, resumePoint } from "./sessions.ts";
 
 const header = { type: "session", version: 3, id: "recorded", cwd: "/fixture" };
 const marker = {
@@ -111,9 +111,9 @@ test.for([
     await expect(checkSession(task, header.cwd)).resolves.toBeUndefined();
     expect(await readFile(file)).toEqual(tail);
 
-    SessionManager.open(file, join(directory, "sessions")).appendCustomEntry(MARKER_ENTRY, {
-      run_id: "resumed"
-    });
+    const session = SessionManager.open(file, join(directory, "sessions"));
+    session.appendCustomEntry(MARKER_ENTRY, { run_id: "resumed" });
+    expect(resumePoint(session.getEntries(), "resumed")).toBeDefined();
 
     expect((await readFile(file)).subarray(0, tail.length + 1)).toEqual(
       Buffer.concat([tail, Buffer.from("\n")])

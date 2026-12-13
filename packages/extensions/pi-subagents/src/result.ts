@@ -81,6 +81,12 @@ export function firstLine(text: string, max = ERROR_LINE_MAX): string {
   return kept.length < line.length ? `${kept}…` : line;
 }
 
+export function childNotices(notices: readonly string[]): string | undefined {
+  if (!notices.length) return undefined;
+
+  return ["Notices from the task's Pi process:", ...notices.map((line) => `- ${line}`)].join("\n");
+}
+
 export function taskResult({
   details: input,
   body,

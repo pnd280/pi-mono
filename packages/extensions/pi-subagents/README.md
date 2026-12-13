@@ -100,7 +100,7 @@ Every field is shown with its default, except `docs` and `templates`, which have
         "thinking": "low",
         // Optional. true starts the task in the background. Default: false.
         "background": false,
-        // Optional. Pi CLI arguments added after the call's launch_args. At most 32 items of 2,048 characters. Default: none.
+        // Optional. Pi CLI arguments added after the call's launch_args. The model sees them, apart from a value given as --api-key KEY or --api-key=KEY. At most 32 items of 2,048 characters. Default: none.
         "launchArgs": ["--tools", "read,bash"],
         // Optional. Files appended to the child's system prompt, readable when settings load. Relative paths resolve from the file that holds the template. Default: none.
         "appendSystemPrompts": ["prompts/scout.md"]
@@ -115,7 +115,7 @@ If the `shortcut` overlaps another extension's claimed key, neither extension ge
 ## Side effects
 
 - Children are full Pi sessions, not sandboxes: they have normal tools and permissions and inherit the environment, working directory, and project-trust decision. They load their own configured extensions, and this package through `-e` when Pi reports its path; settings that load another copy of the package make the launch fail. The supervisor's other CLI flags are not forwarded, so a model that only a supervisor flag or SDK code registers is not available to a child.
-- Each task keeps one child session file, with a `pi-subagents.marker` entry for each run. The supervisor adds a `pi-subagents.run` and a `pi-subagents.end` entry for each run, and a `pi-subagents.job` and `pi-subagents.job-end` entry for each job. Child files are not deleted.
+- Each task keeps one child session file, with a `pi-subagents.marker` entry for each run. The supervisor adds a `pi-subagents.run` and a `pi-subagents.end` entry for each run, and a `pi-subagents.job` and `pi-subagents.job-end` entry for each job. A new task's file is created in the supervisor's session directory, or in the `--session-dir` of its launch arguments. Child files are not deleted, except the file of a child that exited before its run began.
 - While a run is live, a `<session_file>.lease/` directory blocks other processes from resuming the task with "Task is running in another process". A crash can leave it behind; the next resume removes it when its processes are dead.
 - Each job writes `pi-job-<job_id>.log` in the OS temporary directory, readable only by the owner on Linux and macOS. A log keeps at most 16 MiB, then the newest 8 MiB, behind a JSON header line. Logs of started jobs are not deleted.
 - Child model calls incur provider charges, and a hidden `pi-subagents.run` usage entry adds each run's usage to the supervisor's totals.

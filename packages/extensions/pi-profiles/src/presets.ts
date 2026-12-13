@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import type { McpServerConfig, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
@@ -117,7 +115,7 @@ export function planServers(
   const kept = (name: string) => {
     const config = registered.get(name);
 
-    return config !== undefined && isDeepStrictEqual(config, target.get(name));
+    return config !== undefined && JSON.stringify(config) === JSON.stringify(target.get(name));
   };
 
   return {

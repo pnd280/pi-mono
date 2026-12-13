@@ -69,15 +69,31 @@ const VALUE_FLAGS: ReadonlySet<string> = new Set([
 
 const flagName = (arg: string) => arg.split("=", 1)[0] ?? arg;
 
+const NOT_A_VALUE = /^[-@]/;
+
 function options(args: readonly string[]) {
   const { agentDirs, rest } = takeAgentDirs(args);
   const pairs: [flag: string, value: [number, string] | undefined][] = [];
 
-  const tokens = rest.values();
-  for (const [, arg] of tokens)
-    pairs.push([arg, VALUE_FLAGS.has(arg) ? tokens.next().value : undefined]);
+  for (let at = 0; at < rest.length; at++) {
+    const arg = rest[at]?.[1] ?? "";
+    const next = rest[at + 1];
+    const optional = arg.startsWith("--") && !arg.includes("=");
+    const takes =
+      VALUE_FLAGS.has(arg) || (optional && next !== undefined && !NOT_A_VALUE.test(next[1]));
+    pairs.push([arg, takes ? next : undefined]);
+    if (takes) at++;
+  }
 
   return { agentDirs, pairs };
+}
+
+export function lastFlagValue(args: readonly string[], flag: string): string | undefined {
+  const values = options(args).pairs.flatMap(([arg, value]) =>
+    arg === flag && value ? [value[1]] : []
+  );
+
+  return values.at(-1);
 }
 
 export function checkLaunchArgs(args: readonly string[], field = "launch_args"): void {
@@ -142,16 +158,20 @@ const FLAG_ALIASES: ReadonlyMap<string, string> = new Map([
   ["-n", "--name"]
 ]);
 
-function singleValueFlags(args: readonly string[]): string[] {
+function flagValues(args: readonly string[]): Map<string, string | true> {
   const { agentDirs, pairs } = options(args);
-  const flags: string[] = agentDirs.length ? ["--agent-dir"] : [];
+  const values = new Map<string, string | true>();
+  const agentDir = agentDirs.at(-1)?.[1];
+  if (agentDir !== undefined) values.set("--agent-dir", agentDir);
 
-  for (const [arg] of pairs) {
+  for (const [arg, value] of pairs) {
+    if (!arg.startsWith("-")) continue;
     const flag = FLAG_ALIASES.get(flagName(arg)) ?? flagName(arg);
-    if (VALUE_FLAGS.has(flag) && !LIST_FLAGS.has(flag)) flags.push(flag);
+    const inline = arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : undefined;
+    if (!LIST_FLAGS.has(flag)) values.set(flag, inline ?? value?.[1] ?? true);
   }
 
-  return flags;
+  return values;
 }
 
 export function checkTemplateArgs(
@@ -159,8 +179,24 @@ export function checkTemplateArgs(
   template: readonly string[],
   name: string
 ): void {
-  const templateFlags = new Set(singleValueFlags(template));
-  const flag = singleValueFlags(call).find((item) => templateFlags.has(item));
-  if (flag !== undefined)
-    throw new Error(`launch_args cannot contain ${flag}: template ${name} sets it`);
+  const templateValues = flagValues(template);
+
+  for (const [flag, value] of flagValues(call)) {
+    if (templateValues.has(flag) && templateValues.get(flag) !== value)
+      throw new Error(
+        `launch_args cannot set ${flag}: template ${name} sets it to another value. Remove it to use the template's value, or call without the template`
+      );
+  }
+}
+
+const SECRET_FLAG = "--api-key";
+
+const MASK = "***";
+
+export function maskSecrets(args: readonly string[]): string[] {
+  return args.map((arg, at) => {
+    if (arg.startsWith(`${SECRET_FLAG}=`)) return `${SECRET_FLAG}=${MASK}`;
+
+    return args[at - 1] === SECRET_FLAG ? MASK : arg;
+  });
 }

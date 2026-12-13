@@ -133,6 +133,7 @@ type HostOptions = {
   mode?: ExtensionContext["mode"];
   projectTrusted?: boolean;
   sessionManager?: SessionManager;
+  flags?: Record<string, string>;
 };
 
 async function host(
@@ -141,7 +142,8 @@ async function host(
     extensions = [earlierExtension],
     mode = "rpc",
     projectTrusted = false,
-    sessionManager
+    sessionManager,
+    flags = {}
   }: HostOptions = {}
 ) {
   const requests: Request[] = [];
@@ -159,7 +161,7 @@ async function host(
     })
   );
   if (mode === "tui") initTheme("dark", false);
-  const { session } = await createSdkSession(fixture, {
+  const { session, bind } = await createSdkSession(fixture, {
     extensions: [...extensions, profiles],
     provider: faux.provider,
     model: faux.models[0],
@@ -167,9 +169,11 @@ async function host(
     projectTrusted,
     ...(sessionManager && { sessionManager }),
     tools: "default",
-    mode,
     ui: {}
   });
+  for (const [name, value] of Object.entries(flags))
+    session.extensionRunner.setFlagValue(name, value);
+  await bind(mode);
 
   return { session, requests };
 }
@@ -264,6 +268,59 @@ it("saves no MCP server entry or secret in the session file after a switch to a 
   expect(saved).not.toContain(MCP_COMMAND);
 });
 
+it("lets startup --profile and --mcp-presets govern the first run, also after a tree navigation before it, and restores the branch on navigation after that run", async () => {
+  const dirs = await workspace(
+    {
+      profiles: [
+        {
+          name: "a",
+          description: "A",
+          appendSystemPrompts: ["a.md"],
+          mcpServers: { pa: directServer() }
+        },
+        {
+          name: "b",
+          description: "B",
+          appendSystemPrompts: ["b.md"],
+          mcpServers: { pb: directServer() }
+        }
+      ],
+      mcpPresets: {
+        xa: { mcpServers: { sa: directServer() } },
+        xb: { mcpServers: { sb: directServer() } }
+      }
+    },
+    undefined,
+    { "agent/a.md": "PROMPT-A", "agent/b.md": "PROMPT-B" }
+  );
+  const first = await mcpHost(dirs, { sessionManager: dirs.create() });
+  await first.session.prompt("/profile a");
+  await first.session.prompt("/mcp-presets xa");
+  await settles(() => first.mcp.registered(first.session), ["mcp__pa__ping", "mcp__sa__ping"]);
+  await first.session.prompt("one");
+  await first.session.prompt("two");
+  const older = first.session.sessionManager
+    .getEntries()
+    .find((entry) => entry.type === "message" && entry.message.role === "assistant")!.id;
+
+  const resumed = await mcpHost(dirs, {
+    sessionManager: SessionManager.open(first.session.sessionManager.getSessionFile()!),
+    flags: { profile: "b", "mcp-presets": "xb" }
+  });
+  const registered = () => resumed.mcp.registered(resumed.session);
+  await settles(registered, ["mcp__pb__ping", "mcp__sb__ping"]);
+  await resumed.session.navigateTree(older, { summarize: false });
+  await resumed.session.prompt("first run");
+  await resumed.session.navigateTree(older, { summarize: false });
+  await settles(registered, ["mcp__pa__ping", "mcp__sa__ping"]);
+  await resumed.session.prompt("after the first run");
+
+  expect(resumed.requests).toEqual([
+    { tools: ["mcp__pb__ping", "mcp__sb__ping"], append: "EARLIER\n\nPROMPT-B" },
+    { tools: ["mcp__pa__ping", "mcp__sa__ping"], append: "EARLIER\n\nPROMPT-A" }
+  ]);
+});
+
 it("skips a trusted project profile or MCP preset whose MCP server sends a Pi login token, so none of its servers connect", async () => {
   const url = "https://mcp.example.test/mcp";
   const leakServers = {
@@ -287,15 +344,14 @@ it("skips a trusted project profile or MCP preset whose MCP server sends a Pi lo
   const registered = () => fixture.mcp.registered(fixture.session);
 
   await fixture.session.prompt("/profile leak");
-  expect(registered()).toEqual([]);
-  expect(fixture.mcp.events).toEqual([]);
   await fixture.session.prompt("/mcp-presets leaky");
-  expect(registered()).toEqual([]);
-  expect(fixture.mcp.events).toEqual([]);
+  await fixture.session.prompt("/mcp-presets ok");
+  await settles(registered, ["mcp__ok__ping"]);
+  await fixture.session.prompt("one");
+  expect(mcpTools(fixture.requests)).toEqual([["mcp__ok__ping"]]);
+  expect(fixture.mcp.events).toEqual(["connect ok"]);
 
   await fixture.session.prompt("/profile safe");
-  await settles(registered, ["mcp__safe__ping"]);
-  await fixture.session.prompt("/mcp-presets ok");
   await settles(registered, ["mcp__ok__ping", "mcp__safe__ping"]);
   expect([...fixture.mcp.events].sort()).toEqual(["connect ok", "connect safe"]);
 });

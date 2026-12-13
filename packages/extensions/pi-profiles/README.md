@@ -48,7 +48,7 @@ A profile's `mcpServers` run only while the profile is selected. Pi connects new
 - Pi checks each entry at the switch. A server that Pi refuses shows an error, and the switch applies without it.
 - A server in `mcp.json` with the same name, or a name that differs only in `-` and `_`, wins over a profile server. pi-profiles cannot turn off or change `mcp.json` servers; give them `hidden` exposure there to keep their tools from the model.
 - After a switch away from a server that is still connecting, a codemode call to its tools can wait until the attempt ends and then fail with `mcp__<server> has no tools`.
-- With `--no-mcp`, or without Pi's MCP extension, profile servers connect only if another loaded extension supports registered MCP servers.
+- Pi's MCP extension connects the servers that pi-profiles registers. Without it (`--no-extensions` or `--no-mcp`) and without another loaded extension that connects registered MCP servers, no profile or preset server connects, and Pi reports each registered server as an extension error.
 
 ### MCP presets
 
@@ -68,6 +68,7 @@ Each switch and preset change saves the profile name or the preset names and the
 - `defaultProfile` applies only in the interactive terminal, to a branch without a selection and without `--profile`. No profile counts as a selection.
 - A profile from `--profile` or `defaultProfile` replaces `--model` when it sets `model`, and `--thinking` when it sets `thinking` or changes the model.
 - When Pi starts, a valid `--mcp-presets` replaces the saved presets and the startup profile's `mcpPresets`. Otherwise, `mcpPresets` of a `--profile` profile replace the saved presets, while those of a `defaultProfile` profile apply only to a branch without saved presets. In later sessions of the run, both apply only to such a branch.
+- A valid `--profile` or `--mcp-presets` governs the first run after Pi starts. A tree navigation before that run, by `/tree` or by an extension, applies the flags again at the new point instead of restoring the branch. After that run starts, or after `/reload` or your own profile switch or preset change, `/tree` restores the branch.
 
 ## Configuration
 

@@ -10,15 +10,16 @@ import { forwardDialog } from "../child/dialogs.ts";
 import type { Template } from "../config.ts";
 import {
   abortInputSchema,
+  launchArgItems,
   toolInputSchema,
   type AbortInput,
   type ToolDetails,
   type ToolInput
 } from "../contract.ts";
-import { taskResult } from "../result.ts";
+import { childNotices, taskResult } from "../result.ts";
 import { INTERRUPTED_WARNING, type Submission, type Tasks } from "./registry.ts";
 import { createRenderers, type CardState } from "./render.ts";
-import { checkLaunchArgs } from "./tool-schema.ts";
+import { checkLaunchArgs, maskSecrets } from "./tool-schema.ts";
 
 const toolParameters = toToolSchema(toolInputSchema);
 
@@ -40,7 +41,13 @@ export function templateGuidance(templates: ReadonlyMap<string, Template>): stri
         (key) => `${key}: ${template[key]}`
       );
 
-      return `- ${name}: ${template.description}${values.length ? `\n  ${values.join(" · ")}` : ""}`;
+      return [
+        `- ${name}: ${template.description}`,
+        ...(values.length ? [values.join(" · ")] : []),
+        ...(template.launchArgs.length
+          ? [`launch_args: ${launchArgItems(maskSecrets(template.launchArgs)).join(" ")}`]
+          : [])
+      ].join("\n  ");
     })
   ].join("\n");
 }
@@ -91,8 +98,9 @@ function toolResult(request: ToolInput, result: Submission) {
       notice: ignored
     });
   const warning =
-    [ignored, result.interrupted ? INTERRUPTED_WARNING : undefined].filter(Boolean).join("\n") ||
-    undefined;
+    [ignored, result.interrupted ? INTERRUPTED_WARNING : undefined, childNotices(result.notices)]
+      .filter(Boolean)
+      .join("\n") || undefined;
 
   const background = result.kind === "background";
 

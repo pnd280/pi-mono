@@ -20,6 +20,9 @@ Nothing checks these copies of Pi internals; recheck each on a Pi update.
 
 - `takeAgentDirs` in [tool-schema.ts](src/tasks/tool-schema.ts) mirrors `takeAgentDirArg` in Pi's `dist/cli/agent-dir-arg.js`.
 - `VALUE_FLAGS` lists every Pi flag that requires the next argument in Pi's `dist/cli/args.js` (`args[++i]`, or `i++` after a check), apart from flags that `checkLaunchArgs` refuses.
+- `options` reads the value of every other `--flag` by Pi's rule for a flag that it does not know, in `dist/cli/args.js`: `--flag=value`, or the next argument unless that starts with `-` or `@`.
+- `maskSecrets` hides only the value of `--api-key`, the one Pi flag that carries a secret.
+- `createSession` in [session-file.ts](src/history/session-file.ts) relies on Pi keeping the `parentSession` of a header-only file that `--session` opens (`_setSessionFile` in Pi's `dist/core/session-manager.js`). It reads `--session-dir` as Pi does: the last value counts (`dist/cli/args.js`), and an empty one counts as none (`dist/main.js`).
 - `REMOTE_SOURCE` mirrors the prefixes that Pi's private `DefaultPackageManager.parseSource` reads as remote sources.
 - `STOP_REASONS` in [run.ts](src/child/run.ts) must equal pi-ai's `StopReason`; another value fails the run.
 - [rpc-records.ts](src/child/rpc-records.ts) and [entry-schema.ts](src/history/entry-schema.ts) mirror Pi's RPC records and session entries, which Pi exports no schema for. Do not substitute Pi's permissive `parseSessionEntries` or `SessionManager.open`.

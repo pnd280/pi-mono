@@ -11,7 +11,7 @@ Set `task_id` in a `subagent` call to continue a task. An inactive task resumes 
 - `delivery: "follow_up"` (the default) adds input after the current work; `delivery: "steer"` delivers it before the next model request. A launch or resume ignores `delivery` and warns when the call sets it.
 - Input to an active task uses only `prompt` and `delivery`, and warns about any `model`, `thinking`, `background`, `launch_args`, or `template` that it ignored. The call must still pass the launch-argument and template checks below.
 - When input continues a run after a final reply, the result contains that reply before the later ones.
-- A resume continues the task's latest run on the supervisor's current branch, in the same child file. Later runs and unanswered messages are not part of its context. Tool calls that a killed child left without a result are not replayed; the call's result and a notification warn about them instead.
+- A resume continues the task's latest run on the supervisor's current branch, in the same child file. Later runs and unanswered messages are not part of its context, and extension state saved after the run's last message is not restored. Tool calls that a killed child left without a result are not replayed; the call's result and a notification warn about them instead.
 - Only the supervisor that launched a task can resume it. Input to an active task of a child is routed through that child.
 - A resume does not repeat `background`; set it again, or use a template that sets it.
 
@@ -39,7 +39,7 @@ Pi takes out every `--agent-dir` and the item after it before it parses the rest
 
 ## Templates
 
-A template fills in the launch values that a call leaves out. Set `template` to the name of an entry in the [`templates`](../README.md#configuration) setting. The `subagent` description lists each template's name, description, `model`, `thinking`, and `background`. The task label becomes `[name] description`.
+A template fills in the launch values that a call leaves out. Set `template` to the name of an entry in the [`templates`](../README.md#configuration) setting. The `subagent` description lists each template's name, description, `model`, `thinking`, `background`, and `launchArgs`. The task label becomes `[name] description`.
 
 - Each entry is a template object, or the path of a UTF-8 JSON file of at most 1 MiB that holds one. A leading `~` expands to the home directory, and a relative path resolves from the settings file.
 - Global and trusted project templates combine. A project template replaces a global template of the same name completely. In one file, a later entry replaces an earlier one with a warning.
@@ -49,7 +49,7 @@ A template fills in the launch values that a call leaves out. Set `template` to 
 - The child's arguments are the call's `launch_args`, then the template's `launchArgs`, then an `--append-system-prompt <path>` pair for each prompt file. Pi reads prompt files when each child starts, so editing one needs no `/reload`.
 - A nested child reads the same settings with the supervisor's trust decision, unless its arguments set `--agent-dir`.
 
-A call fails before it starts a task when the name is unknown (the error lists the valid names), or when the call and the template both set one of the single-value flags `--agent-dir`, `--api-key`, `--name`, `--session-dir`, `--models`, `--tools`, `--exclude-tools`, `--export`, `--use-theme`, or `--tui-mode`, or their short forms.
+A call fails before it starts a task when the name is unknown (the error lists the valid names), or when the call and the template give a flag that Pi reads once, also one that an extension registers, different values.
 
 ## Cancel a task
 

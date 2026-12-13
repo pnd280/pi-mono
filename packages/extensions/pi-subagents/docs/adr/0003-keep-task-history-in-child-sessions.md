@@ -21,8 +21,9 @@ Copying child history into checkpoints and supervisor entries cost a full copy p
 
 - `/subagents begin` must return an acknowledgement through the coordination channel. A `handled` response is not success, because Pi reports `handled` when a command handler throws.
 - After `begin`, the child cancels tree navigation, fork, and session switch, so a run is one chain under its marker and its final leaf is unambiguous.
-- A resume walks up from the run's last entry past unanswered user and custom messages, because Pi moves a leaf that selects such a message to its parent.
-- For a new task, `Run.begin` creates the session file's directory before taking the lease, because Pi creates that directory only with the first session file.
+- A resume walks up from the run's last entry past unanswered user and custom messages, because Pi moves a leaf that selects such a message to its parent, and past `custom` entries other than run markers, because a resumed child's extensions can append them at the file's latest leaf before `begin` navigates; they would extend another run, and a later resume of that run would restore their state, such as a pi-profiles selection from another run's flags.
+- The supervisor writes a new task's child file before it starts the child: the header of `SessionManager.create`, which names the supervisor's session as parent. The child opens it with `--session`, because the `new_session` command that could set the parent replaces the startup session, so every extension would load and start twice.
+- Under a supervisor without a session file, the child's Pi names the file, and `Run.begin` creates its directory before taking the lease, because Pi creates that directory only with the first session file.
 - A resume refuses a child file whose recorded working directory differs from the supervisor's, because Pi opens the file in that directory while the child takes the supervisor's trust decision.
 - Live runs are read from the child file, not with `get_entries`: Pi answers an uncursored `get_entries` in one RPC record, and a session near the 64 MiB record limit would fail the connection and the task.
 

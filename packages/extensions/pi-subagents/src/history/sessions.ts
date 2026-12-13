@@ -80,6 +80,7 @@ function unanswered(entry: SessionEntry): boolean {
   return (
     (entry.type === "message" && entry.message.role === "user") ||
     entry.type === "custom_message" ||
+    (entry.type === "custom" && !isMarker(entry)) ||
     entry.type === "model_change" ||
     entry.type === "thinking_level_change" ||
     entry.type === "session_info" ||

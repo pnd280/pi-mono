@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import { checkLaunchArgs, checkTemplateArgs, resolveLaunchPaths } from "./tool-schema.ts";
+import { checkLaunchArgs, resolveLaunchPaths } from "./tool-schema.ts";
 
 const resolved = (args: string[]) => resolveLaunchPaths(args, (path) => `/template/${path}`);
 
@@ -33,26 +33,5 @@ describe("checkLaunchArgs", () => {
     [["--name", "n", "--agent-dir"], "launch_args cannot contain --agent-dir without a directory"]
   ])("rejects %j", (args, message) => {
     expect(() => checkLaunchArgs(args)).toThrow(message);
-  });
-});
-
-describe("checkTemplateArgs", () => {
-  test.each([
-    [
-      ["--name", "--agent-dir", "call-profile", "child"],
-      ["--agent-dir", "template-profile"],
-      "--agent-dir"
-    ],
-    [
-      ["--agent-dir", "call-profile"],
-      ["--name", "--agent-dir", "template-profile", "child"],
-      "--agent-dir"
-    ],
-    [["--name", "--agent-dir", "x", "--models", "--tools", "read"], ["--tools", "grep"], "--tools"],
-    [["--tools", "read"], ["--name", "--agent-dir", "x", "--models", "--tools", "grep"], "--tools"]
-  ])("rejects %j with template %j", (call, template, flag) => {
-    expect(() => checkTemplateArgs(call, template, "t")).toThrow(
-      `launch_args cannot contain ${flag}: template t sets it`
-    );
   });
 });

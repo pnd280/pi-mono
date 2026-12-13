@@ -32,7 +32,7 @@ import {
   stopRemainingGroup,
   terminateTree
 } from "./platform.ts";
-import type { RpcRecord } from "./rpc-records.ts";
+import type { RpcExtensionError, RpcRecord, RpcUIRequest } from "./rpc-records.ts";
 import { observeStopFailures } from "./stop-failures.ts";
 
 type Begun = Extract<ChildMessage, { kind: "begun" }>;
@@ -65,6 +65,8 @@ const REPLY_CUT = "The final reply exceeded the output limit and is incomplete";
 
 const OUTPUT_INCOMPLETE = "Output can be incomplete: the supervisor closed it before EOF";
 
+const NOTICES_MAX = 16;
+
 const STOP_REASONS: ReadonlySet<string> = new Set([
   "pending",
   "stop",
@@ -89,6 +91,7 @@ export type ModelIdentity = { provider: string; model: string };
 export type ChildResult = {
   outcome: "completed" | "failed" | "cancelled";
   text: string;
+  notices: string[];
   usageStart?: SessionStats;
   usageEnd?: SessionStats;
   stopError?: string;
@@ -105,7 +108,6 @@ type ChildOptions = {
   cwd: string;
   depth: number;
   shutdownGraceMs: number;
-  parentSession?: string;
   sessionName?: string;
   prompt: string;
   streamingBehavior: StreamingBehavior;
@@ -137,6 +139,8 @@ export class ChildRun {
   private step = "spawn";
   private failure: { step: string; message: string } | undefined;
   private stopError: string | undefined;
+  private noticed = new Set<string>();
+  private noticesOmitted = 0;
   private outputIncomplete = false;
   private cancellation: string | undefined;
   private initialised = false;
@@ -204,9 +208,20 @@ export class ChildRun {
     return this.options.cwd;
   }
 
+  get notices(): string[] {
+    const omitted = this.noticesOmitted;
+
+    return [...this.noticed, ...(omitted ? [`[${omitted} more omitted]`] : [])];
+  }
+
   events(listener: (event: JsonAgentSessionEvent) => void): () => void {
     return this.connection.subscribe((record) => {
-      if (record.type !== "response" && record.type !== "extension_ui_request") listener(record);
+      if (
+        record.type !== "response" &&
+        record.type !== "extension_ui_request" &&
+        record.type !== "extension_error"
+      )
+        listener(record);
     });
   }
 
@@ -306,19 +321,6 @@ export class ChildRun {
     return true;
   }
 
-  private async newSession(): Promise<void> {
-    const response = await this.request({
-      type: "new_session",
-      ...(this.options.parentSession ? { parentSession: this.options.parentSession } : {})
-    });
-
-    if (response.data.cancelled) throw new Error("Child cancelled new_session");
-
-    if (this.options.sessionName?.trim()) {
-      await this.request({ type: "set_session_name", name: this.options.sessionName });
-    }
-  }
-
   private async begin(): Promise<Begun> {
     const commands = await this.request({ type: "get_commands" });
     if (
@@ -351,7 +353,8 @@ export class ChildRun {
   private async launch(): Promise<void> {
     const pid = this.connection.process.pid;
     if (pid !== undefined) await this.options.onSpawn(pid);
-    if (this.options.previousRunId === null) await this.newSession();
+    if (this.options.sessionName?.trim())
+      await this.request({ type: "set_session_name", name: this.options.sessionName });
 
     const state = await this.request({ type: "get_state" });
     if (!state.data.sessionFile) throw new Error("Child has no session file");
@@ -390,6 +393,12 @@ export class ChildRun {
   }
 
   private observe(record: RpcRecord): void {
+    if (record.type === "extension_error") {
+      this.notice(`extension error (${record.event}): ${record.error} [${record.extensionPath}]`);
+
+      return;
+    }
+
     if (record.type === "extension_ui_request") {
       if (record.method === "setStatus" && record.statusKey === PROTOCOL_KEY) {
         const message =
@@ -397,6 +406,9 @@ export class ChildRun {
             ? undefined
             : decode(childMessageSchema, record.statusText);
         if (message) this.message(message);
+      } else if (record.method === "notify") {
+        const { message, notifyType } = record;
+        if (typeof message === "string" && notifyType === "error") this.notice(`error: ${message}`);
       } else this.options.onUIRequest(record);
 
       return;
@@ -405,7 +417,15 @@ export class ChildRun {
     this.observeEvent(record);
   }
 
-  private observeEvent(record: Exclude<RpcRecord, RpcExtensionUIRequest>): void {
+  private notice(text: string): void {
+    const line = firstLine(compactDisplayText(text));
+    if (!line || this.noticed.has(line)) return;
+
+    if (this.noticed.size >= NOTICES_MAX) this.noticesOmitted++;
+    else this.noticed.add(line);
+  }
+
+  private observeEvent(record: Exclude<RpcRecord, RpcUIRequest | RpcExtensionError>): void {
     if (
       record.type === "response"
         ? record.success && record.command === "prompt" && record.data.disposition === "started"
@@ -575,6 +595,7 @@ export class ChildRun {
   private result(exit: ProcessExit): ChildResult {
     const { stopError } = this;
     const common = {
+      notices: this.notices,
       ...(this.start ? { usageStart: this.start.usageStart } : {}),
       ...(this.start && this.usageEnd ? { usageEnd: this.usageEnd } : {}),
       ...(stopError ? { stopError } : {})

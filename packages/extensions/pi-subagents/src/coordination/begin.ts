@@ -34,7 +34,6 @@ async function start(
 ): Promise<ChildMessage> {
   const sessionFile = ctx.sessionManager.getSessionFile();
   if (sessionFile === undefined) throw new Error("Subagent session is not saved");
-  let leafId = ctx.sessionManager.getLeafId();
   let interrupted = false;
 
   if (request.previous_run_id !== null) {
@@ -42,12 +41,10 @@ async function start(
     if (!point) throw new Error("Subagent session history is unavailable");
     interrupted = point.interrupted;
 
-    if (point.leafId !== leafId) {
+    if (point.leafId !== ctx.sessionManager.getLeafId()) {
       const result = await ctx.navigateTree(point.leafId, { summarize: false });
       if (result.cancelled) throw new Error("Subagent session could not continue its previous run");
     }
-
-    leafId = point.leafId;
   }
 
   pi.appendEntry(MARKER_ENTRY, { task_id: request.task_id, run_id: request.run_id });
@@ -63,7 +60,6 @@ async function start(
     session_id: ctx.sessionManager.getSessionId(),
     session_file: sessionFile,
     marker_id: markerId,
-    leaf_id: leafId,
     interrupted
   };
 }

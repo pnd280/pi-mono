@@ -7,7 +7,7 @@ import {
   type ToolDetails
 } from "./contract.ts";
 import { listen } from "./listen.ts";
-import { jobText, taskResult } from "./result.ts";
+import { childNotices, jobText, taskResult } from "./result.ts";
 
 export type ResultMessage = Parameters<ExtensionAPI["sendMessage"]>[0];
 
@@ -32,16 +32,19 @@ export class ResultSource {
 export function taskResultMessage({
   details,
   text,
+  notices,
   outcome
 }: {
   details: ToolDetails;
   text: string;
+  notices: readonly string[];
   outcome: string;
 }): ResultMessage {
   const result = taskResult({
     details,
     body: text,
-    summary: `Background task ${outcome}: ${details.description}`
+    summary: `Background task ${outcome}: ${details.description}`,
+    notice: childNotices(notices)
   });
 
   return {

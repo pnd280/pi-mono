@@ -1,14 +1,16 @@
 import { spawn } from "node:child_process";
 
-import type { RpcCommand, RpcExtensionUIRequest } from "@earendil-works/pi-coding-agent";
+import type { RpcCommand } from "@earendil-works/pi-coding-agent";
 import { createPiLaunch, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 
 import { ChildConnection, type ProcessExit } from "../src/child/connection.ts";
 import { processOptions } from "../src/child/platform.ts";
-import type { RpcRecord } from "../src/child/rpc-records.ts";
+import type { RpcNotify, RpcRecord } from "../src/child/rpc-records.ts";
 import { DEPTH_ENV } from "../src/constants.ts";
 import { JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "../src/contract.ts";
 import { FIXTURE_PROVIDER } from "./provider.ts";
+
+type TextNotify = RpcNotify & { message: string };
 
 export class Supervisor {
   readonly records: RpcRecord[] = [];
@@ -150,7 +152,7 @@ export class Supervisor {
     await this.wait(done, after);
   }
 
-  async command(command: string): Promise<Extract<RpcExtensionUIRequest, { method: "notify" }>> {
+  async command(command: string): Promise<TextNotify> {
     const after = this.records.length;
     const response = await this.request({
       type: "prompt",
@@ -161,7 +163,12 @@ export class Supervisor {
       throw new Error("The command was not handled");
     const record = this.records
       .slice(after)
-      .find((value) => value.type === "extension_ui_request" && value.method === "notify");
+      .find(
+        (value): value is TextNotify =>
+          value.type === "extension_ui_request" &&
+          value.method === "notify" &&
+          typeof value.message === "string"
+      );
     if (!record) throw new Error("The command returned without a notification");
 
     return record;

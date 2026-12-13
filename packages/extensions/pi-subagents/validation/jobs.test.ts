@@ -73,6 +73,7 @@ describe.skipIf(process.platform !== "linux").concurrent("background jobs", () =
           (record) =>
             record.type === "extension_ui_request" &&
             record.method === "notify" &&
+            typeof record.message === "string" &&
             record.message.includes("another extension owns bash")
         );
         await host.prompt("report-job-tools");

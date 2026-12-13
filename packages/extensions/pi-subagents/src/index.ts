@@ -1,4 +1,4 @@
-import { isAbsolute } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 import type {
   ExtensionAPI,
@@ -164,7 +164,8 @@ export default function subagents(
           thinking: pi.getThinkingLevel(),
           cwd: ctx.cwd,
           trusted: ctx.isProjectTrusted(),
-          parentSession: ctx.sessionManager.getSessionFile()
+          parentSession: ctx.sessionManager.getSessionFile(),
+          sessionDir: resolve(ctx.sessionManager.getSessionDir())
         }),
         ...(extension && isAbsolute(extension) ? { extension } : {}),
         ...(taskId ? { taskId, send: (message: ChildMessage) => send(ctx.ui, message) } : {})
