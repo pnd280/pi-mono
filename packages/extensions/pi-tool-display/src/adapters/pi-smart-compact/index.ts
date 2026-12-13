@@ -1,9 +1,11 @@
 import type { ContextUsage, ToolInfo } from "@earendil-works/pi-coding-agent";
 import {
   compactAcknowledgement,
+  compactArgsSchema,
   compactDetailsSchema,
   contextStatusSchema,
-  contextUsageSchema
+  contextUsageSchema,
+  contextWindowArgsSchema as contextArgsSchema
 } from "pi-smart-compact/result";
 import { z } from "zod";
 
@@ -11,14 +13,12 @@ import type { InvocationPart, ToolDisplayAdapter } from "../../contracts.ts";
 import { invocationParts } from "../../invocation.ts";
 import { registeredBy } from "../provenance.ts";
 
-const compactArgsSchema = z.strictObject({ instructions: z.string().optional() });
 const compactParametersSchema = z.object({
   type: z.literal("object"),
   required: z.tuple([]).optional(),
   properties: z.strictObject({ instructions: z.object({ type: z.literal("string") }) })
 });
 
-const contextArgsSchema = z.strictObject({});
 const contextParametersSchema = z.object({
   type: z.literal("object"),
   required: z.tuple([]).optional(),
@@ -43,7 +43,7 @@ export function contextStatusText(details: unknown): string | undefined {
   return status && usageText(status);
 }
 
-export const smartCompactDisplayAdapter: ToolDisplayAdapter = {
+const smartCompactDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-smart-compact:compact",
   family: "invocation",
   supports: (args) => compactArgsSchema.safeParse(args).success,
@@ -82,7 +82,7 @@ export const smartCompactDisplayAdapter: ToolDisplayAdapter = {
   }
 };
 
-export const contextWindowDisplayAdapter: ToolDisplayAdapter = {
+const contextWindowDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-smart-compact:context_window",
   family: "invocation",
   supports: (args) => contextArgsSchema.safeParse(args).success,

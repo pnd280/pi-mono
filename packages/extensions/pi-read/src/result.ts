@@ -14,7 +14,9 @@ import {
   type Selection
 } from "./selection.ts";
 
-export { selectionLabel, type Selection } from "./selection.ts";
+export { selectionLabel } from "./selection.ts";
+
+const failedImagePrefix = "Read image file [image/";
 
 const optionalCoordinate = z.preprocess(
   (value) => (value === null ? undefined : value),
@@ -59,7 +61,7 @@ export type SelectiveReadDetails = ReadToolDetails & {
 
 export type ReadResult = AgentToolResult<SelectiveReadDetails | undefined>;
 
-export type ReadResultView = {
+type ReadResultView = {
   readonly content: readonly Readonly<TextContent | ImageContent>[];
   readonly details?: unknown;
 };
@@ -69,19 +71,6 @@ function sourceLines(text: string): string[] {
   if (text.endsWith("\n")) all.pop();
 
   return all;
-}
-
-function selectReadSource(lines: readonly string[], firstLine: number, selection: Selection) {
-  const selected = selectSource(lines, firstLine, selection);
-
-  return {
-    ...selected,
-    ranges: selected.lines.map((line) => ({
-      line: line.index,
-      start: line.before.length,
-      end: line.before.length + line.text.length
-    }))
-  };
 }
 
 function markedPreview(result: ReadResultView, count: number | undefined) {
@@ -138,7 +127,7 @@ export function interpretReadResult(
     get document() {
       if (!allText) return undefined;
       const text = contentText(sourceContent);
-      if (text.startsWith("Read image file [image/")) return undefined;
+      if (text.startsWith(failedImagePrefix)) return undefined;
       const all = sourceLines(text);
       const lines = all.slice(0, sourceLimit());
 
@@ -146,7 +135,7 @@ export function interpretReadResult(
         lines,
         notice: all.slice(lines.length).join("\n").trim(),
         firstLine,
-        select: (selection: Selection) => selectReadSource(lines, firstLine, selection)
+        select: (selection: Selection) => selectSource(lines, firstLine, selection)
       };
     },
     get blocks() {
@@ -157,13 +146,12 @@ export function interpretReadResult(
         const blockFirstLine = firstLine + precedingLines;
         const remaining = Math.max(0, returned - precedingLines);
         if (block.type === "text") precedingLines += block.text.split("\n").length;
-        if (!allText || block.type !== "text" || block.text.startsWith("Read image file [image/"))
+        if (!allText || block.type !== "text" || block.text.startsWith(failedImagePrefix))
           return undefined;
 
         return {
           highlight: (source: string, selection: Selection) =>
-            selectReadSource(sourceLines(source).slice(0, remaining), blockFirstLine, selection)
-              .ranges
+            selectSource(sourceLines(source).slice(0, remaining), blockFirstLine, selection).ranges
         };
       });
     }

@@ -3,11 +3,12 @@ import { lstat, readFile, rename, rm, stat, truncate, utimes, writeFile } from "
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { createValidationWorkspace, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, test } from "vite-plus/test";
 
 import { MARKER_ENTRY } from "../constants.ts";
-import { checkSession } from "./sessions.ts";
+import { checkSession, resumePoint } from "./sessions.ts";
 
 const header = { type: "session", version: 3, id: "recorded", cwd: "/fixture" };
 const marker = {
@@ -25,12 +26,6 @@ const record = (fields: object) =>
 const replaced = valid.replace('"recorded"', '"replaced"');
 
 const malformed = {
-  "invalid UTF-8 in a complete record": Buffer.concat([
-    Buffer.from(open),
-    Buffer.from([0xff]),
-    Buffer.from('"}\n')
-  ]),
-  "invalid JSON in a complete record": `${valid}{"type":\n`,
   "a non-string message role": valid + record({ type: "message", message: { role: 1 } }),
   "a non-string compaction firstKeptEntryId":
     valid +
@@ -99,18 +94,33 @@ test.for(cases)(
   }
 );
 
-test("reads a file whose unfinished final record ends inside a UTF-8 character without changing it", async (context) => {
-  const directory = await createValidationWorkspace("pi-subagents-history-");
-  context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
-  const file = join(directory, "work", "child.jsonl");
-  const bytes = Buffer.concat([Buffer.from(open), Buffer.from([0xc3])]);
-  await writeFile(file, bytes);
+test.for([
+  { name: "inside JSON", tail: Buffer.from(open) },
+  {
+    name: "inside a UTF-8 character",
+    tail: Buffer.concat([Buffer.from(open), Buffer.from([0xc3])])
+  }
+])(
+  "keeps a task whose unfinished final record ends $name resumable after Pi repairs it",
+  async ({ tail }, context) => {
+    const directory = await createValidationWorkspace("pi-subagents-history-");
+    context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const file = join(directory, "work", "child.jsonl");
+    const task = { task_id: "task", session_file: file, session_id: "recorded" };
+    await writeFile(file, tail);
+    await expect(checkSession(task, header.cwd)).resolves.toBeUndefined();
+    expect(await readFile(file)).toEqual(tail);
 
-  await expect(
-    checkSession({ task_id: "task", session_file: file, session_id: "recorded" }, header.cwd)
-  ).resolves.toBeUndefined();
-  expect(await readFile(file)).toEqual(bytes);
-});
+    const session = SessionManager.open(file, join(directory, "sessions"));
+    session.appendCustomEntry(MARKER_ENTRY, { run_id: "resumed" });
+    expect(resumePoint(session.getEntries(), "resumed")).toBeDefined();
+
+    expect((await readFile(file)).subarray(0, tail.length + 1)).toEqual(
+      Buffer.concat([tail, Buffer.from("\n")])
+    );
+    await expect(checkSession(task, header.cwd)).resolves.toBeUndefined();
+  }
+);
 
 const exec = promisify(execFile);
 

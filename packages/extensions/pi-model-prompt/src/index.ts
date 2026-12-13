@@ -1,4 +1,4 @@
-import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { notice } from "@pi-mono/libs/notices";
 import { joinPromptParts } from "@pi-mono/libs/prompt-parts";
 
@@ -11,7 +11,7 @@ export default function modelPrompt(pi: ExtensionAPI): void {
   let snapshot: ReturnType<typeof loadModelPromptSnapshot> | undefined;
 
   pi.on("session_start", (_event, ctx) => {
-    snapshot = loadModelPromptSnapshot(getAgentDir());
+    snapshot = loadModelPromptSnapshot();
 
     for (const warning of snapshot.warnings) {
       notice(ctx, `pi-model-prompt: ${warning}`, "warning");

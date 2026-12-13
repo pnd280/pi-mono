@@ -5,8 +5,13 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { hasErrorCode } from "@pi-mono/utils/errors";
 
-import { LockTimeoutError, PrivateFileError } from "./errors.ts";
-import { checkHandle, privateOpen, sameFile } from "./privacy.ts";
+import {
+  checkHandle,
+  LockTimeoutError,
+  PrivateFileError,
+  privateOpen,
+  sameFile
+} from "./privacy.ts";
 
 type OwnedLock = { release(): Promise<void> };
 

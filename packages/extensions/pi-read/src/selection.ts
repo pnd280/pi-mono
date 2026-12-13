@@ -28,8 +28,9 @@ export const selectionSchema = selectionInputSchema
 
 export type Selection = z.output<typeof selectionSchema>;
 
-export type SelectedSource = {
-  lines: { index: number; before: string; text: string }[];
+type SelectedSource = {
+  lines: string[];
+  ranges: { line: number; start: number; end: number }[];
   partial: boolean;
 };
 
@@ -38,7 +39,8 @@ export function selectSource(
   firstLine: number,
   span: Selection
 ): SelectedSource {
-  const selected: SelectedSource["lines"] = [];
+  const selected: string[] = [];
+  const ranges: SelectedSource["ranges"] = [];
   const from = Math.max(0, span.startLine - firstLine);
   const to = Math.min(lines.length - 1, span.endLine - firstLine);
 
@@ -50,15 +52,15 @@ export function selectSource(
     const start = number === span.startLine ? span.startColumn - 1 : 0;
     const end =
       number === span.endLine && span.endColumn !== undefined ? span.endColumn - 1 : points.length;
-    selected.push({
-      index,
-      before: points.slice(0, start).join(""),
-      text: points.slice(start, end).join("")
-    });
+    const rangeStart = points.slice(0, start).join("").length;
+    const text = points.slice(start, end).join("");
+    selected.push(text);
+    ranges.push({ line: index, start: rangeStart, end: rangeStart + text.length });
   }
 
   return {
     lines: selected,
+    ranges,
     partial: span.startLine < firstLine || span.endLine >= firstLine + lines.length
   };
 }
@@ -74,13 +76,14 @@ export function selectionLabel(span: Selection): string {
 }
 
 export function selectionPreview(source: SelectedSource): string {
-  if (!source.lines.some((line) => line.text.length > 0))
+  if (!source.lines.some((line) => line.length > 0))
     return source.partial
       ? "The selection contains no text in this read window. Check selection coordinates, offset, and limit."
       : "The selection contains no text: its lines are empty or its columns are past the line end.";
-  const selected = source.lines.map((line) => line.text);
-  let truncated = selected.length > 5;
-  const excerpt = truncated ? [...selected.slice(0, 2), "…", ...selected.slice(-2)] : selected;
+  let truncated = source.lines.length > 5;
+  const excerpt = truncated
+    ? [...source.lines.slice(0, 2), "…", ...source.lines.slice(-2)]
+    : source.lines;
   const bounded = excerpt.map((line) => {
     const points = Array.from(line);
     if (points.length <= 500) return line;

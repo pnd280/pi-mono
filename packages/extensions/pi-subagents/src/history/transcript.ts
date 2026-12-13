@@ -13,7 +13,7 @@ import {
 import { z } from "zod";
 
 import { MARKER_ENTRY } from "../constants.ts";
-import { Observable } from "./observable.ts";
+import { Listeners } from "../listeners.ts";
 import type { RunHistory } from "./sessions.ts";
 
 export type TranscriptMessage = SessionProjection["messages"][number];
@@ -61,7 +61,8 @@ type Streaming = {
   json: Map<number, ToolCallArgumentsStream>;
 };
 
-export class Transcript extends Observable {
+export class Transcript {
+  private listeners = new Listeners();
   private run: string | undefined;
   private projection: SessionProjection | undefined;
   private messages: AssistantMessage[] = [];
@@ -74,11 +75,15 @@ export class Transcript extends Observable {
   private compacted: Omit<Compactions, "running"> = { count: 0, tokensBefore: undefined };
   private compacting = false;
 
+  subscribe(listener: () => void): () => void {
+    return this.listeners.subscribe(listener);
+  }
+
   observe(runId: string): void {
     this.observed = true;
     this.running = true;
     this.reset(runId);
-    this.changed();
+    this.listeners.emit();
   }
 
   replace(history: RunHistory, running: boolean): void {
@@ -112,7 +117,7 @@ export class Transcript extends Observable {
     }
 
     if (this.streaming && next > this.streaming.owner) this.streaming = undefined;
-    this.changed();
+    this.listeners.emit();
   }
 
   private reset(runId: string): void {
@@ -180,7 +185,7 @@ export class Transcript extends Observable {
         return;
     }
 
-    this.changed();
+    this.listeners.emit();
   }
 
   private message(event: AssistantMessage, start: boolean): void {
@@ -197,7 +202,7 @@ export class Transcript extends Observable {
     this.compacting = false;
     this.streaming = undefined;
     this.calls.clear();
-    this.changed();
+    this.listeners.emit();
   }
 
   private update(

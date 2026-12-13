@@ -17,18 +17,14 @@ import { findModelReference } from "@pi-mono/utils/model-reference";
 import { labelBorder } from "./editor-label.ts";
 import type { ProfileChoice } from "./menu.ts";
 import {
+  appendPresetsEntry,
   CLEAR,
-  effectiveServers,
-  latestPresets,
   parsePresetsFlag,
   planServers,
-  PRESETS_ENTRY,
-  presetsEntry,
   presetSummary,
   profilePresets,
   restorePresets,
-  togglePreset,
-  type PresetsEntry
+  togglePreset
 } from "./presets.ts";
 import {
   latestSelection,
@@ -55,7 +51,23 @@ const loadMenu = lazyImport(() => import("./menu.ts"));
 
 type PresetPolicy = { kind: "profile" } | { kind: "keep" } | { kind: "set"; presets: McpPreset[] };
 
-const PROFILE_PRESETS: PresetPolicy = { kind: "profile" };
+const STARTUP_SOURCE = "pi-profiles: ";
+
+function unconfiguredWarning(
+  name: string,
+  scope: Profile["scope"],
+  profiles: readonly Profile[]
+): string {
+  const missing =
+    scope === "project"
+      ? `pi-profiles: selected project profile ${name} is no longer configured or the project is untrusted`
+      : `pi-profiles: selected global profile ${name} is no longer configured`;
+  const other = profiles.find((profile) => profile.name === name);
+
+  return other
+    ? `${missing}; a ${other.scope} profile ${name} is configured, run /profile ${name} to select it`
+    : missing;
+}
 
 function nameCompletions(
   prefix: string,
@@ -78,9 +90,10 @@ export default function profiles(pi: ExtensionAPI): void {
   const lifecycle = joinLifecycle(pi, { id: ID });
   let config: ProfileConfig | undefined;
   let session = new AbortController();
-  let switching: Promise<void> | undefined;
+  let switching: Promise<boolean> | undefined;
   const servers = new Map<string, McpServerConfig>();
   let presets: McpPreset[] = [];
+  let flagsPending = false;
 
   pi.registerFlag("profile", {
     description: `Profile for this run, or ${CLEAR} for no profile`,
@@ -153,22 +166,19 @@ export default function profiles(pi: ExtensionAPI): void {
   }
 
   function savePresets(active: McpPreset[], ctx: ExtensionContext): void {
-    pi.appendEntry<PresetsEntry>(PRESETS_ENTRY, presetsEntry(active));
+    appendPresetsEntry(pi, active);
     showPresets(active, ctx);
   }
 
-  function restorePresetsOf(
-    ctx: ExtensionContext,
-    saved = latestPresets(ctx.sessionManager.getBranch())
-  ): string[] {
-    const restored = restorePresets(saved, config?.mcpPresets ?? []);
+  function restorePresetsOf(ctx: ExtensionContext) {
+    const restored = restorePresets(ctx.sessionManager.getBranch(), config?.mcpPresets ?? []);
     showPresets(restored.active, ctx);
 
-    return restored.warnings;
+    return restored;
   }
 
   function selectServers(profile: Profile | undefined, ctx: ExtensionContext): void {
-    const plan = planServers(servers, effectiveServers(profile?.mcpServers, presets));
+    const plan = planServers(servers, profile?.mcpServers, presets);
 
     for (const name of plan.unregister) {
       pi.unregisterMcpServer(name);
@@ -197,34 +207,40 @@ export default function profiles(pi: ExtensionAPI): void {
     return false;
   }
 
+  function switchPresets(
+    profile: Profile | undefined,
+    policy: PresetPolicy
+  ): McpPreset[] | undefined {
+    if (policy.kind === "set") return policy.presets;
+
+    return policy.kind === "profile"
+      ? profilePresets(profile, config?.mcpPresets ?? [])
+      : undefined;
+  }
+
   async function switchTo(
     profile: Profile | undefined,
     ctx: ExtensionContext,
-    source = "",
-    presetPolicy = PROFILE_PRESETS
+    startup?: PresetPolicy
   ): Promise<boolean> {
     if (!canChange(ctx, SWITCH_REFUSAL)) return false;
 
-    let applied = false;
-    switching = apply(profile, ctx, source, presetPolicy)
-      .then((result) => {
-        applied = result;
-      })
-      .finally(() => {
-        switching = undefined;
-      });
-    prompt.hold(switching);
-    await switching;
+    const applying = apply(profile, ctx, startup).finally(() => {
+      switching = undefined;
+    });
+    switching = applying;
+    prompt.hold(applying);
 
-    return applied;
+    return applying;
   }
 
   async function apply(
     profile: Profile | undefined,
     ctx: ExtensionContext,
-    source: string,
-    presetPolicy: PresetPolicy
+    startup: PresetPolicy | undefined
   ): Promise<boolean> {
+    const source = startup ? STARTUP_SOURCE : "";
+
     if (profile?.model) {
       const model = profileModel(profile.model, ctx);
       const current = ctx.model?.provider === model?.provider && ctx.model?.id === model?.id;
@@ -245,12 +261,10 @@ export default function profiles(pi: ExtensionAPI): void {
     if (profile?.thinking) pi.setThinkingLevel(profile.thinking);
 
     pi.appendEntry<Selection>(SELECTION_ENTRY, selectionOf(profile));
-    let active: McpPreset[] | undefined;
-    if (presetPolicy.kind === "set") active = presetPolicy.presets;
-    else if (presetPolicy.kind === "profile")
-      active = profilePresets(profile, config?.mcpPresets ?? []);
+    const active = switchPresets(profile, startup ?? { kind: "profile" });
     if (active) savePresets(active, ctx);
     selectServers(profile, ctx);
+    if (!startup) flagsPending = false;
     showLabel(profile?.name);
     const title = profile ? `Profile ${profile.name}` : "No profile";
     ctx.ui.notify(displayText(`${source}${title}`), "info");
@@ -277,7 +291,7 @@ export default function profiles(pi: ExtensionAPI): void {
     if (reason === "startup")
       notice(
         ctx,
-        `--mcp-presets ignored: ${parsed.error}; use comma-separated preset names or ${CLEAR}`,
+        `${STARTUP_SOURCE}--mcp-presets ignored: ${parsed.error}; use comma-separated preset names or ${CLEAR}`,
         "error"
       );
 
@@ -289,23 +303,27 @@ export default function profiles(pi: ExtensionAPI): void {
     selection: Selection | undefined,
     loaded: ProfileConfig,
     ctx: ExtensionContext
-  ): { profile: Profile | undefined; source: string; replacesSaved: boolean } | undefined {
+  ): { profile: Profile | undefined; replacesSaved: boolean } | undefined {
     const flag = pi.getFlag("profile");
     const requested = typeof flag === "string" ? choose(flag) : undefined;
     if (typeof flag === "string" && !requested && reason === "startup")
-      notice(ctx, `--profile names no configured profile; use a profile name or ${CLEAR}`, "error");
+      notice(
+        ctx,
+        `${STARTUP_SOURCE}--profile names no configured profile; use a profile name or ${CLEAR}`,
+        "error"
+      );
 
     if (requested && (reason === "startup" || !selection))
-      return { profile: requested.profile, source: "", replacesSaved: reason === "startup" };
+      return { profile: requested.profile, replacesSaved: reason === "startup" };
 
     if (!selection) {
       return ctx.mode === "tui" && loaded.defaultProfile
-        ? { profile: loaded.defaultProfile, source: "pi-profiles: ", replacesSaved: false }
+        ? { profile: loaded.defaultProfile, replacesSaved: false }
         : undefined;
     }
 
     if (selection.name !== undefined && !selected(selection))
-      notice(ctx, "pi-profiles: the selected profile is no longer configured", "warning");
+      notice(ctx, unconfiguredWarning(selection.name, selection.scope, loaded.profiles), "warning");
 
     return undefined;
   }
@@ -316,28 +334,29 @@ export default function profiles(pi: ExtensionAPI): void {
     ctx: ExtensionContext
   ): Promise<void> {
     const selection = restoreSelection(ctx);
-    const saved = latestPresets(ctx.sessionManager.getBranch());
-    const savedPresets = saved !== undefined;
-    const presetWarnings = restorePresetsOf(ctx, saved);
+    const restored = restorePresetsOf(ctx);
     const target = startTarget(reason, selection, loaded, ctx);
     const flagged =
-      reason === "startup" || !savedPresets ? flagPresets(reason, loaded, ctx) : undefined;
+      reason === "startup" || !restored.saved ? flagPresets(reason, loaded, ctx) : undefined;
+    if (reason === "startup")
+      flagsPending = target?.replacesSaved === true || flagged !== undefined;
 
-    let policy: PresetPolicy = PROFILE_PRESETS;
+    let policy: PresetPolicy = { kind: "profile" };
     if (flagged !== undefined) policy = { kind: "set", presets: flagged };
-    else if (savedPresets && !target?.replacesSaved) policy = { kind: "keep" };
-    const applied = target ? await switchTo(target.profile, ctx, target.source, policy) : false;
+    else if (restored.saved && !target?.replacesSaved) policy = { kind: "keep" };
+    const applied = target ? await switchTo(target.profile, ctx, policy) : false;
     if (!applied && flagged !== undefined) savePresets(flagged, ctx);
     const replaced =
       flagged !== undefined ||
       (applied && policy.kind === "profile" && target?.profile?.mcpPresets !== undefined);
-    if (!replaced) warn(ctx, presetWarnings);
+    if (!replaced) warn(ctx, restored.warnings);
 
     if (!applied) selectServers(selected(selection), ctx);
   }
 
   lifecycle.onSessionStart((event, ctx, arrival) => {
     session = new AbortController();
+    flagsPending = false;
     const loaded = loadProfiles({ cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() });
     config = loaded;
 
@@ -363,9 +382,15 @@ export default function profiles(pi: ExtensionAPI): void {
     await switching;
   });
 
-  pi.on("session_tree", (_event, ctx) => {
+  pi.on("session_tree", async (_event, ctx) => {
+    if (flagsPending && config) {
+      await startProfile("startup", config, ctx);
+
+      return;
+    }
+
     const selection = restoreSelection(ctx);
-    warn(ctx, restorePresetsOf(ctx));
+    warn(ctx, restorePresetsOf(ctx).warnings);
     selectServers(selected(selection), ctx);
   });
 
@@ -385,6 +410,7 @@ export default function profiles(pi: ExtensionAPI): void {
 
   pi.on("before_agent_start", async (_event, ctx) => {
     await switching;
+    flagsPending = false;
     const message = profileNotice(ctx.sessionManager.getBranch(), config?.profiles ?? []);
 
     return message && { message };
@@ -432,7 +458,6 @@ export default function profiles(pi: ExtensionAPI): void {
         const { ui } = ctx;
         const { signal } = session;
         const { openMenu } = await loadMenu();
-        if (signal.aborted) return;
         await openMenu({
           ui,
           signal,
@@ -467,15 +492,14 @@ export default function profiles(pi: ExtensionAPI): void {
     }
   });
 
-  const canChangePresets = (ctx: ExtensionContext) => canChange(ctx, PRESETS_REFUSAL);
-
   function changePresets(active: McpPreset[], ctx: ExtensionContext): void {
+    flagsPending = false;
     savePresets(active, ctx);
     selectServers(selected(currentSelection(ctx)), ctx);
   }
 
   function toggle(preset: McpPreset, ctx: ExtensionContext): void {
-    if (!canChangePresets(ctx)) return;
+    if (!canChange(ctx, PRESETS_REFUSAL)) return;
     const result = togglePreset(preset, presets, config?.mcpPresets ?? []);
 
     if (!result.active) {
@@ -549,7 +573,7 @@ export default function profiles(pi: ExtensionAPI): void {
       }
 
       if (name === CLEAR) {
-        if (!canChangePresets(ctx)) return;
+        if (!canChange(ctx, PRESETS_REFUSAL)) return;
         changePresets([], ctx);
         ctx.ui.notify("MCP presets cleared", "info");
 

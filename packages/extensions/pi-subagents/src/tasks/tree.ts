@@ -138,7 +138,7 @@ export class TaskTree {
       removed = true;
     }
 
-    let updated = 0;
+    let updated = false;
 
     for (const record of descendants) {
       const previous = this.records.get(record.task_id);
@@ -146,12 +146,12 @@ export class TaskTree {
         continue;
       this.records.set(record.task_id, record);
       this.read.add(record.task_id);
-      updated++;
+      updated = true;
     }
 
-    if (removed || updated) this.order = undefined;
-    if (removed) this.onChange();
-    for (let i = 0; i < updated; i++) this.onChange();
+    if (!removed && !updated) return;
+    this.order = undefined;
+    this.onChange();
   }
 
   observe(): () => void {

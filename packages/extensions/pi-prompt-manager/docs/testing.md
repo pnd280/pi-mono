@@ -1,56 +1,69 @@
 # Prompt-manager test coverage for maintainers
 
-[Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage)
-
-This package tests collection formats, retention, activation, and its [private-file protocols](../src/private-files/README.md), while libs owns the shared browser. The tests use temporary directories, never your settings or collections.
+[pi-prompt-manager](../README.md)
 
 ## Must not regress
 
 ### Collections
 
-- **Critical, integration:** Invalid UTF-8 inside an otherwise valid document, malformed JSON, and unsupported collection documents stay unavailable rather than becoming empty collections that a mutation can overwrite. A missing file counts as empty.
-- **Critical, integration:** A mutation from the current process waits while a separate process holds the collection lock mid-write, and both committed records survive.
-- **Critical, integration:** Reading history after `historyRetention` is lowered keeps every stored record; only a committed capture applies the new retention.
+- **Critical, integration:** Invalid UTF-8, malformed JSON, and invalid documents stay unavailable rather than becoming empty collections that a mutation can overwrite; a missing file counts as empty.
+- **Critical, integration:** A mutation waits while another process holds the collection lock mid-write, and both committed records survive.
+- **Critical, integration:** Lowering `historyRetention` prunes nothing on read; only the next committed capture applies it.
 - **Critical, integration:** Failed replacements leave stored bytes unchanged.
-- **Critical, integration:** The repository refuses unsafe private-file paths.
-- **Critical, unit:** Draft additions that exceed capacity are refused without evicting existing drafts.
-- **Critical, unit:** Deletion requires the selected UUID to stay unique, compared case-insensitively, among usable records in the latest locked collection, with the exact text and original `recordedAt` value unchanged; an absent `recordedAt` does not match `null`. A successful deletion keeps unrelated document metadata, including an own `__proto__` key.
+- **Critical, unit:** Draft additions beyond capacity are refused without evicting drafts.
+- **Critical, unit:** Deletion requires the selected UUID to stay unique, case-insensitively, with the exact text and original `recordedAt` unchanged, and keeps unrelated metadata, including an own `__proto__` key.
 - **Critical, unit:** A collection with non-finite numeric metadata stays read-only.
-- **High, integration:** Cleanup warnings after a commit stay committed outcomes, not failed writes that the extension retries.
+- **High, integration:** Cleanup warnings after a commit stay committed outcomes and are never retried.
 
 ### Private files
 
 - **Critical, integration:** Private reads return exact bytes within the caller limit and reject larger files.
-- **Critical, integration:** Private-file access refuses a nonregular file, such as a FIFO, before opening it.
-- **Critical, integration:** On Linux, a file created by atomic replacement in a directory with a default POSIX ACL grants no effective access to other users, and a private read removes broadened effective ACL access.
-- **Critical, integration:** Atomic replacement leaves the previous destination unchanged on every pre-commit failure.
-- **Critical, integration:** Private-file access rejects foreign ownership before repairing permissions.
-- **Critical, integration:** Private-file access rejects final-path symlinks and hard-linked files without changing their permissions or contents.
-- **Critical, integration:** Private-file lock acquisition does not reclaim an existing lock, whatever its age.
-- **Critical, integration:** Releasing a private-file lock never removes a lock whose token or inode changed.
-- **Critical, integration:** Private-file transactions acquire the data path's lock before reading the bytes supplied to the update callback.
-- **Critical, integration:** Without POSIX owner IDs, private storage refuses a directory outside the user profile before it creates it, and works inside the profile without owner or mode checks. Private children stay confined beneath a trusted root.
+- **Critical, integration:** Access refuses FIFOs before opening them, foreign ownership before repairing permissions, and final-path symlinks and hard links without changing them.
+- **Critical, integration:** On Linux, files in a directory with a default POSIX ACL grant other users no effective access, and a private read removes broadened ACL access.
+- **Critical, integration:** Locks are never reclaimed, whatever their age, and release never removes a lock whose token or inode changed.
+- **Critical, integration:** Transactions acquire the lock before reading the bytes passed to the update.
+- **Critical, integration:** Without POSIX owner IDs, storage outside the user profile is refused before it is created.
 
 ### Activation and capture
 
-- **Critical, e2e:** Notifications about a failed capture, a failed collection mutation, or a failed clipboard copy never contain the prompt text or the collection contents. The clipboard case runs only a fixture Wayland helper, which must receive the text.
+- **Critical, e2e:** Notifications about failed captures, mutations, and clipboard copies never contain prompt text or collection contents.
 - **Critical, e2e:** Shutdown waits for a draft commit that has started.
 - **High, e2e:** In RPC mode, the extension registers no command or shortcut, captures no input, and creates no storage.
-- **High, e2e:** History captures only live interactive TUI input, as typed before input-chain transforms, and never replays earlier input on reload.
+- **High, e2e:** History captures only live interactive input, as typed before input-chain transforms, and never replays it on reload.
+- **High, e2e:** A draft saved from the editor can be found, copied, restored into the editor without being submitted, and deleted.
+- **High, e2e:** A draft save that fails leaves the editor text unchanged.
 
-## Not tested
+## Implementation constraints
 
-- Clipboard helper transport, deadlines, and process groups, collection processing in the worker, session-expiry cancellation, transaction cancellation, and recovery of oversized collections are below the bar for automated tests. The [manual validation checks](validation.md) cover clipboard and storage behaviour.
-- Installed-CLI loading and process exit in print mode are not tested here; the [release check](../../../../docs/release-testing.md) owns them. Collection-worker loading in the installed tree is below the severity bar, because a failed worker leaves collections of 1 MiB or more unavailable with a visible error and stored data unchanged.
-- History deduplication, search preparation and ranking, browser rows, command syntax, and editor restore timing are below the severity bar. The [manual validation checks](validation.md) cover browser rows, command syntax, and editor restoration; history deduplication and ranking order have no dedicated check. The live-input scenario also checks capture ordering as part of the capture invariant.
-- Settings parsing and fallback are below the severity bar.
-- Unlocked reads during an atomic replacement on POSIX are not tested, because the race shows only under many concurrent replacements. The [storage permissions and writes check](validation.md#storage-permissions-and-writes) covers it.
-- Input typed or restored while a draft save is pending is not tested, because exposing it needs an SDK editor scenario that holds the locked draft write open while the editor changes, and the maintainers declined that scenario. `saveEditor` clears the editor only when the editor text and the restore revision still match what it saved; review changes to that check by hand.
-- Event-loop responsiveness during large collection processing is below the severity bar. The [interaction measurement](validation.md#interaction-measurement) covers it.
-- Libs owns the shared browser geometry.
-- Pi owns native editor history.
-- Delivery to the OS clipboard is not tested because capturing stdin does not prove native clipboard behaviour. The [manual checks](#manual-checks) cover it.
+The code cannot carry these reasons. The invariants above exercise some of them only in part, so a passing suite does not show that a constraint still holds. Read the section for the code you edit.
+
+### Private-file access
+
+- Check a private file on its open descriptor, and compare files by `dev` and `ino`, never by path text: a path check can reach a replacement. `removeMacAcl` therefore runs on `/dev/fd/3`.
+- Without POSIX owner IDs (native Windows), the profile check is repeated on the opened directory, and owners and modes are not checked: the inherited profile ACL is trusted.
+- `checkHandle` accepts `nlink === 0`, because lock release and atomic replacement unlink open files.
+- `boundedRead` reads `maxBytes + 1` bytes, because the file can grow after its size check.
+- A write scope checks its signal synchronously before it starts a write and tracks the whole returned promise, as `WriteLifetime.atomic` does, so no write starts after shutdown and `dispose` drains every started one.
+
+### Collection processing
+
+- `retainHistory`'s size estimate must equal `encode` exactly: too low fails the final size check, too high silently drops history that fits.
+- `processRequest` copies the raw bytes with `Uint8Array.from` before it transfers them to the worker: transferring a `Buffer`'s store detaches the caller's buffer, and Node refuses to transfer the shared pool.
+
+### Clipboard
+
+- The clipboard starts helpers from `/`, as Pi's own clipboard commands do, because WSL can't start `powershell.exe` from a directory path longer than `MAX_PATH`.
 
 ## Manual checks
 
-For delivery to the OS clipboard and filesystem permissions and ACL guarantees outside Linux, use the isolated [platform checks](validation.md#platform-checks).
+| Do                                                                                                                                    | Expect                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| On macOS, grant another user read access to `drafts.json` with `chmod +a`, then save a draft.                                         | `ls -le` shows no ACL entry on `drafts.json`, and its mode is `0600`.                                           |
+| On native Windows, set the agent directory to a folder inside the profile that is a mount point of another volume, then save a draft. | The save is refused, and nothing is created on the mounted volume.                                              |
+| Give "Saved drafts" 1,001 records, one of them with blank text, open `/prompts drafts`, and delete a valid draft.                     | The status reads "Recovery: delete can drop unusable records.", and the deletion keeps every other valid draft. |
+
+## Recheck on a Pi upgrade
+
+No fingerprint, test, or type check covers this reliance on private Pi behaviour.
+
+- `fuzzyScore` in [search](../src/search.ts) mirrors `fuzzyMatch` in `@earendil-works/pi-tui` (`dist/fuzzy.js`), including the letter/digit transposition fallback.

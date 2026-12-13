@@ -4,11 +4,10 @@ import type {
   SessionBoundaryDraft
 } from "@earendil-works/pi-coding-agent";
 
+import { listingEntry, listSkills, noticeEntry } from "./entries.ts";
 import { ledger } from "./ledger.ts";
-import { noticeEntry } from "./notices.ts";
 import { inferScope, nestedPath, sortDirectories, type Invocation } from "./scopes.ts";
 import type { SkillFolders } from "./skill-folders.ts";
-import { listingEntry, listSkills } from "./skill-listings.ts";
 import { selectInstruction, stampInstruction } from "./storage.ts";
 
 export async function discover(
@@ -36,7 +35,7 @@ export async function discover(
 
   for (const directory of sortDirectories(directories)) {
     if (!visible.announced(directory)) {
-      const selected = await selectInstruction(directory, (file) => visible.wasRead(file));
+      const selected = await selectInstruction(directory, visible.wasRead);
       if (selected?.content !== undefined)
         entries.push(
           noticeEntry(
@@ -68,10 +67,7 @@ export async function refresh(
 
   for (const directory of sortDirectories(visible.directories())) {
     if (!nestedPath(cwd, directory)) continue;
-    const selected = await selectInstruction(directory, (file, stamp) =>
-      visible.readUnchanged(file, stamp)
-    );
-
+    const selected = await selectInstruction(directory, visible.readUnchanged);
     const delivered = visible.delivered(directory);
 
     if (!selected) {

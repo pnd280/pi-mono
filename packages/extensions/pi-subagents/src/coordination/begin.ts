@@ -4,9 +4,16 @@ import type {
   ExtensionUIContext
 } from "@earendil-works/pi-coding-agent";
 
-import { MARKER_ENTRY, PROTOCOL_KEY, PROTOCOL_VERSION } from "../constants.ts";
+import { MARKER_ENTRY, PROTOCOL_KEY } from "../constants.ts";
 import { resumePoint } from "../history/sessions.ts";
-import { beginSchema, decode, encode, errorText, type ChildMessage } from "./protocol.ts";
+import {
+  beginSchema,
+  decode,
+  encode,
+  errorText,
+  type ChildCommands,
+  type ChildMessage
+} from "./protocol.ts";
 
 const runKey = Symbol.for("pi-subagents.run");
 
@@ -22,14 +29,11 @@ export function send(ui: Pick<ExtensionUIContext, "setStatus">, message: ChildMe
 
 async function start(
   pi: ExtensionAPI,
-  text: string,
+  request: ChildCommands["begin"],
   ctx: ExtensionCommandContext
-): Promise<Extract<ChildMessage, { kind: "begun" }>> {
-  const request = decode(beginSchema, text);
-  if (!request) throw new Error("Invalid subagent begin request");
+): Promise<ChildMessage> {
   const sessionFile = ctx.sessionManager.getSessionFile();
   if (sessionFile === undefined) throw new Error("Subagent session is not saved");
-  let leafId = ctx.sessionManager.getLeafId();
   let interrupted = false;
 
   if (request.previous_run_id !== null) {
@@ -37,12 +41,10 @@ async function start(
     if (!point) throw new Error("Subagent session history is unavailable");
     interrupted = point.interrupted;
 
-    if (point.leafId !== leafId) {
+    if (point.leafId !== ctx.sessionManager.getLeafId()) {
       const result = await ctx.navigateTree(point.leafId, { summarize: false });
       if (result.cancelled) throw new Error("Subagent session could not continue its previous run");
     }
-
-    leafId = point.leafId;
   }
 
   pi.appendEntry(MARKER_ENTRY, { task_id: request.task_id, run_id: request.run_id });
@@ -52,13 +54,11 @@ async function start(
 
   return {
     kind: "begun",
-    version: PROTOCOL_VERSION,
     task_id: request.task_id,
     run_id: request.run_id,
     session_id: ctx.sessionManager.getSessionId(),
     session_file: sessionFile,
     marker_id: markerId,
-    leaf_id: leafId,
     interrupted
   };
 }
@@ -68,16 +68,16 @@ export async function begin(
   text: string,
   ctx: ExtensionCommandContext
 ): Promise<void> {
+  const request = decode(beginSchema, text);
+  if (!request) throw new Error("Invalid subagent begin request");
   let message: ChildMessage;
 
   try {
-    message = await start(pi, text, ctx);
+    message = await start(pi, request, ctx);
   } catch (error) {
-    const runId = decode(beginSchema, text)?.run_id;
-    if (runId === undefined) throw error;
     message = {
       kind: "begin-failed",
-      run_id: runId,
+      run_id: request.run_id,
       error: errorText(error, "Subagent begin failed")
     };
   }

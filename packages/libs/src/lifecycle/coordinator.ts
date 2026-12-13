@@ -1,6 +1,5 @@
 import type {
   AgentStartEvent,
-  EventBus,
   ExtensionContext,
   SessionShutdownEvent,
   SessionStartEvent
@@ -13,7 +12,6 @@ import {
   reportFailure,
   uiNotify,
   type Entry,
-  type Host,
   type Participant
 } from "../coordination/index.ts";
 import { resolveShortcutClaims, type ShortcutClaim, type ShortcutOptions } from "./shortcuts.ts";
@@ -37,7 +35,7 @@ type Barrier = {
 };
 
 export class LifecycleCoordinator {
-  readonly roster: Roster;
+  readonly roster = new Roster("lifecycle");
   private readonly opened = new Emissions();
   private readonly closed = new Emissions();
   private readonly revokers = new Registry<() => void>();
@@ -49,17 +47,13 @@ export class LifecycleCoordinator {
   private barrier: Barrier = newBarrier();
   private readonly shortcuts = new Map<string, ShortcutOptions["handler"]>();
 
-  constructor(private readonly host: Host) {
-    this.roster = new Roster(host);
-  }
-
-  open(participant: Participant, events: EventBus, ctx: ExtensionContext): void {
+  open(participant: Participant, ctx: ExtensionContext): void {
     if (this.opened.first(ctx)) {
       this.barrier = newBarrier();
       this.shortcuts.clear();
     }
 
-    this.roster.arrive(participant, events, ctx);
+    this.roster.arrive(participant);
   }
 
   async startup(
@@ -92,14 +86,12 @@ export class LifecycleCoordinator {
     }
   }
 
-  async close(participant: Participant, events: EventBus, ctx: ExtensionContext): Promise<void> {
+  async close(ctx: ExtensionContext): Promise<void> {
+    if (!this.closed.first(ctx)) return;
     const notify = uiNotify(ctx);
-    const own = this.host.disabled(events);
-    if (!own && !this.closed.first(ctx)) return;
-    const only = own ? participant : undefined;
-    resolveShortcutClaims(this.barrier.claims.take(only), this.shortcuts, notify);
+    resolveShortcutClaims(this.barrier.claims.take(), this.shortcuts, notify);
 
-    for (const entry of this.barrier.commits.take(only)) {
+    for (const entry of this.barrier.commits.take()) {
       try {
         await entry.value(ctx);
       } catch (error) {
@@ -108,12 +100,7 @@ export class LifecycleCoordinator {
     }
   }
 
-  revoke(
-    own: Entry<() => void>,
-    events: EventBus,
-    event: SessionShutdownEvent
-  ): { error: unknown } | undefined {
-    if (this.host.disabled(events)) return runRevoke(own);
+  revoke(own: Entry<() => void>, event: SessionShutdownEvent): { error: unknown } | undefined {
     let ran = this.phases.get(event);
 
     if (!ran) {
@@ -136,8 +123,7 @@ export class LifecycleCoordinator {
     this.revokers.remove(entry);
   }
 
-  mark(events: EventBus, event: AgentStartEvent): number {
-    if (this.host.disabled(events)) return performance.now();
+  mark(event: AgentStartEvent): number {
     let at = this.marks.get(event);
 
     if (at === undefined) {

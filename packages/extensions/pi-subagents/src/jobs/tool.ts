@@ -1,12 +1,20 @@
 import type { ExtensionToolContext, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { type Component } from "@earendil-works/pi-tui";
+import { toToolSchema } from "@pi-mono/libs/tool-schema";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { displayText, sliceTerminalText } from "@pi-mono/libs/tui/terminal-text";
 import { displayLine, wrapRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 import { parseJobEnvelope } from "@pi-mono/utils/task-envelope";
 import { z } from "zod";
 
-import { jobDetailsSchema, type JobDetails } from "../details.ts";
+import {
+  jobAbortInputSchema,
+  jobDetailsSchema,
+  jobInputSchema,
+  type JobAbortInput,
+  type JobDetails,
+  type JobInput
+} from "../contract.ts";
 import { jobText } from "../result.ts";
 import {
   clickable,
@@ -17,15 +25,11 @@ import {
   type Result
 } from "../tasks/render.ts";
 import { Wrapped } from "../wrapped-lines.ts";
-import {
-  jobAbortInputSchema,
-  jobAbortParameters,
-  jobInputSchema,
-  jobParameters,
-  type JobAbortInput,
-  type JobInput
-} from "./records.ts";
 import type { Jobs } from "./registry.ts";
+
+const jobParameters = toToolSchema(jobInputSchema);
+
+const jobAbortParameters = toToolSchema(jobAbortInputSchema);
 
 type Kind = "job" | "job_abort";
 
@@ -156,10 +160,7 @@ function resultRows(
   };
 }
 
-function createJobRenderers(
-  open: (id: string, binding?: string) => void,
-  kind: Kind = "job"
-): Renderers {
+function createJobRenderers(open: (id: string, binding: string) => void, kind: Kind): Renderers {
   return {
     renderCall(args, theme, context) {
       return clickable(card(callRows(kind, args, context.expanded, theme)), context.state, open);
@@ -180,7 +181,7 @@ function createJobRenderers(
 
 export function createJobTool(
   current: () => Promise<Jobs>,
-  open: (id: string, binding?: string) => void,
+  open: (id: string, binding: string) => void,
   delivers: boolean
 ) {
   return {
@@ -196,7 +197,7 @@ export function createJobTool(
       "Read the log file to check output while it runs. Stop a job with job_abort. Keep each process in the foreground of its command: a process that detaches from it is not stopped."
     ].join(" "),
     parameters: jobParameters,
-    ...createJobRenderers(open),
+    ...createJobRenderers(open, "job"),
     async execute(
       _id: string,
       raw: JobInput,
@@ -229,7 +230,7 @@ export function createJobTool(
 
 export function createJobAbortTool(
   current: () => Promise<Jobs>,
-  open: (id: string, binding?: string) => void
+  open: (id: string, binding: string) => void
 ) {
   return {
     name: "job_abort",

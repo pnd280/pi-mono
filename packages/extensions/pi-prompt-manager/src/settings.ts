@@ -18,7 +18,7 @@ const settingsSchema = z.strictObject({
   shortcuts: shortcutsSchema.prefault({})
 });
 
-export type Settings = z.output<typeof settingsSchema>;
+type Settings = z.output<typeof settingsSchema>;
 
 type ShortcutAction = keyof Settings["shortcuts"];
 

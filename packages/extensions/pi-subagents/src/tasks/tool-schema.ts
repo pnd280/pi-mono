@@ -1,8 +1,7 @@
-import { toToolSchema } from "@pi-mono/libs/tool-schema";
-import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
 
-import { deliverySchema } from "../details.ts";
+import type { Template } from "../config.ts";
+import type { ToolInput } from "../contract.ts";
 
 export const LAUNCH_ARGS_MAX_ITEMS = 32;
 
@@ -11,53 +10,6 @@ export const LAUNCH_ARG_MAX_LENGTH = 2048;
 export const launchArgsSchema = z
   .array(z.string().max(LAUNCH_ARG_MAX_LENGTH))
   .max(LAUNCH_ARGS_MAX_ITEMS);
-
-export const toolInputSchema = z.strictObject({
-  delivery: deliverySchema
-    .optional()
-    .describe(
-      "For input to an active task. follow_up (default) waits until the current work finishes; steer arrives after the current tool calls finish, before the next model request."
-    ),
-  background: z
-    .boolean()
-    .optional()
-    .describe(
-      "Run independent work in the background. To run parallel foreground calls when you need every result before you act, omit it, or set false when a template sets true. Set true only when you will do other work or act on each result as it arrives."
-    ),
-  description: z.string().min(1).describe("A short label for the task."),
-  prompt: z
-    .string()
-    .min(1)
-    .describe(
-      "The detailed task for the child to perform, or new input for an existing conversation."
-    ),
-  task_id: z.string().min(1).optional().describe("The full ID of a task you own."),
-  model: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "A provider/id model. Set it only to override the default: the template's model if it sets one; otherwise, on resume, the latest run's requested model, and for a new task, your current model. If the default model is unavailable, because Pi cannot resolve it or its provider rejects it or cannot be reached, choose another; `pi --list-models` lists available models."
-    ),
-  thinking: z
-    .enum(MODEL_THINKING_LEVELS)
-    .optional()
-    .describe(
-      "Set it only to override the default: the template's level if it sets one; otherwise, on resume, the latest run's requested level, and for a new task, your current level."
-    ),
-  launch_args: launchArgsSchema
-    .optional()
-    .describe(
-      'Extra Pi CLI arguments for the child process, such as ["--no-extensions", "-e", "path"]. Defaults to the task\'s previous value on resume, where [] clears it. A template\'s arguments follow these, and with a template the previous value is not used.'
-    ),
-  template: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "The name of a template from the list in this description. On a resume, set it only to apply a template's settings; without one, omitted fields reuse the latest run's requested values."
-    )
-});
 
 const OWNED_FLAGS: ReadonlyMap<string, string> = new Map([
   ["--model", "model"],
@@ -113,20 +65,38 @@ const VALUE_FLAGS: ReadonlySet<string> = new Set([
   "-e",
   "--skill",
   "--prompt-template",
-  "--theme"
+  "--theme",
+  "--use-theme",
+  "--tui-mode"
 ]);
 
 const flagName = (arg: string) => arg.split("=", 1)[0] ?? arg;
+
+const NOT_A_VALUE = /^[-@]/;
 
 function options(args: readonly string[]) {
   const { agentDirs, rest } = takeAgentDirs(args);
   const pairs: [flag: string, value: [number, string] | undefined][] = [];
 
-  const tokens = rest.values();
-  for (const [, arg] of tokens)
-    pairs.push([arg, VALUE_FLAGS.has(arg) ? tokens.next().value : undefined]);
+  for (let at = 0; at < rest.length; at++) {
+    const arg = rest[at]?.[1] ?? "";
+    const next = rest[at + 1];
+    const optional = arg.startsWith("--") && !arg.includes("=");
+    const takes =
+      VALUE_FLAGS.has(arg) || (optional && next !== undefined && !NOT_A_VALUE.test(next[1]));
+    pairs.push([arg, takes ? next : undefined]);
+    if (takes) at++;
+  }
 
   return { agentDirs, pairs };
+}
+
+export function lastFlagValue(args: readonly string[], flag: string): string | undefined {
+  const values = options(args).pairs.flatMap(([arg, value]) =>
+    arg === flag && value ? [value[1]] : []
+  );
+
+  return values.at(-1);
 }
 
 export function checkLaunchArgs(args: readonly string[], field = "launch_args"): void {
@@ -134,18 +104,20 @@ export function checkLaunchArgs(args: readonly string[], field = "launch_args"):
     const flag = flagName(arg);
     const owner = OWNED_FLAGS.get(flag);
     if (owner) throw new Error(`${field} cannot contain ${flag}: use the ${owner} parameter`);
+    if (flag === "--mode")
+      throw new Error(`${field} cannot contain --mode: a child always runs in RPC mode`);
     if (arg === "--")
       throw new Error(
         `${field} cannot contain --: it ends Pi's options, and children take the supervisor's project trust`
       );
   }
 
-  const { agentDirs, rest } = takeAgentDirs(args);
+  const { agentDirs, pairs } = options(args);
   if (agentDirs.some(([, dir]) => !dir))
     throw new Error(`${field} cannot contain --agent-dir without a directory`);
 
-  const last = rest.at(-1)?.[1];
-  if (last !== undefined && VALUE_FLAGS.has(last))
+  const [last, value] = pairs.at(-1) ?? [];
+  if (last !== undefined && VALUE_FLAGS.has(last) && !value)
     throw new Error(`${field} cannot end with ${last}: give it a value`);
 }
 
@@ -189,37 +161,82 @@ const FLAG_ALIASES: ReadonlyMap<string, string> = new Map([
   ["-n", "--name"]
 ]);
 
-function singleValueFlags(args: readonly string[]): string[] {
+function flagValues(args: readonly string[]): Map<string, string | true> {
   const { agentDirs, pairs } = options(args);
-  const flags: string[] = agentDirs.length ? ["--agent-dir"] : [];
+  const values = new Map<string, string | true>();
+  const agentDir = agentDirs.at(-1)?.[1];
+  if (agentDir !== undefined) values.set("--agent-dir", agentDir);
 
-  for (const [arg] of pairs) {
+  for (const [arg, value] of pairs) {
+    if (!arg.startsWith("-")) continue;
     const flag = FLAG_ALIASES.get(flagName(arg)) ?? flagName(arg);
-    if (VALUE_FLAGS.has(flag) && !LIST_FLAGS.has(flag)) flags.push(flag);
+    const inline = arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : undefined;
+    if (!LIST_FLAGS.has(flag)) values.set(flag, inline ?? value?.[1] ?? true);
   }
 
-  return flags;
+  return values;
 }
 
-export function checkTemplateArgs(
+function checkTemplateArgs(
   call: readonly string[],
   template: readonly string[],
   name: string
 ): void {
-  const templateFlags = new Set(singleValueFlags(template));
-  const flag = singleValueFlags(call).find((item) => templateFlags.has(item));
-  if (flag !== undefined)
-    throw new Error(`launch_args cannot contain ${flag}: template ${name} sets it`);
+  const templateValues = flagValues(template);
+
+  for (const [flag, value] of flagValues(call)) {
+    if (templateValues.has(flag) && templateValues.get(flag) !== value)
+      throw new Error(
+        `launch_args cannot set ${flag}: template ${name} sets it to another value. Remove it to use the template's value, or call without the template`
+      );
+  }
 }
 
-export type ToolInput = z.infer<typeof toolInputSchema>;
+export function applyTemplate(
+  request: ToolInput,
+  templates: ReadonlyMap<string, Template>
+): ToolInput {
+  const { template: name, ...call } = request;
+  if (name === undefined) return request;
+  const template = templates.get(name);
 
-export const toolParameters = toToolSchema(toolInputSchema);
+  if (!template) {
+    const names = [...templates.keys()].join(", ");
 
-export const abortInputSchema = z.strictObject({
-  task_id: z.string().min(1).describe("The full ID of an active task you own.")
-});
+    throw new Error(
+      names
+        ? `Unknown template ${name}; the templates are ${names}`
+        : `Unknown template ${name}; no templates are configured`
+    );
+  }
 
-export type AbortInput = z.infer<typeof abortInputSchema>;
+  checkTemplateArgs(call.launch_args ?? [], template.launchArgs, name);
+  const model = call.model ?? template.model;
+  const thinking = call.thinking ?? template.thinking;
+  const background = call.background ?? template.background;
 
-export const abortParameters = toToolSchema(abortInputSchema);
+  return {
+    ...call,
+    description: `[${name}] ${call.description}`,
+    ...(model === undefined ? {} : { model }),
+    ...(thinking === undefined ? {} : { thinking }),
+    ...(background === undefined ? {} : { background }),
+    launch_args: [
+      ...(call.launch_args ?? []),
+      ...template.launchArgs,
+      ...template.appendSystemPrompts.flatMap((path) => ["--append-system-prompt", path])
+    ]
+  };
+}
+
+const SECRET_FLAG = "--api-key";
+
+const MASK = "***";
+
+export function maskSecrets(args: readonly string[]): string[] {
+  return args.map((arg, at) => {
+    if (arg.startsWith(`${SECRET_FLAG}=`)) return `${SECRET_FLAG}=${MASK}`;
+
+    return args[at - 1] === SECRET_FLAG ? MASK : arg;
+  });
+}

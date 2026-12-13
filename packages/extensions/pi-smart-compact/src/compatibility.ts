@@ -7,8 +7,6 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { inspectedSource } from "@pi-mono/libs/owned-hooks";
 
-export const virtualModelApi = "pi-virtual";
-
 type ContextSnapshot = { messages: AgentSession["agent"]["state"]["messages"] };
 
 type CompactArgs = Parameters<typeof compact>;
@@ -55,7 +53,7 @@ export type NativeHooks = {
   compact: AgentSession["compact"];
 };
 
-export const inspectedPiVersion = "1.9.0";
+export const inspectedPiVersion = "1.10.0";
 
 export const inspectedFingerprints: readonly Readonly<Record<string, string>>[] = [
   {

@@ -2,7 +2,7 @@ import { fauxToolCall, type JsonObject } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
-import { nativeAdapter } from "../adapters/index.ts";
+import { nativeAdapter } from "../adapters/native/index.ts";
 import type { DisplayCall, DisplayFact, Outcome } from "../contracts.ts";
 import { parseRetainedPatch } from "../diff.ts";
 import { assistantMessage } from "../test-fixture.ts";
@@ -19,7 +19,9 @@ function displaySession(history: SessionManager, options: Options = {}): Display
     history,
     tools: () => ({ adapter: nativeAdapter, args: (_name, args) => args }),
     expanded: () => false,
+    append() {},
     warn() {},
+    savedPaths: new Map(),
     ...options
   });
   onTestFinished(() => session.dispose());

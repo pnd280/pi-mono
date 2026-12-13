@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { LifecycleParticipant } from "@pi-mono/libs/lifecycle";
+import { notice } from "@pi-mono/libs/notices";
 
 import type { Naming } from "../commands.ts";
 import { loadTitleConfig } from "./config.ts";
@@ -15,18 +16,9 @@ export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticip
     title?.dispose();
     run = undefined;
     const settings = loadTitleConfig(ctx.cwd, { projectTrusted: ctx.isProjectTrusted() });
+    for (const warning of settings.warnings) notice(ctx, `pi-session-utils: ${warning}`, "warning");
     autoTitle = settings.autoTitle;
-    title = new SessionTitle({
-      getSessionName: () => pi.getSessionName(),
-      setSessionName: (name) => pi.setSessionName(name),
-      appendUsage: (record) => pi.appendUsage(record),
-      getContext: () => ctx.sessionManager.buildSessionProjection().messages,
-      settings,
-      registry: ctx.modelRegistry,
-      notify: (message, type) => {
-        if (ctx.hasUI) ctx.ui.notify(message, type);
-      }
-    });
+    title = new SessionTitle(pi, ctx, settings);
   });
   pi.on("message_start", (event) => {
     if (event.message.role === "user") delivered = true;
@@ -52,9 +44,7 @@ export function registerAutoTitle(pi: ExtensionAPI, lifecycle: LifecycleParticip
   lifecycle.onSessionShutdown(() => title?.dispose());
 
   return {
-    command: async (args) => {
-      await title?.command(args);
-    },
+    command: async (args) => title?.command(args),
     cancel: () => title?.cancel()
   };
 }

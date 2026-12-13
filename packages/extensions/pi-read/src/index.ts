@@ -2,6 +2,11 @@ import { createReadToolDefinition, type ExtensionAPI } from "@earendil-works/pi-
 
 import { createSelectiveReadTool } from "./tool.ts";
 
-export default function piSelectiveRead(pi: Pick<ExtensionAPI, "registerTool">): void {
-  pi.registerTool(createSelectiveReadTool(createReadToolDefinition(process.cwd())));
+export default function piSelectiveRead(
+  pi: Pick<ExtensionAPI, "getSettings" | "registerTool">
+): void {
+  const read = (autoResizeImages = true) =>
+    createReadToolDefinition(process.cwd(), { autoResizeImages });
+
+  pi.registerTool(createSelectiveReadTool(read(), () => read(pi.getSettings().images?.autoResize)));
 }

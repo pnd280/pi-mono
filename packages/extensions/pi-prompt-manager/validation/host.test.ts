@@ -2,20 +2,12 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import type * as OS from "node:os";
 import { join } from "node:path";
 
-import {
-  createAgentSession,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-  type AgentSession,
-  type ExtensionAPI,
-  type ExtensionContext
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type * as FileRename from "@pi-mono/libs/file-rename";
 import { joinInputChain } from "@pi-mono/libs/input-chain";
 import { isolateEnvironment, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { createSdkSession } from "@pi-mono/libs/validation/sdk-session";
+import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import promptManager from "../index.ts";
 import { workspace } from "../src/test-fixture.ts";
@@ -51,32 +43,15 @@ vi.mock("@pi-mono/libs/file-rename", async (importOriginal) => {
   };
 });
 
-const cleanups: (() => Promise<void>)[] = [];
-afterEach(async () => {
+afterEach(() => {
   rename.renamed = undefined;
   os.release = undefined;
-
-  try {
-    for (const cleanup of cleanups.splice(0)) await cleanup();
-  } finally {
-    vi.unstubAllEnvs();
-  }
 });
 
 async function host(mode: ExtensionContext["mode"], before?: (pi: ExtensionAPI) => void) {
   const fixture = await workspace();
-  const resources: { session?: AgentSession } = {};
-  cleanups.push(async () => {
-    try {
-      await resources.session?.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
-    } finally {
-      try {
-        resources.session?.dispose();
-      } finally {
-        await rm(fixture.directory, { recursive: true, force: true });
-      }
-    }
-  });
+  onTestFinished(() => void vi.unstubAllEnvs());
+  onTestFinished(() => rm(fixture.directory, { recursive: true, force: true }));
   await rm(join(fixture.agentDir, "pi-prompt-manager"), { recursive: true });
   if (mode !== "tui")
     await writeFile(
@@ -84,61 +59,22 @@ async function host(mode: ExtensionContext["mode"], before?: (pi: ExtensionAPI) 
       JSON.stringify({ "ext.pi-prompt-manager": { historyRetention: "invalid" } })
     );
   isolateEnvironment(fixture.directory);
-  const settingsManager = SettingsManager.inMemory({
-    compaction: { enabled: false },
-    retry: { enabled: false }
-  });
-  const resourceLoader = new DefaultResourceLoader({
-    cwd: fixture.cwd,
-    agentDir: fixture.agentDir,
-    settingsManager,
-    noExtensions: true,
-    noSkills: true,
-    noThemes: true,
-    noContextFiles: true,
-    noPromptTemplates: true,
-    extensionFactories: [
+  let editor = "exact draft";
+  const notify = vi.fn();
+  const { session, errors } = await createSdkSession(fixture, {
+    extensions: [
       (pi) => {
         before?.(pi);
         promptManager(pi);
       }
-    ]
-  });
-  await resourceLoader.reload();
-  expect(resourceLoader.getExtensions().errors).toEqual([]);
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(fixture.agentDir, "auth.json"),
-    modelsPath: null,
-    modelsStorePath: join(fixture.agentDir, "models-store.json"),
-    refreshOnCreate: false,
-    allowModelNetwork: false
-  });
-  const { session } = await createAgentSession({
-    cwd: fixture.cwd,
-    agentDir: fixture.agentDir,
-    settingsManager,
-    resourceLoader,
-    modelRuntime,
-    sessionManager: SessionManager.inMemory(fixture.cwd),
-    noTools: "all"
-  });
-  resources.session = session;
-  let editor = "exact draft";
-  const notify = vi.fn();
-  const ui = {
-    ...session.extensionRunner.createContext().ui,
-    getEditorText: () => editor,
-    setEditorText: (text: string) => {
-      editor = text;
-    },
-    notify
-  };
-  const errors: unknown[] = [];
-  await session.bindExtensions({
+    ],
     mode,
-    uiContext: ui,
-    onError: (error) => {
-      errors.push(error);
+    ui: {
+      getEditorText: () => editor,
+      setEditorText: (text: string) => {
+        editor = text;
+      },
+      notify
     }
   });
 

@@ -1,13 +1,40 @@
 import { atomicReplace, type AtomicWriteWarning, type WriteHooks } from "./atomic.ts";
-import type { WriteScope } from "./lifetime.ts";
 import { acquireLock } from "./lock.ts";
 import { boundedRead } from "./privacy.ts";
+
+export type WriteScope = {
+  signal: AbortSignal;
+  atomic<Value>(write: () => Promise<Value>): Promise<Value>;
+};
+
+export class WriteLifetime implements WriteScope {
+  private readonly lifetime = new AbortController();
+  private readonly writes = new Set<Promise<unknown>>();
+
+  get signal(): AbortSignal {
+    return this.lifetime.signal;
+  }
+
+  atomic<Value>(write: () => Promise<Value>): Promise<Value> {
+    this.signal.throwIfAborted();
+    const promise = write();
+    this.writes.add(promise);
+    void promise.finally(() => this.writes.delete(promise)).catch(() => {});
+
+    return promise;
+  }
+
+  async dispose(): Promise<void> {
+    this.lifetime.abort();
+    await Promise.allSettled(this.writes);
+  }
+}
 
 export type PrivateFileUpdate<Value> =
   | { status: "unchanged"; value: Value }
   | { status: "replace"; content: string; value: Value };
 
-export type PrivateTransactionResult<Value> = (
+type PrivateTransactionResult<Value> = (
   | { status: "committed"; value: Value; warnings: AtomicWriteWarning[] }
   | { status: "unchanged"; value: Value }
   | { status: "failed"; cause: unknown }

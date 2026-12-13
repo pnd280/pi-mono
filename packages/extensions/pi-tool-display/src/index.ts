@@ -1,10 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
-import { noticeType } from "pi-nested-instructions/notices";
-import { listingType } from "pi-nested-instructions/skill-listings";
+import { listingType, noticeType } from "pi-nested-instructions/messages";
 import { NOTICE_MESSAGE } from "pi-profiles/notice";
 import { contextStatusType } from "pi-smart-compact/result";
-import { JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "pi-subagents/constants";
+import { JOB_RESULT_MESSAGE, RESULT_MESSAGE } from "pi-subagents/contract";
 
 import type { DisplayAction } from "./contracts.ts";
 import { DisplayCollectors } from "./host/collection.ts";

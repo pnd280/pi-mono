@@ -9,12 +9,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
-    "./constants": "./src/constants.ts",
-    "./details": "./src/details.ts",
-    "./text": "./src/text.ts"
-  },
-  "scripts": {
-    "validate:terminal": "node validation/launch-terminal.ts"
+    "./contract": "./src/contract.ts"
   },
   "dependencies": {
     "@pi-mono/libs": "workspace:*",

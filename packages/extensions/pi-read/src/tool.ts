@@ -6,7 +6,9 @@ import { createReadRenderers } from "./render.ts";
 import { appendPreview, type ReadResult, type SelectiveReadDetails } from "./result.ts";
 import { selectionInputSchema, selectionSchema } from "./selection.ts";
 
-export function createSelectiveReadTool(base: ReturnType<typeof createReadToolDefinition>) {
+type NativeRead = ReturnType<typeof createReadToolDefinition>;
+
+export function createSelectiveReadTool(base: NativeRead, native: () => NativeRead = () => base) {
   const { properties, ...nativeSchema } = base.parameters;
   const parameters = Type.Object(
     {
@@ -36,7 +38,7 @@ export function createSelectiveReadTool(base: ReturnType<typeof createReadToolDe
         throw new Error(
           "Invalid read selection: use positive safe integer coordinates with the end after the start."
         );
-      const result = await base.execute(id, window, signal, onUpdate, ctx);
+      const result = await native().execute(id, window, signal, onUpdate, ctx);
 
       return parsed?.success ? appendPreview(result, window, parsed.data) : result;
     },

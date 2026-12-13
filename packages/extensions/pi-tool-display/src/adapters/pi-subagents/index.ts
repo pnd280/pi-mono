@@ -1,14 +1,15 @@
 import type { MessageRenderer, ToolInfo } from "@earendil-works/pi-coding-agent";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { parseTaskEnvelope } from "@pi-mono/utils/task-envelope";
-import { OPEN_EVENT } from "pi-subagents/constants";
 import {
-  deliverySchema,
+  abortInputSchema,
   detailsSchema,
   launchArgItems,
+  OPEN_EVENT,
+  toolInputSchema,
+  usageText,
   type ToolDetails
-} from "pi-subagents/details";
-import { usageText } from "pi-subagents/text";
+} from "pi-subagents/contract";
 import { z } from "zod";
 
 import type {
@@ -28,14 +29,10 @@ import {
 } from "./jobs.ts";
 
 const argsSchema = z.object({
-  description: z.string().min(1),
-  prompt: z.string().min(1),
-  task_id: z.string().min(1).optional(),
+  ...toolInputSchema.omit({ model: true, thinking: true, template: true }).shape,
   model: z.string().optional(),
   thinking: z.string().optional(),
-  launch_args: z.array(z.string()).optional(),
-  background: z.boolean().optional(),
-  delivery: deliverySchema.optional()
+  template: z.string().optional()
 });
 const partialArgsSchema = argsSchema.partial().extend({ prompt: z.string().optional() });
 const parametersSchema = parameters(
@@ -46,7 +43,6 @@ const category: SummaryCategory = {
   id: "subagents",
   count: { one: "ran {n} subagent", other: "ran {n} subagents" }
 };
-const abortArgsSchema = z.strictObject({ task_id: z.string().min(1) });
 const abortParametersSchema = parameters({ task_id: "string" }, ["task_id"]);
 const abortCategory: SummaryCategory = {
   id: "subagent-aborts",
@@ -106,7 +102,7 @@ function fields({
 function openAction(_args: unknown, result?: BorrowedToolResult) {
   const details = detailsSchema.safeParse(result?.details).data;
 
-  return details?.task_id && details.binding_id
+  return details?.task_id
     ? {
         event: OPEN_EVENT,
         data: { task_id: details.task_id, binding_id: details.binding_id }
@@ -170,18 +166,18 @@ const subagentAbortDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-subagents:subagent_abort",
   family: "invocation",
   supports: (args, result) =>
-    abortArgsSchema.safeParse(args).success && detailsSchema.safeParse(result.details).success,
-  invocation: (args) => valueInvocation(abortArgsSchema.safeParse(args).data?.task_id, "Subagent"),
+    abortInputSchema.safeParse(args).success && detailsSchema.safeParse(result.details).success,
+  invocation: (args) => valueInvocation(abortInputSchema.safeParse(args).data?.task_id, "Subagent"),
   textParts: envelopeText,
   summaryCategories: [abortCategory],
   summaryItems: (args) => {
-    const id = abortArgsSchema.safeParse(args).data?.task_id;
+    const id = abortInputSchema.safeParse(args).data?.task_id;
 
     return [{ category: abortCategory.id, ...(id ? { identity: id } : {}) }];
   },
   action: openAction,
   progress: (value, result) => {
-    const args = abortArgsSchema.partial().safeParse(value).data;
+    const args = abortInputSchema.partial().safeParse(value).data;
     const details = detailsSchema.safeParse(result?.details).data;
     if (!args || (result && !details)) return;
 
@@ -216,15 +212,15 @@ export function subagentResultCard(
     : undefined;
 }
 
-const adapters: Readonly<Record<string, readonly [z.ZodType, ToolDisplayAdapter]>> = {
-  subagent: [parametersSchema, subagentDisplayAdapter],
-  subagent_abort: [abortParametersSchema, subagentAbortDisplayAdapter],
+const adapters = new Map<string, readonly [z.ZodType, ToolDisplayAdapter]>([
+  ["subagent", [parametersSchema, subagentDisplayAdapter]],
+  ["subagent_abort", [abortParametersSchema, subagentAbortDisplayAdapter]],
   ...jobAdapters
-};
+]);
 
 export function piSubagentAdapter(tool: ToolInfo | undefined): ToolDisplayAdapter | undefined {
-  if (!tool || !Object.hasOwn(adapters, tool.name)) return undefined;
-  const [parameters, adapter] = adapters[tool.name] ?? [];
+  if (!tool) return undefined;
+  const [parameters, adapter] = adapters.get(tool.name) ?? [];
 
   return registeredBy(tool, "pi-subagents") && parameters?.safeParse(tool.parameters).success
     ? adapter

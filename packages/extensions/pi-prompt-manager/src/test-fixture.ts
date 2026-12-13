@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { onTestFinished, vi } from "vite-plus/test";
 
 import type { Document, StoredEntry } from "./model.ts";
-import type { WriteScope } from "./private-files/index.ts";
+import type { WriteScope } from "./private-files/transaction.ts";
 import { FileRepository } from "./storage/repository.ts";
 
 export const recordedAt = "2026-01-01T12:00:00.000Z";

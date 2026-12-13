@@ -1,11 +1,7 @@
 import { existsSync, unlinkSync } from "node:fs";
 
 import type { ExtensionCommandContext, RegisteredCommand } from "@earendil-works/pi-coding-agent";
-import {
-  compactDisplayText,
-  displayText,
-  hasUnsafeTerminalControls
-} from "@pi-mono/libs/tui/terminal-text";
+import { compactDisplayText, displayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 import { quotePosixShellArgument } from "@pi-mono/utils/shell";
 
@@ -61,45 +57,33 @@ async function persistSession(ctx: SessionCommandContext, naming: Naming): Promi
   }
 }
 
-function busyChildGuidance(parentSession: string | undefined): string {
-  if (!parentSession) {
-    return "This session is ephemeral. Once idle, run /sesh persist before creating a child session.";
-  }
-
-  if (!existsSync(parentSession)) {
-    return "The parent session has not been saved yet. Once idle, send a message before creating a child session.";
-  }
-
-  if (hasUnsafeTerminalControls(parentSession) || /[\r\n\t]/.test(parentSession))
-    return "The parent path contains control characters. Once idle, run /sesh create-empty-child.";
-  if (process.platform === "win32") return "Once idle, run /sesh create-empty-child.";
-
-  return `To create a child session in another terminal, run:\npi --parent-session ${quotePosixShellArgument(parentSession)}`;
-}
-
 async function createEmptyChild(ctx: SessionCommandContext): Promise<void> {
-  if (!ctx.isIdle()) {
-    ctx.ui.notify(
-      `The agent is running; no child session was created.\n${busyChildGuidance(ctx.sessionManager.getSessionFile())}`,
-      "warning"
-    );
-
-    return;
-  }
-
   const parentSession = ctx.sessionManager.getSessionFile();
 
   if (!parentSession) {
-    ctx.ui.notify("Run /sesh persist before creating a child session.", "error");
+    ctx.ui.notify(
+      `${ctx.isIdle() ? "Run" : "Once idle, run"} /sesh persist before creating a child session.`,
+      "error"
+    );
 
     return;
   }
 
   if (!existsSync(parentSession)) {
     ctx.ui.notify(
-      "The parent session has not been saved yet. Send a message before creating a child session.",
+      `The parent session has not been saved yet. ${ctx.isIdle() ? "Send" : "Once idle, send"} a message before creating a child session.`,
       "error"
     );
+
+    return;
+  }
+
+  if (!ctx.isIdle()) {
+    const guidance =
+      /\p{Cc}/u.test(parentSession) || process.platform === "win32"
+        ? "Once idle, run /sesh create-empty-child."
+        : `To create a child session in another terminal, run:\npi --parent-session ${quotePosixShellArgument(parentSession)}`;
+    ctx.ui.notify(`The agent is running; no child session was created.\n${guidance}`, "warning");
 
     return;
   }

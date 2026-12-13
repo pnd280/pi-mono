@@ -1,14 +1,11 @@
-import { homedir } from "node:os";
-import path from "node:path";
-
 import {
-  readScopedSections,
+  loadScopedSettings,
   readSettingsFile,
-  type ScopedSection
+  resolveSettingsPath,
+  type SettingsSource
 } from "@pi-mono/libs/settings-file";
 import { canonicalKeySchema } from "@pi-mono/libs/tui/keybindings";
 import { errorMessage } from "@pi-mono/utils/errors";
-import { expandHomePath, windowsDrivePath } from "@pi-mono/utils/paths";
 import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
 
@@ -24,13 +21,13 @@ const resultDeliverySchema = z.enum(["turn_end", "settle"]);
 
 export type ResultDelivery = z.output<typeof resultDeliverySchema>;
 
-const sectionSchema = z.object({
-  maxDepth: z.int().nonnegative().max(100).optional().catch(undefined),
-  maxConcurrent: z.int().positive().max(100).optional().catch(undefined),
-  maxQueued: z.int().nonnegative().optional().catch(undefined),
-  jobs: z.boolean().optional().catch(undefined),
-  resultDelivery: resultDeliverySchema.optional().catch(undefined),
-  shortcut: canonicalKeySchema.optional().catch(undefined),
+const sectionSchema = z.strictObject({
+  maxDepth: z.int().nonnegative().max(100).optional(),
+  maxConcurrent: z.int().positive().max(100).optional(),
+  maxQueued: z.int().nonnegative().optional(),
+  jobs: z.boolean().optional(),
+  resultDelivery: resultDeliverySchema.optional(),
+  shortcut: canonicalKeySchema.optional(),
   docs: z.unknown().optional(),
   templates: z.unknown().optional()
 });
@@ -75,16 +72,6 @@ function readFile(path: string): string | undefined {
   }
 }
 
-export function settingsPath(
-  entry: string,
-  settings: string,
-  paths: typeof path.win32 = path
-): string {
-  const value = paths.sep === "\\" ? windowsDrivePath(entry) : entry;
-
-  return paths.resolve(paths.dirname(settings), expandHomePath(value, homedir()));
-}
-
 const PROMPT_FLAGS: ReadonlySet<string> = new Set(["--system-prompt", "--append-system-prompt"]);
 
 type TemplateRead = { name: string; template: Template } | { name?: string; reason: string };
@@ -119,7 +106,7 @@ function readTemplate(value: unknown, path: string): TemplateRead {
       reason: `launchArgs cannot contain ${promptFlag}: Pi can read its value as a file of the project; use appendSystemPrompts`
     };
 
-  const prompts = appendSystemPrompts.map((entry) => settingsPath(entry, path));
+  const prompts = appendSystemPrompts.map((entry) => resolveSettingsPath(entry, path));
   const unreadable = prompts.find((prompt) => readFile(prompt) === undefined);
   if (unreadable !== undefined) return { name, reason: `${unreadable} could not be read` };
 
@@ -127,7 +114,7 @@ function readTemplate(value: unknown, path: string): TemplateRead {
     name,
     template: {
       ...values,
-      launchArgs: resolveLaunchPaths(launchArgs, (entry) => settingsPath(entry, path)),
+      launchArgs: resolveLaunchPaths(launchArgs, (entry) => resolveSettingsPath(entry, path)),
       appendSystemPrompts: prompts
     }
   };
@@ -160,7 +147,7 @@ function readTemplates(value: unknown, path: string, warnings: string[]): Map<st
   }
 
   for (const [index, entry] of entries.data.entries()) {
-    const file = typeof entry === "string" ? settingsPath(entry, path) : undefined;
+    const file = typeof entry === "string" ? resolveSettingsPath(entry, path) : undefined;
     const source = file ?? `templates[${index}] in ${path}`;
     const read = file === undefined ? readTemplate(entry, path) : readTemplateFile(file);
     const label = read.name === undefined ? "template" : `template ${read.name}`;
@@ -178,17 +165,22 @@ function readTemplates(value: unknown, path: string, warnings: string[]): Map<st
   return templates;
 }
 
-function readSection(section: ScopedSection | undefined, warnings: string[]): ScopeSettings {
-  if (section?.status !== "read") return {};
-  const { path } = section;
-  const { docs, templates, ...limits } = sectionSchema.safeParse(section.value).data ?? {};
+function readSection(
+  source: SettingsSource<z.output<typeof sectionSchema>> | undefined,
+  warnings: string[]
+): ScopeSettings {
+  if (!source) return {};
+  const { path } = source;
+  const { docs, templates, ...limits } = source.value;
   const paths = docs === undefined ? undefined : docsSchema.safeParse(docs);
   if (paths?.success === false)
     warnings.push(`ext.pi-subagents.docs in ${path} is invalid; expected an array of file paths`);
 
   return {
     ...limits,
-    ...(paths?.success ? { docPaths: paths.data.map((entry) => settingsPath(entry, path)) } : {}),
+    ...(paths?.success
+      ? { docPaths: paths.data.map((entry) => resolveSettingsPath(entry, path)) }
+      : {}),
     ...(templates === undefined ? {} : { templates: readTemplates(templates, path, warnings) })
   };
 }
@@ -209,13 +201,10 @@ export function loadConfig(
   cwd: string,
   { projectTrusted }: { projectTrusted: boolean }
 ): SubagentsConfig & { docs: string; warnings: string[] } {
-  const [globalSection, projectSection] = readScopedSections(
-    { cwd, projectTrusted },
-    "ext.pi-subagents"
-  );
-  const warnings: string[] = [];
-  const global = readSection(globalSection, warnings);
-  const project = readSection(projectSection, warnings);
+  const sections = loadScopedSettings("ext.pi-subagents", sectionSchema, { cwd, projectTrusted });
+  const { warnings } = sections;
+  const global = readSection(sections.global, warnings);
+  const project = readSection(sections.project, warnings);
   const docs = readDocs(project.docPaths ?? global.docPaths ?? [], warnings);
 
   return {

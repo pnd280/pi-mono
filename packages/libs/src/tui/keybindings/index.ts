@@ -165,16 +165,13 @@ export type KeyControl<Action extends string> =
   | { action: Action; key: KeyId };
 
 export class KeyControls<Action extends string> {
-  constructor(
-    private readonly keys: KeybindingSource,
-    private readonly controls: readonly KeyControl<Action>[]
-  ) {}
+  private readonly bindings: ReadonlyArray<{ action: Action; key: KeyId }>;
 
-  private bindings(): Array<{ action: Action; key: KeyId }> {
-    return resolveKeybindings(
-      this.controls.map((control): KeybindingCandidate<Action> =>
+  constructor(keys: KeybindingSource, controls: readonly KeyControl<Action>[]) {
+    this.bindings = resolveKeybindings(
+      controls.map((control): KeybindingCandidate<Action> =>
         "id" in control
-          ? { ...control, keys: this.keys.getKeys(control.id) }
+          ? { ...control, keys: keys.getKeys(control.id) }
           : { action: control.action, keys: [control.key] }
       )
     );
@@ -183,11 +180,11 @@ export class KeyControls<Action extends string> {
   actionFor(data: string): Action | undefined {
     if (isKeyRelease(data)) return undefined;
 
-    return this.bindings().find(({ key }) => matchesKey(data, key))?.action;
+    return this.bindings.find(({ key }) => matchesKey(data, key))?.action;
   }
 
   label(action: Action): string | undefined {
-    const binding = this.bindings().find((candidate) => candidate.action === action);
+    const binding = this.bindings.find((candidate) => candidate.action === action);
 
     return binding && formatKeyLabel(binding.key);
   }

@@ -5,18 +5,13 @@ import type { BrowserOptions } from "../components/browser/types.ts";
 import { Browser } from "../components/browser/view.ts";
 import { openResponsiveCustomUI } from "../responsive-custom-ui/index.ts";
 
-export type {
-  BrowserOptions,
-  BrowserSection,
-  BrowserSnapshot
-} from "../components/browser/types.ts";
+export type { BrowserOptions, BrowserSnapshot } from "../components/browser/types.ts";
 
-export type OpenBrowserOptions<Item> = {
+type OpenBrowserOptions<Item> = {
   ui: Pick<ExtensionContext["ui"], "custom">;
   signal: AbortSignal;
   browser: BrowserOptions<Item>;
   onError(this: void, error: unknown): void;
-  onInputRoutingUnavailable(this: void): void;
   afterClose?(): void | Promise<void>;
 };
 
@@ -31,7 +26,6 @@ export async function openBrowser<Item>(options: OpenBrowserOptions<Item>): Prom
     await openResponsiveCustomUI({
       ui: options.ui,
       signal: options.signal,
-      onInputRoutingUnavailable: options.onInputRoutingUnavailable,
       useOverlay: (tui) => browserLayout(tui.terminal.rows).overlay,
       overlayOptions: { width: "100%", maxHeight: "75%", anchor: "center" },
       onTransition: () => view?.invalidate(),

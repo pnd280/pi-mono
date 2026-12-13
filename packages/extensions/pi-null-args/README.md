@@ -25,9 +25,3 @@ Pi removes a real JSON `null` from an optional argument that the tool schema dec
 
 - The saved session records the cleaned tool call, not the arguments the model sent.
 - An optional argument that should be the text `"null"` is removed too.
-- The extension writes no files and makes no requests.
-
-## Docs
-
-- [Testing](docs/testing.md): why this package has no automated tests.
-- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.

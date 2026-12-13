@@ -1,26 +1,28 @@
-# Nested instruction test coverage for maintainers
+# Nested instructions test coverage for maintainers
 
-[Package](../README.md) · [Testing policy](../../../../docs/agents/testing.md#coverage) · [Glossary](../GLOSSARY.md)
-
-This package tests the trust and symlink boundaries of instruction discovery and [nested skill](../GLOSSARY.md#discovery) registration; libs and utils own shared algorithms, and the [pi-tool-display adapter](../../pi-tool-display/src/adapters/pi-nested-instructions/README.md) owns rendering.
+[pi-nested-instructions](../README.md)
 
 ## Must not regress
 
-The e2e check drives a Pi host with an untrusted project. Integration checks use real instruction files, skill folders, and symlinks without a host.
-
 - **Critical, e2e:** In an untrusted project, no nested skill is registered or listed.
-- **Critical, integration:** The startup skill search never enters a symlinked directory and accepts no skill folder that resolves outside cwd.
-- **Critical, integration:** Inferred scopes stay strictly inside the lexical cwd and never include symlink-target ancestor scopes.
-- **Critical, integration:** A symlinked instruction file loads as one notice at its lexical path, without instructions from its destination's ancestors.
+- **Critical, integration:** The skill search never enters a symlinked directory and accepts no skill folder that resolves outside the working directory.
+- **Critical, integration:** Inferred scopes stay strictly inside the lexical working directory and never include the ancestors of a symlink target.
+- **High, integration:** A symlinked instruction file loads as one notice at its lexical path.
+- **High, e2e:** In a trusted project, `/skill:<name>` loads a nested skill from the first prompt, and the system prompt never lists nested skills.
+- **High, e2e:** After a tool call reaches a directory, the next request holds its instruction notice and then its skill listing, directly after the tool result.
+- **High, e2e:** After `/reload`, the next request holds an updated notice with the changed instruction file and an updated listing with the changed skills.
 
-## Not tested
+## Implementation constraints
 
-- Nested-input delivery, [read-marker](../GLOSSARY.md#discovery) and notice lifetime across context edits, compaction, and branch navigation, refresh, notice bodies and metadata, nested skill registration and listings in trusted projects, the home-directory limit of the skill search, and unchanged native instruction loading are below the severity bar. The [compatibility checklist](pi-compatibility.md#session) covers the host wiring.
-- File selection order, the [scope glob helpers](../src/scope-globs.ts), and Bash input inference cases outside the invariants above are below the severity bar. Inference rejects unsupported syntax by design, as the [Bash inference rules](input-discovery.md#bash-inference) state.
-- Pi's default notice renderer when discovery loads alone is below the severity bar.
-- Pi owns its `/skill:<name>` command for nested skills, pi-skills owns inline `/skill:<name>` references and their completion, and pi-t3-skills owns its chip rewrite.
-- The order of skill folders, which decides name collisions, the ignore-file rules of the skill search, and the wording of skill listings are below the severity bar.
-- Arbitrary shell evaluation is not tested because discovery never runs commands.
-- Real provider calls are not tested because the e2e check runs offline with the faux provider.
-- Byte equality of direct reads is not tested because discovery is input-only, and wildcards never prove which instruction file a tool read.
-- Temporary message filtering by other extensions and final provider-payload rewrites are not tested because they are outside the canonical session projection.
+The code cannot carry these reasons.
+
+- Pi has no API to register a skill mid-session, so every nested skill folder is registered once through `resources_discover`, removed from each run's prompt in `before_agent_start` (except skills Pi loaded itself), and announced in skill listings.
+- Listings are built only with Pi's `loadSkillsFromDir` and the `indirect` format of `formatSkillsForPrompt`, so parsing and the list format stay Pi's.
+- Refresh messages commit at lifecycle rank `100`, below pi-profiles' `200`, so they precede its startup entries.
+- A notice or listing counts only while the projected session still holds a message with its `messageDigest`; metadata alone is never trusted.
+
+## Recheck on a Pi upgrade
+
+No fingerprint, test, or type check covers this reliance on private Pi behaviour.
+
+- The instruction filename order in `storage.ts` and the skip rules of the skill search (dot directories, `node_modules`, the three ignore files) equal Pi's native loaders.

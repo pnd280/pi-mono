@@ -12,13 +12,7 @@ import {
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 
-import {
-  DEPTH_ENV,
-  PROTOCOL_KEY,
-  PROTOCOL_VERSION,
-  STOP_GRACE_MS,
-  TASK_ID_ENV
-} from "../constants.ts";
+import { DEPTH_ENV, PROTOCOL_KEY, TASK_ID_ENV } from "../constants.ts";
 import {
   childMessageSchema,
   decode,
@@ -26,7 +20,7 @@ import {
   type ChildCommands,
   type ChildMessage
 } from "../coordination/protocol.ts";
-import { listen } from "../listen.ts";
+import { Listeners } from "../listeners.ts";
 import { firstLine } from "../result.ts";
 import { ChildConnection, type ProcessExit } from "./connection.ts";
 import type { PiInvocation } from "./invocation.ts";
@@ -38,7 +32,7 @@ import {
   stopRemainingGroup,
   terminateTree
 } from "./platform.ts";
-import type { RpcRecord } from "./rpc-records.ts";
+import type { RpcExtensionError, RpcRecord, RpcUIRequest } from "./rpc-records.ts";
 import { observeStopFailures } from "./stop-failures.ts";
 
 type Begun = Extract<ChildMessage, { kind: "begun" }>;
@@ -53,6 +47,16 @@ const answers = <Type extends RpcCommand["type"]>(
   type: Type
 ): response is Answer<Type> => response.success && response.command === type;
 
+function answered<Type extends RpcCommand["type"]>(
+  response: RpcResponse,
+  type: Type
+): Answer<Type> {
+  if (!response.success) throw new Error(response.error);
+  if (!answers(response, type)) throw new Error("Mismatched Pi RPC response");
+
+  return response;
+}
+
 type StreamingBehavior = NonNullable<Extract<RpcCommand, { type: "prompt" }>["streamingBehavior"]>;
 
 const CLEANUP_SUMMARY_MAX = 256;
@@ -60,6 +64,8 @@ const CLEANUP_SUMMARY_MAX = 256;
 const REPLY_CUT = "The final reply exceeded the output limit and is incomplete";
 
 const OUTPUT_INCOMPLETE = "Output can be incomplete: the supervisor closed it before EOF";
+
+const NOTICES_MAX = 16;
 
 const STOP_REASONS: ReadonlySet<string> = new Set([
   "pending",
@@ -72,7 +78,6 @@ const STOP_REASONS: ReadonlySet<string> = new Set([
 ]);
 
 export type ChildStart = {
-  taskId: string;
   sessionId: string;
   sessionFile: string;
   interrupted: boolean;
@@ -86,6 +91,7 @@ export type ModelIdentity = { provider: string; model: string };
 export type ChildResult = {
   outcome: "completed" | "failed" | "cancelled";
   text: string;
+  notices: string[];
   usageStart?: SessionStats;
   usageEnd?: SessionStats;
   stopError?: string;
@@ -100,21 +106,19 @@ type ChildOptions = {
   sessionFile?: string;
   invocation: PiInvocation;
   cwd: string;
-  env?: NodeJS.ProcessEnv;
   depth: number;
-  shutdownGraceMs?: number;
-  parentSession?: string;
+  shutdownGraceMs: number;
   sessionName?: string;
   prompt: string;
-  streamingBehavior?: StreamingBehavior;
+  streamingBehavior: StreamingBehavior;
   taskId: string;
   runId: string;
   previousRunId: string | null;
   sessionId?: string;
-  onSpawn?: (pid: number) => Promise<void>;
-  onStart?: (start: ChildStart) => void | Promise<void>;
-  onActivity?: (activity: string) => void;
-  onUIRequest?: (request: RpcExtensionUIRequest) => void;
+  onSpawn: (pid: number) => Promise<void>;
+  onStart: (start: ChildStart) => Promise<void>;
+  onActivity: (activity: string) => void;
+  onUIRequest: (request: RpcExtensionUIRequest) => void;
 };
 
 export class ChildRun {
@@ -135,6 +139,8 @@ export class ChildRun {
   private step = "spawn";
   private failure: { step: string; message: string } | undefined;
   private stopError: string | undefined;
+  private noticed = new Set<string>();
+  private noticesOmitted = 0;
   private outputIncomplete = false;
   private cancellation: string | undefined;
   private initialised = false;
@@ -148,7 +154,7 @@ export class ChildRun {
   private finished = false;
   private stopTimer: ReturnType<typeof setTimeout> | undefined;
   private forced: Promise<void> | undefined;
-  private listeners = new Set<(message: ChildMessage) => void>();
+  private listeners = new Listeners<ChildMessage>();
 
   constructor(private readonly options: ChildOptions) {
     const args = [
@@ -167,7 +173,7 @@ export class ChildRun {
     const child = spawn(options.invocation.command, args, {
       cwd: options.cwd,
       env: {
-        ...(options.env ?? process.env),
+        ...process.env,
         [DEPTH_ENV]: String(options.depth),
         [TASK_ID_ENV]: options.taskId
       },
@@ -202,9 +208,20 @@ export class ChildRun {
     return this.options.cwd;
   }
 
+  get notices(): string[] {
+    const omitted = this.noticesOmitted;
+
+    return [...this.noticed, ...(omitted ? [`[${omitted} more omitted]`] : [])];
+  }
+
   events(listener: (event: JsonAgentSessionEvent) => void): () => void {
     return this.connection.subscribe((record) => {
-      if (record.type !== "response" && record.type !== "extension_ui_request") listener(record);
+      if (
+        record.type !== "response" &&
+        record.type !== "extension_ui_request" &&
+        record.type !== "extension_error"
+      )
+        listener(record);
     });
   }
 
@@ -222,10 +239,9 @@ export class ChildRun {
       this.cancellation ??= reason;
       this.closing = true;
       clearTimeout(this.stopTimer);
-      const stop = () =>
-        terminateTree(this.connection.process, (error) => this.stopFailed("terminate_tree", error));
-      if (process.platform === "win32") this.forced ??= stop();
-      else void stop();
+      this.forced ??= terminateTree(this.connection.process, (error) =>
+        this.stopFailed("terminate_tree", error)
+      );
     }
 
     return this.done;
@@ -235,11 +251,8 @@ export class ChildRun {
     command: Extract<RpcCommand, { type: Type }>
   ): Promise<Answer<Type>> {
     this.step = command.type;
-    const response = await this.connection.request(command);
-    if (!response.success) throw new Error(response.error);
-    if (!answers(response, command.type)) throw new Error("Mismatched Pi RPC response");
 
-    return response;
+    return answered(await this.connection.request(command), command.type);
   }
 
   async stats(): Promise<SessionStats | undefined> {
@@ -255,18 +268,16 @@ export class ChildRun {
   }
 
   async input(message: string, streamingBehavior: StreamingBehavior) {
-    if (this.closing || this.finished) return;
+    if (!this.acceptingInput()) return;
     this.epoch++;
     this.usageEnd = undefined;
     const response = await this.connection.request({ type: "prompt", message, streamingBehavior });
-    if (!response.success) throw new Error(response.error);
-    if (response.command !== "prompt") throw new Error("Mismatched child prompt response");
 
-    return response.data.disposition;
+    return answered(response, "prompt").data.disposition;
   }
 
   listen(listener: (message: ChildMessage) => void): () => void {
-    return listen(this.listeners, listener);
+    return this.listeners.subscribe(listener);
   }
 
   async ask<Name extends keyof ChildCommands, T>(
@@ -299,29 +310,15 @@ export class ChildRun {
     name: Name,
     payload: ChildCommands[Name]
   ): Promise<boolean> {
-    if (this.closing || this.finished) return false;
+    if (!this.acceptingInput()) return false;
     const response = await this.connection.request({
       type: "prompt",
       message: `/subagents ${name} ${encode(payload)}`
     });
-    if (!response.success) throw new Error(response.error);
-    if (response.command !== "prompt" || response.data.disposition !== "handled")
+    if (answered(response, "prompt").data.disposition !== "handled")
       throw new Error("Subagent command was not handled");
 
     return true;
-  }
-
-  private async newSession(): Promise<void> {
-    const response = await this.request({
-      type: "new_session",
-      ...(this.options.parentSession ? { parentSession: this.options.parentSession } : {})
-    });
-
-    if (response.data.cancelled) throw new Error("Child cancelled new_session");
-
-    if (this.options.sessionName?.trim()) {
-      await this.request({ type: "set_session_name", name: this.options.sessionName });
-    }
   }
 
   private async begin(): Promise<Begun> {
@@ -336,7 +333,6 @@ export class ChildRun {
     const reply = await this.ask(
       "begin",
       {
-        version: PROTOCOL_VERSION,
         task_id: this.options.taskId,
         run_id: this.options.runId,
         previous_run_id: this.options.previousRunId
@@ -355,8 +351,9 @@ export class ChildRun {
 
   private async launch(): Promise<void> {
     const pid = this.connection.process.pid;
-    if (pid !== undefined) await this.options.onSpawn?.(pid);
-    if (this.options.previousRunId === null) await this.newSession();
+    if (pid !== undefined) await this.options.onSpawn(pid);
+    if (this.options.sessionName?.trim())
+      await this.request({ type: "set_session_name", name: this.options.sessionName });
 
     const state = await this.request({ type: "get_state" });
     if (!state.data.sessionFile) throw new Error("Child has no session file");
@@ -366,7 +363,6 @@ export class ChildRun {
     if (this.closing) return;
     const usage = await this.request({ type: "get_session_stats" });
     this.start = {
-      taskId: this.options.taskId,
       sessionId: begun.session_id,
       sessionFile: begun.session_file,
       interrupted: begun.interrupted,
@@ -377,13 +373,13 @@ export class ChildRun {
       usageStart: usage.data
     };
     this.step = "on_start";
-    await this.options.onStart?.(this.start);
+    await this.options.onStart(this.start);
     if (!this.acceptingInput()) return;
     this.ready.resolve(this.start);
     const response = await this.request({
       type: "prompt",
       message: this.options.prompt,
-      streamingBehavior: this.options.streamingBehavior ?? "followUp"
+      streamingBehavior: this.options.streamingBehavior
     });
     this.initialised = true;
     if (response.data.disposition === "handled" && this.epoch === 0) this.settled = true;
@@ -396,6 +392,12 @@ export class ChildRun {
   }
 
   private observe(record: RpcRecord): void {
+    if (record.type === "extension_error") {
+      this.notice(`extension error (${record.event}): ${record.error} [${record.extensionPath}]`);
+
+      return;
+    }
+
     if (record.type === "extension_ui_request") {
       if (record.method === "setStatus" && record.statusKey === PROTOCOL_KEY) {
         const message =
@@ -403,7 +405,10 @@ export class ChildRun {
             ? undefined
             : decode(childMessageSchema, record.statusText);
         if (message) this.message(message);
-      } else this.options.onUIRequest?.(record);
+      } else if (record.method === "notify") {
+        const { message, notifyType } = record;
+        if (typeof message === "string" && notifyType === "error") this.notice(`error: ${message}`);
+      } else this.options.onUIRequest(record);
 
       return;
     }
@@ -411,7 +416,15 @@ export class ChildRun {
     this.observeEvent(record);
   }
 
-  private observeEvent(record: Exclude<RpcRecord, RpcExtensionUIRequest>): void {
+  private notice(text: string): void {
+    const line = firstLine(compactDisplayText(text));
+    if (!line || this.noticed.has(line)) return;
+
+    if (this.noticed.size >= NOTICES_MAX) this.noticesOmitted++;
+    else this.noticed.add(line);
+  }
+
+  private observeEvent(record: Exclude<RpcRecord, RpcUIRequest | RpcExtensionError>): void {
     if (
       record.type === "response"
         ? record.success && record.command === "prompt" && record.data.disposition === "started"
@@ -460,13 +473,13 @@ export class ChildRun {
       message.kind !== "begin-failed" &&
       message.kind !== "control-reply"
     )
-      for (const listener of this.listeners) listener(message);
+      this.listeners.emit(message);
   }
 
   private setActivity(activity: string): void {
     if (activity === this.activity) return;
     this.activity = activity;
-    this.options.onActivity?.(activity);
+    this.options.onActivity(activity);
   }
 
   private scheduleCollection(): void {
@@ -557,7 +570,7 @@ export class ChildRun {
       this.forced = forceStop(this.connection.process, (error) =>
         this.stopFailed("force_stop", error)
       );
-    }, this.options.shutdownGraceMs ?? STOP_GRACE_MS);
+    }, this.options.shutdownGraceMs);
   }
 
   private async closeOutput(
@@ -581,6 +594,7 @@ export class ChildRun {
   private result(exit: ProcessExit): ChildResult {
     const { stopError } = this;
     const common = {
+      notices: this.notices,
       ...(this.start ? { usageStart: this.start.usageStart } : {}),
       ...(this.start && this.usageEnd ? { usageEnd: this.usageEnd } : {}),
       ...(stopError ? { stopError } : {})

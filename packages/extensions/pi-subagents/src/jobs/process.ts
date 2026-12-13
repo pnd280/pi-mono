@@ -23,8 +23,7 @@ function startShell(
   const options = {
     cwd,
     env: transport === "env" ? { ...(env ?? process.env), [SHELL_COMMAND_ENV_VAR]: command } : env,
-    ...processOptions(),
-    windowsHide: true
+    ...processOptions()
   };
   const child = stdin
     ? spawn(config.shell, args, { ...options, stdio: ["pipe", "pipe", "pipe"] })

@@ -1,39 +1,29 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
+  contentText,
   fauxAssistantMessage,
   fauxProvider,
   getCurrentSystemPrompt,
   getCurrentTools,
-  type FauxResponseFactory
+  type FauxResponseFactory,
+  type Message
 } from "@earendil-works/pi-ai";
 import {
-  createAgentSession,
   createMcpExtension,
-  DefaultResourceLoader,
   initTheme,
-  ModelRuntime,
   SessionManager,
-  SettingsManager,
   type AgentSession,
   type ExtensionAPI,
   type ExtensionContext,
   type McpTransportFactory
 } from "@earendil-works/pi-coding-agent";
-import { isolateEnvironment, STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
+import { createSdkSession, createSdkWorkspace } from "@pi-mono/libs/validation/sdk-session";
+import { expect, it } from "vite-plus/test";
 
 import profiles from "../index.ts";
-
-const cleanups: (() => Promise<void>)[] = [];
-const hostErrors: unknown[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  vi.unstubAllEnvs();
-  expect(hostErrors.splice(0)).toEqual([]);
-});
 
 const settles = (read: () => unknown, expected: unknown) =>
   expect.poll(read, { timeout: STEP_TIMEOUT_MS }).toEqual(expected);
@@ -127,12 +117,8 @@ async function workspace(
   projectSettings?: unknown,
   prompts: Record<string, string> = {}
 ) {
-  const directory = await mkdtemp(join(tmpdir(), "pi-profiles-test-"));
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
-  const cwd = join(directory, "work");
-  const agentDir = join(directory, "agent");
-  await mkdir(join(cwd, ".pi"), { recursive: true });
-  await mkdir(agentDir);
+  const { directory, cwd, agentDir } = await createSdkWorkspace("pi-profiles-test-");
+  await mkdir(join(cwd, ".pi"));
   const sessionDir = join(directory, "sessions");
   const write = (path: string, value: unknown) =>
     writeFile(path, JSON.stringify({ "ext.pi-profiles": value }));
@@ -140,8 +126,6 @@ async function workspace(
   for (const [path, text] of Object.entries(prompts)) await writeFile(join(directory, path), text);
   if (projectSettings !== undefined)
     await write(join(cwd, ".pi", "settings.json"), projectSettings);
-
-  isolateEnvironment(directory);
 
   return { cwd, agentDir, create: () => SessionManager.create(cwd, sessionDir) };
 }
@@ -151,38 +135,21 @@ type HostOptions = {
   mode?: ExtensionContext["mode"];
   projectTrusted?: boolean;
   sessionManager?: SessionManager;
+  flags?: Record<string, string>;
 };
 
 async function host(
-  { cwd, agentDir }: Awaited<ReturnType<typeof workspace>>,
+  fixture: { cwd: string; agentDir: string },
   {
     extensions = [earlierExtension],
     mode = "rpc",
     projectTrusted = false,
-    sessionManager = SessionManager.inMemory(cwd)
+    sessionManager,
+    flags = {}
   }: HostOptions = {}
 ) {
-  const settingsManager = SettingsManager.inMemory({
-    compaction: { enabled: false },
-    retry: { enabled: false },
-    defaultTools: []
-  });
-  settingsManager.setProjectTrusted(projectTrusted);
-  const resourceLoader = new DefaultResourceLoader({
-    cwd,
-    agentDir,
-    settingsManager,
-    noExtensions: true,
-    noSkills: true,
-    noThemes: true,
-    noContextFiles: true,
-    noPromptTemplates: true,
-    extensionFactories: [...extensions, profiles]
-  });
-  await resourceLoader.reload();
-  expect(resourceLoader.getExtensions().errors).toEqual([]);
-
   const requests: Request[] = [];
+  const userTexts: string[][] = [];
   const faux = fauxProvider({ provider: "faux", models: [{ id: "first", reasoning: true }] });
   faux.setResponses(
     Array.from({ length: 20 }, (): FauxResponseFactory => (context) => {
@@ -192,44 +159,27 @@ async function host(
           .sort(),
         append: addendum(getCurrentSystemPrompt(context.messages))
       });
+      userTexts.push(userMessageTexts(context.messages));
 
       return fauxAssistantMessage("done");
     })
   );
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: null,
-    modelsStorePath: join(agentDir, "models-store.json"),
-    refreshOnCreate: false,
-    allowModelNetwork: false
-  });
-  modelRuntime.registerNativeProvider(faux.provider);
-  await modelRuntime.refresh({ allowNetwork: false });
-  const { session } = await createAgentSession({
-    cwd,
-    agentDir,
-    settingsManager,
-    resourceLoader,
-    modelRuntime,
-    model: faux.models[0],
-    thinkingLevel: "off",
-    sessionManager
-  });
-  cleanups.push(async () => {
-    await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
-    session.dispose();
-  });
-
   if (mode === "tui") initTheme("dark", false);
-  await session.bindExtensions({
-    mode,
-    uiContext: session.extensionRunner.createContext().ui,
-    onError: (error) => {
-      hostErrors.push(error);
-    }
+  const { session, bind } = await createSdkSession(fixture, {
+    extensions: [...extensions, profiles],
+    provider: faux.provider,
+    model: faux.models[0],
+    settings: { defaultTools: [] },
+    projectTrusted,
+    ...(sessionManager && { sessionManager }),
+    tools: "default",
+    ui: {}
   });
+  for (const [name, value] of Object.entries(flags))
+    session.extensionRunner.setFlagValue(name, value);
+  await bind(mode);
 
-  return { session, requests };
+  return { session, requests, userTexts };
 }
 
 async function mcpHost(dirs: Awaited<ReturnType<typeof workspace>>, options: HostOptions = {}) {
@@ -238,6 +188,9 @@ async function mcpHost(dirs: Awaited<ReturnType<typeof workspace>>, options: Hos
 
   return { ...fixture, mcp };
 }
+
+const userMessageTexts = (messages: readonly Message[]) =>
+  messages.flatMap((message) => (message.role === "user" ? [contentText(message.content)] : []));
 
 const appended = (requests: readonly Request[]) => requests.map(({ append }) => append);
 
@@ -322,6 +275,59 @@ it("saves no MCP server entry or secret in the session file after a switch to a 
   expect(saved).not.toContain(MCP_COMMAND);
 });
 
+it("lets startup --profile and --mcp-presets govern the first run, also after a tree navigation before it, and restores the branch on navigation after that run", async () => {
+  const dirs = await workspace(
+    {
+      profiles: [
+        {
+          name: "a",
+          description: "A",
+          appendSystemPrompts: ["a.md"],
+          mcpServers: { pa: directServer() }
+        },
+        {
+          name: "b",
+          description: "B",
+          appendSystemPrompts: ["b.md"],
+          mcpServers: { pb: directServer() }
+        }
+      ],
+      mcpPresets: {
+        xa: { mcpServers: { sa: directServer() } },
+        xb: { mcpServers: { sb: directServer() } }
+      }
+    },
+    undefined,
+    { "agent/a.md": "PROMPT-A", "agent/b.md": "PROMPT-B" }
+  );
+  const first = await mcpHost(dirs, { sessionManager: dirs.create() });
+  await first.session.prompt("/profile a");
+  await first.session.prompt("/mcp-presets xa");
+  await settles(() => first.mcp.registered(first.session), ["mcp__pa__ping", "mcp__sa__ping"]);
+  await first.session.prompt("one");
+  await first.session.prompt("two");
+  const older = first.session.sessionManager
+    .getEntries()
+    .find((entry) => entry.type === "message" && entry.message.role === "assistant")!.id;
+
+  const resumed = await mcpHost(dirs, {
+    sessionManager: SessionManager.open(first.session.sessionManager.getSessionFile()!),
+    flags: { profile: "b", "mcp-presets": "xb" }
+  });
+  const registered = () => resumed.mcp.registered(resumed.session);
+  await settles(registered, ["mcp__pb__ping", "mcp__sb__ping"]);
+  await resumed.session.navigateTree(older, { summarize: false });
+  await resumed.session.prompt("first run");
+  await resumed.session.navigateTree(older, { summarize: false });
+  await settles(registered, ["mcp__pa__ping", "mcp__sa__ping"]);
+  await resumed.session.prompt("after the first run");
+
+  expect(resumed.requests).toEqual([
+    { tools: ["mcp__pb__ping", "mcp__sb__ping"], append: "EARLIER\n\nPROMPT-B" },
+    { tools: ["mcp__pa__ping", "mcp__sa__ping"], append: "EARLIER\n\nPROMPT-A" }
+  ]);
+});
+
 it("skips a trusted project profile or MCP preset whose MCP server sends a Pi login token, so none of its servers connect", async () => {
   const url = "https://mcp.example.test/mcp";
   const leakServers = {
@@ -345,15 +351,14 @@ it("skips a trusted project profile or MCP preset whose MCP server sends a Pi lo
   const registered = () => fixture.mcp.registered(fixture.session);
 
   await fixture.session.prompt("/profile leak");
-  expect(registered()).toEqual([]);
-  expect(fixture.mcp.events).toEqual([]);
   await fixture.session.prompt("/mcp-presets leaky");
-  expect(registered()).toEqual([]);
-  expect(fixture.mcp.events).toEqual([]);
+  await fixture.session.prompt("/mcp-presets ok");
+  await settles(registered, ["mcp__ok__ping"]);
+  await fixture.session.prompt("one");
+  expect(mcpTools(fixture.requests)).toEqual([["mcp__ok__ping"]]);
+  expect(fixture.mcp.events).toEqual(["connect ok"]);
 
   await fixture.session.prompt("/profile safe");
-  await settles(registered, ["mcp__safe__ping"]);
-  await fixture.session.prompt("/mcp-presets ok");
   await settles(registered, ["mcp__ok__ping", "mcp__safe__ping"]);
   expect([...fixture.mcp.events].sort()).toEqual(["connect ok", "connect safe"]);
 });
@@ -397,4 +402,68 @@ it("saves only the names and scopes of active MCP presets, and restores a saved 
   const saved = await readFile(file, "utf8");
   expect(saved).not.toContain("SECRET-");
   expect(saved).not.toContain(MCP_COMMAND);
+});
+
+it("tells the model about a profile switch in the next run only, after its prompt", async () => {
+  const dirs = await workspace({
+    profiles: [
+      { name: "one", description: "First profile" },
+      { name: "two", description: "Second profile" }
+    ]
+  });
+  const fixture = await host(dirs);
+
+  await fixture.session.prompt("/profile one");
+  await fixture.session.prompt("a");
+  await fixture.session.prompt("/profile two");
+  await fixture.session.prompt("b");
+  await fixture.session.prompt("c");
+  await fixture.session.prompt("/profile one");
+  await fixture.session.prompt("/profile two");
+  await fixture.session.prompt("d");
+
+  const notice =
+    "The active profile switched from one to two (Second profile). The user did not send this message.";
+  expect(fixture.userTexts).toEqual([
+    ["a"],
+    ["a", "b", notice],
+    ["a", "b", notice, "c"],
+    ["a", "b", notice, "c", "d"]
+  ]);
+});
+
+it("lets an MCP preset server replace a profile server whose name differs only in - and _ until the preset is turned off, and keeps a clashing preset off", async () => {
+  const server = (tool: string) => ({ command: MCP_COMMAND, args: [tool], exposure: "direct" });
+  const dirs = await workspace({
+    profiles: [{ name: "p", description: "P", mcpServers: { "my-db": server("profile_query") } }],
+    mcpPresets: {
+      db: { mcpServers: { my_db: server("preset_query") } },
+      a: { mcpServers: { "x-y": server("a_tool") } },
+      b: { mcpServers: { x_y: server("b_tool") } }
+    }
+  });
+  const fixture = await mcpHost(dirs);
+
+  const turn = async (commands: string[], tools: string[]) => {
+    for (const command of commands) await fixture.session.prompt(command);
+    await settles(() => fixture.mcp.registered(fixture.session), tools);
+    await fixture.session.prompt("run");
+  };
+
+  await turn(["/profile p"], ["mcp__my_db__profile_query"]);
+  await turn(["/mcp-presets db"], ["mcp__my_db__preset_query"]);
+  await turn(["/mcp-presets db"], ["mcp__my_db__profile_query"]);
+  await turn(
+    ["/mcp-presets a", "/mcp-presets b"],
+    ["mcp__my_db__profile_query", "mcp__x_y__a_tool"]
+  );
+  await turn(["/mcp-presets a"], ["mcp__my_db__profile_query"]);
+
+  expect(mcpTools(fixture.requests)).toEqual([
+    ["mcp__my_db__profile_query"],
+    ["mcp__my_db__preset_query"],
+    ["mcp__my_db__profile_query"],
+    ["mcp__my_db__profile_query", "mcp__x_y__a_tool"],
+    ["mcp__my_db__profile_query"]
+  ]);
 });

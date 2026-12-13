@@ -8,12 +8,7 @@
   ],
   "type": "module",
   "exports": {
-    ".": "./index.ts",
-    "./renderers": "./src/rendering/api.ts",
-    "./adapters": "./src/adapters/index.ts"
-  },
-  "scripts": {
-    "validate:terminal": "node validation/launch-terminal.ts"
+    ".": "./index.ts"
   },
   "dependencies": {
     "@pi-mono/libs": "workspace:*",

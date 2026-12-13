@@ -12,6 +12,10 @@ type BrowserSelectionAction<Item> = {
   run(item: Item): boolean | Promise<boolean>;
 };
 
+type BrowserAlternateAction<Item> = BrowserSelectionAction<Item> & {
+  hinted?(item: Item): boolean;
+};
+
 type BrowserRemoval<Item> = {
   label: string;
   confirmation: string;
@@ -27,7 +31,7 @@ export type BrowserSection<Item> = {
   initialQuery?: string;
   load(signal: AbortSignal): Promise<BrowserSnapshot<Item>>;
   confirm?: BrowserSelectionAction<Item>;
-  alternate?: BrowserSelectionAction<Item>;
+  alternate?: BrowserAlternateAction<Item>;
   copy?(item: Item): Promise<void>;
   remove?: BrowserRemoval<Item>;
 };

@@ -3,7 +3,7 @@ import type { CodeSelectionRange } from "@pi-mono/libs/tui/components/code-highl
 import type { OutputText } from "@pi-mono/utils/output-text";
 import { z } from "zod";
 
-import type { MutationPatch } from "./file-mutations/index.ts";
+import type { MutationPatch } from "./diff.ts";
 import type { AdapterEvaluator, CallInterpretation } from "./interpretation.ts";
 
 export type ToolFamily = "read" | "search" | "list" | "shell" | "edit" | "write" | "invocation";

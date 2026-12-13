@@ -29,7 +29,6 @@ import {
   rowContractHashes
 } from "../../../../packages/extensions/pi-tool-display/src/host/compatibility.ts";
 import { constructionHashes } from "../../../../packages/extensions/pi-tool-display/src/host/native-tools/compatibility.ts";
-import { restoreFingerprints } from "../../../../packages/libs/src/tui/responsive-custom-ui/fullscreen-input.ts";
 
 type Target = { name: string; method: unknown; hashes: ReadonlySet<string> };
 
@@ -78,9 +77,7 @@ const owners = {
   "packages/extensions/pi-tool-display/src/host/assistant.ts": () =>
     keyed({ updateContent: updateHashes }, (name) => Reflect.get(pi.AssistantMessageComponent.prototype, name)),
   "packages/extensions/pi-skills/src/editor.ts": () =>
-    recorded(skillRecords, (name) => Reflect.get(Editor.prototype, name)),
-  "packages/libs/src/tui/responsive-custom-ui/fullscreen-input.ts": () =>
-    keyed({ getVisibleOverlayFocusRestore: restoreFingerprints }, (name) => Reflect.get(TuiAltScreen.prototype, name))
+    recorded(skillRecords, (name) => Reflect.get(Editor.prototype, name))
 } satisfies Record<string, () => Target[]>;
 
 const inspectedVersions: Partial<Record<string, string>> = {

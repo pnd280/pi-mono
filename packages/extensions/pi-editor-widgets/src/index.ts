@@ -3,7 +3,7 @@ import { lazyImport } from "@pi-mono/libs/lazy-import";
 
 import { WidgetCoordinator } from "./coordinator.ts";
 import { findWidgetHost, inspectedPiVersion } from "./host.ts";
-import { widgetSettings, type Preferences } from "./settings.ts";
+import { widgetSettings } from "./settings.ts";
 
 const loadMenu = lazyImport(() =>
   Promise.all([import("@pi-mono/libs/tui/responsive-custom-ui"), import("./menu/widget-menu.ts")])
@@ -18,11 +18,6 @@ export default function editorWidgets(pi: ExtensionAPI): void {
   const settingsFor = (ctx: ExtensionContext) =>
     widgetSettings({ cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() });
 
-  const apply = (ctx: ExtensionContext, preferences: Preferences) => {
-    for (const warning of preferences.warnings) notify(ctx, warning);
-    coordinator?.apply(preferences.project ?? preferences.global);
-  };
-
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     lifetime.abort();
@@ -30,30 +25,27 @@ export default function editorWidgets(pi: ExtensionAPI): void {
     coordinator?.dispose();
     coordinator = undefined;
 
-    try {
-      const ui = ctx.ui;
-      const host = findWidgetHost(ui);
-      if (!host)
-        throw new Error(
-          `pi-editor-widgets: unsupported Pi widget registry. Use Pi ${inspectedPiVersion} and /reload, or disable the extension. Native UI was left unchanged.`
-        );
-      coordinator = new WidgetCoordinator(
-        host,
-        () => ui.theme,
-        (message) => notify(ctx, message),
-        (command, args, options) => pi.exec(command, args, options)
-      );
-      apply(ctx, settingsFor(ctx).load());
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "pi-editor-widgets: cannot acquire the widget host.";
-      notify(
+    const ui = ctx.ui;
+    const host = findWidgetHost(ui);
+    if (!host)
+      return notify(
         ctx,
-        message.startsWith("pi-editor-widgets: ") ? message : `pi-editor-widgets: ${message}`
+        `pi-editor-widgets: unsupported Pi widget registry. Use Pi ${inspectedPiVersion} and /reload, or disable the extension. Native UI was left unchanged.`
       );
-    }
+    if (host.customFooter)
+      return notify(
+        ctx,
+        "pi-editor-widgets: footer conflict. Disable the other footer extension and /reload; native widgets and statuses remain supported."
+      );
+    coordinator = new WidgetCoordinator(
+      host,
+      () => ui.theme,
+      (message) => notify(ctx, message),
+      (command, args, options) => pi.exec(command, args, options)
+    );
+    const preferences = settingsFor(ctx).load();
+    for (const warning of preferences.warnings) notify(ctx, warning);
+    coordinator.apply(preferences.project ?? preferences.global);
   });
 
   pi.on("tool_execution_end", () => coordinator?.refreshGitChanges());
@@ -100,11 +92,6 @@ export default function editorWidgets(pi: ExtensionAPI): void {
         await openResponsiveCustomUI({
           ui,
           signal,
-          onInputRoutingUnavailable: () =>
-            ui.notify(
-              "Widget menu fullscreen input routing is unavailable on this host. Use regular mode if controls do not respond.",
-              "warning"
-            ),
           useOverlay: () => false,
           create: (tui, _theme, keys, close) =>
             new WidgetMenu({

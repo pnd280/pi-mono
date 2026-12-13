@@ -1,11 +1,11 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png" />
-  <img alt="Good defaults, engineered with care. 17 extensions for the Pi coding agent, shown in a sample Pi session with a subagent card, compact tool cards, a diff of the edit, and a run summary." src="docs/assets/hero-light.png" />
+  <img alt="Good defaults, engineered with care. 16 extensions for the Pi coding agent, shown in a sample Pi session with a subagent card, compact tool cards, a diff of the edit, and a run summary." src="docs/assets/hero-light.png" />
 </picture>
 
 # pi-mono
 
-[![Pi 1.9.0](https://img.shields.io/badge/Pi-1.9.0-111111)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
+[![Pi 1.10.0](https://img.shields.io/badge/Pi-1.10.0-111111)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 
 pi-mono is a monorepo of opinionated [extensions](#extensions) for the [Pi coding agent](https://github.com/earendil-works/pi/tree/main/packages/coding-agent). You can use them in two ways:
 
@@ -20,8 +20,7 @@ Only Linux support is guaranteed. Windows and macOS are not thoroughly tested.
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | [pi-subagents](packages/extensions/pi-subagents/README.md)                     | Delegates foreground and background work to resumable Pi processes, with task views and cancellation. |
 | [pi-smart-compact](packages/extensions/pi-smart-compact/README.md)             | Lets the model compact its own context mid-task, so long tasks keep going.                            |
-| [pi-skills](packages/extensions/pi-skills/README.md)                           | Turns `/skill:<name>` anywhere in a prompt into a file link, with **Tab** completion.                 |
-| [pi-t3-skills](packages/extensions/pi-t3-skills/README.md)                     | Turns T3 Code's `$name` skill chips into file links instead of pasted skill contents.                 |
+| [pi-skills](packages/extensions/pi-skills/README.md)                           | Turns `/skill:<name>` anywhere in a prompt, and T3 Code's skill chips, into file links.               |
 | [pi-tool-display](packages/extensions/pi-tool-display/README.md)               | Shows tool calls as compact, expandable cards with file diffs.                                        |
 | [pi-nested-instructions](packages/extensions/pi-nested-instructions/README.md) | Loads `AGENTS.md` files and skills from subdirectories when the model starts working in them.         |
 | [pi-profiles](packages/extensions/pi-profiles/README.md)                       | Switches the model, thinking level, instructions, and MCP servers together with one key.              |
@@ -75,7 +74,7 @@ Write each path in full, because `index.ts` alone matches every extension. `node
 
 To stay on one version, install its tag, such as `git:github.com/pnd280/pi-mono@v0.1.0`. `pi update --extensions` keeps a tag; to change the version, install another tag. To stay on a build between versions, install its commit with the full 40-character hash. Pi fetches the ref again on update, and Git can't fetch an abbreviated hash.
 
-The extensions require the Pi version on the badge at the top of this page. To upgrade, run `pi update` first, then `pi update --extensions`. On an older Pi, pi-editor-widgets shows a warning about the Pi version in the TUI, and pi-tool-display warns in the TUI that it keeps Pi's native rendering. pi-smart-compact reports that it doesn't support the Pi version, and pi-tool-display warns when it cannot observe Pi's native tools, as notifications in TUI and RPC and on stderr in print and JSON. To keep an older Pi, install the tag of the last version that supports it, such as `git:github.com/pnd280/pi-mono@v0.1.3` for Pi 1.5.0. The [changelogs](changelog/) name the Pi version that each version requires.
+The extensions require the Pi version on the badge at the top of this page. To upgrade, run `pi update` first, then `pi update --extensions`. When another Pi version changes the internals that they patch, pi-editor-widgets shows a warning about the Pi version in the TUI, and pi-tool-display warns in the TUI that it keeps Pi's native rendering. pi-smart-compact reports that it doesn't support the Pi version, and pi-tool-display warns when it cannot observe Pi's native tools, as notifications in TUI and RPC and on stderr in print and JSON.
 
 ### Startup warnings
 

@@ -9,7 +9,7 @@ export const noCommentsRule = defineRule({
         context.report({
           loc: comment.loc,
           message:
-            "Delete the comment and let names and structure carry the meaning. Record a decision in an ADR. Fix a hack instead of excusing it."
+            "Delete the comment and let names and structure carry the meaning. Record a constraint the code cannot carry as docs/documentation.md says. Fix a hack instead of excusing it."
         });
     }
   })

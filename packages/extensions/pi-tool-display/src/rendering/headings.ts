@@ -319,11 +319,7 @@ function groupHeading(group: PreparedGroup, p: PreparedCard): string[] {
       const detail = formatParts(
         entry.parts,
         p,
-        (part, text) => {
-          if (part.kind === "annotation" || part.kind === "range") return p.theme.fg("dim", text);
-
-          return p.theme.fg(part.kind === "pattern" ? "syntaxString" : "text", text);
-        },
+        (part, text) => p.theme.fg(partColor(part), text),
         relativeTo
       );
 
@@ -363,11 +359,17 @@ function invocation(p: PreparedCard): readonly InvocationPart[] {
   return parts.filter((part) => part.kind !== "parameters" || p.showParameters);
 }
 
+function partColor(part: InvocationPart): HeadingColor {
+  if (part.kind === "annotation" || part.kind === "range") return "dim";
+
+  return part.kind === "pattern" ? "syntaxString" : "text";
+}
+
 function invocationDetail(parts: readonly InvocationPart[], p: PreparedCard): HeadingDetail {
   return formatParts(parts, p, (part, text) => {
-    if (part.kind === "annotation" || part.kind === "range") return p.theme.fg("dim", text);
-    if (part.kind === "pattern") return p.theme.fg("syntaxString", text);
     if (part.kind === "parameters") return styleParameters(text, p.theme);
+    const color = partColor(part);
+    if (color !== "text") return p.theme.fg(color, text);
     if (p.adapter.family === "shell")
       return highlightCodeBounded(text, {
         ...codeHighlightLimits,

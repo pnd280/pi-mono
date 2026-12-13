@@ -8,31 +8,31 @@ import {
   ModelRuntime,
   SessionManager,
   SettingsManager,
-  type AgentSession,
   type CreateAgentSessionOptions,
+  type ExtensionContext,
   type ExtensionUIContext,
   type InlineExtension
 } from "@earendil-works/pi-coding-agent";
 import { expect, onTestFinished, vi } from "vite-plus/test";
 
 import { isolateEnvironment } from "../pi-process/environment.ts";
-import { createValidationWorkspace } from "../pi-process/index.ts";
+import { createValidationWorkspace, STEP_TIMEOUT_MS } from "../pi-process/index.ts";
 
-export type SdkWorkspace = { directory: string; cwd: string; agentDir: string };
+type ExtensionMode = ExtensionContext["mode"];
 
-export type SdkSessionOptions = {
-  extensions: InlineExtension[];
-  provider: Provider;
-  model: NonNullable<CreateAgentSessionOptions["model"]>;
-  settings?: Parameters<typeof SettingsManager.inMemory>[0];
-  projectTrusted?: boolean;
-  sessionManager?: SessionManager;
-  mode: "rpc" | "tui";
-  ui?: Partial<ExtensionUIContext>;
-  appendSystemPrompt?: string;
+type ToolSelection = "none" | "extensions" | "default" | string[];
+
+const toolOptions = (
+  tools: ToolSelection
+): Pick<CreateAgentSessionOptions, "tools" | "noTools"> => {
+  if (Array.isArray(tools)) return { tools };
+  if (tools === "none") return { noTools: "all" };
+  if (tools === "extensions") return { noTools: "builtin" };
+
+  return {};
 };
 
-export async function createSdkWorkspace(prefix: string): Promise<SdkWorkspace> {
+export async function createSdkWorkspace(prefix: string) {
   onTestFinished(() => void vi.unstubAllEnvs());
   const directory = await createValidationWorkspace(prefix);
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
@@ -42,13 +42,27 @@ export async function createSdkWorkspace(prefix: string): Promise<SdkWorkspace> 
 }
 
 export async function createSdkSession(
-  { cwd, agentDir }: SdkWorkspace,
-  options: SdkSessionOptions
-): Promise<{ session: AgentSession; errors: unknown[] }> {
-  const settingsManager = SettingsManager.inMemory(
-    { compaction: { enabled: false }, retry: { enabled: false }, ...options.settings },
-    options.projectTrusted === undefined ? {} : { projectTrusted: options.projectTrusted }
-  );
+  { cwd, agentDir }: { cwd: string; agentDir: string },
+  options: {
+    extensions: InlineExtension[];
+    provider?: Provider;
+    model?: NonNullable<CreateAgentSessionOptions["model"]>;
+    settings?: Parameters<typeof SettingsManager.inMemory>[0] | SettingsManager;
+    projectTrusted?: boolean;
+    sessionManager?: SessionManager;
+    contextFiles?: boolean;
+    tools?: ToolSelection;
+    mode?: ExtensionMode;
+    ui?: Partial<ExtensionUIContext>;
+  }
+) {
+  const settingsManager =
+    options.settings instanceof SettingsManager
+      ? options.settings
+      : SettingsManager.inMemory(
+          { compaction: { enabled: false }, retry: { enabled: false }, ...options.settings },
+          { projectTrusted: options.projectTrusted ?? true }
+        );
   const resourceLoader = new DefaultResourceLoader({
     cwd,
     agentDir,
@@ -56,11 +70,8 @@ export async function createSdkSession(
     noExtensions: true,
     noSkills: true,
     noThemes: true,
-    noContextFiles: true,
+    noContextFiles: !options.contextFiles,
     noPromptTemplates: true,
-    ...(options.appendSystemPrompt === undefined
-      ? {}
-      : { appendSystemPrompt: [options.appendSystemPrompt] }),
     extensionFactories: options.extensions
   });
   await resourceLoader.reload();
@@ -72,32 +83,37 @@ export async function createSdkSession(
     refreshOnCreate: false,
     allowModelNetwork: false
   });
-  modelRuntime.registerNativeProvider(options.provider);
+  if (options.provider) modelRuntime.registerNativeProvider(options.provider);
   const { session } = await createAgentSession({
     cwd,
     agentDir,
     settingsManager,
     resourceLoader,
     modelRuntime,
-    model: options.model,
+    ...(options.model && { model: options.model }),
     thinkingLevel: "off",
     sessionManager: options.sessionManager ?? SessionManager.inMemory(cwd),
-    noTools: "all"
-  });
-  onTestFinished(async () => {
-    await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
-    session.dispose();
+    ...toolOptions(options.tools ?? "none")
   });
   const errors: unknown[] = [];
-  await session.bindExtensions({
-    mode: options.mode,
-    ...(options.ui && {
-      uiContext: { ...session.extensionRunner.createContext().ui, ...options.ui }
-    }),
-    onError: (error) => {
-      errors.push(error);
-    }
-  });
+  onTestFinished(async () => {
+    await session.abort();
+    await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
+    session.dispose();
+    expect(errors).toEqual([]);
+  }, STEP_TIMEOUT_MS);
 
-  return { session, errors };
+  const bind = (mode: ExtensionMode) =>
+    session.bindExtensions({
+      mode,
+      ...(options.ui && {
+        uiContext: { ...session.extensionRunner.createContext().ui, ...options.ui }
+      }),
+      onError: (error) => {
+        errors.push(error);
+      }
+    });
+  if (options.mode) await bind(options.mode);
+
+  return { session, errors, bind };
 }

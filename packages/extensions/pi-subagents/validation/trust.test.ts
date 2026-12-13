@@ -9,7 +9,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 
 import { RUN_ENTRY } from "../src/constants.ts";
-import { detailsSchema } from "../src/details.ts";
+import { detailsSchema } from "../src/contract.ts";
 import { runRecordSchema } from "../src/tasks/records.ts";
 import { isRunEntry, taskList, withFixture } from "./fixture.ts";
 import { LAUNCH_FLAG, ORIGIN_TEMPLATES, REJECTED_CALLS } from "./provider.ts";

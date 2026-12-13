@@ -24,12 +24,21 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 
 import { temporaryDirectory } from "../test-fixture.ts";
 import { atomicReplace } from "./atomic.ts";
-import { LockTimeoutError, PrivateFileError, ReadLimitError } from "./errors.ts";
-import { WriteLifetime } from "./lifetime.ts";
 import { acquireLock } from "./lock.ts";
-import { boundedRead, checkHandle } from "./privacy.ts";
-import { privateScopedDirectory, resolveDirectoryScope } from "./scoped-directory.ts";
-import { PrivateFileTransactions, type PrivateTransactionOptions } from "./transaction.ts";
+import {
+  boundedRead,
+  checkHandle,
+  LockTimeoutError,
+  PrivateFileError,
+  privateScopedDirectory,
+  ReadLimitError,
+  resolveDirectoryScope
+} from "./privacy.ts";
+import {
+  PrivateFileTransactions,
+  WriteLifetime,
+  type PrivateTransactionOptions
+} from "./transaction.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 

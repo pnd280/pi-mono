@@ -37,7 +37,7 @@ function cleanTitle(text: string): string {
   return limited;
 }
 
-export type GenerationRequest = {
+type GenerationRequest = {
   settings: TitleSettings;
   registry: Pick<ModelRegistry, "find" | "streamSimple">;
   source: string;
@@ -97,16 +97,15 @@ async function completeTitle({
 }
 
 export async function generateTitle(request: GenerationRequest): Promise<string | undefined> {
-  const parentSignal = request.signal;
-  if (parentSignal.aborted) return undefined;
+  if (request.signal.aborted) return undefined;
   const deadline = AbortSignal.timeout(timeoutMs);
   const signal = AbortSignal.any([request.signal, deadline]);
 
   try {
     return await raceWithAbortSignal(completeTitle({ ...request, signal }), signal);
   } catch (error) {
-    if (request.signal.aborted) return undefined;
     if (deadline.aborted) throw new TitleError("Session title generation timed out.");
+    if (signal.aborted) return undefined;
     throw error;
   }
 }

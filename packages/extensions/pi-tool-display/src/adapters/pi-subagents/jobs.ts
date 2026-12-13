@@ -1,8 +1,13 @@
 import type { MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
 import { parseJobEnvelope } from "@pi-mono/utils/task-envelope";
-import { OPEN_EVENT } from "pi-subagents/constants";
-import { inactiveJobDetailsSchema, jobDetailsSchema } from "pi-subagents/details";
+import {
+  inactiveJobDetailsSchema,
+  jobAbortInputSchema,
+  jobDetailsSchema,
+  jobInputSchema,
+  OPEN_EVENT
+} from "pi-subagents/contract";
 import { z } from "zod";
 
 import type {
@@ -13,17 +18,10 @@ import type {
   ToolDisplayAdapter
 } from "../../contracts.ts";
 
-const argsSchema = z.strictObject({
-  command: z.string().min(1),
-  description: z.string().min(1),
-  timeout: z.number().positive().optional(),
-  hold_run: z.boolean().optional()
-});
 const parametersSchema = parameters(
   { command: "string", description: "string", timeout: "number", hold_run: "boolean" },
   ["command", "description"]
 );
-const abortArgsSchema = z.strictObject({ job_id: z.string().min(1) });
 const abortParametersSchema = parameters({ job_id: "string" }, ["job_id"]);
 const messageArgsSchema = z.object({ description: z.string(), command: z.string() });
 
@@ -119,12 +117,12 @@ const jobDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-subagents:job",
   family: "invocation",
   supports: (args, result) =>
-    argsSchema.safeParse(args).success && jobDetailsSchema.safeParse(result.details).success,
-  invocation: (args) => valueInvocation(argsSchema.safeParse(args).data?.description, "Job"),
+    jobInputSchema.safeParse(args).success && jobDetailsSchema.safeParse(result.details).success,
+  invocation: (args) => valueInvocation(jobInputSchema.safeParse(args).data?.description, "Job"),
   textParts: envelopeText,
   action: openAction,
   progress: (value, result) => {
-    const args = argsSchema.partial().safeParse(value).data;
+    const args = jobInputSchema.partial().safeParse(value).data;
     const details = jobDetailsSchema.safeParse(result?.details).data;
     if (!args || (result && !details)) return;
 
@@ -156,13 +154,13 @@ const jobAbortDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-subagents:job_abort",
   family: "invocation",
   supports: (args, result) =>
-    abortArgsSchema.safeParse(args).success &&
+    jobAbortInputSchema.safeParse(args).success &&
     inactiveJobDetailsSchema.safeParse(result.details).success,
-  invocation: (args) => valueInvocation(abortArgsSchema.safeParse(args).data?.job_id, "Job"),
+  invocation: (args) => valueInvocation(jobAbortInputSchema.safeParse(args).data?.job_id, "Job"),
   textParts: envelopeText,
   action: openAction,
   progress: (value, result) => {
-    const args = abortArgsSchema.partial().safeParse(value).data;
+    const args = jobAbortInputSchema.partial().safeParse(value).data;
     const details = inactiveJobDetailsSchema.safeParse(result?.details).data;
     if (!args || (result && !details)) return;
 
@@ -236,7 +234,7 @@ export function jobResultCard(message: ResultMessage) {
     : undefined;
 }
 
-export const jobAdapters = {
-  job: [parametersSchema, jobDisplayAdapter],
-  job_abort: [abortParametersSchema, jobAbortDisplayAdapter]
-} as const;
+export const jobAdapters = [
+  ["job", [parametersSchema, jobDisplayAdapter]],
+  ["job_abort", [abortParametersSchema, jobAbortDisplayAdapter]]
+] as const;

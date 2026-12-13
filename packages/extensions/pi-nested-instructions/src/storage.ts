@@ -22,10 +22,6 @@ export async function stampInstruction(file: string): Promise<string | undefined
   }
 }
 
-async function readInstruction(file: string): Promise<string> {
-  return (await readFile(file, "utf8")).replace(/^\uFEFF/, "");
-}
-
 type Selection = {
   path: string;
   content?: string;
@@ -37,13 +33,12 @@ export async function selectInstruction(
 ): Promise<Selection | undefined> {
   for (const name of instructionNames) {
     const file = path.join(directory, name);
+    const stamp = await stampInstruction(file);
+    if (stamp === undefined) continue;
+    if (suppress(file, stamp)) return { path: file };
 
     try {
-      const stamp = await stampInstruction(file);
-      if (stamp === undefined) continue;
-      if (suppress(file, stamp)) return { path: file };
-
-      return { path: file, content: await readInstruction(file) };
+      return { path: file, content: (await readFile(file, "utf8")).replace(/^\uFEFF/, "") };
     } catch {}
   }
 

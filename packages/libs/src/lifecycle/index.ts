@@ -10,7 +10,7 @@ import { errorMessage } from "@pi-mono/utils/errors";
 import { rendezvous } from "../coordination/index.ts";
 import { LifecycleCoordinator, type StartupHandler } from "./coordinator.ts";
 
-export type LifecycleAPI = Pick<ExtensionAPI, "events" | "on" | "registerShortcut">;
+type LifecycleAPI = Pick<ExtensionAPI, "events" | "on" | "registerShortcut">;
 
 type RunHandler<Event> = (event: Event, ctx: ExtensionContext, at: number) => Promise<void> | void;
 
@@ -23,24 +23,20 @@ export type LifecycleParticipant = {
   onAgentStart(handler: RunHandler<AgentStartEvent>): () => void;
 };
 
-const protocol = { name: "lifecycle", version: 2 };
+const coordinatorName = "lifecycle";
 
 export function joinLifecycle(pi: LifecycleAPI, options: { id: string }): LifecycleParticipant {
-  const coordinator = rendezvous(pi.events, protocol, (host) => new LifecycleCoordinator(host));
+  const coordinator = rendezvous(pi.events, coordinatorName, () => new LifecycleCoordinator());
   const participant = coordinator.roster.join(options.id);
   let closing = false;
-  pi.on("session_start", (_event, ctx) => coordinator.open(participant, pi.events, ctx));
-
-  const registerShortcut: LifecycleAPI["registerShortcut"] = (key, shortcut) =>
-    pi.registerShortcut(key, shortcut);
+  pi.on("session_start", (_event, ctx) => coordinator.open(participant, ctx));
+  const registerShortcut = pi.registerShortcut.bind(pi);
 
   return {
     onSessionStart: (handler) => {
       if (!closing) {
         closing = true;
-        pi.on("resources_discover", (_event, ctx) =>
-          coordinator.close(participant, pi.events, ctx)
-        );
+        pi.on("resources_discover", (_event, ctx) => coordinator.close(ctx));
       }
 
       return registration((active) =>
@@ -58,7 +54,7 @@ export function joinLifecycle(pi: LifecycleAPI, options: { id: string }): Lifecy
         (active) =>
           pi.on("session_shutdown", async (event, ctx) => {
             if (!active()) return;
-            const revoked = coordinator.revoke(entry, pi.events, event);
+            const revoked = coordinator.revoke(entry, event);
 
             try {
               if (active()) await cleanup?.(event, ctx);
@@ -78,7 +74,7 @@ export function joinLifecycle(pi: LifecycleAPI, options: { id: string }): Lifecy
     onAgentStart: (handler) =>
       registration((active) =>
         pi.on("agent_start", (event, ctx) =>
-          active() ? handler(event, ctx, coordinator.mark(pi.events, event)) : undefined
+          active() ? handler(event, ctx, coordinator.mark(event)) : undefined
         )
       )
   };

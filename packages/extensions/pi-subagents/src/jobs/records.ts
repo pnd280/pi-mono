@@ -1,41 +1,9 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import { toToolSchema } from "@pi-mono/libs/tool-schema";
 import { z } from "zod";
 
 import { JOB_END_ENTRY, JOB_ENTRY } from "../constants.ts";
-import { jobEntrySchema, jobOutcomeSchema, type JobRecord } from "../details.ts";
+import { jobEntrySchema, jobOutcomeSchema, type JobRecord } from "../contract.ts";
 import { withinRecordLimit } from "../history/record-limit.ts";
-
-export const jobInputSchema = z.strictObject({
-  command: z.string().min(1).describe("The shell command to run in the background."),
-  description: z.string().min(1).describe("A short label for the job."),
-  timeout: z
-    .number()
-    .refine(
-      (value) => value > 0 && value <= 2_147_483,
-      "timeout must be more than 0 and at most 2147483 seconds"
-    )
-    .optional()
-    .describe("Timeout in seconds (optional, no default timeout)."),
-  hold_run: z
-    .boolean()
-    .optional()
-    .describe(
-      "Set true when you need the result before you finish: your run then waits for the job to exit, and its result arrives automatically. Only for a command that exits by itself, never for a server or a watcher (optional, default false)."
-    )
-});
-
-export type JobInput = z.infer<typeof jobInputSchema>;
-
-export const jobParameters = toToolSchema(jobInputSchema);
-
-export const jobAbortInputSchema = z.strictObject({
-  job_id: z.string().min(1).describe("The ID of an active job that you started.")
-});
-
-export type JobAbortInput = z.infer<typeof jobAbortInputSchema>;
-
-export const jobAbortParameters = toToolSchema(jobAbortInputSchema);
 
 const jobEndEntrySchema = z.object({
   job_id: jobEntrySchema.shape.job_id,

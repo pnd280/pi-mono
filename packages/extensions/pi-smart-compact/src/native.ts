@@ -23,7 +23,7 @@ function combineInstructions(additional: string | undefined, requested: string |
 
 type Registration = {
   active: boolean;
-  selection: CompactionModelOptions | undefined;
+  selection: CompactionModelOptions;
   onSummarized: (entry: SummaryModelEntry) => void;
   clearSummary?: (() => void) | undefined;
   pending?: { instructions?: string | undefined; signal?: AbortSignal | undefined } | undefined;
@@ -37,19 +37,13 @@ const hookNames = [
 ] as const satisfies readonly (keyof NativeHooks)[];
 
 type Patch = {
-  original: NativeHooks["_compactBeforeNextAssistantResponse"];
-  wrapper: NativeHooks["_compactBeforeNextAssistantResponse"];
-  originalSummary: NativeHooks["_runDefaultCompaction"];
-  summaryWrapper: NativeHooks["_runDefaultCompaction"];
-  originalAuto: NativeHooks["_runAutoCompaction"];
-  autoWrapper: NativeHooks["_runAutoCompaction"];
-  originalManual: NativeHooks["compact"];
-  manualWrapper: NativeHooks["compact"];
+  originals: NativeHooks;
+  wrappers: NativeHooks;
   hooks: OwnedHooks;
   registrations: Map<object, Registration>;
 };
 
-const patchKey = Symbol.for("pi-smart-compact.native.v4");
+const patchKey = Symbol.for("pi-smart-compact.native");
 
 type Prototype = NativeHooks & { [patchKey]?: Patch };
 
@@ -60,7 +54,7 @@ function hasCompactionMethods(value: object): value is Prototype {
 function classifySummary(
   session: NativeSession,
   args: Parameters<DefaultCompaction>,
-  config: CompactionModelOptions["config"] | undefined
+  config: CompactionModelOptions["config"]
 ) {
   const [reason, signal] = [args[4], args[3]];
   let trigger: SummaryModelEntry["trigger"] | undefined;
@@ -72,7 +66,7 @@ function classifySummary(
 
   const routed =
     trigger === "tool" ||
-    (trigger !== undefined && (trigger === "manual" ? config?.applyToManual : config?.applyToAuto));
+    (trigger !== undefined && (trigger === "manual" ? config.applyToManual : config.applyToAuto));
 
   return { trigger, routed };
 }
@@ -124,7 +118,7 @@ function install(prototype: Prototype, originals: NativeHooks): Patch {
   const registrations = new Map<object, Registration>();
   const hooks = new OwnedHooks();
   const additional = (session: NativeSession) =>
-    registrations.get(session.sessionManager)?.selection?.config.instructions;
+    registrations.get(session.sessionManager)?.selection.config.instructions;
 
   const wrappers: NativeHooks = {
     async _compactBeforeNextAssistantResponse(context) {
@@ -137,7 +131,7 @@ function install(prototype: Prototype, originals: NativeHooks): Patch {
 
       const outcome = await runRequestedCompaction(
         this,
-        combineInstructions(registration.selection?.config.instructions, request.instructions)
+        combineInstructions(registration.selection.config.instructions, request.instructions)
       );
 
       if (registration.active && outcome.status !== "completed") {
@@ -155,21 +149,17 @@ function install(prototype: Prototype, originals: NativeHooks): Patch {
     },
     async _runDefaultCompaction(this: NativeSession, ...args) {
       const registration = registrations.get(this.sessionManager);
-      const selection = registration?.selection;
-      const { trigger, routed } = classifySummary(this, args, selection?.config);
+      const { trigger, routed } = classifySummary(this, args, registration?.selection.config ?? {});
 
-      const { result, selection: summarySelection } = await summarizeWithOverrides(
+      const { result, selection } = await summarizeWithOverrides(
         this,
         originals._runDefaultCompaction.bind(this),
         args,
-        routed ? selection : undefined
+        routed ? registration?.selection : undefined
       );
 
       if (registration?.active && trigger !== undefined)
-        recordSummaryBeforeCompaction(this, registration, args[3], {
-          ...summarySelection,
-          trigger
-        });
+        recordSummaryBeforeCompaction(this, registration, args[3], { ...selection, trigger });
 
       return result;
     },
@@ -185,18 +175,7 @@ function install(prototype: Prototype, originals: NativeHooks): Patch {
       return originals.compact.call(this, combineInstructions(additional(this), instructions));
     }
   };
-  const patch: Patch = {
-    original: originals._compactBeforeNextAssistantResponse,
-    wrapper: wrappers._compactBeforeNextAssistantResponse,
-    originalSummary: originals._runDefaultCompaction,
-    summaryWrapper: wrappers._runDefaultCompaction,
-    originalAuto: originals._runAutoCompaction,
-    autoWrapper: wrappers._runAutoCompaction,
-    originalManual: originals.compact,
-    manualWrapper: wrappers.compact,
-    hooks,
-    registrations
-  };
+  const patch: Patch = { originals, wrappers, hooks, registrations };
 
   try {
     for (const name of hookNames) hooks.replace(prototype, name, wrappers[name]);
@@ -212,29 +191,22 @@ function install(prototype: Prototype, originals: NativeHooks): Patch {
 export function bindNativeCompaction(
   manager: object,
   onSummarized: (entry: SummaryModelEntry) => void,
-  selection?: CompactionModelOptions
+  selection: CompactionModelOptions
 ) {
   const prototype: object = AgentSession.prototype;
   if (!hasCompactionMethods(prototype))
     throw new Error("pi-smart-compact: missing native compaction boundary.");
   const existing = prototype[patchKey];
-  const originals: NativeHooks = {
-    _compactBeforeNextAssistantResponse:
-      existing?.original ?? prototype._compactBeforeNextAssistantResponse,
-    _runDefaultCompaction: existing?.originalSummary ?? prototype._runDefaultCompaction,
-    _runAutoCompaction: existing?.originalAuto ?? prototype._runAutoCompaction,
+  const originals = existing?.originals ?? {
+    _compactBeforeNextAssistantResponse: prototype._compactBeforeNextAssistantResponse,
+    _runDefaultCompaction: prototype._runDefaultCompaction,
+    _runAutoCompaction: prototype._runAutoCompaction,
     // oxlint-disable-next-line typescript/unbound-method
-    compact: existing?.originalManual ?? prototype.compact
+    compact: prototype.compact
   };
   assertCompatible(prototype, originals);
 
-  if (
-    existing &&
-    (prototype._compactBeforeNextAssistantResponse !== existing.wrapper ||
-      prototype._runDefaultCompaction !== existing.summaryWrapper ||
-      prototype._runAutoCompaction !== existing.autoWrapper ||
-      prototype.compact !== existing.manualWrapper)
-  )
+  if (existing && hookNames.some((name) => prototype[name] !== existing.wrappers[name]))
     throw new Error("pi-smart-compact: another extension replaced the compaction boundary.");
 
   const patch = existing ?? install(prototype, originals);

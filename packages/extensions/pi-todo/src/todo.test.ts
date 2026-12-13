@@ -4,7 +4,7 @@ import { Type } from "typebox";
 import { expect, it, onTestFinished } from "vite-plus/test";
 
 import { TodoController } from "./state/controller.ts";
-import { TASK_DETAILS_VERSION, type Task } from "./state/model.ts";
+import type { Task } from "./state/model.ts";
 import { applyTaskInput, emptyTodoState } from "./state/reducer.ts";
 import { parseTodoStateSnapshot, todoStateFromBranch } from "./state/session-state.ts";
 import { createTodoTool } from "./tool.ts";
@@ -33,7 +33,7 @@ function sizedTasks(bytes: number): Task[] {
 }
 
 function snapshot(tasks: unknown, nextId: unknown, extra: object = {}) {
-  return { version: TASK_DETAILS_VERSION, tasks, nextId, ...extra };
+  return { tasks, nextId, ...extra };
 }
 
 function todoResult(details: unknown, isError = false) {
@@ -128,7 +128,6 @@ it("detaches returned results from live todo state", () => {
 });
 
 it.each([
-  ["an older snapshot version", { ...snapshot([], 1), version: 1 }],
   [
     "an envelope over budget through a discarded field",
     snapshot([], 1, { discarded: "x".repeat(SNAPSHOT_LIMIT + 64 * 1024) })
@@ -169,7 +168,7 @@ it("stores a __proto__ metadata key as an own property and removes it with null"
   }).state;
   const updated = applyTaskInput(created, "update", {
     id: 1,
-    metadata: JSON.parse('{"__proto__": {"polluted": true}}')
+    metadata: Object.fromEntries([["__proto__", { polluted: true }]])
   });
   expect(updated.details.error).toBeUndefined();
   const metadata = updated.state.tasks[0]?.metadata ?? {};
@@ -181,7 +180,7 @@ it("stores a __proto__ metadata key as an own property and removes it with null"
 
   const removed = applyTaskInput(updated.state, "update", {
     id: 1,
-    metadata: JSON.parse('{"__proto__": null}')
+    metadata: Object.fromEntries([["__proto__", null]])
   });
   expect(removed.details.error).toBeUndefined();
   const remaining = removed.state.tasks[0]?.metadata ?? {};

@@ -1,6 +1,6 @@
 import { parseArgs } from "@earendil-works/pi-coding-agent";
 
-type Runtime = {
+export type Runtime = {
   argv: readonly string[];
   stdinIsTTY: boolean | undefined;
   stdoutIsTTY: boolean | undefined;

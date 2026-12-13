@@ -1,21 +1,6 @@
 # [pi-tool-display](README.md) development
 
-For diff-panel changes, see [diff view](src/rendering/diff-view/README.md). Before you change how a layer behaves, read its records in the [architecture decision index](docs/adr/README.md).
-
-## Constraints
-
-Presentation preserves tool execution and leaves borrowed data unchanged. The transcript owns call state and boundaries. [Display adapters](GLOSSARY.md#interpretation) interpret verified tool contracts, and rendering consumes that interpretation.
-
-### Pi host access
-
-- Keep all private Pi access under `host/`.
-- Collection belongs to the session, not the terminal binding.
-
-### Borrowed data
-
-- Interpret a call only from [verified provenance](docs/adapters.md#recognise-tool-contracts), never by guessing from output text.
-- Display code (adapter lookup and renderers) must not take the [prohibited adapter actions](docs/adapters.md#prohibited-actions).
-
-### Rows
-
-Grouped calls and notices stay in their original Pi rows. Draw [row chrome](GLOSSARY.md#transcript-structure) and its click targets together in `layoutRow`. Keep diagnostics and images attached to their source call, following the [mode visibility rules](README.md#usage).
+- Keep all private Pi access under `src/host/`.
+- Adapters and renderers only present their inputs: they persist nothing and change no model context.
+- [Implementation constraints](docs/testing.md#implementation-constraints): before editing adapters, rows, host hooks, collection, saved records, or diffs.
+- [Pi reliance](docs/testing.md#recheck-on-a-pi-upgrade): before editing shell observation or nested codemode facts, and on a Pi upgrade.

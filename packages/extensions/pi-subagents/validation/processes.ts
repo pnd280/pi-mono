@@ -12,8 +12,8 @@ export async function fixtureProcesses(
       .filter((name) => /^\d+$/.test(name))
       .map(async (name) => {
         try {
-          const cwd = await readlink(`/proc/${name}/cwd`);
-          if (!cwd.startsWith(`${directory}/`)) return [];
+          const cwd = (await readlink(`/proc/${name}/cwd`)).replace(/ \(deleted\)$/, "");
+          if (cwd !== directory && !cwd.startsWith(`${directory}/`)) return [];
           const command = (await readFile(`/proc/${name}/cmdline`, "utf8"))
             .replaceAll("\0", " ")
             .trim();

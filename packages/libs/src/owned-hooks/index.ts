@@ -9,7 +9,7 @@ const registry = globalThis as typeof globalThis & {
 };
 const predecessors = (registry[provenanceKey] ??= new WeakMap<object, unknown>());
 
-export function unwrapHook(value: unknown): unknown {
+function unwrapHook(value: unknown): unknown {
   const seen = new Set<unknown>();
 
   while (typeof value === "function" && predecessors.has(value)) {

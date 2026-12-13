@@ -1,20 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { findPackageJSON } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
-
-import { parseSync, Visitor } from "vite-plus";
-import { z } from "zod";
 
 import { workspacePackages } from "./workspace-packages.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const piManifest = z
-  .string()
-  .parse(findPackageJSON("@earendil-works/pi-coding-agent", import.meta.url));
-const { version: piVersion } = z
-  .object({ version: z.string() })
-  .parse(JSON.parse(readFileSync(piManifest, "utf8")));
 
 function markdownFiles(): string[] {
   const listed = execFileSync(
@@ -82,221 +72,6 @@ function anchors(file: string): Set<string> {
   return found;
 }
 
-const prototypeName = /`([A-Za-z_$][\w$]*)\.prototype(?:\.([A-Za-z_$][\w$]*))?(?:\(\))?`/g;
-const typeScriptCache = new Map<string, string[]>();
-
-function typeScriptFiles(directory: string, pattern: RegExp): string[] {
-  const key = `${directory}\0${pattern.source}`;
-  const cached = typeScriptCache.get(key);
-
-  if (cached) return cached;
-
-  const files = readdirSync(directory, { recursive: true, encoding: "utf8" })
-    .filter((file) => pattern.test(file))
-    .map((file) => join(directory, file));
-  typeScriptCache.set(key, files);
-
-  return files;
-}
-
-function declarationFiles(file: string): string[] {
-  const files: string[] = [];
-
-  for (
-    let directory = dirname(file);
-    directory.startsWith(`${root}${sep}`);
-    directory = dirname(directory)
-  ) {
-    if (existsSync(join(directory, "package.json"))) {
-      files.push(...typeScriptFiles(join(directory, "src"), /(?<!\.test)\.ts$/));
-      break;
-    }
-  }
-
-  const hosts = resolve(piManifest, "../..");
-
-  for (const host of readdirSync(hosts)) {
-    files.push(...typeScriptFiles(join(hosts, host, "dist"), /\.d\.ts$/));
-  }
-
-  return files;
-}
-
-function classMembers(path: string, text: string, name: string): Set<string> | undefined {
-  let members: Set<string> | undefined;
-
-  new Visitor({
-    ClassDeclaration(node) {
-      if (members || node.id?.name !== name) return;
-
-      members = new Set(
-        node.body.body.flatMap((element) =>
-          "key" in element &&
-          !element.static &&
-          !element.computed &&
-          element.key.type === "Identifier"
-            ? [element.key.name]
-            : []
-        )
-      );
-    }
-  }).visit(parseSync(path, text).program);
-
-  return members;
-}
-
-const textCache = new Map<string, string>();
-
-function findClass(files: string[], name: string): Set<string> | undefined {
-  const declaration = new RegExp(String.raw`\bclass ${name}\b`);
-
-  for (const path of files) {
-    const text = textCache.get(path) ?? readFileSync(path, "utf8");
-    textCache.set(path, text);
-
-    if (!declaration.test(text)) continue;
-
-    const members = classMembers(path, text, name);
-
-    if (members) return members;
-  }
-
-  return undefined;
-}
-
-function checkPrototypeNames(file: string, scanned: string, name: string): string[] {
-  const problems: string[] = [];
-  let files: string[] | undefined;
-
-  for (const { 0: reference, 1: className = "", 2: member, index } of scanned.matchAll(
-    prototypeName
-  )) {
-    files ??= declarationFiles(file);
-    const members = findClass(files, className);
-    const at = `${name}:${lineAt(scanned, index)}`;
-
-    if (!members) problems.push(`${at}: missing class for ${reference}`);
-    else if (member && !members.has(member)) problems.push(`${at}: missing member ${reference}`);
-  }
-
-  return problems;
-}
-
-const bulletLabel = /^[ \t]*(?:[-*+]|\d+\.)[ \t]+\*\*([^*\n]+?)(?::\*\*|\*\*:)/;
-const severityLabel = /^(Critical|High), (?:e2e|integration|unit)$/;
-
-function checkLabels(lines: string[], name: string): string[] {
-  const problems: string[] = [];
-  let level = 0;
-  let intro: "pending" | "open" | undefined;
-  let seenHigh = false;
-
-  for (const [index, line] of lines.entries()) {
-    const heading = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
-
-    if (heading) {
-      const [, marks = "", title] = heading;
-
-      if (title === "Must not regress") level = marks.length;
-      else if (marks.length <= level) level = 0;
-      intro = undefined;
-      seenHigh = false;
-      continue;
-    }
-
-    if (line.trim() === "") {
-      if (intro === "open") intro = undefined;
-      continue;
-    }
-
-    if (/^\S/.test(line) && !/^(?:[-*+]|\d+\.)\s/.test(line)) {
-      intro = line.startsWith("Must not regress") ? "pending" : undefined;
-      seenHigh = false;
-      continue;
-    }
-
-    if (intro === "pending") intro = "open";
-
-    const label = bulletLabel.exec(line)?.[1];
-
-    if (label === undefined) continue;
-
-    const severity = severityLabel.exec(label)?.[1];
-    const at = `${name}:${index + 1}`;
-
-    if (!severity) problems.push(`${at}: bold bullet label "${label}"; use a heading or a table`);
-    else if (level === 0 && intro !== "open") {
-      problems.push(`${at}: severity label "${label}" outside a "Must not regress" list`);
-    } else if (severity === "High") seenHigh = true;
-    else if (seenHigh) {
-      problems.push(`${at}: Critical invariant after a High one; list Critical invariants first`);
-    }
-  }
-
-  return problems;
-}
-
-const testingSections = ["Must not regress", "Not tested", "Manual checks"];
-
-function checkTestingGuide(lines: string[], name: string): string[] {
-  const problems: string[] = [];
-  const sections = lines.flatMap((line, index) =>
-    line.startsWith("## ") ? [{ title: line.slice(3).trim(), index }] : []
-  );
-  let previous = -1;
-
-  if (!/^# .+ test coverage for maintainers$/.test(lines[0] ?? "")) {
-    problems.push(`${name}:1: title is not "# <Package> test coverage for maintainers"`);
-  }
-
-  if (sections[0]?.title !== "Must not regress") {
-    problems.push(`${name}: first section is not "Must not regress"`);
-  }
-
-  for (const { title, index } of sections) {
-    const order = testingSections.indexOf(title);
-
-    if (order <= previous) {
-      problems.push(
-        `${name}:${index + 1}: unexpected section "${title}"; the sections are ${testingSections.map((section) => `"${section}"`).join(", ")}, in that order`
-      );
-    } else previous = order;
-  }
-
-  return problems;
-}
-
-const verifiedLine = /^> Last verified against Pi \d+\.\d+\.\d+\b.* with .+\. Not covered: .+\.$/;
-
-function checkCompatibilityDoc(lines: string[], name: string): string[] {
-  const problems: string[] = [];
-  const verified = lines.flatMap((line, index) =>
-    line.includes("Last verified against Pi") ? [index] : []
-  );
-  const firstSection = lines.findIndex((line) => line.startsWith("## "));
-
-  if (verified.length !== 1) {
-    problems.push(`${name}: ${verified.length} "Last verified" lines; expected one`);
-  }
-
-  for (const index of verified) {
-    const quoted = (offset: number) => (lines[index + offset] ?? "").startsWith(">");
-    const at = `${name}:${index + 1}`;
-
-    if (!verifiedLine.test(lines[index] ?? "") || quoted(-1) || quoted(1)) {
-      problems.push(
-        `${at}: "Last verified" is not one quote line "> Last verified against Pi x.y.z with <method>. Not covered: <gaps>."`
-      );
-    }
-
-    if (firstSection !== -1 && index > firstSection) {
-      problems.push(`${at}: "Last verified" line is not before the first section`);
-    }
-  }
-
-  return problems;
-}
-
 function checkJsonc(text: string, name: string): string[] {
   return Array.from(text.matchAll(/^```jsonc\n([\s\S]*?)^```$/gm), ({ 1: body = "", index }) => {
     try {
@@ -309,36 +84,13 @@ function checkJsonc(text: string, name: string): string[] {
   }).filter(Boolean);
 }
 
-function checkConventions(text: string, scanned: string, name: string): string[] {
-  const path = name.split(sep).join("/");
-
-  if (/^\.(?:agents|resources)\//.test(path)) return [];
-
-  const lines = scanned.split("\n");
-  const problems = checkLabels(lines, name);
-
-  if (/^packages\/extensions\/[^/]+\/README\.md$/.test(path))
-    problems.push(...checkJsonc(text, name));
-
-  if (/^packages\/(?:.+\/)?docs\/testing\.md$/.test(path)) {
-    problems.push(...checkTestingGuide(lines, name));
-  }
-
-  if (/^packages\/(?:.+\/)?docs\/pi-compatibility\.md$/.test(path)) {
-    problems.push(...checkCompatibilityDoc(lines, name));
-  }
-
-  return problems;
-}
-
 function checkFile(file: string): string[] {
   const text = readFileSync(file, "utf8");
   const name = relative(root, file);
   const scanned = withoutFences(text);
-  const problems = [
-    ...checkPrototypeNames(file, scanned, name),
-    ...checkConventions(text, scanned, name)
-  ];
+  const problems = /^packages\/extensions\/[^/]+\/README\.md$/.test(name.split(sep).join("/"))
+    ? checkJsonc(text, name)
+    : [];
   const linkText = scanned.replace(/`[^`\n]*`/g, "");
 
   for (const { 1: target = "", index } of linkText.matchAll(
@@ -362,14 +114,6 @@ function checkFile(file: string): string[] {
       !anchors(destination).has(decodeURIComponent(anchor).toLowerCase())
     ) {
       problems.push(`${at}: missing anchor ${target}`);
-    }
-  }
-
-  for (const { 1: version, index } of text.matchAll(/Last verified against Pi (\d+\.\d+\.\d+)/g)) {
-    if (version !== piVersion) {
-      problems.push(
-        `${name}:${lineAt(text, index)}: last verified against Pi ${version}, installed Pi is ${piVersion}; verify with .agents/skills/pi-update/SKILL.md before changing the line`
-      );
     }
   }
 

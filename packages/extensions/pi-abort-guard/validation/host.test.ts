@@ -1,23 +1,30 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
-import type { Component } from "@earendil-works/pi-tui";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { stripTerminalSequences, type Component } from "@earendil-works/pi-tui";
 import { hostFixture } from "@pi-mono/libs/validation/interactive-host";
-import { expect, it, onTestFinished } from "vite-plus/test";
+import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
+import profiles from "pi-profiles";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import abortGuard from "../index.ts";
 
-type InputHost = Awaited<ReturnType<typeof hostFixture>>["host"] & {
-  ui: { getFocusedComponent(): Component | null };
-  setupKeyHandlers(): void;
-};
-
-it("keeps a running agent on the first Escape and its repeat, and aborts it on the second", async () => {
-  const fixture = await hostFixture([abortGuard]);
+async function runningAgent(
+  extensions: ((pi: ExtensionAPI) => void)[],
+  settings?: Record<string, unknown>
+) {
+  const fixture = await hostFixture(extensions);
   onTestFinished(fixture.dispose);
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const host = fixture.host as InputHost;
-  host.setupKeyHandlers();
-  await fixture.bind();
-  const { session } = fixture;
+
+  if (settings) {
+    mkdirSync(fixture.agentDir, { recursive: true });
+    writeFileSync(join(fixture.agentDir, "settings.json"), JSON.stringify(settings));
+  }
+
+  const { send } = await fixture.start();
+  const { host, session } = fixture;
   const faux = fauxProvider();
   session.modelRuntime.registerNativeProvider(faux.provider);
   await session.setModel(faux.getModel());
@@ -39,17 +46,58 @@ it("keeps a running agent on the first Escape and its repeat, and aborts it on t
       return fauxAssistantMessage("Offline response");
     }
   ]);
-  const run = session.prompt("Keep working");
-  await started;
-  const send = (data: string) => host.ui.getFocusedComponent()?.handleInput?.(data);
+
+  return {
+    host,
+    session,
+    aborted: () => signal?.aborted,
+    start: async () => {
+      const run = session.prompt("Keep working");
+      await started;
+
+      return { run };
+    },
+    send
+  };
+}
+
+it("keeps a running agent on the first Escape and its repeat, and aborts it on the second", async () => {
+  const { session, aborted, start, send } = await runningAgent([abortGuard]);
+  const { run } = await start();
 
   send("\u001b");
   send("\u001b[27;1:2u");
-  expect(signal?.aborted).toBe(false);
+  expect(aborted()).toBe(false);
   expect(session.isStreaming).toBe(true);
   send("\u001b");
-  expect(signal?.aborted).toBe(true);
+  expect(aborted()).toBe(true);
   await run;
   expect(session.isStreaming).toBe(false);
+  expect(session.messages.at(-1)).toMatchObject({ role: "assistant", stopReason: "aborted" });
+});
+
+it("guards Escape when pi-profiles loads first and labels the editor", async () => {
+  const agent = await runningAgent([profiles, abortGuard], {
+    "ext.pi-profiles": {
+      defaultProfile: "plan",
+      profiles: [{ name: "plan", description: "Plan before changing files" }]
+    }
+  });
+  const { host, session } = agent;
+  const render = (component: Component) =>
+    component.render(80).map(stripTerminalSequences).join("\n");
+  const border = () => render(host.editorContainer).split("\n")[0];
+  await vi.waitFor(() => expect(border()).toContain(" plan ─"), { timeout: STEP_TIMEOUT_MS });
+  const { run } = await agent.start();
+
+  agent.send("\u001b");
+  expect(agent.aborted()).toBe(false);
+  expect(session.isStreaming).toBe(true);
+  expect(render(host.statusContainer)).toContain("escape again to interrupt");
+  expect(border()).toContain(" plan ─");
+  expect(border()).not.toContain("interrupt");
+  agent.send("\u001b");
+  expect(agent.aborted()).toBe(true);
+  await run;
   expect(session.messages.at(-1)).toMatchObject({ role: "assistant", stopReason: "aborted" });
 });

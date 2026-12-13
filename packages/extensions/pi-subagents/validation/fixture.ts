@@ -7,7 +7,8 @@ import { expect, vi } from "vite-plus/test";
 import { z } from "zod";
 
 import type { RpcRecord } from "../src/child/rpc-records.ts";
-import { END_ENTRY, RESULT_MESSAGE, RUN_ENTRY } from "../src/constants.ts";
+import { END_ENTRY, RUN_ENTRY } from "../src/constants.ts";
+import { RESULT_MESSAGE } from "../src/contract.ts";
 import { taskRecordSchema } from "../src/tasks/records.ts";
 import { fixtureProcesses, killFixtureProcesses, remainingProcesses } from "./processes.ts";
 import { Supervisor } from "./supervisor.ts";

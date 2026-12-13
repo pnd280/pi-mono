@@ -15,7 +15,7 @@ const numberedCommandSchema = z.tuple([
 
 export type NumberedAction = z.infer<typeof numberedActionSchema>;
 
-export type Command =
+type Command =
   | { kind: "open"; collection: Collection }
   | { kind: "save" }
   | { kind: "add"; text: string }

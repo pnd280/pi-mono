@@ -1,27 +1,22 @@
-import { readScopedSections, type ScopedSection } from "@pi-mono/libs/settings-file";
+import { loadScopedSettings } from "@pi-mono/libs/settings-file";
 import { z } from "zod";
 
-const sectionSchema = z.object({
+const sectionSchema = z.strictObject({
   collapseWidgetByDefault: z.boolean().optional()
 });
-
-type TodoConfig = { [Key in keyof z.output<typeof sectionSchema>]-?: boolean };
-
-function readSection(section: ScopedSection): z.output<typeof sectionSchema> {
-  return section.status === "read" ? (sectionSchema.safeParse(section.value).data ?? {}) : {};
-}
 
 export function loadTodoConfig(
   cwd: string,
   { projectTrusted }: { projectTrusted: boolean }
-): TodoConfig {
-  const [global = {}, project = {}] = readScopedSections(
-    { cwd, projectTrusted },
-    "ext.pi-todo"
-  ).map(readSection);
+): { collapseWidgetByDefault: boolean; warnings: string[] } {
+  const { global, project, warnings } = loadScopedSettings("ext.pi-todo", sectionSchema, {
+    cwd,
+    projectTrusted
+  });
 
   return {
     collapseWidgetByDefault:
-      project.collapseWidgetByDefault ?? global.collapseWidgetByDefault ?? false
+      project?.value.collapseWidgetByDefault ?? global?.value.collapseWidgetByDefault ?? false,
+    warnings
   };
 }

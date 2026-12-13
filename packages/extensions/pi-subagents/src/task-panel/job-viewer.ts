@@ -21,7 +21,7 @@ export class JobLogView extends DetailView {
   private reading = false;
   private again = false;
   protected scroll = new ScrollView(
-    { render: (width) => this.wrapped.rows(width), invalidate: () => this.invalidate() },
+    { render: (width) => this.wrapped.rows(width), invalidate() {} },
     { follow: "end", scrollbar: "hidden" }
   );
   private timer: ReturnType<typeof setInterval>;
@@ -29,7 +29,7 @@ export class JobLogView extends DetailView {
 
   constructor(
     private jobs: Jobs,
-    readonly jobId: string,
+    private jobId: string,
     tui: TUI,
     theme: Theme,
     keys: KeybindingSource,
@@ -53,7 +53,7 @@ export class JobLogView extends DetailView {
   }
 
   private record() {
-    return this.jobs.list().find((job) => job.job_id === this.jobId);
+    return this.jobs.find(this.jobId);
   }
 
   private async read(): Promise<void> {
@@ -138,10 +138,6 @@ export class JobLogView extends DetailView {
 
   handleMouse(event: TuiMouseEvent) {
     if (this.active) return this.wheel(this.scroll, event);
-  }
-
-  invalidate(): void {
-    this.wrapped = new Wrapped(this.lines);
   }
 
   dispose(): void {

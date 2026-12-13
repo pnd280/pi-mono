@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,7 +9,7 @@ export { isolateEnvironment } from "./environment.ts";
 
 const manifestSchema = z.object({ bin: z.object({ pi: z.string().min(1) }) });
 
-export type PiLaunch = {
+type PiLaunch = {
   command: string;
   args: string[];
   options: { cwd: string; env: NodeJS.ProcessEnv; killSignal: NodeJS.Signals };
@@ -17,23 +17,11 @@ export type PiLaunch = {
 
 export const STEP_TIMEOUT_MS = 60_000;
 
-const compileCaches = ["jiti", "node-compile-cache"];
+const MARKER = ".pi-validation-workspace";
+
+const MARKER_TEXT = "disposable pi-mono validation workspace\n";
 
 export const COMPILE_CACHES_ENV = "PI_MONO_VALIDATION_COMPILE_CACHES";
-
-export async function createCompileCaches(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "pi-validation-caches-"));
-  let ready = false;
-
-  try {
-    for (const name of compileCaches) await mkdir(join(directory, name), { mode: 0o700 });
-    ready = true;
-
-    return directory;
-  } finally {
-    if (!ready) await rm(directory, { recursive: true, force: true });
-  }
-}
 
 export async function createValidationWorkspace(
   prefix: string,
@@ -45,6 +33,7 @@ export async function createValidationWorkspace(
   try {
     for (const name of ["work", "home", "agent", "tmp"])
       await mkdir(join(directory, name), { mode: 0o700 });
+    await writeFile(join(directory, MARKER), MARKER_TEXT, { mode: 0o600 });
     const caches = process.env[COMPILE_CACHES_ENV];
     if (caches) await symlink(join(caches, "jiti"), join(directory, "tmp", "jiti"), "junction");
     await prepare?.(directory);
@@ -54,6 +43,15 @@ export async function createValidationWorkspace(
   } finally {
     if (!ready) await rm(directory, { recursive: true, force: true });
   }
+}
+
+export async function writeFixtureSettings(
+  directory: string,
+  settings: Record<string, unknown>
+): Promise<void> {
+  await writeFile(join(directory, "agent", "settings.json"), JSON.stringify(settings), {
+    mode: 0o600
+  });
 }
 
 async function resolvePiExecutable(): Promise<string> {
@@ -73,6 +71,9 @@ export async function createPiLaunch(options: {
   env?: NodeJS.ProcessEnv;
 }): Promise<PiLaunch> {
   const { directory } = options;
+  const marker = await readFile(join(directory, MARKER), "utf8").catch(() => undefined);
+  if (marker !== MARKER_TEXT)
+    throw new Error(`${directory} is not a disposable validation workspace.`);
   const caches = process.env[COMPILE_CACHES_ENV];
 
   return {

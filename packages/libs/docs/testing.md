@@ -1,43 +1,38 @@
 # Shared-library test coverage for maintainers
 
-[Package](../README.md) · [Testing policy](../../../docs/agents/testing.md#coverage)
-
-This package tests reusable protocols with I/O, scheduling, or terminal output; [utils](../../utils/docs/testing.md) owns other pure helpers, and extensions own feature records, policies, and their SDK integration.
+[Package](../README.md)
 
 ## Must not regress
 
-- **Critical, integration:** Validation launches inherit no user credentials or settings.
-- **Critical, integration:** Validation launches enforce private storage and offline environment values even when caller additions disagree.
-- **Critical, integration:** When a settings update rejects a section that is not an object, the settings file stays unchanged and the lock is released for a later update.
-- **Critical, integration:** Settings updates preserve every JSON key other than the replaced field, including `__proto__` and `constructor`.
-- **Critical, integration:** Settings updates follow an existing symlink without replacing the link itself, exclude a concurrent settings update through another alias of the same file, and refuse to write through a dangling link.
-- **Critical, integration:** On POSIX filesystems, settings updates preserve existing permission bits even when the writer's umask would mask them, and create a new settings file readable only by its owner.
-- **Critical, integration:** Settings updates refuse malformed input or serialised output above 1 MiB before replacing the file.
-- **Critical, integration:** Settings sections ignore untrusted project and parent-directory settings, and refuse project saves in an untrusted project.
-- **Critical, integration:** Settings section loads never write.
-- **Critical, integration:** Settings section saves replace only their field.
-- **Critical, integration:** Settings section saves refuse invalid values and held locks without changing the file.
+- **Critical, integration:** Validation workspaces are private, and launches and in-process environments inherit no user credentials or settings and keep private storage and offline values even when callers pass others.
+- **Critical, integration:** Settings updates preserve every other JSON key, including `__proto__` and `constructor`.
+- **Critical, integration:** Settings updates refuse malformed input, a non-object root or section, a held lock, and output above 1 MiB, leaving the file unchanged and the lock released.
+- **Critical, integration:** Settings updates follow an existing symlink without replacing it, exclude a concurrent update through another alias, and refuse to write through a dangling link.
+- **Critical, integration:** On POSIX, settings updates keep existing permission bits and create new files readable only by the owner.
+- **Critical, integration:** Scoped settings loads never write, read the project file only in a trusted project and only from the working directory, and leave out an invalid or unreadable section with a warning that names the file, terminal-safe, but never its values.
 - **Critical, integration:** When a rename fails permanently, or Windows busy-file retries run out, both rename helpers leave the old destination and the source intact.
-- **Critical, integration:** Settings section diagnostics show terminal-safe paths, while loads and saves still use the real paths.
-- **Critical, integration:** A project skill-reference format overrides the global format only when it comes from the trusted current directory, not an ancestor.
-- **Critical, unit:** For complete input snapshots, `displayText` removes terminal escape and control bytes other than normalised whitespace.
-- **Critical, unit:** For complete input snapshots, `styledOutput` retains only SGR styling from source terminal controls.
-- **Critical, unit:** `highlightCodeSelection` output contains no source terminal commands.
-- **Critical, e2e:** The browser calls `remove.run` only after two distinct Delete presses on the same target, and not once the deadline is reached.
-- **Critical, e2e:** The browser search box renders no escape or control bytes from pasted text.
-- **Critical, e2e:** Closing the browser leaves the editor draft unchanged and returns input focus to the editor.
+- **Critical, unit:** `displayText`, `styledOutput`, and `highlightCodeSelection` never emit terminal controls from their input; `styledOutput` keeps only SGR styling.
+- **Critical, e2e:** The browser removes an item only after two distinct Delete presses on it before the deadline.
+- **Critical, e2e:** The browser search box renders no escape or control bytes from pasted text, and closing the browser leaves the editor draft unchanged and returns focus to the editor.
+- **Critical, e2e:** A working-message order save in an untrusted project offers no project scope and writes only the global settings file; in a trusted project a save changes only the chosen scope's file.
+- **High, unit:** `resolveSettingsPath` resolves a Windows settings entry to the file that Pi reads.
 - **High, integration:** A configured FIFO cannot block the startup reader `readSettingsFile`.
+- **High, e2e:** Every lifecycle revoke runs exactly once, before any cleanup, even when another revoke throws.
+- **High, e2e:** A working-message handle from an ended session cannot write into the next session.
 
-## Not tested
+## Implementation constraints
 
-- The [lifecycle](../src/lifecycle/index.ts) coordinator's commit and shutdown ordering is not unit-tested; its synthetic callback-order test did not exercise a real Pi shutdown.
-- Shortcut claims, input-chain and prompt-part ordering, the codemode notice, shared custom-view input routing and lifetime, browser paging and pending-search layout, marking of multiple highlight ranges, native hook disposal, Windows rename backoff durations, compile-cache forwarding, and skill-reference format validation are below the severity bar.
-- Model-facing schema projection is not tested because consumers reject invalid domain input before side effects, and only live provider checks prove that providers accept a schema.
-- Output retention, working-message contributions and ordering, scripted provider streams, and the interactive host and SDK session fixtures are below the severity bar.
-- [Coordinator](../src/coordination/index.ts) liveness, coordinator version-mismatch behaviour, working-message command ownership, the timed-confirmation deadline, shared lazy imports, and the worker queue's idle retirement are not tested because no invariant is approved for them yet.
-- Other TUI layout and settings-frame presentation are below the severity bar. Use the prompt manager's [presentation scenarios](../../extensions/pi-prompt-manager/docs/validation.md#presentation-preview-or-responsive-mounting) for them.
-- Extensions own their collection formats and tool-card policies, and the validation, unreadable-file policy, and scope merge of their `readScopedSections` results.
+- Validation workspaces share only `NODE_COMPILE_CACHE` and the jiti cache, the latter through a link in each workspace's `tmp`, because jiti reads `JITI_FS_CACHE` only as a switch.
 
-## Manual checks
+## Recheck on a Pi upgrade
 
-Check visual themes and mouse selection with the [terminal checks](../../extensions/pi-tool-display/docs/validation.md#host-interaction-checks).
+No fingerprint, test, or type check covers this reliance on private Pi behaviour.
+
+- The coordinators rely on `pi.events` listeners running synchronously during `emit`, on one `ctx` object per emission, and on one event object per emission of `agent_start` and `session_shutdown`. Pi builds a new event object per handler for `input` and `before_agent_start`.
+- A coordinator never outlives its runtime because Pi gives `/new`, `/resume`, and `/fork` a new event bus and removes the old bus listeners at `/reload`.
+- Pi snapshots handler lists when an emission starts, so unsubscribing does not stop the current dispatch. The lifecycle `registration` helper guards each handler with an `active` flag, and the `session_shutdown` handler rechecks `active()` after `revoke`, because another participant's revoke can dispose it mid-emission.
+- `input-chain` and `prompt-parts` copy Pi's chain and error semantics; `prompt-parts` relies on fresh `systemPromptOptions` per run and on a `systemPrompt` result making Pi ignore `appendSystemPrompt`.
+- `settingsPaths` copies the paths that Pi's `SettingsManager.create` reads, `<agentDir>/settings.json` and `<cwd>/.pi/settings.json`. `resolveSettingsPath` copies Pi's private `normalizeWindowsShellPath` in `dist/utils/paths.js`, through `windowsDrivePath` in `@pi-mono/utils/paths`. Pi exposes neither.
+- Lifecycle shortcut claims and the `/working-message` command, registered during `session_start`, work because interactive mode sets up extension shortcuts and commands after `resources_discover` and `session_start`.
+- Pi's UI reset at `/reload` disposes custom components without settling `ctx.ui.custom()`, so responsive views call `done()` from `dispose()`.
+- Delete `codemode-notice` once codemode scripts can call `model-only` tools or the `codemode` description excludes them.

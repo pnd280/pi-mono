@@ -74,7 +74,7 @@ export function omission(detail: string, p: Projection): string {
   return clipToWidth(p.theme.fg("dim", `… ${detail}${expansionHint(p)}`), bodyWidth(p.width), "…");
 }
 
-function elide(
+export function elide(
   head: readonly string[],
   detail: string,
   tail: readonly string[],
@@ -89,10 +89,8 @@ function elide(
 }
 
 export function output(text: string, p: Projection, maximum = 5): string[] {
-  if (p.expanded) return wrap(text, p);
-
   const rows = wrap(text, p);
-  if (rows.length <= maximum) return rows;
+  if (p.expanded || rows.length <= maximum) return rows;
 
   return elide(rows, `${rows.length - (maximum - 1)} more rows`, rows, p, maximum);
 }

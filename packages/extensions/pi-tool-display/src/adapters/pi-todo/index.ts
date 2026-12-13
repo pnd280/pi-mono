@@ -1,12 +1,12 @@
 import type { ToolInfo } from "@earendil-works/pi-coding-agent";
-import { matchesTodoList } from "pi-todo/result";
 import {
   formatTodosSummary,
+  matchesTodoList,
   presentCompactTaskText,
-  TASK_ACTIONS,
   TASK_STATUS_TEXT,
-  TASK_STATUSES
-} from "pi-todo/text";
+  todoDetailsSchema,
+  todoParamsSchema
+} from "pi-todo/contract";
 import { z } from "zod";
 
 import type {
@@ -17,34 +17,9 @@ import type {
 } from "../../contracts.ts";
 import { registeredBy } from "../provenance.ts";
 
-type TaskAction = (typeof TASK_ACTIONS)[number];
+type TodoArgs = z.output<typeof todoParamsSchema>;
 
-const argsSchema = z.object({
-  action: z.enum(TASK_ACTIONS),
-  id: z.number().optional(),
-  subject: z.string().optional(),
-  status: z.enum(TASK_STATUSES).optional(),
-  parentId: z.number().nullable().optional(),
-  blockedBy: z.array(z.number()).optional(),
-  addBlockedBy: z.array(z.number()).optional(),
-  removeBlockedBy: z.array(z.number()).optional(),
-  owner: z.string().optional(),
-  description: z.string().optional(),
-  inProgressLabel: z.string().optional(),
-  includeDeleted: z.boolean().optional()
-});
-
-const taskSchema = z.object({
-  id: z.int().positive(),
-  subject: z.string(),
-  status: z.enum(TASK_STATUSES)
-});
-
-const detailsSchema = z.object({
-  error: z.string().optional(),
-  tasks: z.array(taskSchema).optional(),
-  nextId: z.int().positive().optional()
-});
+type TaskAction = TodoArgs["action"];
 
 const parametersSchema = z.object({
   type: z.literal("object"),
@@ -65,11 +40,11 @@ const actionVerbs = {
 } satisfies Record<TaskAction, HeadingVerbs>;
 
 function parseArgs(args: unknown) {
-  return argsSchema.safeParse(args).data;
+  return todoParamsSchema.safeParse(args).data;
 }
 
 function parseDetails(result: BorrowedToolResult | undefined) {
-  return detailsSchema.safeParse(result?.details).data;
+  return todoDetailsSchema.safeParse(result?.details).data;
 }
 
 function idPart(id: number | undefined): InvocationPart {
@@ -82,7 +57,7 @@ function subjectPart(subject: string | undefined): InvocationPart {
     : { kind: "annotation", text: "…" };
 }
 
-function changeSummary(args: z.infer<typeof argsSchema>): string {
+function changeSummary(args: TodoArgs): string {
   const changes: string[] = [];
   if (args.status !== undefined) changes.push(`status → ${TASK_STATUS_TEXT[args.status]}`);
   if (args.subject !== undefined) changes.push("subject");
@@ -106,7 +81,7 @@ function idSubjectParts(
   const subject =
     id === undefined
       ? undefined
-      : parseDetails(result)?.tasks?.find((task) => task.id === id)?.subject;
+      : parseDetails(result)?.tasks.find((task) => task.id === id)?.subject;
 
   return subject === undefined
     ? [idPart(id)]
@@ -160,7 +135,7 @@ function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[
   }
 }
 
-export const todoDisplayAdapter: ToolDisplayAdapter = {
+const todoDisplayAdapter: ToolDisplayAdapter = {
   id: "pi-todo:todo",
   family: "invocation",
   groupTitle: TOOL_TITLE,
@@ -187,11 +162,10 @@ export const todoDisplayAdapter: ToolDisplayAdapter = {
     if (outcome !== "success") return undefined;
     const details = parseDetails(result);
     const parsed = parseArgs(args);
-    if (!parsed || !details?.tasks) return undefined;
+    if (!parsed || !details) return undefined;
     const tasks = details.tasks;
     const progress = formatTodosSummary(tasks);
-    const id =
-      parsed.action === "create" && details.nextId !== undefined ? details.nextId - 1 : parsed.id;
+    const id = parsed.action === "create" ? details.nextId - 1 : parsed.id;
     const task = tasks.find((task) => task.id === id);
     if (task && singleTaskActions.has(parsed.action))
       return { text: `#${task.id} ${TASK_STATUS_TEXT[task.status]} · ${progress}` };

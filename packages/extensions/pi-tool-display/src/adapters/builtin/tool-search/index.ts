@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { InvocationPart, SummaryCategory, ToolDisplayAdapter } from "../../../contracts.ts";
 import { invocationParts } from "../../../invocation.ts";
+import { registeredBy } from "../../provenance.ts";
 
 const TOOL_NAME = "tool_search";
 
@@ -65,8 +66,7 @@ export function builtinToolSearchAdapter(
 ): ToolDisplayAdapter | undefined {
   if (
     tool?.name !== TOOL_NAME ||
-    tool.sourceInfo.source !== "builtin" ||
-    tool.sourceInfo.path !== "builtin:tool-search" ||
+    !registeredBy(tool, "builtin:tool-search") ||
     !toolSearchParametersSchema.safeParse(tool.parameters).success
   )
     return undefined;

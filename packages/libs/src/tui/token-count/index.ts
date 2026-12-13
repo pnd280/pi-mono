@@ -6,3 +6,32 @@ export function formatTokenCount(count: number): string {
 
   return `${Math.round(count / 1_000_000)}M`;
 }
+
+type TokenUsage = {
+  input: number;
+  output: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  cacheHitPercent?: number | undefined;
+  cost?: number;
+};
+
+export function formatTokenUsage(usage: TokenUsage): string[] {
+  const { cacheRead = 0, cacheWrite = 0, cacheHitPercent, cost = 0 } = usage;
+  const counts = [
+    ["↑", usage.input],
+    ["↓", usage.output],
+    ["R", cacheRead],
+    ["W", cacheWrite]
+  ] as const;
+
+  return [
+    ...counts.flatMap(([prefix, count]) =>
+      count > 0 ? [`${prefix}${formatTokenCount(count)}`] : []
+    ),
+    ...((cacheRead > 0 || cacheWrite > 0) && cacheHitPercent !== undefined
+      ? [`CH${cacheHitPercent.toFixed(1)}%`]
+      : []),
+    ...(cost > 0 ? [`$${cost.toFixed(3)}`] : [])
+  ];
+}

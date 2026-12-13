@@ -3,7 +3,6 @@ import {
   isKeyRelease,
   ScrollView,
   truncateToWidth,
-  visibleWidth,
   type Component,
   type TUI,
   type TuiMouseEvent
@@ -12,282 +11,48 @@ import { renderHintFooter } from "@pi-mono/libs/tui/components/hint-footer";
 import type { KeybindingSource } from "@pi-mono/libs/tui/keybindings";
 import { errorMessage } from "@pi-mono/utils/errors";
 
-import type { RunReader, TaskView } from "../history/reader.ts";
+import type { RunReader } from "../history/reader.ts";
 import type { Jobs } from "../jobs/registry.ts";
 import type { Tasks } from "../tasks/registry.ts";
-import { createRenderers } from "../tasks/render.ts";
 import { boardEntries, entryId, inView, renderBoard, views, type BoardEntry } from "./board.ts";
 import { PanelControls, type PanelAction } from "./controls.ts";
 import { JobLogView } from "./job-viewer.ts";
-import { DetailView, errorRows, renderViewer, taskRows, type ViewerBody } from "./viewer-frame.ts";
-import { TranscriptViewer } from "./viewer.ts";
+import { TaskViewer } from "./task-viewer.ts";
+import { errorRows } from "./viewer-frame.ts";
 
-const FRAME_ROWS = 7;
+const LIST_FRAME_ROWS = 6;
 const PI_CHROME_ROWS = 4;
+const MIN_ROWS = 10;
 
-class TranscriptView extends DetailView {
-  private shown:
-    | { id: string; source: TaskView; unsubscribe: () => void; viewer?: TranscriptViewer }
-    | undefined;
-  protected scroll: ScrollView | undefined;
-  private expanded = false;
-  private bodyRows = 0;
-  private bodyTop = 1;
-  private content = { width: 0, height: 0, top: 0 };
-  private scrollbar: { top: number; height: number; content: number } | undefined;
-  private grab: number | undefined;
-  private unsubscribe: () => void;
+function allocateListRows(
+  free: number,
+  parts: { diagnostics: string[]; position: string[]; hints: string[] }
+) {
+  const take = <T>(list: readonly T[]): T[] => {
+    const taken = list.slice(0, free);
+    free -= taken.length;
 
-  constructor(
-    private tasks: Tasks,
-    private reader: RunReader,
-    tui: TUI,
-    theme: Theme,
-    keys: KeybindingSource,
-    close: () => void
-  ) {
-    super(tui, theme, keys, "task", close);
-    this.unsubscribe = tasks.subscribe(() => {
-      this.updateWorking();
-      this.tui.requestRender();
-    });
-  }
+    return taken;
+  };
 
-  protected isWorking(): boolean {
-    return this.shown !== undefined && this.tasks.tree.find(this.shown.id)?.state === "active";
-  }
+  const diagnostics = take(parts.diagnostics);
+  const position = take(parts.position);
+  const hintRows = 1 + take(parts.hints.slice(1)).length;
+  const [afterTitle = [], afterTabs = [], beforeHints = []] = take([[""], [""], [""]]);
 
-  open(id: string): void {
-    if (!this.active) return;
-    const source = this.reader.observe(id);
-    this.closeSource();
-    this.error = "";
-    this.shown = { id, source, unsubscribe: source.subscribe(() => this.installViewer()) };
-    this.installViewer();
-    this.updateWorking();
-  }
-
-  private installViewer(): void {
-    if (!this.active) return;
-    const shown = this.shown;
-    const transcript = shown?.source.transcript;
-
-    if (shown && !shown.viewer && transcript) {
-      const open = (task_id: string) => {
-        if (!this.tasks.find(task_id)) return;
-
-        try {
-          this.open(task_id);
-        } catch (error) {
-          this.error = errorMessage(error);
-          this.tui.requestRender();
-        }
-      };
-
-      const viewer = new TranscriptViewer(transcript, {
-        ui: this.tui,
-        cwd: shown.source.cwd,
-        tools: new Map([
-          ["subagent", createRenderers(open)],
-          ["subagent_abort", createRenderers(open, "subagent_abort")]
-        ])
-      });
-      viewer.setExpanded(this.expanded);
-      shown.viewer = viewer;
-      this.scroll = new ScrollView(viewer, { follow: "end", scrollbar: "hidden" });
-    }
-
-    this.tui.requestRender();
-  }
-
-  private closeSource(): void {
-    this.shown?.unsubscribe();
-    this.shown?.viewer?.dispose();
-    this.shown?.source.dispose();
-    this.shown = undefined;
-    this.scroll = undefined;
-    this.expanded = false;
-    this.grab = undefined;
-    this.scrollbar = undefined;
-    this.updateWorking();
-  }
-
-  protected expand(): void {
-    this.expanded = !this.expanded;
-    this.shown?.viewer?.setExpanded(this.expanded);
-  }
-
-  protected abort(): void {
-    const id = this.shown?.id;
-    if (id && this.working)
-      void this.stop(
-        () => this.tasks.abort(id),
-        () => this.shown?.id === id
-      );
-  }
-
-  render(width: number): string[] {
-    const { tree } = this.tasks;
-    const record = this.shown && tree.find(this.shown.id);
-    const parent = record?.parent_task_id ? tree.find(record.parent_task_id) : undefined;
-    const { rows, bodyTop } = renderViewer({
-      tui: this.tui,
-      theme: this.theme,
-      width,
-      kind: "task",
-      subject: record && {
-        description: record.description,
-        id: record.task_id,
-        metadata: taskRows(
-          this.theme,
-          record,
-          parent,
-          this.shown?.source.transcript?.compactions(),
-          this.working?.frame()
-        )
-      },
-      diagnostics: [
-        ...(this.shown?.viewer && this.shown.source.unavailable
-          ? [this.shown.source.unavailable]
-          : []),
-        ...(this.error ? [this.error] : [])
-      ],
-      hints: this.hints(
-        this.working !== undefined,
-        this.controls.hint("expand", this.expanded ? "collapse" : "expand")
-      ),
-      body: (height) => this.body(width, height)
-    });
-    this.bodyTop = bodyTop;
-
-    return rows;
-  }
-
-  private body(width: number, height: number): ViewerBody {
-    const unavailable = this.shown?.source.unavailable ?? "";
-    let body: ViewerBody = { lines: [], above: 0, below: 0 };
-    this.scrollbar = undefined;
-
-    if (!this.shown?.viewer || !this.scroll)
-      body.lines = this.placeholder("Loading transcript…", width, height, unavailable);
-    else {
-      const contentWidth = width > 1 ? width - 1 : width;
-      const lines = this.scroll.render(contentWidth);
-      body = this.viewport(this.scroll, lines, height);
-      this.content = { width: contentWidth, height: lines.length, top: body.above };
-      if (contentWidth < width)
-        body.lines = this.paintScrollbar(body.lines, contentWidth, lines.length);
-      if (!lines.length && !unavailable)
-        body.lines = this.placeholder(
-          this.working ? "(no transcript yet)" : "(no transcript)",
-          width,
-          height
-        );
-    }
-
-    this.bodyRows = body.lines.length;
-
-    return body;
-  }
-
-  private paintScrollbar(body: string[], contentWidth: number, content: number): string[] {
-    const track = body.length;
-    if (!track || content <= track) return body;
-    const thumb = Math.max(
-      Math.min(2, track),
-      Math.min(track, Math.round((track * track) / content))
-    );
-    const offset = Math.round(
-      ((this.scroll?.scrollTop ?? 0) / (content - track)) * (track - thumb)
-    );
-    this.scrollbar = { top: offset, height: thumb, content };
-
-    return body.map((line, row) => {
-      const fitted = truncateToWidth(line, contentWidth, "");
-      const gap = " ".repeat(Math.max(0, contentWidth - visibleWidth(fitted)));
-      const bar =
-        row >= offset && row < offset + thumb
-          ? this.theme.fg("scrollbarThumb", "┃")
-          : this.theme.fg("scrollbarTrack", "│");
-
-      return `${fitted}\x1b[0m${gap}${bar}`;
-    });
-  }
-
-  private dragScrollbar(row: number, grab: number): void {
-    if (!this.scroll || !this.scrollbar) return;
-    const { height, content } = this.scrollbar;
-    const travel = this.bodyRows - height;
-    const maxTop = Math.max(0, content - this.bodyRows);
-    const thumbTop = Math.max(0, Math.min(travel, row - grab));
-    this.scroll.scrollTo(travel === 0 ? 0 : Math.round((thumbTop / travel) * maxTop));
-  }
-
-  handleMouse(event: TuiMouseEvent): ReturnType<NonNullable<Component["handleMouse"]>> {
-    const viewer = this.shown?.viewer;
-    if (!this.active || !viewer || !this.scroll) return;
-    if (event.type === "wheel") return this.wheel(this.scroll, event);
-    const row = event.y - this.bodyTop;
-    const scrollbar = this.scrollbarMouse(event, row);
-    if (scrollbar) return scrollbar;
-    if (row < 0 || row >= this.bodyRows || event.x < 0 || event.x >= this.content.width) return;
-
-    return viewer.handleMouse({
-      ...event,
-      y: row + this.content.top,
-      width: this.content.width,
-      height: this.content.height
-    });
-  }
-
-  private scrollbarMouse(
-    event: TuiMouseEvent,
-    row: number
-  ): ReturnType<NonNullable<Component["handleMouse"]>> {
-    const onScrollbar = event.x === this.content.width && row >= 0 && row < this.bodyRows;
-
-    if (this.grab !== undefined && event.type === "release") {
-      this.grab = undefined;
-
-      return { handled: true };
-    }
-
-    if (
-      this.grab === undefined &&
-      this.scrollbar &&
-      event.type === "press" &&
-      event.button === "left" &&
-      onScrollbar
-    ) {
-      const { top, height } = this.scrollbar;
-      const onThumb = row >= top && row < top + height;
-      this.grab = onThumb ? row - top : Math.floor(height / 2);
-      if (onThumb) return { capture: true };
-    }
-
-    if (this.grab !== undefined && (event.type === "press" || event.type === "drag")) {
-      this.dragScrollbar(row, this.grab);
-
-      return { capture: true };
-    }
-
-    return this.grab !== undefined || (onScrollbar && this.scrollbar)
-      ? { handled: true }
-      : undefined;
-  }
-
-  invalidate(): void {
-    this.shown?.viewer?.invalidate();
-  }
-
-  dispose(): void {
-    this.active = false;
-    this.unsubscribe();
-    this.closeSource();
-  }
+  return {
+    diagnostics,
+    position,
+    hintRows,
+    afterTitle,
+    afterTabs,
+    beforeHints,
+    listRows: 1 + free
+  };
 }
 
 export class TaskPanel implements Component {
+  readonly capturesViewportInput = true;
   private view = 0;
   private selections = new Map<number, string>();
   private selected = 0;
@@ -309,7 +74,8 @@ export class TaskPanel implements Component {
     { scrollbar: "hidden" }
   );
   private bodyRows = 0;
-  private detail: TranscriptView | JobLogView | undefined;
+  private bodyTop = 0;
+  private detail: TaskViewer | JobLogView | undefined;
   private active = true;
   private error = "";
   private unsubscribe: () => void;
@@ -373,9 +139,9 @@ export class TaskPanel implements Component {
     if (!this.active || !this.tasks.find(id)) return;
     this.error = "";
 
-    if (!(this.detail instanceof TranscriptView)) {
+    if (!(this.detail instanceof TaskViewer)) {
       this.detail?.dispose();
-      this.detail = new TranscriptView(
+      this.detail = new TaskViewer(
         this.tasks,
         this.reader,
         this.tui,
@@ -403,14 +169,6 @@ export class TaskPanel implements Component {
     else this.openJob(entry.job.job_id);
   }
 
-  ownsFullscreenInput(data: string): boolean {
-    if (!this.active) return false;
-
-    return this.detail
-      ? this.detail.ownsFullscreenInput(data)
-      : this.controls.actionFor(data) !== undefined;
-  }
-
   handleInput(data: string): void {
     if (!this.active || isKeyRelease(data)) return;
 
@@ -418,7 +176,7 @@ export class TaskPanel implements Component {
     else {
       const action = this.controls.actionFor(data);
       if (action === "cancel") this.close();
-      else if (this.tui.terminal.rows >= 10) this.listInput(action);
+      else if (this.tui.terminal.rows >= MIN_ROWS) this.listInput(action);
     }
 
     this.tui.requestRender();
@@ -503,23 +261,24 @@ export class TaskPanel implements Component {
 
     const { theme } = this;
 
-    if (this.tui.terminal.rows < 10) {
+    if (this.tui.terminal.rows < MIN_ROWS) {
       this.bodyRows = 0;
 
-      return [this.controls.hint("cancel", "close"), "Resize to at least 10 rows."]
+      return [this.controls.hint("cancel", "close"), `Resize to at least ${MIN_ROWS} rows.`]
         .slice(0, Math.max(0, this.tui.terminal.rows))
         .map((row) => truncateToWidth(row, width));
     }
 
     const tabs = this.tabs();
     const entry = this.selectedEntry;
+    const free = this.tui.terminal.rows - PI_CHROME_ROWS - LIST_FRAME_ROWS;
     const footer = (selection: BoardEntry | undefined) =>
       renderHintFooter({
         width,
-        maxRows: Math.max(1, this.tui.terminal.rows - FRAME_ROWS - PI_CHROME_ROWS - 2),
+        maxRows: 1 + free,
         hints: [
           this.controls.hint("cancel", "close"),
-          ...this.controls.navigationHints("select"),
+          ...this.controls.navigationHints("up", "down", "select"),
           ...(selection ? [this.controls.hint("confirm", "inspect")] : []),
           this.controls.viewHint(),
           ...(selection ? this.actionHints(selection) : [])
@@ -529,22 +288,21 @@ export class TaskPanel implements Component {
         style: (text) => theme.fg("dim", text)
       });
     const help = footer(entry);
-    const position = this.entries.length
-      ? [theme.fg("dim", `  (${this.selected + 1}/${this.entries.length})`)]
-      : [];
-    const diagnostics = (this.error ? errorRows(theme, this.error, width) : []).slice(
-      0,
-      Math.max(0, this.tui.terminal.rows - FRAME_ROWS - 1 - position.length - help.length)
-    );
-    const height = Math.max(
-      1,
-      this.tui.terminal.rows -
-        FRAME_ROWS -
-        PI_CHROME_ROWS -
-        position.length -
-        help.length -
-        diagnostics.length
-    );
+    const {
+      diagnostics,
+      position,
+      hintRows,
+      afterTitle,
+      afterTabs,
+      beforeHints,
+      listRows: height
+    } = allocateListRows(free, {
+      diagnostics: this.error ? errorRows(theme, this.error, width) : [],
+      position: this.entries.length
+        ? [theme.fg("dim", `  (${this.selected + 1}/${this.entries.length})`)]
+        : [],
+      hints: help
+    });
     const lines = this.listScroll.render(width);
     this.listScroll.updateLayout(lines.length, height, () => this.tui.requestRender());
     const start = entry ? this.rowTargets.indexOf(entry) : -1;
@@ -567,18 +325,22 @@ export class TaskPanel implements Component {
       : [theme.fg("dim", `  ${(views[this.view] ?? views[0]).empty}`)];
     this.bodyRows = body.length;
     const border = theme.fg("border", "─".repeat(width));
-
-    return [
+    const header = [
       border,
       theme.fg("accent", theme.bold("Subagents")),
-      "",
+      ...afterTitle,
       truncateToWidth(`${theme.fg("muted", "View: ")}${tabs}`, width, "…"),
-      "",
+      ...afterTabs
+    ];
+    this.bodyTop = header.length;
+
+    return [
+      ...header,
       ...body,
       ...position,
       ...diagnostics,
-      "",
-      ...(visible ? help : footer(undefined)),
+      ...beforeHints,
+      ...(visible ? help : footer(undefined)).slice(0, hintRows),
       border
     ].map((row) => truncateToWidth(row, width, ""));
   }
@@ -587,7 +349,7 @@ export class TaskPanel implements Component {
     if (!this.active) return;
     if (this.detail) return this.detail.handleMouse(event);
 
-    if (event.y < 5 || event.y > this.bodyRows + 4) return;
+    if (event.y < this.bodyTop || event.y >= this.bodyTop + this.bodyRows) return;
 
     if (event.type === "wheel") {
       this.listScroll.scrollBy(event.wheelDelta ?? 0);
@@ -596,7 +358,7 @@ export class TaskPanel implements Component {
     }
 
     if (event.type === "click" && event.button === "left") {
-      const entry = this.rowTargets[this.renderedTop + event.y - 5];
+      const entry = this.rowTargets[this.renderedTop + event.y - this.bodyTop];
       if (!entry) return;
       const current = this.entries.findIndex((item) => entryId(item) === entryId(entry));
       if (current < 0) return;

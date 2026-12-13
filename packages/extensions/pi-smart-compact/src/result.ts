@@ -5,6 +5,12 @@ import { z } from "zod";
 
 export const compactAcknowledgement = "Compaction requested.";
 
+export const compactArgsSchema = z.strictObject({
+  instructions: z.string().describe("What to preserve or emphasize in the summary.").optional()
+});
+
+export const contextWindowArgsSchema = z.strictObject({});
+
 export const compactDetailsSchema = z.union([
   z.object({
     scheduled: z.literal(true),

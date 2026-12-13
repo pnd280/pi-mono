@@ -1,4 +1,5 @@
 import type {
+  ExtensionError,
   JsonAgentSessionEvent,
   RpcExtensionUIRequest,
   RpcResponse
@@ -7,7 +8,22 @@ import { z } from "zod";
 
 import { matches, messageSchema, toolCallSchema, usageSchema } from "../history/entry-schema.ts";
 
-export type RpcRecord = RpcResponse | RpcExtensionUIRequest | JsonAgentSessionEvent;
+export type RpcExtensionError = { type: "extension_error" } & Pick<
+  ExtensionError,
+  "extensionPath" | "event" | "error"
+>;
+
+export type RpcNotify = {
+  type: "extension_ui_request";
+  id: string;
+  method: "notify";
+  message?: unknown;
+  notifyType?: unknown;
+};
+
+export type RpcUIRequest = Exclude<RpcExtensionUIRequest, { method: "notify" }> | RpcNotify;
+
+export type RpcRecord = RpcResponse | RpcUIRequest | RpcExtensionError | JsonAgentSessionEvent;
 
 type PromptDisposition = Extract<
   RpcResponse,
@@ -22,7 +38,6 @@ const promptDispositions = {
 
 const responseData = {
   prompt: z.looseObject({ disposition: z.enum(promptDispositions) }),
-  new_session: z.looseObject({ cancelled: z.boolean() }),
   get_state: z.looseObject({
     sessionFile: z.string().optional(),
     sessionId: z.string(),
@@ -123,6 +138,11 @@ const recordSchema = z
     matches(record, record.type, {
       response: responseSchema,
       extension_ui_request: uiRequestSchema,
+      extension_error: z.looseObject({
+        extensionPath: z.string(),
+        event: z.string(),
+        error: z.string()
+      }),
       ...eventTypes
     })
   );

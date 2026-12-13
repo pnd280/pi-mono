@@ -1,9 +1,4 @@
-import type {
-  AgentSession,
-  ExtensionContext,
-  ToolDefinition,
-  ToolInfo
-} from "@earendil-works/pi-coding-agent";
+import type { AgentSession, ToolDefinition, ToolInfo } from "@earendil-works/pi-coding-agent";
 import { OwnedHooks } from "@pi-mono/libs/owned-hooks";
 
 import type { NativeSettings } from "../../contracts.ts";
@@ -128,10 +123,6 @@ class NativeTools {
       isNative: (session: AgentSession, name: string, tool: ToolInfo | undefined) =>
         this.isNative(session, name, tool),
       bind: (session: AgentSession) => this.bind(session),
-      bindSessionManager: (manager: ExtensionContext["sessionManager"]) => {
-        for (const session of this.knownSessions())
-          if (session.sessionManager === manager) this.bind(session);
-      },
       dispose: () => {
         if (!subscribed) return;
         subscribed = false;

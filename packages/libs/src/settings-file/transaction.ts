@@ -28,7 +28,7 @@ function loadLockfile(): typeof ProperLockfile {
   return (lockfile ??= load("proper-lockfile"));
 }
 
-export function isSettingsRecord(value: unknown): value is Record<string, unknown> {
+function isSettingsRecord(value: unknown): value is Record<string, unknown> {
   return recordSchema.safeParse(value).success;
 }
 

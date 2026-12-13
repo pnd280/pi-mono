@@ -8,28 +8,15 @@ import type {
   Theme
 } from "@earendil-works/pi-coding-agent";
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
-import { formatTokenCount } from "@pi-mono/libs/tui/token-count";
+import { formatTokenCount, formatTokenUsage } from "@pi-mono/libs/tui/token-count";
 import { containsPath } from "@pi-mono/utils/paths";
 
 import type { GitStats, LineCounts } from "./git-changes.ts";
 
 export const gitChangesId = "builtin:git-changes";
 
-const compactTexts = new Map<string, string>();
-
-function compact(text: string): string {
-  let compacted = compactTexts.get(text);
-
-  if (compacted === undefined) {
-    if (compactTexts.size >= 64) compactTexts.clear();
-    compacted = compactDisplayText(text);
-    compactTexts.set(text, compacted);
-  }
-
-  return compacted;
-}
-
-function formatCwd(cwd: string, home = process.env.HOME || process.env.USERPROFILE): string {
+function formatCwd(cwd: string): string {
+  const home = process.env.HOME || process.env.USERPROFILE;
   if (!home) return compactDisplayText(cwd);
   const root = resolve(home);
   const absolute = resolve(cwd);
@@ -81,19 +68,12 @@ function usageOf(session: AgentSession): Usage {
 
 function tokens(session: AgentSession, display: UsageDisplay): string {
   const { tokens: usage, cost, hit } = usageOf(session);
-  const parts = (
-    [
-      ["input", "↑"],
-      ["output", "↓"],
-      ["cacheRead", "R"],
-      ["cacheWrite", "W"]
-    ] as const
-  )
-    .slice(0, display === "compact" ? 2 : 4)
-    .flatMap(([key, prefix]) => (usage[key] ? [`${prefix}${formatTokenCount(usage[key])}`] : []));
+  const parts = formatTokenUsage(
+    display === "compact"
+      ? { input: usage.input, output: usage.output }
+      : { ...usage, cacheHitPercent: hit }
+  );
   if (display === "compact") return parts.join(" ");
-  if ((usage.cacheRead || usage.cacheWrite) && hit !== undefined)
-    parts.push(`CH${hit.toFixed(1)}%`);
   const model = session.model;
   const subscription =
     model !== undefined &&
@@ -178,11 +158,11 @@ export function builtinText(
 
   return new Map([
     ["builtin:cwd", theme.fg("dim", formatCwd(session.sessionManager.getCwd()))],
-    ["builtin:git-branch", theme.fg("dim", compact(footer.getGitBranch() ?? ""))],
+    ["builtin:git-branch", theme.fg("dim", compactDisplayText(footer.getGitBranch() ?? ""))],
     [gitChangesId, gitChanges(git, theme)],
     [
       "builtin:session-title",
-      theme.fg("dim", compact(session.sessionManager.getSessionName() ?? ""))
+      theme.fg("dim", compactDisplayText(session.sessionManager.getSessionName() ?? ""))
     ],
     [
       "builtin:no-session",
@@ -190,6 +170,6 @@ export function builtinText(
     ],
     ["builtin:tokens", theme.fg("dim", tokens(session, tokensDisplay))],
     ["builtin:context", context(session, theme, contextDisplay)],
-    ["builtin:model", theme.fg("dim", compact(modelText))]
+    ["builtin:model", theme.fg("dim", compactDisplayText(modelText))]
   ]);
 }

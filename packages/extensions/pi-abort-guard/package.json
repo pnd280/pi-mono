@@ -13,6 +13,9 @@
   "dependencies": {
     "@pi-mono/libs": "workspace:*"
   },
+  "devDependencies": {
+    "pi-profiles": "workspace:*"
+  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "catalog:pi-host",
     "@earendil-works/pi-tui": "catalog:pi-host"

@@ -28,7 +28,3 @@ Follow links in installed documentation to the contracts that the change needs, 
 In the compiled core, `extensions/runner.js` emits events in load order and ends a `session_before_*` event at the first cancel. `agent-session.js` and `agent-session-runtime.js` run prompts, commands, and session changes. Search the workspace copy, such as `dist/core/` and `dist/modes/`, not `dist/bundle/` or the global CLI: the bundle puts whole modules on single lines, and the global CLI can have another Pi version.
 
 A runtime claim from compiled code names the file and line that you read.
-
-## Linking Pi documentation
-
-Only agent docs (`AGENTS.md` and `docs/agents/`) link the installed copies under `node_modules`, which match the workspace's Pi version. Docs for people, such as READMEs and user guides, link the published pages at `https://pi.dev/docs/latest/<page>`, because `node_modules` doesn't exist on GitHub or before setup.

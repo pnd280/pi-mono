@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { ToolDetails } from "../contract.ts";
 import type { ChildMessage, ControlRequest } from "../coordination/protocol.ts";
-import type { ToolDetails } from "../details.ts";
 import { detailsUsage } from "../result.ts";
 import type { TaskRecord } from "./records.ts";
 import type { Run } from "./run.ts";
@@ -149,12 +149,12 @@ export class Route {
     throw new Error("Task is inactive");
   }
 
-  private ask({ run, remote }: Target, request: ControlRequest, drop = false) {
-    return this.answer(remote ? routed(run, request) : local(this.host, run, request, drop));
-  }
-
-  private async answer(pending: Promise<Answer | undefined>): Promise<Answer | undefined> {
-    const answer = await pending;
+  private async ask(
+    { run, remote }: Target,
+    request: ControlRequest,
+    drop = false
+  ): Promise<Answer | undefined> {
+    const answer = await (remote ? routed(run, request) : local(this.host, run, request, drop));
     this.host.lifetime.throwIfAborted();
     if (answer?.error) throw new Error(answer.error);
 

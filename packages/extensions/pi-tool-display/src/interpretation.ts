@@ -172,7 +172,7 @@ function normalizedScope(
   cwd: string
 ): ExplorationScope | undefined {
   if (!scope) return undefined;
-  if (scope.kind === "filter") return { ...scope };
+  if (scope.kind === "filter") return scope;
   const path = resolveInvocationPath(scope.value, cwd);
 
   return path === undefined

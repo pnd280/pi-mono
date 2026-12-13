@@ -34,10 +34,6 @@ const nextMode: Record<DisplayMode, DisplayMode> = {
   verbose: "summary"
 };
 
-function summaries(host: Host, rowChrome: boolean): boolean {
-  return rowChrome && host.ui.mode === "fullscreen";
-}
-
 function cycle(mode: DisplayMode, summarized: boolean): DisplayMode {
   return mode !== "verbose" && !summarized ? "verbose" : nextMode[mode];
 }
@@ -48,7 +44,7 @@ function shownMode(mode: DisplayMode, summarized: boolean): DisplayMode {
 
 export function installHostIntegration(
   collection: DisplayCollectors,
-  action: (action: DisplayAction) => void = () => {}
+  action: (action: DisplayAction) => void
 ): (() => void) | undefined {
   const prototype = interactivePrototype();
   prototype[hostHook]?.();
@@ -65,6 +61,8 @@ export function installHostIntegration(
   const rowChrome = rowContractCompatible();
   const assistantPresentation = assistantPresentationCompatible();
   let active = true;
+
+  const summaries = (host: Host) => rowChrome && host.ui.mode === "fullscreen";
 
   function rowsFor(host: Host): TranscriptRows {
     let rows = hostRows.get(host);
@@ -89,10 +87,32 @@ export function installHostIntegration(
     sessions.delete(binding.host.session);
   }
 
+  function warnUnavailable(): void {
+    if (!modeHooks) {
+      const expand = keyText("app.tools.expand");
+      collection.warning(
+        expand
+          ? `mode cycling unavailable; ${expand} toggles collapsed ↔ verbose.`
+          : "mode cycling unavailable; app.tools.expand has no key."
+      );
+    }
+
+    if (!rowChrome)
+      collection.warning(
+        "row contract unavailable; summaries, card actions, and click modifiers disabled."
+      );
+
+    if (!assistantPresentation)
+      collection.warning(
+        "assistant presentation unavailable; prose markers and early thinking hiding disabled."
+      );
+  }
+
   function ensure(host: Host, reset = false): Binding | undefined {
     if (!active) return undefined;
     let binding = hosts.get(host);
     const collector = collection.get(host.session);
+    const display = reset ? collector?.reconstruct() : collector?.display;
 
     if (
       binding &&
@@ -108,31 +128,11 @@ export function installHostIntegration(
       return binding;
     }
 
-    if (!collector) return;
+    if (!collector || !display) return;
     const configuration = collector.settings;
-
-    if (!modeHooks && configuration.valid) {
-      const expand = keyText("app.tools.expand");
-      collection.warning(
-        expand
-          ? `mode cycling unavailable; ${expand} toggles collapsed ↔ verbose.`
-          : "mode cycling unavailable; app.tools.expand has no key."
-      );
-    }
-
-    if (!rowChrome && configuration.valid)
-      collection.warning(
-        "row contract unavailable; summaries, card actions, and click modifiers disabled."
-      );
-
-    if (!assistantPresentation && configuration.valid)
-      collection.warning(
-        "assistant presentation unavailable; prose markers and early thinking hiding disabled."
-      );
-
-    const display = reset ? collector.reconstruct() : collector.display;
+    if (configuration.valid) warnUnavailable();
     display.coordinator.setMode(initialMode(host, configuration));
-    display.coordinator.setSummaries(summaries(host, rowChrome));
+    display.coordinator.setSummaries(summaries(host));
     const rows = rowsFor(host);
     rows.attach(display.coordinator, {
       styleAssistant: configuration.valid,
@@ -176,19 +176,6 @@ export function installHostIntegration(
     }
 
     return collapsed;
-  }
-
-  function transition(host: Host, binding: Binding, mode: DisplayMode): void {
-    const coordinator = binding.display.coordinator;
-    const current = coordinator.mode;
-    if (current === mode || !originalSetExpanded) return;
-
-    if (current === "verbose") originalSetExpanded.call(host, false);
-    coordinator.setMode(mode);
-    if (mode === "verbose") originalSetExpanded.call(host, true);
-
-    host[hostMode] = mode;
-    host.showStatus?.(`Tool output: ${shownMode(mode, summaries(host, rowChrome))}`);
   }
 
   const lookup: Host["getRegisteredToolDefinition"] = function (this: Host, name) {
@@ -242,14 +229,23 @@ export function installHostIntegration(
       hooks.replace(prototype, key, observeInsertion(prototype[key]));
 
     if (modeHooks && originalToggle && originalSetExpanded) {
+      const transition = (host: Host, binding: Binding, mode: DisplayMode) => {
+        const coordinator = binding.display.coordinator;
+        const current = coordinator.mode;
+        if (current === mode) return;
+
+        if (current === "verbose") originalSetExpanded.call(host, false);
+        coordinator.setMode(mode);
+        if (mode === "verbose") originalSetExpanded.call(host, true);
+
+        host[hostMode] = mode;
+        host.showStatus?.(`Tool output: ${shownMode(mode, summaries(host))}`);
+      };
+
       hooks.replace(prototype, "toggleToolOutputExpansion", function (this: Host) {
         const binding = hosts.get(this);
         if (!binding?.collector.settings.valid) return originalToggle.call(this);
-        transition(
-          this,
-          binding,
-          cycle(binding.display.coordinator.mode, summaries(this, rowChrome))
-        );
+        transition(this, binding, cycle(binding.display.coordinator.mode, summaries(this)));
       });
       hooks.replace(prototype, "setToolsExpanded", function (this: Host, expanded: boolean) {
         const binding = hosts.get(this);
@@ -264,7 +260,7 @@ export function installHostIntegration(
     const switchMode = prototype.switchTuiMode;
     hooks.replace(prototype, "switchTuiMode", function (this: Host, ...args: unknown[]) {
       const result = switchMode.apply(this, args);
-      hosts.get(this)?.display.coordinator.setSummaries(summaries(this, rowChrome));
+      hosts.get(this)?.display.coordinator.setSummaries(summaries(this));
 
       return result;
     });

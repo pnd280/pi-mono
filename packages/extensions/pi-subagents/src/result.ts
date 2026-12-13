@@ -11,15 +11,19 @@ import { formatJobEnvelope, formatTaskEnvelope } from "@pi-mono/utils/task-envel
 import { utf8Prefix } from "@pi-mono/utils/utf8";
 
 import type { ModelIdentity } from "./child/run.ts";
-import { RUN_USAGE_KIND } from "./constants.ts";
-import type { JobRecord, ToolDetails } from "./details.ts";
+import {
+  JOB_RESULT_MESSAGE,
+  RESULT_MESSAGE,
+  type JobDetails,
+  type JobRecord,
+  type ToolDetails
+} from "./contract.ts";
+import type { ResultMessage } from "./delivery.ts";
 
-export function boundedText(
-  text: string,
-  maxLines = DEFAULT_MAX_LINES,
-  maxBytes = DEFAULT_MAX_BYTES
-): string {
-  const result = truncateHead(text, { maxLines, maxBytes });
+const RUN_USAGE_KIND = "pi-subagents.run";
+
+export function boundedText(text: string, maxBytes = DEFAULT_MAX_BYTES): string {
+  const result = truncateHead(text, { maxLines: DEFAULT_MAX_LINES, maxBytes });
   if (!result.truncated) return result.content;
   const content = result.firstLineExceedsLimit
     ? utf8Prefix(text.split("\n", 1)[0] ?? "", maxBytes)
@@ -85,6 +89,12 @@ export function firstLine(text: string, max = ERROR_LINE_MAX): string {
   return kept.length < line.length ? `${kept}…` : line;
 }
 
+export function childNotices(notices: readonly string[]): string | undefined {
+  if (!notices.length) return undefined;
+
+  return ["Notices from the task's Pi process:", ...notices.map((line) => `- ${line}`)].join("\n");
+}
+
 export function taskResult({
   details: input,
   body,
@@ -125,4 +135,56 @@ export function jobText(record: JobRecord, body: string, summary?: string): stri
       ? { ...common, state: record.state, outcome: record.outcome, exit_code: record.exit_code }
       : { ...common, state: record.state }
   );
+}
+
+export function taskResultMessage({
+  details,
+  text,
+  notices,
+  outcome
+}: {
+  details: ToolDetails;
+  text: string;
+  notices: readonly string[];
+  outcome: string;
+}): ResultMessage {
+  const result = taskResult({
+    details,
+    body: text,
+    summary: `Background task ${outcome}: ${details.description}`,
+    notice: childNotices(notices)
+  });
+
+  return {
+    customType: RESULT_MESSAGE,
+    display: true,
+    content: result.content,
+    details: result.details
+  };
+}
+
+export function jobResultMessage(
+  details: JobDetails & { state: "inactive" },
+  output: string,
+  stated: boolean
+): ResultMessage {
+  const body = [
+    output.trimEnd(),
+    !stated && details.error && `Error: ${details.error}`,
+    `Log file: ${details.log_file}`
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  return {
+    customType: JOB_RESULT_MESSAGE,
+    display: true,
+    content: [
+      {
+        type: "text",
+        text: jobText(details, body, `Background job ${details.outcome}: ${details.description}`)
+      }
+    ],
+    details
+  };
 }

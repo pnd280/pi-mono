@@ -1,6 +1,6 @@
 import { parentPort } from "node:worker_threads";
 
-import { errorMessage } from "../model.ts";
+import { safeErrorMessage } from "../model.ts";
 import { readCollection, updateCollection } from "./collection.ts";
 import type { CollectionRequest, CollectionResponse } from "./processing.ts";
 
@@ -15,7 +15,7 @@ port.on("message", (request: CollectionRequest) => {
       request.kind === "read" ? readCollection(request.options) : updateCollection(request.options);
     response = { status: "success", value };
   } catch (error) {
-    response = { status: "error", message: errorMessage(error) };
+    response = { status: "error", message: safeErrorMessage(error) };
   }
 
   port.postMessage(response);

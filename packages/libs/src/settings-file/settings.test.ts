@@ -13,16 +13,14 @@ import {
   writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 
 import { lockSync } from "proper-lockfile";
 import { expect, it, onTestFinished } from "vite-plus/test";
 import { z } from "zod";
 
-import { loadSkillReferenceFormat } from "../skill-reference-settings/index.ts";
 import { STEP_TIMEOUT_MS } from "../validation/pi-process/index.ts";
-import type { SettingsScope } from "./scopes.ts";
-import { settingsSection } from "./section.ts";
+import { loadScopedSettings, resolveSettingsPath, settingsPaths } from "./scopes.ts";
 import { readSettingsRecord, replaceSettingsField } from "./transaction.ts";
 
 function temporaryDirectory(): string {
@@ -30,31 +28,6 @@ function temporaryDirectory(): string {
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
 
   return directory;
-}
-
-function fixture(agentName = "agent") {
-  const root = temporaryDirectory();
-  const agentDir = join(root, agentName);
-  const cwd = join(root, "project");
-  const open = (projectTrusted: boolean, directory = cwd) =>
-    settingsSection({
-      cwd: directory,
-      agentDir,
-      projectTrusted,
-      key: "ext.test",
-      field: "order",
-      schema: z.array(z.string()).max(2),
-      invalidValue: "Invalid order.",
-      loadWarning: (path) => `Cannot load ${path}.`
-    });
-  const section = open(true);
-
-  const write = (scope: SettingsScope, value: unknown) => {
-    mkdirSync(dirname(section.paths[scope]), { recursive: true });
-    writeFileSync(section.paths[scope], JSON.stringify(value));
-  };
-
-  return { agentDir, cwd, open, section, write };
 }
 
 it.skipIf(process.platform === "win32")(
@@ -79,93 +52,78 @@ it.skipIf(process.platform === "win32")(
   }
 );
 
-it("reads only trusted current-directory project settings and refuses untrusted project writes", () => {
-  const { agentDir, cwd, open, write } = fixture();
-  const skillKey = "ext.skill-fixture";
-  write("global", {
-    "ext.test": { order: ["g"] },
-    [skillKey]: { expansionFormat: "{command} ({path})" }
-  });
-  write("project", {
-    "ext.test": { order: ["p"] },
-    [skillKey]: { expansionFormat: "Read {path} for {command}" }
-  });
-  const child = join(cwd, "child");
-  mkdirSync(child);
+it("loads only global and trusted current-directory project sections, leaving out invalid or unreadable ones with a warning and writing nothing", () => {
+  const root = temporaryDirectory();
+  const agentName = process.platform === "win32" ? "agent" : "agent\x1b[2J\x07";
+  const agentDir = join(root, agentName);
+  const cwd = join(root, "project");
+  const paths = settingsPaths(cwd, agentDir);
 
-  const untrusted = open(false);
-  const before = readFileSync(untrusted.paths.project, "utf8");
-  expect(untrusted.load()).toEqual({ global: ["g"], project: undefined, warnings: [] });
-  expect(() => untrusted.save("project", ["a"])).toThrow("Trust this project");
-  expect(readFileSync(untrusted.paths.project, "utf8")).toBe(before);
-  expect(open(true, child).load()).toEqual({ global: ["g"], project: undefined, warnings: [] });
+  const write = (path: string, value: unknown) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value));
+  };
 
-  expect(loadSkillReferenceFormat(skillKey, { cwd, agentDir, projectTrusted: false })).toBe(
-    "{command} ({path})"
-  );
-  expect(loadSkillReferenceFormat(skillKey, { cwd, agentDir, projectTrusted: true })).toBe(
-    "Read {path} for {command}"
-  );
-  expect(loadSkillReferenceFormat(skillKey, { cwd: child, agentDir, projectTrusted: true })).toBe(
-    "{command} ({path})"
-  );
+  const schema = z.strictObject({ order: z.array(z.string()).max(2) });
+  const load = (projectTrusted: boolean, directory = cwd) =>
+    loadScopedSettings("ext.test", schema, { cwd: directory, projectTrusted, agentDir });
+  const shownGlobal = join(root, "agent", "settings.json");
+  write(paths.global, { "ext.test": { order: ["g"] } });
+  write(paths.project, { "ext.test": { order: ["p"] } });
+  mkdirSync(join(cwd, "child"));
+
+  expect(load(true)).toEqual({
+    global: { path: paths.global, value: { order: ["g"] } },
+    project: { path: paths.project, value: { order: ["p"] } },
+    warnings: []
+  });
+  expect(load(false)).toEqual({
+    global: { path: paths.global, value: { order: ["g"] } },
+    warnings: []
+  });
+  expect(load(true, join(cwd, "child")).project).toBeUndefined();
+
+  write(paths.global, { "ext.test": { order: ["a", "b", "SECRET"], SECRET_KEY: 1 } });
+  expect(load(true)).toEqual({
+    project: { path: paths.project, value: { order: ["p"] } },
+    warnings: [
+      `ext.test in ${shownGlobal} is ignored: invalid order, unknown fields. Fix it, then run /reload.`
+    ]
+  });
+  write(paths.global, "{broken");
+  expect(load(true).warnings).toEqual([
+    `${shownGlobal} could not be read, so its ext.test section is ignored. Check access, JSON syntax, and the 1 MiB limit, then run /reload.`
+  ]);
+  expect(readFileSync(paths.global, "utf8")).toBe("{broken");
+  rmSync(paths.global);
+  expect(load(true).global).toBeUndefined();
+  expect(existsSync(paths.global)).toBe(false);
 });
 
-it("replaces only the owned field in fresh settings, leaving unrelated fields and the other scope untouched", () => {
-  const { section, write } = fixture();
-  write("global", { theme: "dark", "ext.test": { order: ["a"] } });
-  section.load();
-  write("global", {
-    theme: "light",
-    "ext.test": { ["__proto__"]: "kept", order: 123, future: true },
-    nested: { preserved: 2 }
-  });
-  section.save("global", ["b"]);
-  expect(JSON.parse(readFileSync(section.paths.global, "utf8"))).toEqual({
-    theme: "light",
-    "ext.test": { ["__proto__"]: "kept", order: ["b"], future: true },
-    nested: { preserved: 2 }
-  });
-  const before = readFileSync(section.paths.global, "utf8");
-  section.save("project", ["c"]);
-  expect(readFileSync(section.paths.global, "utf8")).toBe(before);
-  expect(section.load()).toEqual({ global: ["b"], project: ["c"], warnings: [] });
+it.each([
+  ["/c/tools/a.ts", win32, "C:\\tools\\a.ts"],
+  ["/mnt/c/tools/a.ts", win32, "C:\\tools\\a.ts"],
+  ["/c/tools/a.ts", posix, "/c/tools/a.ts"]
+])("resolves the settings entry %s to the file that Pi reads", (entry, paths, expected) => {
+  const settings = paths === win32 ? "D:\\proj\\.pi\\settings.json" : "/proj/.pi/settings.json";
+
+  expect(resolveSettingsPath(entry, settings, paths)).toBe(expected);
 });
 
-it("writes nothing on load or invalid saves, and refuses held locks without overwriting", () => {
-  const { section, write } = fixture();
-  expect(section.load()).toEqual({ global: undefined, project: undefined, warnings: [] });
-  expect(existsSync(section.paths.global)).toBe(false);
-  expect(() => section.save("global", ["a", "b", "c"])).toThrow("Invalid order.");
-  expect(existsSync(section.paths.global)).toBe(false);
-
-  write("global", { "ext.test": { order: ["a"] } });
-  const unlock = lockSync(section.paths.global, { realpath: false });
+it("refuses a held lock without overwriting the file", () => {
+  const path = join(temporaryDirectory(), "settings.json");
+  writeFileSync(path, '{"ext.test":{"order":["a"]}}');
+  const unlock = lockSync(path, { realpath: false });
 
   try {
-    expect(() => section.save("global", ["b"])).toThrow("locks");
-    expect(section.load().global).toEqual(["a"]);
+    expect(() =>
+      replaceSettingsField(path, { key: "ext.test", field: "order", value: ["b"] })
+    ).toThrow();
+    expect(readFileSync(path, "utf8")).toBe('{"ext.test":{"order":["a"]}}');
   } finally {
     unlock();
   }
 });
-
-it.runIf(process.platform !== "win32")(
-  "sanitises diagnostic paths without changing settings destinations",
-  () => {
-    const { section, write } = fixture("agent\x1b[2J\x07");
-    const path = section.paths.global;
-    write("global", { "ext.test": { order: 123 } });
-    const before = readFileSync(path, "utf8");
-    expect(section.load().warnings).toEqual([expect.stringContaining("agent/settings.json.")]);
-    expect(readFileSync(path, "utf8")).toBe(before);
-    write("global", { "ext.test": null });
-    expect(() => section.save("global", ["a"])).toThrow("File: " + path.replace("\x1b[2J\x07", ""));
-    write("global", {});
-    section.save("global", ["a"]);
-    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ "ext.test": { order: ["a"] } });
-  }
-);
 
 it("leaves the file untouched when the section is not an object and releases the lock for a later update", () => {
   const directory = temporaryDirectory();

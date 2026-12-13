@@ -1,13 +1,10 @@
-import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
-
 import {
-  readScopedSections,
+  loadScopedSettings,
   readSettingsFile,
-  type ScopedSection
+  resolveSettingsPath,
+  type SettingsSource
 } from "@pi-mono/libs/settings-file";
 import { modelReferenceSchema } from "@pi-mono/utils/model-reference";
-import { expandHomePath } from "@pi-mono/utils/paths";
 import { MODEL_THINKING_LEVELS } from "@pi-mono/utils/thinking-levels";
 import { z } from "zod";
 
@@ -54,18 +51,10 @@ export function selectRule(
   return config.rules?.find((rule) => rule.match.test(`${model.provider}/${model.id}`));
 }
 
-function readSection(section: ScopedSection): ParsedSettings {
-  const parsed =
-    section.status === "read" ? configSchema.optional().safeParse(section.value) : undefined;
-
-  if (!parsed?.success)
-    throw new Error(
-      "pi-smart-compact: invalid or unreadable settings. Check ext.pi-smart-compact in global and trusted project settings.json, then /reload."
-    );
-
-  const config = parsed.data ?? {};
-  const scoped = (entry: string) =>
-    resolve(dirname(section.path), expandHomePath(entry, homedir()));
+function readSection(source: SettingsSource<ParsedSettings> | undefined): ParsedSettings {
+  if (!source) return {};
+  const config = { ...source.value };
+  const scoped = (entry: string) => resolveSettingsPath(entry, source.path);
   if (config.compactionInstructionsFile !== undefined)
     config.compactionInstructionsFile = scoped(config.compactionInstructionsFile);
   if (config.docs !== undefined) config.docs = config.docs.map(scoped);
@@ -88,10 +77,18 @@ export function loadCompactConfig(
   cwd: string,
   { projectTrusted }: { projectTrusted: boolean }
 ): CompactConfig & { docs?: string; statusStep?: number } {
-  const [global, project] = readScopedSections({ cwd, projectTrusted }, "ext.pi-smart-compact").map(
-    readSection
-  );
-  const { compactionInstructionsFile, docs, statusStep, ...config } = { ...global, ...project };
+  const { global, project, warnings } = loadScopedSettings("ext.pi-smart-compact", configSchema, {
+    cwd,
+    projectTrusted
+  });
+  if (warnings.length)
+    throw new Error(
+      `pi-smart-compact: compact is unavailable while its settings are invalid. ${warnings.join(" ")}`
+    );
+  const { compactionInstructionsFile, docs, statusStep, ...config } = {
+    ...readSection(global),
+    ...readSection(project)
+  };
 
   return {
     ...config,

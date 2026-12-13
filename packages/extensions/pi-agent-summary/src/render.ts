@@ -1,5 +1,5 @@
 import type { CustomEntry, EntryRenderOptions, Theme } from "@earendil-works/pi-coding-agent";
-import { MouseRegion, Text, type Component } from "@earendil-works/pi-tui";
+import { MouseRegion, type Component } from "@earendil-works/pi-tui";
 import { renderTreeContinuation } from "@pi-mono/libs/tui/components/tree";
 import { formatDuration } from "@pi-mono/libs/tui/duration";
 import { TUI_GLYPHS } from "@pi-mono/libs/tui/glyphs";
@@ -9,8 +9,6 @@ import { wrapHangingRows, clipToWidth } from "@pi-mono/libs/tui/text-budget";
 import { summarySchema, type RunSummary } from "./summary.ts";
 
 type SummaryTheme = Pick<Theme, "fg" | "bold">;
-
-const milestoneMarker = "◆";
 
 const finishTimeFormatter = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
@@ -95,20 +93,7 @@ export function createSummaryRenderer() {
             Math.max(1, width - 4)
           );
 
-          const markedRows = (text: string, glyph: string) =>
-            new Text(text, 0, 0).render(Math.max(1, width - 2)).map((line, index) => {
-              const prefix = index === 0 ? `${glyph} ` : "  ";
-
-              return clipToWidth(prefix + line, width, "");
-            });
-
           const lines = [
-            ...(parsed.data.milestones ?? []).flatMap((text) =>
-              markedRows(
-                theme.fg("text", compactDisplayText(text)),
-                theme.fg("accent", milestoneMarker)
-              )
-            ),
             clipToWidth(`${theme.fg("dim", marker)} ${first}`, width, ""),
             ...renderTreeContinuation(wrapped, { width, indent: 2, style })
           ];

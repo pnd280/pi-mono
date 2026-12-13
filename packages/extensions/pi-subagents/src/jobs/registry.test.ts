@@ -29,6 +29,8 @@ async function withJobs(
       sessionId: randomUUID(),
       branch: () => entries,
       foreignBash: () => false,
+      started: () => {},
+      warn: () => {},
       append: (customType, data) => {
         entries.push({
           type: "custom",

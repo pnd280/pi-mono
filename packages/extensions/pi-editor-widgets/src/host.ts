@@ -33,7 +33,6 @@ export type WidgetHost = {
   editorContainer: Container;
   statusContainer: Container;
   pendingMessagesContainer: Container;
-  footerContainer: Container;
   customFooter: NativeComponent | undefined;
   footerDataProvider: ReadonlyFooterDataProvider;
   renderWidgets(): void;
@@ -42,7 +41,7 @@ export type WidgetHost = {
 
 type StatusPrototype = { setExtensionStatus: ExtensionContext["ui"]["setStatus"] };
 
-export const inspectedPiVersion = "1.9.0";
+export const inspectedPiVersion = "1.10.0";
 
 export const hostHashes = {
   switchTuiMode: new Set([
@@ -64,8 +63,8 @@ export const hostHashes = {
 };
 
 export const rendererHashes = new Set([
-  "728fde62b5a8c5ccbe3672e13c932d9a1bb3dc00eeec458c1303e3437518bebf",
-  "6b051ac236094235d20ae556ec37b88b13f670f88e0bba71a1eb438c534341b1",
+  "9d1a42bdd6f25aba77ac8bf1a3d48eb3575db1e1d929711874202366d8bfc785",
+  "e115ff2ebe40ccadd1f74e71454ed0937c6e2754d7b456c09cdb9906f05a968d",
   "d58ae234d7c14e10420f15c5e9929ebaa38dd6cf688c0a4ab5bc2e9f2a6dbc3e",
   "c608d3997f2bdb3f0fd6021ecb900954835d9e1a44f8b18d984071b88ee10bc8"
 ]);
@@ -98,7 +97,6 @@ function compatible(value: unknown): value is WidgetHost {
       "widgetContainerAbove",
       "widgetContainerBelow",
       "editorContainer",
-      "footerContainer",
       "statusContainer",
       "pendingMessagesContainer"
     ].every((key) => {

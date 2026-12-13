@@ -1,6 +1,6 @@
 # pi-session-utils
 
-Conversations started with `--no-session` are lost when Pi exits, and Pi has no built-in way to start an empty session linked to the current one. This extension adds `/sesh` commands and a `--parent-session` flag for both gaps, plus optional automatic session naming that you turn on in settings.
+Conversations started with `--no-session` are lost when Pi exits, and Pi has no built-in way to start an empty session linked to the current one. This extension adds `/sesh` commands and a `--parent-session` flag for both gaps, plus optional session naming that you turn on in settings.
 
 In a conversation started with `pi --no-session`, wait until the agent is idle, then save it:
 
@@ -21,41 +21,49 @@ In a conversation started with `pi --no-session`, wait until the agent is idle, 
 
 ## Usage
 
-### Session operations
+### Save an unsaved session
 
-`persist` saves an _ephemeral_ session, one that isn't saved to a file, such as one started with `--no-session`. `create-empty-child` starts an empty child of a saved session. Both work only while the agent is idle; [session operations](docs/sessions.md) gives the rules.
+`/sesh persist` copies the active branch of a session that isn't saved to a file into a new file, with a new session ID, in the default session directory for the working directory. The copy keeps the parent link, the session name, and the labels of the copied entries. It does nothing for a session that is already saved.
 
-### Start a child from the CLI
+### Child sessions
 
-With the extension loaded:
+A child session starts empty and records its parent's path as metadata; the model doesn't see it, and the parent file is never modified. To copy history instead, use `/clone` or `/fork`.
 
-```sh
-pi --parent-session /path/to/parent.jsonl
-```
+- `/sesh create-empty-child` needs the current session saved to a file. Pi writes the file only after the first message, so send one first.
+- `--parent-session` takes a path, resolved from the launch directory, or an exact session ID, looked up in Pi's default session directories and the directory from `--session-dir` or `PI_CODING_AGENT_SESSION_DIR`. For a parent elsewhere, such as a directory set only by the `sessionDir` setting, pass its path.
+- A missing ID stops startup, and so does an ID that several files share, as after Pi's `/import`. Pass the path to pick one.
+- The child starts in the launch directory, even when the parent belongs to another project. With `--no-session` it is unsaved until you run `/sesh persist`.
+- `--parent-session` can't be combined with `--continue`, `--resume`, `--session`, `--session-id`, or `--fork`. Pi handles those options before extensions load, so it can still open a session or show the `--resume` picker before it rejects the combination.
 
-The child starts empty, in the launch directory. [Parent lookup](docs/sessions.md#parent-lookup-from-the-cli) gives the rules, including session IDs and `--no-session`.
+### Busy agent
 
-### Automatic session names
+`persist` and `create-empty-child` refuse to run while the agent is busy, instead of queueing. `create-empty-child` then shows a `pi --parent-session` command that you can run in another terminal, except on native Windows.
 
-With `autoTitle` turned on, unnamed saved sessions are named automatically, and `/sesh auto-name` generates a new title at any time. [Automatic naming](docs/naming.md) gives the rules and what text is sent.
+### Naming
+
+With `autoTitle` on, an unnamed saved session gets one silent naming attempt per load, after the first user message. The title is saved only when the agent run ends without an abort. `/sesh auto-name` works at any time, even while the agent runs, and reports its result as a notification, which print and JSON modes don't show.
+
+| Trigger           | Text sent to the title model                                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| Automatic         | The first 4,000 characters of the first non-empty user message on the branch.                               |
+| `/sesh auto-name` | The newest 4,000 characters of user and assistant text on the branch. Images, tools, and thinking stay out. |
+
+- Titles are at most 80 characters. A request times out after 15 seconds and is not retried; on failure the name is unchanged.
+- Setting or clearing a name, tree navigation, a new `/sesh auto-name`, and ending or replacing the session cancel a generation in progress.
+- Print and JSON modes don't wait at exit for an automatic title, so it may not be saved.
 
 ## Configuration
 
-Naming is off until you add a `titleModel` section under the `ext.pi-session-utils` key in Pi's [settings.json](https://pi.dev/docs/latest/settings), and automatic naming also needs `autoTitle` set to `true`. Put the key in global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json` when set), or in `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust). Parent directories aren't searched. Run `/reload` to apply changes.
-
-- A trusted project's fields override the global fields, so a project can turn `autoTitle` off or on and keep the global title model.
-- Fields that a project leaves out are inherited from the global settings.
-- Both `titleModel` fields are required after merging. There are no defaults, no environment variables, and no fallback to the active model.
-- Invalid settings turn off naming, but not saving or child sessions. [Settings errors](docs/naming.md#settings-errors) lists what counts as invalid.
+Naming is off until you add a `titleModel` under the `ext.pi-session-utils` key. Put the key in global `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json`), or in `.pi/settings.json` in the current directory of a [trusted project](https://pi.dev/docs/latest/security#understand-project-trust). A project's fields override the global fields, and fields it leaves out are inherited. Run `/reload` to apply changes.
 
 This example shows every field. Remove the comments before you copy it, because Pi reads `settings.json` as plain JSON:
 
 ```jsonc
 {
   "ext.pi-session-utils": {
-    // Optional. The model for /sesh auto-name and automatic naming. When neither the global nor the project settings set it, naming is off.
+    // Optional. The model for naming. Without it, naming is off.
     "titleModel": {
-      // Required after merging. The model for naming, as provider/model-id, available in Pi. The provider ID can't contain "/". Authentication uses Pi's provider configuration.
+      // Required after merging. provider/model-id, available in Pi. The provider ID can't contain "/". No fallback to the active model.
       "model": "provider/model-id",
       // Required after merging. off, minimal, low, medium, high, xhigh, or max. A level that the model doesn't support is rejected, not adjusted.
       "thinkingLevel": "off"
@@ -66,22 +74,10 @@ This example shows every field. Remove the comments before you copy it, because 
 }
 ```
 
-To turn off automatic naming in a trusted project, set `"autoTitle": false` in its `.pi/settings.json`, then reload. To turn off all naming, remove `titleModel` from the global settings and from the settings of every project that sets it, then reload. To turn off the whole extension, use Pi's [extension configuration](https://pi.dev/docs/latest/packages#select-package-resources).
+An unreadable settings file, a file over 1 MiB, an invalid value, an unknown key, or an incomplete merged `titleModel` turns naming off; saving and child sessions keep working. An unreadable or invalid settings section also shows a warning naming the file when the session starts. An incomplete `titleModel` shows no warning: automatic naming does nothing, and `/sesh auto-name` reports the problem.
 
 ## Side effects
 
-- `persist` writes one JSONL file with the active branch, including prompts, tool results, and extension data. Cancelling removes the new file; if the switch fails, the file is kept so you can recover it.
-- Child sessions record the parent's path without modifying the parent file.
-- `--parent-session` temporarily patches Pi in memory; see [Pi compatibility](docs/pi-compatibility.md).
-- Saving and child sessions make no model or network requests.
-- When configured, naming sends [selected conversation text](docs/naming.md#what-is-sent) to the chosen model, which may cost money. Pi's footer cost and `/session` stats include [naming costs](docs/naming.md#cost).
-- Naming leaves conversation messages and settings unchanged, and its usage records don't reach the model.
-
-## Docs
-
-- [Session operations](docs/sessions.md): exact rules for `persist`, `create-empty-child`, and busy agents.
-- [Parent lookup](docs/sessions.md#parent-lookup-from-the-cli): passing a parent by ID and combining `--parent-session` with other session options.
-- [Session directories](docs/sessions.md#session-directories): custom session directory handling.
-- [Automatic naming](docs/naming.md): what text is sent, what cancels naming, and print, JSON, and RPC mode behaviour.
-- [Testing](docs/testing.md): running and changing tests.
-- [Pi compatibility](docs/pi-compatibility.md): host contracts to verify when upgrading Pi.
+- `persist` writes one JSONL file with the active branch, including tool results and extension data. Cancelling the switch removes the file; if the switch fails, the file is kept and you can open it with `/resume`.
+- Naming sends conversation text to the title model, which may cost money. Pi's footer cost and `/session` stats include the usage of each title response, even a rejected or cancelled one.
+- `--parent-session` patches Pi's session manager in memory until the startup session is built.

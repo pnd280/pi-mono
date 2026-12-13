@@ -17,7 +17,7 @@ import {
   type Snapshot,
   type StoredEntry
 } from "../model.ts";
-import type { PrivateFileUpdate } from "../private-files/index.ts";
+import type { PrivateFileUpdate } from "../private-files/transaction.ts";
 
 function encode(document: Document): string {
   return JSON.stringify(document, null, 2) + "\n";
@@ -139,14 +139,11 @@ export function readCollection({
   cwd: string;
   raw: Uint8Array | undefined;
 }): Snapshot {
-  if (raw === undefined)
-    return snapshot({ collection, document: { version: 1, cwd, entries: [] }, bytes: 0 });
+  if (raw === undefined) return snapshot({ collection, document: { cwd, entries: [] }, bytes: 0 });
   const value = decode(raw);
 
   if (!validDocument(value) || value.cwd !== cwd)
-    throw new PromptError(
-      `Unsupported version, wrong directory, or invalid collection structure. ${reductionGuidance}`
-    );
+    throw new PromptError(`Wrong directory or invalid collection structure. ${reductionGuidance}`);
   if (value.entries.length > limits.recoveryCount)
     throw new PromptError(
       `${collection === "drafts" ? "Drafts exceed" : "History exceeds"} the 5,000-record recovery bound. ${reductionGuidance}`
@@ -176,7 +173,7 @@ export function readCollection({
 
   return snapshot({
     collection,
-    document: { ...value, version: 1, cwd, entries },
+    document: { ...value, cwd, entries },
     bytes: raw.length,
     warnings,
     serializationSafe,
