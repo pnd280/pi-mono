@@ -6,7 +6,7 @@ import type {
 import { notice } from "@pi-mono/libs/notices";
 
 import { loadRewriteConfig } from "./config.ts";
-import { collapseDocs, latestDocsBody, syncDocsFile } from "./docs-collapse.ts";
+import { collapseDocs } from "./docs-collapse.ts";
 import { rewriteSection } from "./rules.ts";
 
 export default function syspromptRewrite(pi: ExtensionAPI): void {
@@ -45,20 +45,14 @@ export default function syspromptRewrite(pi: ExtensionAPI): void {
       }
     }
 
-    const docsBody = latestDocsBody(sectionsList);
+    if (config && docsFile) {
+      const warning = await collapseDocs(sectionsList, docsFile);
 
-    if (!config || !docsFile || docsBody === undefined) return { messages: event.messages };
-
-    try {
-      await syncDocsFile(docsFile, docsBody);
-    } catch {
-      config.docsFile = undefined;
-      warn(ctx, "piDocsCollapse disabled for this session; the docs file could not be written");
-
-      return { messages: event.messages };
+      if (warning !== undefined) {
+        config.docsFile = undefined;
+        warn(ctx, warning);
+      }
     }
-
-    collapseDocs(sectionsList, docsFile);
 
     return { messages: event.messages };
   });

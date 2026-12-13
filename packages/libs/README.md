@@ -25,7 +25,7 @@ Shared extension code with side effects: files, processes, Pi hooks, and the ter
 - [`tui/responsive-custom-ui`](src/tui/responsive-custom-ui/index.ts): a custom view that remounts between inline and overlay as the terminal resizes.
 - [`tui/keybindings`](src/tui/keybindings/index.ts): validate shortcuts and pick keys that Pi can dispatch without overlap. A shortcut such as `ctrl++` needs the Kitty keyboard protocol or `modifyOtherKeys`, and a modified **F3** never reaches Pi, because its sequence `ESC [1;<modifier>R` looks like a cursor position report.
 - [`tui/terminal-text`](src/tui/terminal-text/index.ts) and [`tui/text-budget`](src/tui/text-budget/index.ts): strip unsafe terminal controls, and clip and wrap styled text.
-- [`tui/components`](src/tui/components/): code highlight, hint footer, settings menu, text preview, tree, and windowed list.
+- [`tui/components`](src/tui/components/): code highlight, hint footer, settings menu, text preview, and tree.
 - [`tui/duration`](src/tui/duration/index.ts), [`tui/glyphs`](src/tui/glyphs/index.ts), and [`tui/token-count`](src/tui/token-count/index.ts): shared formats and glyphs.
 
 ## Test fixtures

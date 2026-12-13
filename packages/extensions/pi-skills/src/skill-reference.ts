@@ -10,26 +10,6 @@ type SkillCommandInfo = {
   readonly sourceInfo: { readonly path: string };
 };
 
-type SkillReferenceCatalog = {
-  readonly skills: ReadonlyMap<string, string>;
-  readonly templates: ReadonlySet<string>;
-};
-
-export function skillReferenceCatalog(
-  commands: readonly SkillCommandInfo[]
-): SkillReferenceCatalog {
-  return {
-    skills: new Map(
-      commands
-        .filter((command) => command.source === "skill")
-        .map((command) => [`/${command.name}`, command.sourceInfo.path])
-    ),
-    templates: new Set(
-      commands.filter((command) => command.source === "prompt").map((command) => command.name)
-    )
-  };
-}
-
 function formatSkillReference(format: string, command: string, path: string): string {
   return format.replace(/\{(command|path)\}/gu, (_placeholder, key: string) =>
     key === "command" ? command : path
@@ -39,20 +19,25 @@ function formatSkillReference(format: string, command: string, path: string): st
 export function expandSkillReferences(
   text: string,
   {
-    catalog,
+    commands,
     format,
-    resolve
+    t3Chips
   }: {
-    catalog: SkillReferenceCatalog;
+    commands: readonly SkillCommandInfo[];
     format: string;
-    resolve: (token: string) => string | undefined;
+    t3Chips: boolean;
   }
 ): string {
-  if (catalog.skills.size === 0) return text;
+  const skills = new Map(
+    commands
+      .filter((command) => command.source === "skill")
+      .map((command) => [`/${command.name}`, command.sourceInfo.path])
+  );
+  if (skills.size === 0) return text;
 
   const references = new Map<string, string[]>();
 
-  for (const [command, path] of catalog.skills) {
+  for (const [command, path] of skills) {
     const reference = formatSkillReference(format, command, path).trimStart();
     const firstToken = reference.match(/^\S+/u)?.[0];
     if (firstToken === undefined) continue;
@@ -89,9 +74,9 @@ export function expandSkillReferences(
       return token;
     }
 
-    const command = resolve(token);
-    const path = command === undefined ? undefined : catalog.skills.get(command);
-    if (command === undefined || path === undefined) return token;
+    const command = t3Chips && token.startsWith("$") ? `/skill:${token.slice(1)}` : token;
+    const path = skills.get(command);
+    if (path === undefined) return token;
     if (start === 0) expansion.startsWithReference = true;
 
     return formatSkillReference(format, command, path);
@@ -102,8 +87,9 @@ export function expandSkillReferences(
   const leadingCommand = expanded.match(/^\/skill:[^ ]+/u)?.[0];
   const leadingTemplate = expanded.match(/^\/(\S+)/u)?.[1];
 
-  return (leadingCommand !== undefined && catalog.skills.has(leadingCommand)) ||
-    (leadingTemplate !== undefined && catalog.templates.has(leadingTemplate))
+  return (leadingCommand !== undefined && skills.has(leadingCommand)) ||
+    (leadingTemplate !== undefined &&
+      commands.some((command) => command.source === "prompt" && command.name === leadingTemplate))
     ? ` ${expanded}`
     : expanded;
 }

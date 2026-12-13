@@ -12,9 +12,10 @@ import {
 } from "../state/hierarchy.ts";
 import type { Task, TaskStatus } from "../state/model.ts";
 import {
-  formatTaskLine,
+  formatTaskText,
+  statusGlyph,
   TASK_STATUS_COLOR,
-  TODO_TREE_GLYPH,
+  taskTreeBranch,
   type TaskTheme
 } from "./task-presentation.ts";
 
@@ -266,21 +267,19 @@ function prepareTodoPresentation(tasks: readonly Task[]) {
       ];
       if (options.collapsed) return lines;
 
+      const dim = (glyph: string) => theme.fg("dim", glyph);
+
       for (const entry of entries) {
-        const indentation = entry.ancestorHasFollowingSibling
-          .map((next) => (next ? `${theme.fg("dim", TODO_TREE_GLYPH.guide)}  ` : "   "))
-          .join("");
-        const branch = entry.isLastSibling ? TODO_TREE_GLYPH.lastBranch : TODO_TREE_GLYPH.branch;
-        const line = formatTaskLine(entry.task, theme, { showId: showIds });
-        lines.push(truncate(`${indentation}${theme.fg("dim", branch)} ${line}`));
+        const glyph = statusGlyph(entry.task.status, theme);
+        const text = formatTaskText(entry.task, theme, { showId: showIds });
+        lines.push(truncate(`${dim(taskTreeBranch(entry))} ${glyph} ${text}`));
       }
 
       if (overflowing) {
-        lines.push(
-          truncate(
-            `${theme.fg("dim", TODO_TREE_GLYPH.lastBranch)} ${theme.fg("dim", overflowText)}`
-          )
+        const branch = dim(
+          taskTreeBranch({ ancestorHasFollowingSibling: [], isLastSibling: true })
         );
+        lines.push(truncate(`${branch} ${dim(overflowText)}`));
       }
 
       return lines;

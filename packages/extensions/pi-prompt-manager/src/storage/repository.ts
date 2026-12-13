@@ -9,18 +9,17 @@ import {
   type MutationResult,
   type Repository
 } from "../model.ts";
+import type { WriteHooks } from "../private-files/atomic.ts";
 import {
   boundedRead,
   LockTimeoutError,
   PrivateFileError,
   privateScopedDirectory,
-  PrivateFileTransactions,
   ReadLimitError,
   resolveDirectoryScope,
-  type DirectoryScope,
-  type WriteHooks,
-  type WriteScope
-} from "../private-files/index.ts";
+  type DirectoryScope
+} from "../private-files/privacy.ts";
+import { PrivateFileTransactions, type WriteScope } from "../private-files/transaction.ts";
 import { reductionGuidance } from "./collection.ts";
 import { readCollectionAsync, updateCollectionAsync } from "./processing.ts";
 

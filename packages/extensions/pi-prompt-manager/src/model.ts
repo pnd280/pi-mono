@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { WriteScope } from "./private-files/index.ts";
+import type { WriteScope } from "./private-files/transaction.ts";
 
 export type Collection = "history" | "drafts";
 

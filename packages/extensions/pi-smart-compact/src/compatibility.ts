@@ -7,8 +7,6 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { inspectedSource } from "@pi-mono/libs/owned-hooks";
 
-export const virtualModelApi = "pi-virtual";
-
 type ContextSnapshot = { messages: AgentSession["agent"]["state"]["messages"] };
 
 type CompactArgs = Parameters<typeof compact>;

@@ -8,8 +8,28 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { WorkingMessageHandle } from "@pi-mono/libs/working-message";
 
-import type { ResultEvent, ResultMessage, ResultSource } from "./background-result.ts";
 import type { ResultDelivery } from "./config.ts";
+import { Listeners } from "./listeners.ts";
+
+export type ResultMessage = Parameters<ExtensionAPI["sendMessage"]>[0];
+
+type ResultEvent =
+  | { kind: "result"; message: ResultMessage; survivesChange: boolean }
+  | { kind: "changed" };
+
+export class ResultSource {
+  private listeners = new Listeners<ResultEvent>();
+
+  constructor(readonly holdsRun: () => boolean) {}
+
+  subscribe(listener: (event: ResultEvent) => void): () => void {
+    return this.listeners.subscribe(listener);
+  }
+
+  emit(event: ResultEvent): void {
+    this.listeners.emit(event);
+  }
+}
 
 type Pending = Extract<ResultEvent, { kind: "result" }>;
 

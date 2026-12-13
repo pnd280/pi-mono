@@ -1,19 +1,9 @@
-import {
-  compactDisplayText,
-  displayText,
-  sliceTerminalText,
-  styledOutput
-} from "@pi-mono/libs/tui/terminal-text";
+import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 import { z } from "zod";
 
 import { FIELD_LIMITS, MAX_TASKS } from "./state/limits.ts";
-import {
-  TASK_ACTIONS,
-  TASK_STATUSES,
-  type Task,
-  type TaskMetadata,
-  type TaskStatus
-} from "./state/model.ts";
+import { TASK_ACTIONS, TASK_STATUSES, type Task, type TaskStatus } from "./state/model.ts";
+import { excerpt } from "./state/task-text.ts";
 
 const ids = (field: "blockedBy" | "addBlockedBy" | "removeBlockedBy", description: string) =>
   z.array(z.number()).max(FIELD_LIMITS[field].maximum).describe(description);
@@ -62,7 +52,7 @@ export const todoParamsSchema = z.strictObject({
 
 const taskIdSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
-export const todoTaskSchema = z.object({
+const todoTaskSchema = z.object({
   id: taskIdSchema,
   subject: z.string(),
   description: z.string().optional(),
@@ -98,19 +88,6 @@ export function matchesTodoList(
   );
 }
 
-export function sanitizeTaskDescription(text: string): string {
-  return displayText(styledOutput(text.replaceAll("\t", "  ")));
-}
-
-function excerpt(text: string, maximum: number): string {
-  const points = Array.from(text);
-
-  if (points.length <= maximum) return text;
-  const end = points.slice(0, maximum - 1).join("").length;
-
-  return sliceTerminalText(text, 0, end).text + "…";
-}
-
 export function presentCompactTaskText(text: string): string {
   return excerpt(compactDisplayText(text).trim(), 200);
 }
@@ -128,13 +105,4 @@ export function formatTodosSummary(tasks: readonly Pick<Task, "status">[]): stri
   if (pending > 0) header.push(`${pending} ${TASK_STATUS_TEXT.pending}`);
 
   return header.join(" · ");
-}
-
-export function presentTaskMetadata(metadata: TaskMetadata): string {
-  const json = JSON.stringify(metadata).replace(
-    /[\x7f-\x9f]/g,
-    (control) => `\\u${control.charCodeAt(0).toString(16).padStart(4, "0")}`
-  );
-
-  return excerpt(json, 4000);
 }

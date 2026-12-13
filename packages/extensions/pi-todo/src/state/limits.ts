@@ -1,4 +1,7 @@
-import type { TaskMutationParams } from "./model.ts";
+import type { JsonValue } from "@earendil-works/pi-ai";
+import { z } from "zod";
+
+import type { TaskMetadata, TaskMutationParams } from "./model.ts";
 
 export const MAX_LIST_LINES = 200;
 
@@ -46,6 +49,43 @@ export function fieldLimitFailure(
   }
 
   return undefined;
+}
+
+function isPlainObject(value: unknown): value is object {
+  if (typeof value !== "object" || value === null) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+
+  return prototype === Object.prototype || prototype === null;
+}
+
+const jsonMetadataSchema: z.ZodType<TaskMetadata> = z
+  .custom<object>(isPlainObject)
+  .transform((value) => Object.entries(value))
+  .pipe(z.array(z.tuple([z.string(), z.lazy(() => jsonValueSchema)])))
+  .transform((entries) => Object.fromEntries<JsonValue>(entries));
+
+const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
+  z.union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.array(jsonValueSchema),
+    jsonMetadataSchema
+  ])
+);
+
+export function parseTaskMetadata(
+  value: unknown
+): { success: true; data: TaskMetadata } | { success: false; error: string } {
+  if (!isPlainObject(value)) return { success: false, error: "metadata must be JSON-serializable" };
+  const limitError = metadataLimitError(value);
+  if (limitError !== undefined) return { success: false, error: limitError };
+  const parsed = jsonMetadataSchema.safeParse(value);
+
+  return parsed.success
+    ? { success: true, data: parsed.data }
+    : { success: false, error: "metadata must be JSON-serializable" };
 }
 
 export function metadataLimitError(metadata: object): string | undefined {

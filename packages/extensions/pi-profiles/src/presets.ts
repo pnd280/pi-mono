@@ -1,4 +1,4 @@
-import type { McpServerConfig, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, McpServerConfig, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
 import { profileNameSchema } from "./notice.ts";
@@ -10,7 +10,7 @@ export const MAX_MERGED_PRESETS = MAX_PRESETS * 2;
 
 export const presetNameSchema = profileNameSchema.regex(/^[^,]+$/u);
 
-export const PRESETS_ENTRY = "pi-profiles.mcp-presets";
+const PRESETS_ENTRY = "pi-profiles.mcp-presets";
 
 export const CLEAR = "clear";
 
@@ -22,7 +22,17 @@ const presetsEntrySchema = z.strictObject({
 
 type PresetRef = z.output<typeof presetsEntrySchema>["presets"][number];
 
-export const mcpNamespace = (name: string) => name.replace(/-/g, "_");
+const mcpNamespace = (name: string) => name.replace(/-/g, "_");
+
+export function presetServersProblem(
+  servers: Readonly<Record<string, McpServerConfig>>
+): string | undefined {
+  const names = Object.keys(servers);
+
+  return new Set(names.map(mcpNamespace)).size === names.length
+    ? undefined
+    : "two MCP server names differ only in - and _";
+}
 
 export function presetConflict(
   preset: McpPreset,
@@ -94,7 +104,7 @@ export function profilePresets(
   return names && presets.filter((preset) => names.includes(preset.name));
 }
 
-export function effectiveServers(
+function effectiveServers(
   profileServers: Readonly<Record<string, McpServerConfig>> | undefined,
   presets: readonly McpPreset[]
 ): Map<string, McpServerConfig> {
@@ -110,8 +120,11 @@ export function effectiveServers(
 
 export function planServers(
   registered: ReadonlyMap<string, McpServerConfig>,
-  target: ReadonlyMap<string, McpServerConfig>
+  profileServers: Readonly<Record<string, McpServerConfig>> | undefined,
+  presets: readonly McpPreset[]
 ): { unregister: string[]; register: [string, McpServerConfig][] } {
+  const target = effectiveServers(profileServers, presets);
+
   const kept = (name: string) => {
     const config = registered.get(name);
 
@@ -138,11 +151,16 @@ export function togglePreset(
     : { active: inDeclarationOrder([...active, preset], presets), enabled: true };
 }
 
-export const presetsEntry = (active: readonly McpPreset[]) => ({
-  presets: active.map(({ name, scope }) => ({ name, scope }))
-});
+export function appendPresetsEntry(
+  pi: Pick<ExtensionAPI, "appendEntry">,
+  active: readonly McpPreset[]
+): void {
+  pi.appendEntry<z.input<typeof presetsEntrySchema>>(PRESETS_ENTRY, {
+    presets: active.map(({ name, scope }) => ({ name, scope }))
+  });
+}
 
-export function latestPresets(branch: readonly SessionEntry[]): PresetRef[] | undefined {
+function latestPresets(branch: readonly SessionEntry[]): PresetRef[] | undefined {
   for (let index = branch.length - 1; index >= 0; index--) {
     const entry = branch[index];
     if (entry?.type !== "custom" || entry.customType !== PRESETS_ENTRY) continue;
@@ -154,9 +172,10 @@ export function latestPresets(branch: readonly SessionEntry[]): PresetRef[] | un
 }
 
 export function restorePresets(
-  saved: readonly PresetRef[] | undefined,
+  branch: readonly SessionEntry[],
   presets: readonly McpPreset[]
-): { active: McpPreset[]; warnings: string[] } {
+): { active: McpPreset[]; saved: boolean; warnings: string[] } {
+  const saved = latestPresets(branch);
   const warnings: string[] = [];
   const found = presets.filter((preset) =>
     saved?.some(({ name, scope }) => name === preset.name && scope === preset.scope)
@@ -180,7 +199,7 @@ export function restorePresets(
     else active.push(preset);
   }
 
-  return { active, warnings };
+  return { active, saved: saved !== undefined, warnings };
 }
 
 export function parsePresetsFlag(

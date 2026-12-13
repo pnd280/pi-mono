@@ -1,7 +1,4 @@
-import { constants } from "node:fs";
-import { open } from "node:fs/promises";
-
-import { hasErrorCode } from "@pi-mono/utils/errors";
+import { readStableFile } from "../observation/stable-file.ts";
 
 export type FileObservation =
   | { readonly status: "ready"; readonly text: string }
@@ -29,37 +26,27 @@ export function decodeTextFile(bytes: Uint8Array, maxBytes: number): FileObserva
 }
 
 export async function observeTextFile(path: string, maxBytes: number): Promise<FileObservation> {
-  let file;
-
   try {
-    try {
-      file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
-    } catch (error) {
-      if (hasErrorCode(error, "ENOENT")) return { status: "missing" };
-      throw error;
-    }
+    const read = await readStableFile(
+      path,
+      async (file, size) => {
+        const buffer = Buffer.alloc(size + 1);
+        let bytesRead = 0;
 
-    const before = await file.stat();
-    if (!before.isFile()) return { status: "not-file" };
-    if (before.size > maxBytes) return { status: "too-large" };
-    const buffer = Buffer.alloc(before.size + 1);
-    let bytesRead = 0;
+        while (bytesRead < buffer.length) {
+          const count = (await file.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead))
+            .bytesRead;
+          if (count === 0) break;
+          bytesRead += count;
+        }
 
-    while (bytesRead < buffer.length) {
-      const count = (await file.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead))
-        .bytesRead;
-      if (count === 0) break;
-      bytesRead += count;
-    }
+        return bytesRead === size ? buffer.subarray(0, bytesRead) : undefined;
+      },
+      { maxBytes }
+    );
 
-    const after = await file.stat();
-    if (bytesRead !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs)
-      return { status: "changed" };
-
-    return decodeTextFile(buffer.subarray(0, bytesRead), maxBytes);
+    return read.status === "stable" ? decodeTextFile(read.value, maxBytes) : read;
   } catch {
     return { status: "unavailable" };
-  } finally {
-    await file?.close().catch(() => {});
   }
 }

@@ -14,7 +14,7 @@ import {
   type Occurrence,
   type Repository
 } from "./model.ts";
-import { WriteLifetime } from "./private-files/index.ts";
+import { WriteLifetime } from "./private-files/transaction.ts";
 
 export type RestorationRequest = { target: Occurrence; deleteAfterRestore: boolean };
 

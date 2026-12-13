@@ -1,6 +1,5 @@
 import type { SessionEntry, UsageRecord } from "@earendil-works/pi-coding-agent";
 
-import { ResultSource, taskResultMessage } from "../background-result.ts";
 import type { PiInvocation } from "../child/invocation.ts";
 import { forwardStopFailures } from "../child/stop-failures.ts";
 import type { SubagentsConfig } from "../config.ts";
@@ -12,9 +11,10 @@ import {
   type SlotReply
 } from "../coordination/protocol.ts";
 import { Relay } from "../coordination/relay.ts";
+import { ResultSource } from "../delivery.ts";
 import type { RunConnection } from "../history/reader.ts";
-import { listen } from "../listen.ts";
-import { boundedText } from "../result.ts";
+import { Listeners } from "../listeners.ts";
+import { boundedText, taskResultMessage } from "../result.ts";
 import type { TaskRecord } from "./records.ts";
 import { Route, type Cancelled } from "./route.ts";
 import {
@@ -26,8 +26,7 @@ import {
   type RunReturn,
   type Selection
 } from "./run.ts";
-import { applyTemplate } from "./templates.ts";
-import { checkLaunchArgs } from "./tool-schema.ts";
+import { applyTemplate, checkLaunchArgs } from "./tool-schema.ts";
 import { TaskTree } from "./tree.ts";
 
 type TaskEvent = { kind: "changed" } | { kind: "run"; record: TaskRecord; run: RunConnection };
@@ -47,7 +46,7 @@ export class Tasks {
   private readonly route: Route;
   private processes = new Set<Run>();
   private claimed = new Set<string>();
-  private listeners = new Set<(event: TaskEvent) => void>();
+  private listeners = new Listeners<TaskEvent>();
   private closed = false;
   private unsavedUsage: string[] = [];
   readonly results = new ResultSource(
@@ -117,13 +116,13 @@ export class Tasks {
   }
 
   subscribe(listener: (event: TaskEvent) => void): () => void {
-    return listen(this.listeners, listener);
+    return this.listeners.subscribe(listener);
   }
 
   private emit(event: TaskEvent): void {
     if (this.closed) return;
 
-    for (const listener of this.listeners) listener(event);
+    this.listeners.emit(event);
   }
 
   private changed(): void {
@@ -254,7 +253,7 @@ export class Tasks {
       case "completed": {
         const { completion } = report;
         if (this.closed) break;
-        this.results.publish(
+        this.results.emit(
           completion.callReturned && !completion.dropped
             ? { kind: "result", message: taskResultMessage(completion), survivesChange: false }
             : { kind: "changed" }

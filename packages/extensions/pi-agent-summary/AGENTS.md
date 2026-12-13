@@ -2,4 +2,4 @@
 
 ## Constraints
 
-- `src/index.ts` recognises failed virtual-model routing by `api: "pi-virtual"`, Pi's unexported `VIRTUAL_MODEL_API`, which no test or fingerprint covers; recheck it when Pi changes virtual models.
+- `src/index.ts` recognises failed virtual-model routing with `isVirtualModel` (`@pi-mono/utils/model-reference`), which no test or fingerprint covers; recheck it when Pi changes virtual models.

@@ -17,13 +17,10 @@ import { findModelReference } from "@pi-mono/utils/model-reference";
 import { labelBorder } from "./editor-label.ts";
 import type { ProfileChoice } from "./menu.ts";
 import {
+  appendPresetsEntry,
   CLEAR,
-  effectiveServers,
-  latestPresets,
   parsePresetsFlag,
   planServers,
-  PRESETS_ENTRY,
-  presetsEntry,
   presetSummary,
   profilePresets,
   restorePresets,
@@ -169,22 +166,19 @@ export default function profiles(pi: ExtensionAPI): void {
   }
 
   function savePresets(active: McpPreset[], ctx: ExtensionContext): void {
-    pi.appendEntry(PRESETS_ENTRY, presetsEntry(active));
+    appendPresetsEntry(pi, active);
     showPresets(active, ctx);
   }
 
-  function restorePresetsOf(
-    ctx: ExtensionContext,
-    saved = latestPresets(ctx.sessionManager.getBranch())
-  ): string[] {
-    const restored = restorePresets(saved, config?.mcpPresets ?? []);
+  function restorePresetsOf(ctx: ExtensionContext) {
+    const restored = restorePresets(ctx.sessionManager.getBranch(), config?.mcpPresets ?? []);
     showPresets(restored.active, ctx);
 
-    return restored.warnings;
+    return restored;
   }
 
   function selectServers(profile: Profile | undefined, ctx: ExtensionContext): void {
-    const plan = planServers(servers, effectiveServers(profile?.mcpServers, presets));
+    const plan = planServers(servers, profile?.mcpServers, presets);
 
     for (const name of plan.unregister) {
       pi.unregisterMcpServer(name);
@@ -340,24 +334,22 @@ export default function profiles(pi: ExtensionAPI): void {
     ctx: ExtensionContext
   ): Promise<void> {
     const selection = restoreSelection(ctx);
-    const saved = latestPresets(ctx.sessionManager.getBranch());
-    const savedPresets = saved !== undefined;
-    const presetWarnings = restorePresetsOf(ctx, saved);
+    const restored = restorePresetsOf(ctx);
     const target = startTarget(reason, selection, loaded, ctx);
     const flagged =
-      reason === "startup" || !savedPresets ? flagPresets(reason, loaded, ctx) : undefined;
+      reason === "startup" || !restored.saved ? flagPresets(reason, loaded, ctx) : undefined;
     if (reason === "startup")
       flagsPending = target?.replacesSaved === true || flagged !== undefined;
 
     let policy: PresetPolicy = { kind: "profile" };
     if (flagged !== undefined) policy = { kind: "set", presets: flagged };
-    else if (savedPresets && !target?.replacesSaved) policy = { kind: "keep" };
+    else if (restored.saved && !target?.replacesSaved) policy = { kind: "keep" };
     const applied = target ? await switchTo(target.profile, ctx, policy) : false;
     if (!applied && flagged !== undefined) savePresets(flagged, ctx);
     const replaced =
       flagged !== undefined ||
       (applied && policy.kind === "profile" && target?.profile?.mcpPresets !== undefined);
-    if (!replaced) warn(ctx, presetWarnings);
+    if (!replaced) warn(ctx, restored.warnings);
 
     if (!applied) selectServers(selected(selection), ctx);
   }
@@ -398,7 +390,7 @@ export default function profiles(pi: ExtensionAPI): void {
     }
 
     const selection = restoreSelection(ctx);
-    warn(ctx, restorePresetsOf(ctx));
+    warn(ctx, restorePresetsOf(ctx).warnings);
     selectServers(selected(selection), ctx);
   });
 

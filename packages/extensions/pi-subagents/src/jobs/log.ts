@@ -7,10 +7,9 @@ import {
   DEFAULT_MAX_LINES,
   truncateTail
 } from "@earendil-works/pi-coding-agent";
+import { asError } from "@pi-mono/utils/errors";
 import { decodeUtf8Window } from "@pi-mono/utils/utf8";
 import { z } from "zod";
-
-import { asError } from "../child/platform.ts";
 
 const OMITTED = "Earlier output omitted";
 

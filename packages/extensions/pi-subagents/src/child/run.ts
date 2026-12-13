@@ -20,7 +20,7 @@ import {
   type ChildCommands,
   type ChildMessage
 } from "../coordination/protocol.ts";
-import { listen } from "../listen.ts";
+import { Listeners } from "../listeners.ts";
 import { firstLine } from "../result.ts";
 import { ChildConnection, type ProcessExit } from "./connection.ts";
 import type { PiInvocation } from "./invocation.ts";
@@ -154,7 +154,7 @@ export class ChildRun {
   private finished = false;
   private stopTimer: ReturnType<typeof setTimeout> | undefined;
   private forced: Promise<void> | undefined;
-  private listeners = new Set<(message: ChildMessage) => void>();
+  private listeners = new Listeners<ChildMessage>();
 
   constructor(private readonly options: ChildOptions) {
     const args = [
@@ -277,7 +277,7 @@ export class ChildRun {
   }
 
   listen(listener: (message: ChildMessage) => void): () => void {
-    return listen(this.listeners, listener);
+    return this.listeners.subscribe(listener);
   }
 
   async ask<Name extends keyof ChildCommands, T>(
@@ -473,7 +473,7 @@ export class ChildRun {
       message.kind !== "begin-failed" &&
       message.kind !== "control-reply"
     )
-      for (const listener of this.listeners) listener(message);
+      this.listeners.emit(message);
   }
 
   private setActivity(activity: string): void {

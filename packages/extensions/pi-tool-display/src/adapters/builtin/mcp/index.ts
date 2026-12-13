@@ -2,6 +2,7 @@ import type { ToolInfo } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
 import type { BorrowedToolResult, ToolDisplayAdapter } from "../../../contracts.ts";
+import { registeredBy } from "../../provenance.ts";
 import { truncationNotices } from "../../truncation.ts";
 
 const argsSchema = z.record(z.string(), z.unknown());
@@ -54,8 +55,7 @@ export function builtinMcpAdapter(tool: ToolInfo | undefined): ToolDisplayAdapte
   if (
     !tool?.name.startsWith("mcp__") ||
     !tool.namespace?.name.startsWith("mcp__") ||
-    tool.sourceInfo.source !== "builtin" ||
-    tool.sourceInfo.path !== "builtin:mcp" ||
+    !registeredBy(tool, "builtin:mcp") ||
     !parametersSchema.safeParse(tool.parameters).success
   )
     return undefined;

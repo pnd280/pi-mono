@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { todoDetailsSchema, todoTaskSchema } from "../contract.ts";
+import { todoDetailsSchema } from "../contract.ts";
 import { deriveTaskHierarchy } from "./hierarchy.ts";
 import {
   MAX_DETAILS_OVERHEAD_BYTES,
@@ -9,15 +9,25 @@ import {
   MAX_TASKS,
   exceedsDepth,
   fieldLimitFailure,
-  metadataLimitError,
+  parseTaskMetadata,
   serializedValueFitsLimit
 } from "./limits.ts";
-import { jsonMetadataSchema } from "./metadata.ts";
 import type { TodoState } from "./model.ts";
 import { cloneTask, emptyTodoState, hasDependencyCycle } from "./reducer.ts";
 
+const snapshotMetadataSchema = z.unknown().transform((value, context) => {
+  const parsed = parseTaskMetadata(value);
+  if (parsed.success) return parsed.data;
+  context.addIssue({ code: "custom", message: parsed.error });
+
+  return z.NEVER;
+});
 const snapshotSchema = todoDetailsSchema.extend({
-  tasks: z.array(todoTaskSchema.extend({ metadata: jsonMetadataSchema.optional() })).max(MAX_TASKS)
+  tasks: z
+    .array(
+      todoDetailsSchema.shape.tasks.element.extend({ metadata: snapshotMetadataSchema.optional() })
+    )
+    .max(MAX_TASKS)
 });
 const todoSnapshotEntrySchema = z.object({
   type: z.literal("message"),
@@ -55,11 +65,8 @@ export function parseTodoStateSnapshot(value: unknown): TodoState | undefined {
 
 function fitsLimits(state: TodoState): boolean {
   return (
-    state.tasks.every(
-      (task) =>
-        fieldLimitFailure(task) === undefined &&
-        (task.metadata === undefined || metadataLimitError(task.metadata) === undefined)
-    ) && serializedValueFitsLimit(state, MAX_SNAPSHOT_BYTES)
+    state.tasks.every((task) => fieldLimitFailure(task) === undefined) &&
+    serializedValueFitsLimit(state, MAX_SNAPSHOT_BYTES)
   );
 }
 

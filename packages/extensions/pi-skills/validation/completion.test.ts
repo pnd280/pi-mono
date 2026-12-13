@@ -7,7 +7,6 @@ import { STEP_TIMEOUT_MS } from "@pi-mono/libs/validation/pi-process";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import skills from "../index.ts";
-import fixtureProvider from "./fixture-provider.ts";
 
 type PendingCompletion = {
   autocompleteDebounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -30,7 +29,30 @@ const closeSlashTriggeredPicker = "\x1b";
 async function completionHost() {
   const names = ["review", "release", "notes"];
   const fixture = await hostFixture([
-    fixtureProvider,
+    (pi) => {
+      pi.registerCommand("fixture", {
+        description: "Fixture command",
+        handler: async () => {}
+      });
+
+      pi.on("session_start", (_event, ctx) => {
+        const item = { value: "#fixture", label: "#fixture" };
+        ctx.ui.addAutocompleteProvider((current) => ({
+          triggerCharacters: ["#"],
+          getSuggestions: async (lines, line, col, options) => {
+            const prefix = lines[line]?.slice(0, col).match(/(?:^|\s)(#[^\s]*)$/u)?.[1];
+
+            return prefix
+              ? { prefix, items: [item] }
+              : current.getSuggestions(lines, line, col, options);
+          },
+          applyCompletion: (lines, line, col, selected, prefix) =>
+            current.applyCompletion(lines, line, col, selected, prefix),
+          shouldTriggerFileCompletion: (lines, line, col) =>
+            current.shouldTriggerFileCompletion?.(lines, line, col) ?? true
+        }));
+      });
+    },
     (pi) => {
       pi.on("resources_discover", (event) => ({
         skillPaths: names.map((name) => join(event.cwd, "skills", `${name}.md`))

@@ -1,6 +1,6 @@
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 
-import { matchesTodoList, presentTaskMetadata, sanitizeTaskDescription } from "../contract.ts";
+import { matchesTodoList } from "../contract.ts";
 import { deriveTaskHierarchy, isTaskId, type TaskHierarchyEntry } from "./hierarchy.ts";
 import {
   MAX_LIST_CHARACTERS,
@@ -10,9 +10,9 @@ import {
   MAX_TASKS,
   fieldLimitFailure,
   metadataLimitError,
+  parseTaskMetadata,
   serializedValueFitsLimit
 } from "./limits.ts";
-import { jsonMetadataSchema } from "./metadata.ts";
 import {
   type Task,
   type TaskAction,
@@ -24,6 +24,7 @@ import {
   type TaskStatus,
   type TodoState
 } from "./model.ts";
+import { presentTaskMetadata, sanitizeTaskDescription } from "./task-text.ts";
 
 type TaskCloneSource = Pick<Task, "id" | "subject" | "status"> & {
   [Key in Exclude<keyof Task, "id" | "subject" | "status">]?: Task[Key] | undefined;
@@ -217,13 +218,11 @@ export function applyTaskInput(
 ): TaskMutationResult {
   const { metadata, ...params } = input;
   if (metadata === undefined) return applyTaskMutation(state, action, params);
-  const limitError = metadataLimitError(metadata);
-  if (limitError !== undefined) return errorResult(state, limitError);
-  const parsed = jsonMetadataSchema.safeParse(metadata);
+  const parsed = parseTaskMetadata(metadata);
 
   return parsed.success
     ? applyTaskMutation(state, action, { ...params, metadata: parsed.data })
-    : errorResult(state, "metadata must be JSON-serializable");
+    : errorResult(state, parsed.error);
 }
 
 const TEXT_FIELDS = ["subject", "description", "inProgressLabel", "owner"] as const;

@@ -32,7 +32,7 @@ Pi, other extensions, and later reloads also wrap the hooked private methods, in
 
 ## Diff work
 
-- `processPatch` keeps one `PatchProcessor` on `globalThis` under `Symbol.for("pi-mono.bounded-diff")`, so every loaded copy of the extension shares one worker and one queue budget.
+- `createBoundedPatch` (`src/bounded-diff/index.ts`) keeps one `PatchProcessor` on `globalThis` under `Symbol.for("pi-mono.bounded-diff")`, so every loaded copy of the extension shares one worker and one queue budget.
 - The diff panel re-renders on every width change, so it spends at most `INLINE_DIFF_WORK_LIMIT` estimated work units on inline comparisons per render.
 - Pass only `toWellFormed()` text to `fast-diff`; it recurses without end on lone surrogates.
 

@@ -9,7 +9,7 @@ import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
 
 import { createPromptManager } from "../src/index.ts";
-import { resolveDirectoryScope } from "../src/private-files/index.ts";
+import { resolveDirectoryScope } from "../src/private-files/privacy.ts";
 
 const keys = {
   save: "\x1b[115;6u",

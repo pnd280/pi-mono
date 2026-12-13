@@ -1,9 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { escapeXml } from "@pi-mono/utils/xml";
 
-import { TASKS_MESSAGE } from "./constants.ts";
 import type { Jobs } from "./jobs/registry.ts";
 import type { Tasks } from "./tasks/registry.ts";
+
+const TASKS_MESSAGE = "pi-subagents.tasks";
 
 export function remindTasks(pi: ExtensionAPI, tasks: Tasks, jobs: Jobs | undefined): void {
   const items = tasks.tree

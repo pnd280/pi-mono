@@ -73,19 +73,6 @@ function sourceLines(text: string): string[] {
   return all;
 }
 
-function selectReadSource(lines: readonly string[], firstLine: number, selection: Selection) {
-  const selected = selectSource(lines, firstLine, selection);
-
-  return {
-    ...selected,
-    ranges: selected.lines.map((line) => ({
-      line: line.index,
-      start: line.before.length,
-      end: line.before.length + line.text.length
-    }))
-  };
-}
-
 function markedPreview(result: ReadResultView, count: number | undefined) {
   const marked =
     typeof result.details === "object" &&
@@ -148,7 +135,7 @@ export function interpretReadResult(
         lines,
         notice: all.slice(lines.length).join("\n").trim(),
         firstLine,
-        select: (selection: Selection) => selectReadSource(lines, firstLine, selection)
+        select: (selection: Selection) => selectSource(lines, firstLine, selection)
       };
     },
     get blocks() {
@@ -164,8 +151,7 @@ export function interpretReadResult(
 
         return {
           highlight: (source: string, selection: Selection) =>
-            selectReadSource(sourceLines(source).slice(0, remaining), blockFirstLine, selection)
-              .ranges
+            selectSource(sourceLines(source).slice(0, remaining), blockFirstLine, selection).ranges
         };
       });
     }

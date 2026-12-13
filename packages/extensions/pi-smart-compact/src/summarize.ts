@@ -7,9 +7,9 @@ import {
 import { streamSimple } from "@earendil-works/pi-ai/compat";
 import { convertToLlm, type ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { OwnedHooks } from "@pi-mono/libs/owned-hooks";
-import { findModelReference } from "@pi-mono/utils/model-reference";
+import { findModelReference, isVirtualModel } from "@pi-mono/utils/model-reference";
 
-import { virtualModelApi, type DefaultCompaction, type NativeSession } from "./compatibility.ts";
+import type { DefaultCompaction, NativeSession } from "./compatibility.ts";
 import { selectRule, type CompactConfig } from "./config.ts";
 import type { SummaryModelEntry } from "./summary-model-entry.ts";
 
@@ -33,7 +33,7 @@ export function selectSummaryModel<M extends Model<Api>>(
 
   if (model && rule?.thinkingLevel === undefined) {
     if (!model.reasoning) thinkingLevel = "off";
-    else if (configured && model.api !== virtualModelApi)
+    else if (configured && !isVirtualModel(model))
       thinkingLevel = clampThinkingLevel(model, thinkingLevel);
   }
 
@@ -76,10 +76,9 @@ export async function summarizeWithOverrides(
     return { result: await summarize(...args), selection };
 
   let requestModel = selectedModel;
-  let requestThinkingLevel =
-    requestModel.api === virtualModelApi ? inputThinkingLevel : thinkingLevel;
+  let requestThinkingLevel = isVirtualModel(requestModel) ? inputThinkingLevel : thinkingLevel;
 
-  if (inputThinkingLevel !== undefined && requestModel.api === virtualModelApi) {
+  if (inputThinkingLevel !== undefined && isVirtualModel(requestModel)) {
     const route = await session.modelRuntime.resolveModel(
       requestModel,
       convertToLlm(session.agent.state.messages),

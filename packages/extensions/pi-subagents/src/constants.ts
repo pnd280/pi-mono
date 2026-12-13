@@ -2,8 +2,6 @@ export const DEPTH_ENV = "PI_SUBAGENTS_DEPTH";
 
 export const TASK_ID_ENV = "PI_SUBAGENTS_TASK_ID";
 
-export const STOP_GRACE_MS = 5_000;
-
 export const KILL_GRACE_MS = 2_000;
 
 export const RUN_ENTRY = "pi-subagents.run";
@@ -17,10 +15,6 @@ export const PROTOCOL_KEY = "pi-subagents.protocol";
 export const JOB_ENTRY = "pi-subagents.job";
 
 export const JOB_END_ENTRY = "pi-subagents.job-end";
-
-export const RUN_USAGE_KIND = "pi-subagents.run";
-
-export const TASKS_MESSAGE = "pi-subagents.tasks";
 
 export const RECORD_MAX_BYTES = 1024 * 1024;
 

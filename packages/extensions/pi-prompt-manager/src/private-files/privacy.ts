@@ -1,12 +1,25 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { constants, type BigIntStats } from "node:fs";
 import { lstat, mkdir, open, realpath, stat, type FileHandle } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 import { hasErrorCode } from "@pi-mono/utils/errors";
 
-import { PrivateFileError, ReadLimitError } from "./errors.ts";
+export class PrivateFileError extends Error {}
+
+export class ReadLimitError extends PrivateFileError {
+  constructor() {
+    super("File exceeds the requested read limit.");
+  }
+}
+
+export class LockTimeoutError extends PrivateFileError {
+  constructor() {
+    super("Timed out waiting for the owned file lock.");
+  }
+}
 
 export async function checkHandle(handle: FileHandle, directory = false): Promise<void> {
   const uid = process.getuid?.();
@@ -78,7 +91,7 @@ async function checkEntry(handle: FileHandle, entry: BigIntStats): Promise<void>
     throw new PrivateFileError("Storage path is a link or changed while opening; access refused.");
 }
 
-export async function privateDirectory(path: string): Promise<void> {
+async function privateDirectory(path: string): Promise<void> {
   const profile =
     process.getuid === undefined ? await stat(homedir(), { bigint: true }) : undefined;
   if (profile && !(await withinProfile(await realpath(dirname(path)), profile)))
@@ -160,4 +173,26 @@ export async function sameFile(path: string, handle: FileHandle): Promise<boolea
   ]);
 
   return !actual.isSymbolicLink() && actual.dev === owned.dev && actual.ino === owned.ino;
+}
+
+export type DirectoryScope = { path: string; key: string };
+
+export async function resolveDirectoryScope(directory: string): Promise<DirectoryScope> {
+  const path = await realpath(directory);
+
+  return { path, key: createHash("sha256").update(path).digest("hex") };
+}
+
+export async function privateScopedDirectory(options: {
+  root: string;
+  namespace: string;
+  key: string;
+}): Promise<string> {
+  const root = await realpath(options.root);
+  const namespace = join(root, options.namespace);
+  await privateDirectory(namespace);
+  const directory = join(namespace, options.key);
+  await privateDirectory(directory);
+
+  return directory;
 }

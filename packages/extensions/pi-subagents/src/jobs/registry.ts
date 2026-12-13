@@ -16,14 +16,14 @@ import {
 import { errorMessage } from "@pi-mono/utils/errors";
 import { z } from "zod";
 
-import { jobResultMessage, ResultSource } from "../background-result.ts";
 import { processDepth } from "../child/depth.ts";
 import { killGroupSync } from "../child/platform.ts";
 import { forwardStopFailures } from "../child/stop-failures.ts";
 import { JOB_END_ENTRY, JOB_ENTRY } from "../constants.ts";
 import type { JobDetails, JobInput, JobRecord } from "../contract.ts";
-import { Observable } from "../history/observable.ts";
-import { boundedText, firstLine } from "../result.ts";
+import { ResultSource } from "../delivery.ts";
+import { Listeners } from "../listeners.ts";
+import { boundedText, firstLine, jobResultMessage } from "../result.ts";
 import { formatLogTail, JobLog } from "./log.ts";
 import { jobOperations, type JobEnd } from "./process.ts";
 import { hasJobStart, jobHistory, stoppedJob, type JobEndEntry, type JobEntry } from "./records.ts";
@@ -89,7 +89,8 @@ function thrown(end: JobEnd | undefined, input: JobInput, text: string): Ended {
   return { outcome: "failed", exit_code: null, error, stated: true };
 }
 
-export class Jobs extends Observable {
+export class Jobs {
+  private listeners = new Listeners();
   private records: Map<string, JobRecord>;
   private live = new Map<string, LiveJob>();
   private processes = new Set<ChildProcess>();
@@ -119,7 +120,6 @@ export class Jobs extends Observable {
       foreignBash(): boolean;
     }
   ) {
-    super();
     this.bindingId = options.sessionId;
     this.records = jobHistory(entries);
   }
@@ -144,8 +144,12 @@ export class Jobs extends Observable {
     return { ...record, binding_id: this.bindingId };
   }
 
-  protected override changed(): void {
-    if (!this.closed) super.changed();
+  subscribe(listener: () => void): () => void {
+    return this.listeners.subscribe(listener);
+  }
+
+  private changed(): void {
+    if (!this.closed) this.listeners.emit();
   }
 
   async start(input: JobInput, ctx: ExtensionToolContext): Promise<JobDetails> {
@@ -321,7 +325,7 @@ export class Jobs extends Observable {
     }
 
     if (!live.drop || done.outcome !== "cancelled")
-      this.results.publish({
+      this.results.emit({
         kind: "result",
         message: jobResultMessage(this.details(done), text, ended.stated === true),
         survivesChange: true

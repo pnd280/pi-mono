@@ -2,13 +2,13 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { joinLifecycle } from "@pi-mono/libs/lifecycle";
 import { formatRunningDuration } from "@pi-mono/libs/tui/duration";
 import { registerWorkingMessage } from "@pi-mono/libs/working-message";
+import { isVirtualModel } from "@pi-mono/utils/model-reference";
 
 import { counterChannel, counterSchema, maxCounters } from "./counters.ts";
 import { createSummaryRenderer } from "./render.ts";
 import { summaryEntryType, type RunSummary } from "./summary.ts";
 import { RunThroughput } from "./throughput.ts";
 
-const virtualModelApi = "pi-virtual";
 const earlyTimerMarginMs = 10;
 
 export default function piAgentSummary(pi: ExtensionAPI): void {
@@ -80,7 +80,7 @@ export default function piAgentSummary(pi: ExtensionAPI): void {
     const message = event.message;
     if (message.role !== "assistant" || !run) return;
     run.throughput.end(message.usage.output, message.durationMs);
-    if (message.stopReason === "error" || message.api === virtualModelApi) return;
+    if (message.stopReason === "error" || isVirtualModel(message)) return;
     const { provider, model: id, thinkingLevel } = message;
     if (
       !run.models.some(

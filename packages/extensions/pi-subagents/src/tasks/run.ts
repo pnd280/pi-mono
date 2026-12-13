@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import type {
@@ -15,12 +15,12 @@ import { errorMessage } from "@pi-mono/utils/errors";
 import type { PiInvocation } from "../child/invocation.ts";
 import type { ChildResult, ChildRun, ChildStart, ModelIdentity } from "../child/run.ts";
 import type { SubagentsConfig } from "../config.ts";
-import { END_ENTRY, KILL_GRACE_MS, RUN_ENTRY, STOP_GRACE_MS } from "../constants.ts";
+import { END_ENTRY, KILL_GRACE_MS, RUN_ENTRY } from "../constants.ts";
 import type { ToolDetails } from "../contract.ts";
 import type { ToolInput } from "../contract.ts";
 import type { ChildMessage } from "../coordination/protocol.ts";
 import { WriterLease } from "../history/lease.ts";
-import { createSession, discardSession, type NewSession } from "../history/session-file.ts";
+import { createSession, type NewSession } from "../history/session-file.ts";
 import { checkSession } from "../history/sessions.ts";
 import { boundedText, detailsUsage, runUsage, usageDifference } from "../result.ts";
 import type { Slot } from "./capacity.ts";
@@ -35,6 +35,8 @@ import {
 } from "./records.ts";
 
 const loadChild = lazyImport(() => import("../child/run.ts"));
+
+const STOP_GRACE_MS = 5_000;
 
 export type LaunchContext = {
   model: string | undefined;
@@ -156,7 +158,7 @@ async function create({ launch, launchArgs }: Selection): Promise<NewSession | u
 
 async function abandon(resumed?: Resumed, created?: NewSession): Promise<void> {
   await resumed?.lease.release().catch(() => {});
-  if (created) await discardSession(created.file);
+  if (created) await rm(created.file, { force: true }).catch(() => {});
 }
 
 export class Run {
@@ -522,7 +524,7 @@ export class Run {
     }
 
     await this.lease?.release().catch(() => {});
-    if (this.unrecorded !== undefined) await discardSession(this.unrecorded);
+    if (this.unrecorded !== undefined) await rm(this.unrecorded, { force: true }).catch(() => {});
     if (finished) this.record = finished;
     this.finished = true;
     host.report(this, { kind: "ended", record: finished });

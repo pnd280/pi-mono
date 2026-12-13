@@ -76,6 +76,13 @@ function branchTo(entries: readonly SessionEntry[], leafId: string | null): Sess
   return branch.reverse();
 }
 
+export function navigationLeaf(target: SessionEntry | undefined, targetId: string): string | null {
+  return (target?.type === "message" && target.message.role === "user") ||
+    target?.type === "custom_message"
+    ? target.parentId
+    : targetId;
+}
+
 function unanswered(entry: SessionEntry): boolean {
   return (
     (entry.type === "message" && entry.message.role === "user") ||

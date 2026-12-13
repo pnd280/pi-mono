@@ -5,7 +5,7 @@ import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works
 
 const SCAN_SIZE = 4096;
 
-export async function layoutPreview(
+async function layoutPreview(
   text: string,
   width: number,
   current: () => boolean

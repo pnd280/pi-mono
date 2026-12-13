@@ -16,9 +16,9 @@ import {
   CLEAR,
   MAX_MERGED_PRESETS,
   MAX_PRESETS,
-  mcpNamespace,
   presetNameSchema,
-  presetRefsProblem
+  presetRefsProblem,
+  presetServersProblem
 } from "./presets.ts";
 
 const SETTINGS_KEY = "ext.pi-profiles";
@@ -197,18 +197,19 @@ function readPresets(
       );
     } else if (scope === "project" && usesAuth(preset.data.mcpServers)) {
       warnings.push(`${label}: an MCP server uses auth, which only global presets can use`);
-    } else if (
-      new Set(Object.keys(preset.data.mcpServers).map(mcpNamespace)).size !==
-      Object.keys(preset.data.mcpServers).length
-    ) {
-      warnings.push(`${label}: two MCP server names differ only in - and _`);
     } else {
-      presets.push({
-        name,
-        description: preset.data.description,
-        mcpServers: preset.data.mcpServers,
-        scope
-      });
+      const problem = presetServersProblem(preset.data.mcpServers);
+
+      if (problem) {
+        warnings.push(`${label}: ${problem}`);
+      } else {
+        presets.push({
+          name,
+          description: preset.data.description,
+          mcpServers: preset.data.mcpServers,
+          scope
+        });
+      }
     }
   }
 

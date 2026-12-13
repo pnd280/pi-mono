@@ -13,7 +13,7 @@ import { registerWorkingMessage } from "@pi-mono/libs/working-message";
 import { counterChannel, type Counter } from "pi-agent-summary/counters";
 import { z } from "zod";
 
-import { navigationLeaf, SessionBinding, type BindingSession } from "./binding.ts";
+import { SessionBinding, type BindingSession } from "./binding.ts";
 import { processDepth, processTaskId } from "./child/depth.ts";
 import { getPiInvocation, type PiInvocation } from "./child/invocation.ts";
 import { joinChildPrompt } from "./child/prompt.ts";
@@ -28,6 +28,7 @@ import {
   type ChildMessage
 } from "./coordination/protocol.ts";
 import { Delivery } from "./delivery.ts";
+import { navigationLeaf } from "./history/sessions.ts";
 import { shellOptions } from "./jobs/registry.ts";
 import { createJobAbortTool, createJobTool } from "./jobs/tool.ts";
 import { createAbortTool, createSubagentTool, templateGuidance } from "./tasks/tool.ts";

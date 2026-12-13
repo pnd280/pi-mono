@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -31,8 +31,4 @@ export async function createSession({
   await writeFile(file, `${JSON.stringify(header)}\n`, { flag: "wx" });
 
   return { file, id: header.id };
-}
-
-export async function discardSession(file: string): Promise<void> {
-  await rm(file, { force: true }).catch(() => {});
 }

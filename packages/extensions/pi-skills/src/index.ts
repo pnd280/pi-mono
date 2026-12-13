@@ -9,7 +9,6 @@ import { completeInlineSlash } from "./editor.ts";
 import {
   defaultSkillReferenceFormat,
   expandSkillReferences,
-  skillReferenceCatalog,
   skillReferenceFormatSchema
 } from "./skill-reference.ts";
 import { removeT3SkillSuffix } from "./t3-suffix.ts";
@@ -27,11 +26,7 @@ export default function skills(pi: ExtensionAPI): void {
   input.transform(0, async (event) => {
     const commands = getCommands();
     const prompt = t3Chips ? await removeT3SkillSuffix(event.text, commands) : event.text;
-    const text = expandSkillReferences(prompt, {
-      catalog: skillReferenceCatalog(commands),
-      format,
-      resolve: (token) => (t3Chips && token.startsWith("$") ? `/skill:${token.slice(1)}` : token)
-    });
+    const text = expandSkillReferences(prompt, { commands, format, t3Chips });
 
     return text === event.text ? undefined : { action: "transform", text };
   });
