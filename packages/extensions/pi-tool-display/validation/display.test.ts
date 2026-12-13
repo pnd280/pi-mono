@@ -250,7 +250,7 @@ it.skipIf(process.platform === "win32")(
     await vi.waitFor(
       () => {
         const shown = transcript(display);
-        expect(shown).toContainEqual(expect.stringContaining(`Saved output: ${saved[0]}`));
+        expect(shown).toContainEqual(expect.stringMatching(/^\s+└ HEAD-ONE$/));
         expect(shown).toContainEqual(
           expect.stringContaining("Saved output unavailable; showing retained output.")
         );
@@ -258,7 +258,7 @@ it.skipIf(process.platform === "win32")(
       { timeout: STEP_TIMEOUT_MS }
     );
     const shown = transcript(display);
-    expect(shown).toContainEqual(expect.stringMatching(/^\s+└ HEAD-ONE$/));
+    expect(shown).toContainEqual(expect.stringContaining(`Saved output: ${saved[0]}`));
     expect(shown).not.toContainEqual(expect.stringMatching(/^\s+└ HEAD-TWO$/));
   }
 );
