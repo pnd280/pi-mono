@@ -19,3 +19,20 @@
 - **High, integration:** A configured FIFO cannot block the startup reader `readSettingsFile`.
 - **High, e2e:** Every lifecycle revoke runs exactly once, before any cleanup, even when another revoke throws.
 - **High, e2e:** A working-message handle from an ended session cannot write into the next session.
+
+## Implementation constraints
+
+- Validation workspaces share only `NODE_COMPILE_CACHE` and the jiti cache, the latter through a link in each workspace's `tmp`, because jiti reads `JITI_FS_CACHE` only as a switch.
+
+## Recheck on a Pi upgrade
+
+No fingerprint, test, or type check covers this reliance on private Pi behaviour.
+
+- The coordinators rely on `pi.events` listeners running synchronously during `emit`, on one `ctx` object per emission, and on one event object per emission of `agent_start` and `session_shutdown`. Pi builds a new event object per handler for `input` and `before_agent_start`.
+- A coordinator never outlives its runtime because Pi gives `/new`, `/resume`, and `/fork` a new event bus and removes the old bus listeners at `/reload`.
+- Pi snapshots handler lists when an emission starts, so unsubscribing does not stop the current dispatch. The lifecycle `registration` helper guards each handler with an `active` flag, and the `session_shutdown` handler rechecks `active()` after `revoke`, because another participant's revoke can dispose it mid-emission.
+- `input-chain` and `prompt-parts` copy Pi's chain and error semantics; `prompt-parts` relies on fresh `systemPromptOptions` per run and on a `systemPrompt` result making Pi ignore `appendSystemPrompt`.
+- `settingsPaths` copies the paths that Pi's `SettingsManager.create` reads, `<agentDir>/settings.json` and `<cwd>/.pi/settings.json`. `resolveSettingsPath` copies Pi's private `normalizeWindowsShellPath` in `dist/utils/paths.js`, through `windowsDrivePath` in `@pi-mono/utils/paths`. Pi exposes neither.
+- Lifecycle shortcut claims and the `/working-message` command, registered during `session_start`, work because interactive mode sets up extension shortcuts and commands after `resources_discover` and `session_start`.
+- Pi's UI reset at `/reload` disposes custom components without settling `ctx.ui.custom()`, so responsive views call `done()` from `dispose()`.
+- Delete `codemode-notice` once codemode scripts can call `model-only` tools or the `codemode` description excludes them.

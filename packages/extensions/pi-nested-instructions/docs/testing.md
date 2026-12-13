@@ -11,3 +11,18 @@
 - **High, e2e:** In a trusted project, `/skill:<name>` loads a nested skill from the first prompt, and the system prompt never lists nested skills.
 - **High, e2e:** After a tool call reaches a directory, the next request holds its instruction notice and then its skill listing, directly after the tool result.
 - **High, e2e:** After `/reload`, the next request holds an updated notice with the changed instruction file and an updated listing with the changed skills.
+
+## Implementation constraints
+
+The code cannot carry these reasons.
+
+- Pi has no API to register a skill mid-session, so every nested skill folder is registered once through `resources_discover`, removed from each run's prompt in `before_agent_start` (except skills Pi loaded itself), and announced in skill listings.
+- Listings are built only with Pi's `loadSkillsFromDir` and the `indirect` format of `formatSkillsForPrompt`, so parsing and the list format stay Pi's.
+- Refresh messages commit at lifecycle rank `100`, below pi-profiles' `200`, so they precede its startup entries.
+- A notice or listing counts only while the projected session still holds a message with its `messageDigest`; metadata alone is never trusted.
+
+## Recheck on a Pi upgrade
+
+No fingerprint, test, or type check covers this reliance on private Pi behaviour.
+
+- The instruction filename order in `storage.ts` and the skip rules of the skill search (dot directories, `node_modules`, the three ignore files) equal Pi's native loaders.

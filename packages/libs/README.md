@@ -23,11 +23,11 @@ Shared extension code with side effects: files, processes, Pi hooks, and the ter
 
 - [`tui/open-browser`](src/tui/open-browser/index.ts): a searchable collection browser with sections, preview, and removal.
 - [`tui/responsive-custom-ui`](src/tui/responsive-custom-ui/index.ts): a custom view that remounts between inline and overlay as the terminal resizes.
-- [`tui/keybindings`](src/tui/keybindings/index.ts): validate shortcuts and pick keys that Pi can dispatch without overlap. A shortcut such as `ctrl++` needs the Kitty keyboard protocol or `modifyOtherKeys`, and a modified **F3** never reaches Pi, because its sequence `ESC [1;<modifier>R` looks like a cursor position report.
-- [`tui/terminal-text`](src/tui/terminal-text/index.ts) and [`tui/text-budget`](src/tui/text-budget/index.ts): strip unsafe terminal controls, and clip and wrap styled text.
+- [`tui/keybindings`](src/tui/keybindings/index.ts): validate shortcuts and pick keys that Pi can dispatch without overlap. A shortcut such as `ctrl++` needs the Kitty keyboard protocol or `modifyOtherKeys`, and a modified **F3** never reaches Pi, because its sequence `ESC [1;<modifier>R` looks like a cursor position report. `canonicalKeySchema` rejects a modified **Escape**, which Pi cannot dispatch. `keysOverlap` errs towards overlap, so that no hint advertises a key that also dispatches another action: **Escape** and **Ctrl+[** send the same legacy byte, and a symbol key overlaps a Shift binding of a digit or symbol with the same other modifiers, because Pi matches a Kitty event that reports `=` with the shifted alternate `+` against both `ctrl++` and `ctrl+shift+=`.
+- [`tui/terminal-text`](src/tui/terminal-text/index.ts) and [`tui/text-budget`](src/tui/text-budget/index.ts): strip unsafe terminal controls, and clip and wrap styled text. `styledOutput` keeps only the SGR codes that Pi reconstructs on wrapped rows and slices.
 - [`tui/components`](src/tui/components/): code highlight, hint footer, settings menu, text preview, and tree.
 - [`tui/duration`](src/tui/duration/index.ts), [`tui/glyphs`](src/tui/glyphs/index.ts), and [`tui/token-count`](src/tui/token-count/index.ts): shared formats and glyphs.
 
 ## Test fixtures
 
-[`validation/`](src/validation/) launches isolated offline Pi processes, SDK sessions, headless interactive hosts, scripted providers, and tool contexts for tests.
+[`validation/`](src/validation/) launches isolated offline Pi processes, SDK sessions, headless interactive hosts, scripted providers, and tool contexts for tests. Workspaces share only compiled code.

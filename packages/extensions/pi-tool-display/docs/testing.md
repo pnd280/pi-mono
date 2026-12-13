@@ -45,3 +45,43 @@
 - **Critical, e2e:** A replacement session gets a new collector, and late events or retained callbacks for the replaced one change neither session.
 - **High, e2e:** Reload and removal restore only hooks and definitions this extension still owns, and keep wrappers installed later.
 - **High, e2e:** A failing row cleanup still restores the other rows and the host hooks, and warns instead of throwing.
+
+## Implementation constraints
+
+The code cannot carry these reasons. The invariants above exercise some of them only in part, so a passing suite does not show that a constraint still holds. Read the section for the code you edit.
+
+### Adapters and rows
+
+- Select an adapter from verified provenance and the parameter structure it reads (types, required fields, strictness), never from a tool name or output text alone, and never from a fingerprint of the whole schema, because provider projection drops bounds and descriptions.
+- A throwing adapter callback makes the whole call generic for as long as it keeps that adapter, so no card mixes specialised and generic data.
+- Grouped calls and notices stay in their original Pi rows, and `layoutRow` draws row chrome together with its click targets.
+
+### Host hooks
+
+Pi, other extensions, and later reloads wrap the same private methods, in no fixed order, and can keep a wrapper after this extension is disposed.
+
+- The `getRegisteredToolDefinition` hook calls the previous lookup outside its `try`, so errors from Pi or another wrapper propagate; only this extension's own adaptation falls back to the original definition.
+- The `handleEvent` hook forwards every event to the collector although `session.subscribe` also delivers it; the collector deduplicates by event object.
+- The `bindRowChrome` disposer clears click targets and the cached summary, so a retained `handleMouse` wrapper never acts on an old layout.
+- `RowBinding.bindRow` registers the row's release before it calls Pi's `setExpanded`, which can release the row being bound.
+
+### Collection
+
+- `DisplayCollectors` serves only the session manager that this runtime's `session_start` announced, because `appendEntry` targets the runtime's session and several runtimes can share a process. Before `session_start`, it accepts any manager.
+- While the session streams, `DisplayCollector.reconstruct` keeps the current `DisplaySession`, so a transcript remount never drops in-flight observation.
+- `observeNativeDefinition` builds its shell operations, output buffer, and tool definition inside each `execute`, because Pi's shell callbacks carry no tool-call ID to tell concurrent calls apart.
+
+### Saved records and diffs
+
+- A saved reference keeps `messageTimestamp` and `contentIndex` beside `toolCallId`, so its call stays locatable in the tail that compaction keeps.
+- Saved write content and created-file patches go through `toWellFormed()`, and a native edit patch is reused only when `isWellFormed()`, because Node replaces lone surrogates when it writes UTF-8 and saved data must match the bytes on disk.
+- Pass only `toWellFormed()` text to `fast-diff`; a lone surrogate makes it recurse until the stack overflows.
+- `createBoundedPatch` keeps one `PatchProcessor` on `globalThis` under `Symbol.for`, so every loaded copy of the extension shares one worker and one queue budget.
+- The diff panel re-renders on every width change, so inline comparisons have a work budget per render (`INLINE_DIFF_WORK_LIMIT`).
+
+## Recheck on a Pi upgrade
+
+No fingerprint, test, or type check covers this reliance on private Pi behaviour.
+
+- `observeNativeDefinition` tells a shell abort from a timeout only by the error messages `aborted` and `timeout:<seconds>` from Pi's local Bash and PowerShell backends.
+- Nested codemode facts rely on Pi joining a nested call's ID to its caller's as `<caller ID>/<n>`. Transcript call IDs can themselves contain `/`, so `DisplaySession.beginNestedObservation` tries slash-delimited prefixes from longest to shortest.

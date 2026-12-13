@@ -20,6 +20,20 @@
 
 - Other formats, chip matching outside the invariants above, inactivity without `T3_PI_MCP_EXTENSION_PATH`, prompt-template interaction, and reload behaviour are below the severity bar.
 
+## Implementation constraints
+
+The code cannot carry these reasons.
+
+- One input transform removes T3 Code's skill blocks and then expands references, in that order, because the block reconstruction reads the unexpanded chips.
+- The prefix of inline skill suggestions is slash-less: Pi's editor submits on **Enter** for a `/` prefix on the first line, and lays out the list by the prefix.
+- [The suffix reconstruction](../src/t3-suffix.ts) strips skill files with Pi's own `stripFrontmatter`, as T3 Code's hook does; any other stripping stops the blocks from matching.
+
+## Recheck on a Pi upgrade
+
+No fingerprint or type check covers this reliance on private Pi behaviour, and no test covers its prompt-template half.
+
+- The leading-space guard in `src/skill-reference.ts` assumes that Pi runs input handlers before its native skill insertion, which starts only at a leading `/skill:<name>` followed by a space or the end, and before prompt-template expansion, which ends the name at any whitespace.
+
 ## T3 hook fixture provenance
 
 `t3InputHook` in [the hook fixture](../validation/t3-input-hook.ts) is T3 Code's skill-chip `input` hook, un-escaped from the template string in `packages/provider-pi/src/server/mcpExtensionSource.ts` at [T3 Code commit `8b44f42b14c8e273156474a924ccf29680dd7857`](https://github.com/pingdotgg/t3code/blob/8b44f42b14c8e273156474a924ccf29680dd7857/packages/provider-pi/src/server/mcpExtensionSource.ts). It differs only in formatting, omitted upstream comments, a lint directive, and a TypeScript error expectation. [The suffix reconstruction](../src/t3-suffix.ts) follows the hook line by line. The notice below covers both:

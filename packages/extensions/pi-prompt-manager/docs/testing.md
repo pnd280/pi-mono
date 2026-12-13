@@ -33,6 +33,27 @@
 - **High, e2e:** A draft saved from the editor can be found, copied, restored into the editor without being submitted, and deleted.
 - **High, e2e:** A draft save that fails leaves the editor text unchanged.
 
+## Implementation constraints
+
+The code cannot carry these reasons. The invariants above exercise some of them only in part, so a passing suite does not show that a constraint still holds. Read the section for the code you edit.
+
+### Private-file access
+
+- Check a private file on its open descriptor, and compare files by `dev` and `ino`, never by path text: a path check can reach a replacement. `removeMacAcl` therefore runs on `/dev/fd/3`.
+- Without POSIX owner IDs (native Windows), the profile check is repeated on the opened directory, and owners and modes are not checked: the inherited profile ACL is trusted.
+- `checkHandle` accepts `nlink === 0`, because lock release and atomic replacement unlink open files.
+- `boundedRead` reads `maxBytes + 1` bytes, because the file can grow after its size check.
+- A write scope checks its signal synchronously before it starts a write and tracks the whole returned promise, as `WriteLifetime.atomic` does, so no write starts after shutdown and `dispose` drains every started one.
+
+### Collection processing
+
+- `retainHistory`'s size estimate must equal `encode` exactly: too low fails the final size check, too high silently drops history that fits.
+- `processRequest` copies the raw bytes with `Uint8Array.from` before it transfers them to the worker: transferring a `Buffer`'s store detaches the caller's buffer, and Node refuses to transfer the shared pool.
+
+### Clipboard
+
+- The clipboard starts helpers from `/`, as Pi's own clipboard commands do, because WSL can't start `powershell.exe` from a directory path longer than `MAX_PATH`.
+
 ## Manual checks
 
 | Do                                                                                                                                    | Expect                                                                                                          |
@@ -40,3 +61,9 @@
 | On macOS, grant another user read access to `drafts.json` with `chmod +a`, then save a draft.                                         | `ls -le` shows no ACL entry on `drafts.json`, and its mode is `0600`.                                           |
 | On native Windows, set the agent directory to a folder inside the profile that is a mount point of another volume, then save a draft. | The save is refused, and nothing is created on the mounted volume.                                              |
 | Give "Saved drafts" 1,001 records, one of them with blank text, open `/prompts drafts`, and delete a valid draft.                     | The status reads "Recovery: delete can drop unusable records.", and the deletion keeps every other valid draft. |
+
+## Recheck on a Pi upgrade
+
+No fingerprint, test, or type check covers this reliance on private Pi behaviour.
+
+- `fuzzyScore` in [search](../src/search.ts) mirrors `fuzzyMatch` in `@earendil-works/pi-tui` (`dist/fuzzy.js`), including the letter/digit transposition fallback.

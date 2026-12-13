@@ -6,7 +6,7 @@ Every test is a maintenance cost. Write the minimum: each automated test protect
 
 ## Coverage
 
-A package's optional `docs/testing.md` lists the invariants that must not regress, with their severity and layer, and the manual checks to run by hand. That list is the complete scope of the package's tests. Outside the packages, [fingerprints.test.ts](../../.agents/skills/pi-update/scripts/fingerprints.test.ts) protects the isolation of the fingerprint probe, and the release check in [build-release.ts](../../.scripts/build-release.ts) protects that the installed release tree loads every extension in the Pi CLI.
+A package's optional `docs/testing.md` lists, under `## Must not regress`, the invariants with their severity and layer, and under `## Manual checks`, the checks to run by hand. The invariant list is the complete scope of the package's tests; the file's other sections, `## Implementation constraints` and `## Recheck on a Pi upgrade`, add no tests. Outside the packages, [fingerprints.test.ts](../../.agents/skills/pi-update/scripts/fingerprints.test.ts) protects the isolation of the fingerprint probe, and the release check in [build-release.ts](../../.scripts/build-release.ts) protects that the installed release tree loads every extension in the Pi CLI.
 
 When you change code:
 

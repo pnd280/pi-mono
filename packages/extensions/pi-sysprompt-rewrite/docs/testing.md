@@ -18,3 +18,10 @@ Load the extension in an offline Pi SDK session with a faux provider, `piDocsCol
 | Do                                                                                                            | Expect                                                                                                                                                        |
 | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Set `piDocsCollapse.fileName` to `../x.md`, then to `sub/x.md`, in the trusted project's `.pi/settings.json`. | One warning names the project settings file but not the value, no file appears outside `TMPDIR` or in a subdirectory, and `TMPDIR/pi-docs.md` holds the docs. |
+
+## Recheck on a Pi upgrade
+
+No fingerprint, test, or type check covers this reliance on private Pi behaviour, which fails silently when it changes.
+
+- The PowerShell tool's guideline is exactly the bash guideline's PI_* line, on a line of its own in `rules` (`src/docs-collapse.ts`).
+- Pi sets `systemPromptOptions.forceSystemPrompt` on the object passed to every `before_agent_start` handler when one returns `systemPrompt`; otherwise the docs collapse writes a file that no request points to.

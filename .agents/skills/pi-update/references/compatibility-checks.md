@@ -2,7 +2,7 @@
 
 [Return to the Pi update workflow](../SKILL.md).
 
-Apply each area affected by the target release or by a package's `AGENTS.md`. Pair old and target contracts with versioned evidence, then select checks that can establish the changed behaviour. Record gaps where required evidence is unavailable.
+Apply each area affected by the target release or by a package's `## Recheck on a Pi upgrade` entries in `docs/testing.md`. Pair old and target contracts with versioned evidence, then select checks that can establish the changed behaviour. Record gaps where required evidence is unavailable.
 
 ## Messages and tools
 
@@ -50,7 +50,7 @@ npm install --prefix .tmp/pi-releases/<version> --ignore-scripts --no-audit --no
 
 Check every private hook for a public replacement in the target release, including hooks whose fingerprints did not change. Private hooks include the [fingerprinted methods](#host-fingerprints) and every other prototype or instance property replacement; search the workspace for `OwnedHooks` and direct property assignments.
 
-1. List each hook with the package features that depend on it, from the owner code and the package's `AGENTS.md`.
+1. List each hook with the package features that depend on it, from the owner code and the package's `AGENTS.md` and `docs/testing.md`.
 2. Search the target's documentation, examples, declarations, and implementation for public APIs that give the same behaviour, such as events, renderer registration, `ctx.ui` methods, tool definition fields, and exported components.
 3. Classify each hook with versioned evidence:
 
@@ -60,7 +60,7 @@ Check every private hook for a public replacement in the target release, includi
    | Partial | Keep the hook. Record each feature that the public API cannot keep, and the public API that Pi would need. |
    | None    | Keep the hook. Record the public API that Pi would need.                                                   |
 
-4. Count a replacement as full parity only when it keeps the package policies in its `AGENTS.md`. For example, a tool override is not a replacement when the package forbids registering tools.
+4. Count a replacement as full parity only when it keeps the package policies in its `AGENTS.md` and under `## Implementation constraints` in its `docs/testing.md`. For example, a tool override is not a replacement when the package forbids registering tools.
 5. Do not remove a feature to remove a hook unless the user approves it in the decision stage.
 6. Report every result in the handoff.
 
@@ -76,7 +76,7 @@ Review background and cache requests, billing and usage, credentials, writes, cl
 
 Review version claims, mirrored types, fake providers, process harnesses, and external adapters. Type-correct fakes can hide integration mismatches; identify where real offline Pi is needed and where external checks remain necessary.
 
-When a release adds or changes a CLI flag, review the consumers that enumerate Pi's flags, such as `VALUE_FLAGS` and `takeAgentDirs` in pi-subagents, which its `AGENTS.md` lists. Establish how Pi consumes the flag, not only whether it takes a value, and review the values that a consumer appends itself as well as user-supplied arguments. When a release removes an environment variable or a settings key, search fixtures and probes for it, and delete the dead entries.
+When a release adds or changes a CLI flag, review the consumers that enumerate Pi's flags, such as `VALUE_FLAGS` and `takeAgentDirs` in pi-subagents, which its `docs/testing.md` lists under `## Recheck on a Pi upgrade`. Establish how Pi consumes the flag, not only whether it takes a value, and review the values that a consumer appends itself as well as user-supplied arguments. When a release removes an environment variable or a settings key, search fixtures and probes for it, and delete the dead entries.
 
 ## External and platform behaviour
 
