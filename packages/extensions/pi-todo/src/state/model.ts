@@ -3,8 +3,6 @@ import type { z } from "zod";
 
 import type { todoDetailsSchema, todoParamsSchema } from "../contract.ts";
 
-export const TASK_DETAILS_VERSION = 2;
-
 export const TASK_STATUSES = ["pending", "in_progress", "completed", "deleted"] as const;
 
 export const TASK_ACTIONS = ["create", "update", "list", "get", "delete", "clear"] as const;

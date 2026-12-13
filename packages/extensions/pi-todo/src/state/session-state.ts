@@ -13,13 +13,12 @@ import {
   serializedValueFitsLimit
 } from "./limits.ts";
 import { jsonMetadataSchema } from "./metadata.ts";
-import { TASK_DETAILS_VERSION, type TodoState } from "./model.ts";
+import type { TodoState } from "./model.ts";
 import { cloneTask, emptyTodoState, hasDependencyCycle } from "./reducer.ts";
 
 const snapshotSchema = todoDetailsSchema.extend({
   tasks: z.array(todoTaskSchema.extend({ metadata: jsonMetadataSchema.optional() })).max(MAX_TASKS)
 });
-const versionEnvelopeSchema = z.object({ version: z.literal(TASK_DETAILS_VERSION) });
 const todoSnapshotEntrySchema = z.object({
   type: z.literal("message"),
   message: z.object({
@@ -43,7 +42,7 @@ export function todoStateFromBranch(entries: readonly unknown[]): TodoState {
 }
 
 export function parseTodoStateSnapshot(value: unknown): TodoState | undefined {
-  if (!versionEnvelopeSchema.safeParse(value).success) return undefined;
+  if (typeof value !== "object" || value === null) return undefined;
   if (exceedsDepth(value, MAX_METADATA_DEPTH + 3)) return undefined;
   if (!serializedValueFitsLimit(value, MAX_SNAPSHOT_BYTES + MAX_DETAILS_OVERHEAD_BYTES))
     return undefined;

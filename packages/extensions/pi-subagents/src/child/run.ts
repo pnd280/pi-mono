@@ -12,7 +12,7 @@ import {
 import { compactDisplayText } from "@pi-mono/libs/tui/terminal-text";
 import { errorMessage } from "@pi-mono/utils/errors";
 
-import { DEPTH_ENV, PROTOCOL_KEY, PROTOCOL_VERSION, TASK_ID_ENV } from "../constants.ts";
+import { DEPTH_ENV, PROTOCOL_KEY, TASK_ID_ENV } from "../constants.ts";
 import {
   childMessageSchema,
   decode,
@@ -333,7 +333,6 @@ export class ChildRun {
     const reply = await this.ask(
       "begin",
       {
-        version: PROTOCOL_VERSION,
         task_id: this.options.taskId,
         run_id: this.options.runId,
         previous_run_id: this.options.previousRunId

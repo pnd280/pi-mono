@@ -22,11 +22,10 @@ export async function seedPagingCollections(directory: string): Promise<void> {
         ).join("\n"),
       recordedAt: new Date(Date.now() - index * 60_000).toISOString()
     }));
-    await writeFile(
-      join(storage, `${collection}.json`),
-      JSON.stringify({ version: 1, cwd, entries }),
-      { mode: 0o600, flag: "wx" }
-    );
+    await writeFile(join(storage, `${collection}.json`), JSON.stringify({ cwd, entries }), {
+      mode: 0o600,
+      flag: "wx"
+    });
   }
 }
 

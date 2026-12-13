@@ -19,7 +19,6 @@ import type { Invocation } from "./scopes.ts";
 const readType = "pi-nested-instructions.read";
 
 const readSchema = z.strictObject({
-  version: z.literal(1),
   path: absolutePathSchema,
   toolCallId: z.string().max(1024),
   callEntryId: z.string().max(1024),
@@ -112,7 +111,6 @@ export function ledger(entries: ProjectedSessionEntry[]) {
       )
         return undefined;
       const marker = readSchema.safeParse({
-        version: 1,
         path: file,
         toolCallId: call.toolCallId,
         callEntryId: call.callEntryId,

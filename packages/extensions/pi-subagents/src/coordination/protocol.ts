@@ -1,16 +1,14 @@
 import { z } from "zod";
 
-import { PROTOCOL_VERSION, RECORD_MAX_BYTES } from "../constants.ts";
+import { RECORD_MAX_BYTES } from "../constants.ts";
 import { deliverySchema, detailsSchema, idSchema as id } from "../contract.ts";
 import { taskRecordSchema } from "../tasks/records.ts";
 
-const version = z.literal(PROTOCOL_VERSION);
 const slot = z.object({ request_id: id, owner: id });
 const ERROR_MAX_LENGTH = 4096;
 const errorSchema = z.string().max(ERROR_MAX_LENGTH);
 
 export const beginSchema = z.object({
-  version,
   task_id: id,
   run_id: id,
   previous_run_id: id.nullable()
@@ -49,7 +47,6 @@ export type ChildCommands = {
 export const childMessageSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("begun"),
-    version,
     task_id: id,
     run_id: id,
     session_id: id,

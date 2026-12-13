@@ -14,8 +14,6 @@ export const MARKER_ENTRY = "pi-subagents.marker";
 
 export const PROTOCOL_KEY = "pi-subagents.protocol";
 
-export const PROTOCOL_VERSION = 3;
-
 export const JOB_ENTRY = "pi-subagents.job";
 
 export const JOB_END_ENTRY = "pi-subagents.job-end";

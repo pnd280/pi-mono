@@ -38,7 +38,7 @@ type Item = {
   text: string;
 };
 
-const protocol = { name: "working-message", version: 4 };
+const coordinatorName = "working-message";
 
 const settingsKey = "workingMessage";
 const orderSchema = z
@@ -67,7 +67,7 @@ export function overrideWorkingMessage(pi: WorkingMessageAPI): WorkingMessageHan
 }
 
 function join(pi: WorkingMessageAPI): WorkingMessage {
-  const coordinator = rendezvous(pi.events, protocol, () => new WorkingMessage());
+  const coordinator = rendezvous(pi.events, coordinatorName, () => new WorkingMessage());
   coordinator.join(pi);
 
   return coordinator;

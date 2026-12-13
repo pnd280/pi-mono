@@ -73,8 +73,10 @@ A dedicated card replaces any renderer the tool supplies. A card needs the tool 
 - MCP resource tools get generic cards.
 - Expanding a finished shell card previews at most 256 KiB and 4,000 lines of Pi's saved output file. The session keeps the 8 most recent previews.
 - Diffs show only what was retained: files up to 8 MiB, patches up to 128 KiB, and patch generation up to 2,000 changed lines and 50 ms. Beyond that, the card says why the diff is unavailable; the edit or write itself is unaffected.
+- Every loaded copy of the extension shares one diff worker and a 64 MiB queue; while the queue is full, new diffs are unavailable.
+- Very large changed blocks show without inline highlighting of the changed characters.
 
-### Pi version fallbacks
+### Unavailable Pi contracts
 
 Automatic integration depends on private Pi contracts. When one of them is unavailable, the extension shows a warning and turns off the affected feature:
 
@@ -128,4 +130,3 @@ Mode changes from **Ctrl+O** survive `/reload` and session switches within the p
 ## Docs
 
 - [Test coverage and terminal checks](docs/testing.md): invariants and manual checks, for maintainers.
-- [Architecture decisions](docs/adr/): why the host hooks, collection, saved records, and diff work are built as they are.

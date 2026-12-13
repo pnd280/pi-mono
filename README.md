@@ -74,7 +74,7 @@ Write each path in full, because `index.ts` alone matches every extension. `node
 
 To stay on one version, install its tag, such as `git:github.com/pnd280/pi-mono@v0.1.0`. `pi update --extensions` keeps a tag; to change the version, install another tag. To stay on a build between versions, install its commit with the full 40-character hash. Pi fetches the ref again on update, and Git can't fetch an abbreviated hash.
 
-The extensions require the Pi version on the badge at the top of this page. To upgrade, run `pi update` first, then `pi update --extensions`. On an older Pi, pi-editor-widgets shows a warning about the Pi version in the TUI, and pi-tool-display warns in the TUI that it keeps Pi's native rendering. pi-smart-compact reports that it doesn't support the Pi version, and pi-tool-display warns when it cannot observe Pi's native tools, as notifications in TUI and RPC and on stderr in print and JSON. To keep an older Pi, install the tag of the last version that supports it, such as `git:github.com/pnd280/pi-mono@v0.1.3` for Pi 1.5.0. The [changelogs](changelog/) name the Pi version that each version requires.
+The extensions require the Pi version on the badge at the top of this page. To upgrade, run `pi update` first, then `pi update --extensions`. When another Pi version changes the internals that they patch, pi-editor-widgets shows a warning about the Pi version in the TUI, and pi-tool-display warns in the TUI that it keeps Pi's native rendering. pi-smart-compact reports that it doesn't support the Pi version, and pi-tool-display warns when it cannot observe Pi's native tools, as notifications in TUI and RPC and on stderr in print and JSON.
 
 ### Startup warnings
 

@@ -71,17 +71,15 @@ posixIt(
 it("never overwrites corruption", async () => {
   const path = join(fixture.storage, "drafts.json");
   expect(await drafts()).toMatchObject({ status: "ready", entries: [] });
-  const document = (version: number, cwd: string, entries: unknown) =>
-    Buffer.from(JSON.stringify({ version, cwd, entries }));
+  const document = (cwd: string, entries: unknown) => Buffer.from(JSON.stringify({ cwd, entries }));
 
-  const prefix = `{"version":1,"cwd":${JSON.stringify(fixture.realCwd)},"note":"`;
+  const prefix = `{"cwd":${JSON.stringify(fixture.realCwd)},"note":"`;
 
   for (const raw of [
     Buffer.from("{"),
     Buffer.concat([Buffer.from(prefix), Buffer.from([0xff]), Buffer.from('","entries":[]}')]),
-    document(2, fixture.realCwd, []),
-    document(1, "/wrong", []),
-    document(1, fixture.realCwd, null)
+    document("/wrong", []),
+    document(fixture.realCwd, null)
   ]) {
     await writeFile(path, raw);
     expect((await fixture.repository.read("drafts")).status).toBe("unavailable");

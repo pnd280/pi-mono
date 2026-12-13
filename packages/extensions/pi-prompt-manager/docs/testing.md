@@ -6,7 +6,7 @@
 
 ### Collections
 
-- **Critical, integration:** Invalid UTF-8, malformed JSON, and unsupported documents stay unavailable rather than becoming empty collections that a mutation can overwrite; a missing file counts as empty.
+- **Critical, integration:** Invalid UTF-8, malformed JSON, and invalid documents stay unavailable rather than becoming empty collections that a mutation can overwrite; a missing file counts as empty.
 - **Critical, integration:** A mutation waits while another process holds the collection lock mid-write, and both committed records survive.
 - **Critical, integration:** Lowering `historyRetention` prunes nothing on read; only the next committed capture applies it.
 - **Critical, integration:** Failed replacements leave stored bytes unchanged.

@@ -16,7 +16,7 @@ function rawCollection(count: number, text: (index: number) => string): Buffer {
     recordedAt: "2026-01-01T00:00:00Z"
   }));
 
-  return Buffer.from(JSON.stringify({ version: 1, cwd: "/fixture", entries }));
+  return Buffer.from(JSON.stringify({ cwd: "/fixture", entries }));
 }
 
 async function measure(

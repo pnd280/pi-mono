@@ -30,7 +30,7 @@ type Shared = {
   holds: Map<Promise<void>, Participant>;
 };
 
-const protocol = { name: "prompt-parts", version: 2 };
+const coordinatorName = "prompt-parts";
 
 const separator = "\n\n";
 
@@ -38,8 +38,8 @@ export function joinPromptParts(
   pi: PromptPartsAPI,
   options: { id: string }
 ): PromptPartsParticipant {
-  const shared = rendezvous(pi.events, protocol, (): Shared => ({
-    roster: new Roster(protocol.name),
+  const shared = rendezvous(pi.events, coordinatorName, (): Shared => ({
+    roster: new Roster(coordinatorName),
     emissions: new Emissions(),
     parts: new Registry(),
     holds: new Map()

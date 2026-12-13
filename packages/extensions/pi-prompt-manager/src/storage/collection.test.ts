@@ -7,13 +7,13 @@ import { readCollection, updateCollection } from "./collection.ts";
 const scope = { collection: "drafts", cwd: "/fixture", retention: 250 } as const;
 const add = (text: string) => ({ kind: "add" as const, text, recordedAt });
 const rawDocument = (entries: Document["entries"], extra = {}) =>
-  Buffer.from(encode({ version: 1, cwd: scope.cwd, entries, ...extra }));
+  Buffer.from(encode({ cwd: scope.cwd, entries, ...extra }));
 
 const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const rawText = (text: string) => Buffer.from(text);
 const reformat = (text: string) => JSON.stringify(JSON.parse(text), null, 2) + "\n";
 const document = (entries: unknown[], metadata = "") =>
-  `{"version":1,"cwd":"/fixture",${metadata}"entries":${JSON.stringify(entries)}}`;
+  `{"cwd":"/fixture",${metadata}"entries":${JSON.stringify(entries)}}`;
 const deletion = (raw: Buffer, target: Occurrence) =>
   updateCollection({ ...scope, raw, operation: { kind: "delete", target } });
 

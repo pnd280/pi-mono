@@ -10,19 +10,13 @@ type NotifyContext = Pick<ExtensionContext, "hasUI"> & {
   ui: Pick<ExtensionContext["ui"], "notify">;
 };
 
-type Protocol = { readonly name: string; readonly version: number };
-
 export const participantIdSchema = z
   .string()
   .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/)
   .max(200);
 
-export function rendezvous<Shared>(
-  events: EventBus,
-  protocol: Protocol,
-  install: () => Shared
-): Shared {
-  const channel = `pi-mono:coordinator:${protocol.name}@${protocol.version}`;
+export function rendezvous<Shared>(events: EventBus, name: string, install: () => Shared): Shared {
+  const channel = `pi-mono:coordinator:${name}`;
   let found: Shared | undefined;
   events.emit(channel, (answer: Shared) => {
     found ??= answer;

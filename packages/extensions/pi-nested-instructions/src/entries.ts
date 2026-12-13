@@ -35,7 +35,6 @@ export function noticeEntry(
   const { prefix, suffix } = noticeFrame(displayPath, change.action);
   const content = prefix + (file?.content ?? "") + suffix;
   const details: Notice = {
-    version: 4,
     directory,
     path: file?.path ?? null,
     displayPath,
@@ -70,7 +69,6 @@ export function listingEntry(
   const displayPath = relativeDisplayPath(directory, cwd);
   const content = listingPrefix(displayPath, change.action) + (listed?.list ?? "");
   const details = listingSchema.safeParse({
-    version: 1,
     directory,
     displayPath,
     action: change.action,

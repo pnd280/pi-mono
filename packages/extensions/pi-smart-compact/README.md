@@ -92,5 +92,6 @@ An unreadable or invalid settings file, an unknown key, or a missing instruction
 ## Side effects
 
 - Summaries send conversation history to the conversation or configured summary model, with the usual cost. A configured model gets only its own provider's credentials. Its output limit caps the summary, so pick a model large enough for Pi's requests.
+- In an SDK host with its own stream function, a summary under a rule that sets only `thinkingLevel` gets no pre-resolved API key, headers, or environment; the stream function must authenticate the request itself.
 - Each default summary saves a `pi-smart-compact.model` entry with the summary model, thinking level, and trigger, which the model never sees. A storage error can save the entry without the compaction, or the reverse.
 - Context statuses are saved as `pi-smart-compact.context-usage` messages.

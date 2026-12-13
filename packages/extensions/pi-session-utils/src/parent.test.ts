@@ -36,9 +36,8 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-it("resolves paths and exact IDs without reading or migrating conversation history", () => {
-  const contents = readFileSync(parent, "utf8").replace('"version":3', '"version":1');
-  expect(contents).toContain('"version":1');
+it("resolves paths and exact IDs without reading or changing conversation history", () => {
+  const contents = readFileSync(parent, "utf8");
   writeFileSync(parent, `${contents}${"not parsed as conversation history".repeat(1000)}`);
   const before = readFileSync(parent, "utf8");
   expect(resolveParentSession(parent, { cwd })).toBe(parent);

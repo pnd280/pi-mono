@@ -9,7 +9,6 @@ import { z } from "zod";
 import { FIELD_LIMITS, MAX_TASKS } from "./state/limits.ts";
 import {
   TASK_ACTIONS,
-  TASK_DETAILS_VERSION,
   TASK_STATUSES,
   type Task,
   type TaskMetadata,
@@ -75,7 +74,6 @@ export const todoTaskSchema = z.object({
 });
 
 export const todoDetailsSchema = z.object({
-  version: z.literal(TASK_DETAILS_VERSION),
   tasks: z.array(todoTaskSchema).max(MAX_TASKS),
   nextId: taskIdSchema,
   error: z.string().optional()

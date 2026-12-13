@@ -22,8 +22,7 @@ import {
   type TaskMutationParams,
   type TaskMutationResult,
   type TaskStatus,
-  type TodoState,
-  TASK_DETAILS_VERSION
+  type TodoState
 } from "./model.ts";
 
 type TaskCloneSource = Pick<Task, "id" | "subject" | "status"> & {
@@ -193,7 +192,6 @@ function taskDetailResultText(taskList: readonly Task[], task: Task): string {
 
 function textResult(state: TodoState, text: string, error?: string): TaskMutationResult {
   const details: TaskDetails = {
-    version: TASK_DETAILS_VERSION,
     tasks: state.tasks.map(cloneTask),
     nextId: state.nextId,
     ...(error === undefined ? {} : { error })

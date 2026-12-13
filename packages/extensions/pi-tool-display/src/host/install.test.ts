@@ -864,7 +864,6 @@ it("keeps source terminal controls of skill listings out of rendered rows", asyn
     const controls = ["\u001b]0;owned\u0007", "\u001b[2J", "\u001b[38;5;201m", "\u009b5n"];
     const unsafe = controls.join("");
     const details = listingSchema.parse({
-      version: 1,
       directory: join(cwd, `pkg${unsafe}`),
       displayPath: `pkg${unsafe}`,
       action: "loaded",

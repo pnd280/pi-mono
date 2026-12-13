@@ -23,10 +23,10 @@ export type LifecycleParticipant = {
   onAgentStart(handler: RunHandler<AgentStartEvent>): () => void;
 };
 
-const protocol = { name: "lifecycle", version: 3 };
+const coordinatorName = "lifecycle";
 
 export function joinLifecycle(pi: LifecycleAPI, options: { id: string }): LifecycleParticipant {
-  const coordinator = rendezvous(pi.events, protocol, () => new LifecycleCoordinator());
+  const coordinator = rendezvous(pi.events, coordinatorName, () => new LifecycleCoordinator());
   const participant = coordinator.roster.join(options.id);
   let closing = false;
   pi.on("session_start", (_event, ctx) => coordinator.open(participant, ctx));

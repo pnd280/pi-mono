@@ -4,7 +4,7 @@ import type {
   ExtensionUIContext
 } from "@earendil-works/pi-coding-agent";
 
-import { MARKER_ENTRY, PROTOCOL_KEY, PROTOCOL_VERSION } from "../constants.ts";
+import { MARKER_ENTRY, PROTOCOL_KEY } from "../constants.ts";
 import { resumePoint } from "../history/sessions.ts";
 import {
   beginSchema,
@@ -54,7 +54,6 @@ async function start(
 
   return {
     kind: "begun",
-    version: PROTOCOL_VERSION,
     task_id: request.task_id,
     run_id: request.run_id,
     session_id: ctx.sessionManager.getSessionId(),

@@ -17,7 +17,6 @@ export const absolutePathSchema = z
 const actionSchema = z.enum(["loaded", "updated", "removed"]);
 
 export const noticeSchema = z.strictObject({
-  version: z.literal(4),
   directory: absolutePathSchema,
   path: absolutePathSchema.nullable(),
   displayPath: z.string().max(65536),
@@ -28,7 +27,6 @@ export const noticeSchema = z.strictObject({
 export type Notice = z.infer<typeof noticeSchema>;
 
 export const listingSchema = z.strictObject({
-  version: z.literal(1),
   directory: absolutePathSchema,
   displayPath: z.string().max(65536),
   action: actionSchema,

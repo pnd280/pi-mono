@@ -33,11 +33,11 @@ type Shared = {
   transforms: Registry<InputTransform>;
 };
 
-const protocol = { name: "input-chain", version: 2 };
+const coordinatorName = "input-chain";
 
 export function joinInputChain(pi: InputChainAPI, options: { id: string }): InputChainParticipant {
-  const shared = rendezvous(pi.events, protocol, (): Shared => ({
-    roster: new Roster(protocol.name),
+  const shared = rendezvous(pi.events, coordinatorName, (): Shared => ({
+    roster: new Roster(coordinatorName),
     emissions: new Emissions(),
     observers: new Registry(),
     transforms: new Registry()

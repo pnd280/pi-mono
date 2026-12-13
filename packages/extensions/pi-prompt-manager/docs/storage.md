@@ -10,7 +10,7 @@ Use a local Linux, macOS, or WSL filesystem that enforces POSIX owners and permi
 
 - On POSIX systems, directories use mode `0700` and files `0600`, and storage owned by another user is refused.
 - Symlinks below the agent root, hard-linked files, and data files that aren't regular files are refused. The agent root itself may be a symlink, and symlink aliases of a working directory share its collections.
-- On native Windows, storage relies on the user profile's inherited access rights. A storage directory outside the profile, a junction, or a mounted folder is refused before anything is created.
+- On native Windows, storage relies on the user profile's inherited access rights. A storage directory outside the profile, a junction, or a mounted folder is refused before anything is created. Access rights broadened inside the profile, or a profile on a network drive, aren't detected, and on ReFS, whose file IDs aren't guaranteed unique, a directory outside the profile can pass the check.
 - Replacing a file is atomic across process crashes but isn't guaranteed to survive a power loss.
 
 ## Document format
@@ -19,7 +19,6 @@ Each collection is UTF-8 JSON with the canonical working directory and entries i
 
 ```json
 {
-  "version": 1,
   "cwd": "/absolute/path/to/project",
   "entries": [
     {
@@ -41,7 +40,7 @@ The extension never overwrites a collection it can't fully read, and never migra
 
 | State              | Cause                                                                   | What still works                                                                 |
 | ------------------ | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Unavailable        | Invalid UTF-8 or JSON, an unsupported document, or a file above 64 MiB. | Nothing; repair by hand. A missing file counts as empty.                         |
+| Unavailable        | Invalid UTF-8 or JSON, an invalid document, or a file above 64 MiB.     | Nothing; repair by hand. A missing file counts as empty.                         |
 | Read-only          | Usable records with invalid UUIDs, or numbers that parse as non-finite. | Inspecting, copying, and restoring.                                              |
 | Ambiguous deletion | Usable records with duplicate UUIDs.                                    | Everything except deleting those records.                                        |
 | Oversized drafts   | More drafts, text, or bytes than the limits allow.                      | Only deletion, which must shrink the file. Beyond 5,000 records, repair by hand. |
@@ -68,7 +67,7 @@ Setup: stop every Pi session in the working directory, including through symlink
 
    On native Windows, copy it inside the user profile.
 
-3. Repair the document: keep `version: 1`, the canonical `cwd`, newest-first order, each kept `text` exactly, the original `recordedAt`, and unknown fields. Give invalid or duplicate IDs new UUIDs, and remove whole records rather than shortening text.
+3. Repair the document: keep the canonical `cwd`, newest-first order, each kept `text` exactly, the original `recordedAt`, and unknown fields. Give invalid or duplicate IDs new UUIDs, and remove whole records rather than shortening text.
 4. Keep the file's permissions, then reopen the browser.
 
 The extension never removes abandoned locks or temporary files. After you confirm that no session holds it, remove `history.json.lock` or `drafts.json.lock` to unblock changes. Inspect `.tmp` files with UUID suffixes before you remove them; they may hold a save that wasn't committed. A cleanup warning after a save means the save succeeded; saving again creates a second draft.

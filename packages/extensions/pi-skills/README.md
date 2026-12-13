@@ -66,5 +66,4 @@ Only prompt text changes, and Pi saves the changed prompt in its normal session 
 
 ## Docs
 
-- [Test coverage](docs/testing.md): invariants and the offline terminal checks.
-- [T3 hook fixture provenance](docs/adr/0001-t3-hook-fixture-provenance.md): the T3 Code commit and licence of the copied hook.
+- [Test coverage](docs/testing.md): invariants, the offline terminal checks, and the T3 Code commit and licence of the copied hook.

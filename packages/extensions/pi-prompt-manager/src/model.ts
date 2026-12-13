@@ -9,7 +9,6 @@ export const storedEntrySchema = z.looseObject({
 });
 
 export const documentSchema = z.looseObject({
-  version: z.literal(1),
   cwd: z.string(),
   entries: z.array(storedEntrySchema)
 });

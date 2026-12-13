@@ -43,7 +43,7 @@ type Patch = {
   registrations: Map<object, Registration>;
 };
 
-const patchKey = Symbol.for("pi-smart-compact.native.v5");
+const patchKey = Symbol.for("pi-smart-compact.native");
 
 type Prototype = NativeHooks & { [patchKey]?: Patch };
 
