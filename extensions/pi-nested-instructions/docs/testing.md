@@ -26,3 +26,4 @@ The code cannot carry these reasons.
 No fingerprint, test, or type check covers this reliance on private Pi behaviour.
 
 - The instruction filename order in `storage.ts` and the skip rules of the skill search (dot directories, `node_modules`, the three ignore files) equal Pi's native loaders.
+- `nativePath` in `src/scopes.ts` takes a tool's `path` as written, as Pi's file tools try it first (`readCandidates` in `core/tools/path-utils.js`). When only one of Pi's spelling variants exists, such as Unicode spaces as plain ones or a macOS screenshot name, Pi reads the variant, while scope inference still follows the path as written.

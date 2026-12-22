@@ -41,7 +41,7 @@ export type WidgetHost = {
 
 type StatusPrototype = { setExtensionStatus: ExtensionContext["ui"]["setStatus"] };
 
-export const inspectedPiVersion = "1.10.0";
+export const inspectedPiVersion = "1.11.0";
 
 export const hostHashes = {
   switchTuiMode: new Set([

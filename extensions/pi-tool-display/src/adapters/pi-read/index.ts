@@ -14,7 +14,7 @@ import {
   type ResultTextPart,
   type ToolDisplayAdapter
 } from "../../contracts.ts";
-import { nativeInvocationParts, normalizeNativePathSpaces } from "../native/invocation.ts";
+import { invocationParts } from "../../invocation.ts";
 import {
   readExploration,
   readImageCaptionMimeType,
@@ -80,7 +80,7 @@ function interpret(args: unknown, result: BorrowedToolResult) {
 
 function invocation(args: unknown, result?: BorrowedToolResult): InvocationPart[] {
   const input = parseArgs(args);
-  const parts = nativeInvocationParts("read", input ?? args, "read");
+  const parts = invocationParts("read", input ?? args, "read");
   const interpreted = result && interpret(args, result);
   const selection = interpreted ? interpreted.selection : input?.selection;
   if (selection)
@@ -97,13 +97,13 @@ const selectiveReadDisplayAdapter: ToolDisplayAdapter = {
   summaryItems(args, { cwd }) {
     const path = argsSchema.safeParse(args).data?.path;
 
-    return readSummaryItems(path === undefined ? undefined : normalizeNativePathSpaces(path), cwd);
+    return readSummaryItems(path, cwd);
   },
   exploration(args, result) {
     const path = argsSchema.safeParse(args).data?.path;
     if (path === undefined) return undefined;
 
-    return readExploration(invocation(args, result), normalizeNativePathSpaces(path));
+    return readExploration(invocation(args, result), path);
   },
   notices(result, expanded) {
     const interpreted = interpretReadResult(result);
