@@ -23,5 +23,6 @@ The code cannot carry these reasons.
 
 No fingerprint, test, or type check covers this reliance on private Pi behaviour.
 
-- [Built-in footer fields](../src/builtins.ts) copy Pi's native footer: the "(sub)" marker, thinking level, session name, `~` abbreviation, git branch, and the compaction threshold from the selected model's reserve. Compare them with Pi's footer source.
+- [Built-in footer fields](../src/builtins.ts) copy Pi's native footer: the billing label, thinking level, session name, `~` abbreviation, git branch, and the compaction threshold from the selected model's reserve. Compare them with Pi's footer source.
+  - The billing label copies only the rules that follow the Radius credit-pool check in Pi's `getBillingLabel` (`core/billing.js`): `(sub)` for Kimi Coding and subscription logins. The pool behind Pi's Radius `(sub)` and `(payg)` lives in module-private state in `core/radius.js`, so the copy omits it. Adopt the pool rule once Pi exports `getBillingLabel` or the pool.
 - "Git changes" learns that a `!` command finished only from a changed `sessionManager.getEntryCount()`, because Pi has no event for it.

@@ -203,7 +203,7 @@ usesShellFd("keeps file, attachment, command, and other extensions' completion",
   };
 
   await complete("./sam", undefined, "./sample.txt");
-  await complete("@sam", /^→ sample\.txt\b/u, "@sample.txt ");
+  await complete("@sam", /^→ sample\.txt\b/u, "sample.txt ");
   await complete("/sett", /^→ settings\b/u, "/settings ");
   await complete("/fix", /^→ fixture\b/u, "/fixture ");
   await complete("#fi", /^→ #fixture$/u, "#fixture");

@@ -50,6 +50,10 @@ The code cannot carry these reasons. The invariants above exercise some of them 
 - `retainHistory`'s size estimate must equal `encode` exactly: too low fails the final size check, too high silently drops history that fits.
 - `processRequest` copies the raw bytes with `Uint8Array.from` before it transfers them to the worker: transferring a `Buffer`'s store detaches the caller's buffer, and Node refuses to transfer the shared pool.
 
+### Search
+
+- `alignFrom` in [search](../src/search.ts) keeps the previous alignment's positions from the first one at or after its new search start: anchors run in text order, so no occurrence lies between, and the result equals Pi's fresh alignment without rescanning the text for each anchor.
+
 ### Clipboard
 
 - The clipboard starts helpers from `/`, as Pi's own clipboard commands do, because WSL can't start `powershell.exe` from a directory path longer than `MAX_PATH`.
@@ -66,4 +70,4 @@ The code cannot carry these reasons. The invariants above exercise some of them 
 
 No fingerprint, test, or type check covers this reliance on private Pi behaviour.
 
-- `fuzzyScore` in [search](../src/search.ts) mirrors `fuzzyMatch` in `@earendil-works/pi-tui` (`dist/fuzzy.js`), including the letter/digit transposition fallback.
+- `fuzzyScore` and `fuzzy` in [search](../src/search.ts) mirror `fuzzyMatch` in `@earendil-works/pi-tui` (`dist/fuzzy.js`). Compare scores with Pi's `fuzzyMatch` on random queries and texts.

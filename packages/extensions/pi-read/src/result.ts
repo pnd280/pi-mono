@@ -16,7 +16,16 @@ import {
 
 export { selectionLabel } from "./selection.ts";
 
-const failedImagePrefix = "Read image file [image/";
+export function readImageCaption(
+  text: string
+): { path: string; mimeType: string; tail: string } | undefined {
+  const match = /^Read image file (.+) \[(image\/[^\n\]]+)\](?=\n|$)/.exec(text);
+  const [caption, path, mimeType] = match ?? [];
+
+  return caption !== undefined && path !== undefined && mimeType !== undefined
+    ? { path, mimeType, tail: text.slice(caption.length) }
+    : undefined;
+}
 
 const optionalCoordinate = z.preprocess(
   (value) => (value === null ? undefined : value),
@@ -127,7 +136,7 @@ export function interpretReadResult(
     get document() {
       if (!allText) return undefined;
       const text = contentText(sourceContent);
-      if (text.startsWith(failedImagePrefix)) return undefined;
+      if (readImageCaption(text)) return undefined;
       const all = sourceLines(text);
       const lines = all.slice(0, sourceLimit());
 
@@ -146,8 +155,7 @@ export function interpretReadResult(
         const blockFirstLine = firstLine + precedingLines;
         const remaining = Math.max(0, returned - precedingLines);
         if (block.type === "text") precedingLines += block.text.split("\n").length;
-        if (!allText || block.type !== "text" || block.text.startsWith(failedImagePrefix))
-          return undefined;
+        if (!allText || block.type !== "text" || readImageCaption(block.text)) return undefined;
 
         return {
           highlight: (source: string, selection: Selection) =>

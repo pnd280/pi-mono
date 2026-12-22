@@ -12,11 +12,11 @@ type InlineEditor = EditorComponent & Pick<Editor, (typeof inlineMethods)[number
 export const fingerprints = [
   {
     tryTriggerAutocomplete: "945b59f464acf64fb5c0ac7e5f0181dcc90f2a1f9fb37c8e5b203d9c12b94bc3",
-    requestAutocomplete: "eb7df90caef7fde0452db61b270d6561458fca9702ca7b529fc1af8208760667"
+    requestAutocomplete: "9d76da6dcd509a2acfc7c56466908beda484d76b47b94f8ef92662dfb2c812b9"
   },
   {
     tryTriggerAutocomplete: "30b8e3ccbe18504a4eee3cd61baaee57778fe8641d8b0fe27675778b6b047590",
-    requestAutocomplete: "e5d848942efd1d08d762bc61ad21b22ddd63b160906667e82adb6db8d1eb4b50"
+    requestAutocomplete: "3b57c0986f002eb7cabe7d781bda74ab70553f44fc666229404e1bb37bc7e540"
   }
 ];
 

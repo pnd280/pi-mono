@@ -54,7 +54,7 @@ async function runSteps<T>(steps: Steps<T>, check: () => void): Promise<T> {
   return next.value;
 }
 
-function* find(text: string, query: string, accept: (start: number) => boolean): Steps<boolean> {
+function* find(text: string, query: string): Steps<boolean> {
   const prefixes = new Uint32Array(query.length);
   let matched = 0;
 
@@ -72,10 +72,7 @@ function* find(text: string, query: string, accept: (start: number) => boolean):
     while (matched > 0 && text[index] !== query[matched]) matched = prefixes[matched - 1] ?? 0;
     if (text[index] === query[matched]) matched++;
 
-    if (matched === query.length) {
-      if (accept(index - query.length + 1)) return true;
-      matched = prefixes[matched - 1] ?? 0;
-    }
+    if (matched === query.length) return true;
   }
 
   return false;
@@ -84,7 +81,7 @@ function* find(text: string, query: string, accept: (start: number) => boolean):
 function* contains(text: string, query: string): Steps<boolean> {
   if (!query) return true;
   if (query.length > text.length) return false;
-  if (query.length > chunkSize) return yield* find(text, query, () => true);
+  if (query.length > chunkSize) return yield* find(text, query);
 
   for (let start = 0; start < text.length; start += chunkSize) {
     if (start > 0) yield;
@@ -98,83 +95,99 @@ function isBoundary(text: string, index: number): boolean {
   return index === 0 || /[\s\-_./:]/.test(text.charAt(index - 1));
 }
 
-class AlignmentScore {
-  score = 0;
-  private lastMatchIndex = -1;
-  private consecutiveMatches = 0;
+class Budget {
+  private spent = 0;
 
-  add(text: string, index: number): void {
-    if (this.lastMatchIndex === index - 1) {
-      this.consecutiveMatches++;
-      this.score -= this.consecutiveMatches * 5;
+  *spend(work: number): Steps<void> {
+    this.spent += work;
+    if (this.spent < chunkSize) return;
+    this.spent = 0;
+    yield;
+  }
+}
+
+function* scorePositions(
+  text: string,
+  positions: readonly number[],
+  budget: Budget
+): Steps<number> {
+  let score = 0;
+  let lastMatchIndex = -1;
+  let consecutiveMatches = 0;
+
+  for (const [offset, index] of positions.entries()) {
+    if (offset > 0 && offset % chunkSize === 0) yield;
+
+    if (lastMatchIndex === index - 1) {
+      consecutiveMatches++;
+      score -= consecutiveMatches * 5;
     } else {
-      this.consecutiveMatches = 0;
-      if (this.lastMatchIndex >= 0) this.score += (index - this.lastMatchIndex - 1) * 2;
+      consecutiveMatches = 0;
+      if (lastMatchIndex >= 0) score += (index - lastMatchIndex - 1) * 2;
     }
 
-    if (isBoundary(text, index)) this.score -= 10;
-    this.score += index * 0.1;
-    this.lastMatchIndex = index;
-  }
-}
-
-function* contiguousScore(text: string, start: number, length: number): Steps<number> {
-  const alignment = new AlignmentScore();
-
-  for (let offset = 0; offset < length; offset++) {
-    if (offset > 0 && offset % chunkSize === 0) yield;
-    alignment.add(text, start + offset);
+    if (isBoundary(text, index)) score -= 10;
+    score += index * 0.1;
+    lastMatchIndex = index;
   }
 
-  return alignment.score;
+  yield* budget.spend(positions.length);
+
+  return score;
 }
 
-function* bestOccurrence(text: string, query: string): Steps<number | undefined> {
-  let first: number | undefined;
-  let boundary: number | undefined;
+function* alignFrom(
+  text: string,
+  characters: readonly string[],
+  start: number,
+  positions: number[],
+  budget: Budget
+): Steps<boolean> {
+  let next = start;
 
-  yield* find(text, query, (start) => {
-    first ??= start;
-    if (!isBoundary(text, start)) return false;
-    boundary = start;
+  for (const [queryIndex, character] of characters.entries()) {
+    const previous = positions[queryIndex];
+    if (previous !== undefined && previous >= next) return true;
+    const index = text.indexOf(character, next);
+    yield* budget.spend((index === -1 ? text.length : index) - next + 1);
+    if (index === -1) return false;
+    positions[queryIndex] = index;
+    next = index + 1;
+  }
 
-    return true;
-  });
-  if (first === undefined) return undefined;
-  const score = yield* contiguousScore(text, first, query.length);
-  if (boundary === undefined || boundary === first) return score;
-
-  return Math.min(score, yield* contiguousScore(text, boundary, query.length));
+  return true;
 }
 
 function* fuzzyScore(text: string, query: string): Steps<number | undefined> {
   if (!query) return 0;
   if (query.length > text.length) return undefined;
-  const greedy = new AlignmentScore();
-  let queryIndex = 0;
+  const budget = new Budget();
+  const characters = Array.from(query);
+  const positions: number[] = [];
+  if (!(yield* alignFrom(text, characters, 0, positions, budget))) return undefined;
+  let score = yield* scorePositions(text, positions, budget);
+  const anchor = /^(?:[a-z]{2,}|[0-9]{2,})/u.exec(query)?.[0] ?? query;
 
-  for (let index = 0; index < text.length && queryIndex < query.length; index++) {
-    if (index > 0 && index % chunkSize === 0) yield;
-    if (text[index] !== query[queryIndex]) continue;
-    greedy.add(text, index);
-    queryIndex++;
+  for (
+    let start = text.indexOf(anchor, (positions[0] ?? 0) + 1);
+    start !== -1;
+    start = text.indexOf(anchor, start + 1)
+  ) {
+    if (!(yield* alignFrom(text, characters, start, positions, budget))) break;
+    score = Math.min(score, yield* scorePositions(text, positions, budget));
   }
-
-  if (queryIndex < query.length) return undefined;
-  const contiguous = yield* bestOccurrence(text, query);
-  const score = contiguous === undefined ? greedy.score : Math.min(greedy.score, contiguous);
 
   return query === text ? score - 100 : score;
 }
 
 function* fuzzy(text: string, query: string): Steps<number | undefined> {
   const primary = yield* fuzzyScore(text, query);
-  if (primary !== undefined) return primary;
-  const parts = query.match(/^([a-z]+)([0-9]+)$/) ?? query.match(/^([0-9]+)([a-z]+)$/);
-  if (!parts) return undefined;
+  const parts = /^([a-z]+)([0-9]+)$/u.exec(query) ?? /^([0-9]+)([a-z]+)$/u.exec(query);
+  if (!parts) return primary;
   const swapped = yield* fuzzyScore(text, `${parts[2]}${parts[1]}`);
+  if (swapped === undefined) return primary;
 
-  return swapped === undefined ? undefined : swapped + 5;
+  return primary !== undefined && primary <= swapped + 5 ? primary : swapped + 5;
 }
 
 function* everyTerm(

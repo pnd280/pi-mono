@@ -64,6 +64,7 @@ Pi, other extensions, and later reloads wrap the same private methods, in no fix
 - The `handleEvent` hook forwards every event to the collector although `session.subscribe` also delivers it; the collector deduplicates by event object.
 - The `bindRowChrome` disposer clears click targets and the cached summary, so a retained `handleMouse` wrapper never acts on an old layout.
 - `RowBinding.bindRow` registers the row's release before it calls Pi's `setExpanded`, which can release the row being bound.
+- The `renderSessionItems` hook treats a render as a full redraw when `chatContainer.children` is no longer the array that the rows last indexed, because `Container.clear` replaces it and Pi can add notices, such as the compacted-history notice, to a cleared transcript before the redrawn rows.
 
 ### Collection
 
@@ -84,4 +85,5 @@ Pi, other extensions, and later reloads wrap the same private methods, in no fix
 No fingerprint, test, or type check covers this reliance on private Pi behaviour.
 
 - `observeNativeDefinition` tells a shell abort from a timeout only by the error messages `aborted` and `timeout:<seconds>` from Pi's local Bash and PowerShell backends.
+- `resolveInvocationPath` mirrors where Pi's file tools look first: the path as written, with `~` and `file://` expanded and a leading `@` kept. It does not mirror the spelling variants that Pi tries next (`readCandidates` in `core/tools/path-utils.js`), so a call that Pi resolves only through a variant shows the path as written.
 - Nested codemode facts rely on Pi joining a nested call's ID to its caller's as `<caller ID>/<n>`. Transcript call IDs can themselves contain `/`, so `DisplaySession.beginNestedObservation` tries slash-delimited prefixes from longest to shortest.

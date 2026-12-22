@@ -1,4 +1,5 @@
 import type { CodeSelectionRange } from "@pi-mono/libs/tui/components/code-highlight";
+import { readImageCaption } from "pi-read/result";
 import { z } from "zod";
 
 import type {
@@ -14,15 +15,6 @@ const part = (text: string, kind: ResultTextPart["kind"] = "output"): ResultText
   text,
   kind
 });
-
-export function nativeImageCaption(text: string): { mimeType: string; tail: string } | undefined {
-  const match = /^Read image file \[([^\n\]]+)\]/.exec(text);
-  const mimeType = match?.[1];
-
-  return match && mimeType !== undefined
-    ? { mimeType, tail: text.slice(match[0].length) }
-    : undefined;
-}
 
 const imageOmissionNotes = new Set([
   "[Image omitted: could not be converted to a supported inline image format.]",
@@ -79,7 +71,7 @@ export function nativeReadDiagnostics(result: BorrowedToolResult): DisplayNotice
     if (block.type !== "text") return [];
     const { text } = block;
     const trailer = splitTrailer(text, trailers.read);
-    const caption = nativeImageCaption(trailer?.content ?? text);
+    const caption = readImageCaption(trailer?.content ?? text);
 
     return [...nativeImageWarnings(caption, hasImages), ...(trailer ? [trailer.notice] : [])].map(
       (text) => ({ kind: "warning" as const, text })
@@ -132,11 +124,13 @@ function nativeContentParts(
   highlight: ((source: string) => readonly CodeSelectionRange[]) | undefined
 ): ResultTextPart[] {
   if (name === "read") {
-    const image = nativeImageCaption(text);
+    const image = readImageCaption(text);
     const warnings = nativeImageWarnings(image, context.hasImages === true);
     if (image && (context.hasImages || warnings.length))
       return [
-        part("Read image file [", "annotation"),
+        part("Read image file ", "annotation"),
+        part(image.path, "value"),
+        part(" [", "annotation"),
         part(image.mimeType, "value"),
         part("]", "annotation"),
         ...image.tail

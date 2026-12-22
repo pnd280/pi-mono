@@ -58,6 +58,8 @@ Each region is a list of rows, and each row is a list of entries:
 
 Regular mode shows full token details and, when known, context percentages. In fullscreen mode, both displays start compact, each keeps its own choice, and all copies of one display switch together. The choice resets on session start or `/reload`, and is never saved. The context display turns the warning colour above 70% and the error colour above 90%.
 
+The detailed token display marks the cost `(sub)` for Kimi Coding and subscription logins, as Pi's footer does. Pi's footer also labels a Radius model `(sub)` or `(payg)` from the credit pool its last response reported; this display can't read that pool, so it shows a Radius model's cost without either label, because pi-ai doesn't flag Radius logins as subscriptions.
+
 ### Git changes
 
 The optional "Git changes" item shows the lines added and removed by unstaged changes, the same for staged changes, and the number of untracked files after `U`, as in `+42 -11  [+10 -2]  U 3`. Staged counts are in brackets only when unstaged counts also show. A part with nothing to report is left out, and a clean repository shows nothing.

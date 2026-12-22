@@ -1,4 +1,5 @@
 import type { CodeSelectionRange } from "@pi-mono/libs/tui/components/code-highlight";
+import { readImageCaption } from "pi-read/result";
 
 import type {
   BorrowedToolResult,
@@ -10,10 +11,10 @@ import type {
   SummaryItem,
   ToolDisplayAdapter
 } from "../../contracts.ts";
+import { invocationParts } from "../../invocation.ts";
 import { pathSummaryItem } from "../../run-summary.ts";
-import { nativeFilePath, nativeInvocationParts } from "./invocation.ts";
+import { nativeFilePath } from "./invocation.ts";
 import {
-  nativeImageCaption,
   nativeReadDiagnostics,
   nativeResultNotices,
   nativeResultParts
@@ -45,13 +46,13 @@ export function readTextParts(
 }
 
 export function readImageCaptionMimeType(text: string): string | undefined {
-  return nativeImageCaption(text)?.mimeType;
+  return readImageCaption(text)?.mimeType;
 }
 
 export const nativeReadAdapter: ToolDisplayAdapter = {
   id: "pi:read",
   family: "read",
-  invocation: (args) => nativeInvocationParts("read", args, "read"),
+  invocation: (args) => invocationParts("read", args, "read"),
   summaryItems: (args, { cwd }) => readSummaryItems(nativeFilePath(args), cwd),
   notices: readNotices,
   textParts: (text, _args, context) => readTextParts(text, context),
@@ -61,6 +62,6 @@ export const nativeReadAdapter: ToolDisplayAdapter = {
 
     return path === undefined
       ? undefined
-      : readExploration(nativeInvocationParts("read", args, "read"), path);
+      : readExploration(invocationParts("read", args, "read"), path);
   }
 };

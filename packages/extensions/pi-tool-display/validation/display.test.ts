@@ -63,6 +63,8 @@ it("groups exploration by scope, across native tools, and through normalised pat
   await writeFile(path("src/c.ts"), "export const value = 1;\n");
   await lines("alpha", path("a/alpha.txt"));
   await lines("beta", path("a/beta.txt"));
+  await mkdir(path("@scope"));
+  await writeFile(path("@scope/c.ts"), "c\n");
   const read = (target: string) => fauxToolCall("read", { path: target, limit: 5 });
   const page = (target: string) => fauxToolCall("read", { path: target, offset: 15, limit: 2 });
   faux.setResponses([
@@ -91,11 +93,14 @@ it("groups exploration by scope, across native tools, and through normalised pat
       read(path("a/alpha.txt")),
       page("./a/nested/../beta.txt")
     ]),
-    fauxAssistantMessage("normalised done")
+    fauxAssistantMessage("normalised done"),
+    fauxAssistantMessage([fauxToolCall("ls", { path: "@scope" }), read("@scope/c.ts")]),
+    fauxAssistantMessage("written done")
   ]);
   await session.prompt("scopes");
   await session.prompt("mixed");
   await session.prompt("normalised");
+  await session.prompt("written");
 
   const outline = transcript(display).filter((line) => /^(• |  [├└] )/.test(line));
   expect(outline).toEqual([
@@ -122,7 +127,11 @@ it("groups exploration by scope, across native tools, and through normalised pat
     "  ├ Searched alpha \u2014 .",
     "  ├ Read alpha.txt:1-5",
     "  └ Read beta.txt:15-16",
-    expect.stringMatching(/^• normalised done/)
+    expect.stringMatching(/^• normalised done/),
+    "• Explored @scope",
+    "  ├ Listed .",
+    "  └ Read c.ts:1-5",
+    expect.stringMatching(/^• written done/)
   ]);
 });
 
@@ -320,4 +329,36 @@ it("shows an edit side by side at wide widths and unified at narrow ones", async
   expect(overflowing(display, unified)).toEqual([]);
   expect(paired(unified)).toEqual([]);
   expect(unified).toContainEqual(expect.stringContaining("const total"));
+});
+
+it("keeps exploration groups of the entries a compaction keeps", async () => {
+  const display = await displayHost("regular");
+  const { faux, path, session } = display;
+  await writeFile(path("a.ts"), "a\n");
+  await writeFile(path("b.ts"), "b\n");
+  const read = (target: string) => fauxToolCall("read", { path: target, limit: 5 });
+  const explore = (target: string) =>
+    fauxAssistantMessage([fauxToolCall("ls", { path: path("") }), read(target), read(target)]);
+  faux.setResponses([
+    explore(path("a.ts")),
+    fauxAssistantMessage("first done"),
+    explore(path("b.ts")),
+    fauxAssistantMessage("second done"),
+    fauxAssistantMessage("history summary"),
+    fauxAssistantMessage("turn prefix summary")
+  ]);
+  await session.prompt("first");
+  await session.prompt("second");
+  session.settingsManager.applyOverrides({ compaction: { keepRecentTokens: 60 } });
+  await session.compact();
+
+  const outline = transcript(display).filter((line) => /^(• |  [├└] )/.test(line));
+  expect(outline).toEqual([
+    expect.stringMatching(/^• first done/),
+    "• Explored .",
+    "  ├ Listed .",
+    "  ├ Read b.ts:1-5",
+    "  └ Read b.ts:1-5",
+    expect.stringMatching(/^• second done/)
+  ]);
 });

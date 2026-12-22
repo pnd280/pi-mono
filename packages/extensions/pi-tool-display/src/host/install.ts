@@ -280,7 +280,7 @@ export function installHostIntegration(
     const reconstruct = prototype.renderSessionItems;
     const handle = prototype.handleEvent;
     hooks.replace(prototype, "renderSessionItems", function (this: Host, items, ...rest) {
-      const binding = ensure(this, this.chatContainer.children.length === 0);
+      const binding = ensure(this, rowsFor(this).redrawn());
       if (!binding) return reconstruct.call(this, items, ...rest);
       const result = binding.display.reconstruct(() => {
         for (const item of items)
