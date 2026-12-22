@@ -43,7 +43,7 @@ export type Host = {
   switchTuiMode?: (this: Host, ...args: unknown[]) => boolean;
 };
 
-export const inspectedPiVersion = "1.10.0";
+export const inspectedPiVersion = "1.11.0";
 
 export const hostHookHashes = {
   getRegisteredToolDefinition: new Set([
@@ -55,8 +55,8 @@ export const hostHookHashes = {
     "e0fba5f3d763b3cdcd08f6bf30795fbc1cc3b1347614a1255f5b962711caedea"
   ]),
   handleEvent: new Set([
-    "23aaac20a94ffb424be0a2e8343b9fd252da5a116901ef01698f6caa4750a64c",
-    "b9cf3d5bb273ebf620233cf65c8023057e49e0e73c5b1f82cb0a18fa32014b3e"
+    "a59fb94924b054bca98dacfd21d0dde02ed84c310507b26305334e06dbe1fdee",
+    "82953fed462dbbb24daf34d68b36c902ba90c7c98b59c5d86a16449a85201cfd"
   ]),
   addMessageToChat: new Set([
     "f9530ffc835e9b7180cbc986607360a3856c274c1d7bd2a35182ab5a34d554a2",
@@ -127,8 +127,8 @@ export function modeHooksCompatible(host: Host): boolean {
 
 export const rowContractHashes = {
   render: new Set([
-    "70ff16e7e5985b4f0e7f7481e082430bd09e491f3aff90d194236c21a8ecc649",
-    "305da4605e07f97454530fd8eafdd22544e60cee63f2f94ba4fa64528823ea3f"
+    "87bd4a9fe38d8680aaa51af6229e0f21c5833dec18afa4b75e7edb9a87f03699",
+    "27c87ef9aa7e998faae0ab3c0f5cd1b6a0b47093d776b29729f97f94c74cccf6"
   ]),
   handleMouse: new Set([
     "c91f82035b9efa126ac0050289ec872423f918c5f28e11aeeb65bfdac31fcd79",

@@ -138,6 +138,10 @@ export class TranscriptRows {
   bind(): void {
     this.binding?.bind();
   }
+
+  redrawn(): boolean {
+    return this.binding?.redrawn() ?? true;
+  }
 }
 
 function rowDefinition(row: ToolExecutionComponent): object | undefined {
@@ -240,6 +244,9 @@ class RowBinding {
     this.lastChild = children.at(-1);
 
     return added;
+  }
+  redrawn(): boolean {
+    return this.host.chatContainer.children !== this.children;
   }
   finishInsertion(message?: unknown): void {
     const added = this.indexChildren();

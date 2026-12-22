@@ -15,7 +15,7 @@ _Compaction_ replaces older conversation history with a summary that a model wri
 
 ## Usage
 
-pi-smart-compact requires Pi 1.10.0. On another version, `compact` is unavailable and calling it shows why.
+pi-smart-compact requires Pi 1.11.0. On another version, `compact` is unavailable and calling it shows why.
 
 ### `context_window`
 

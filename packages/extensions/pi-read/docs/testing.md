@@ -19,4 +19,4 @@ The code cannot carry these reasons.
 
 No fingerprint, test, or type check covers this reliance on private Pi behaviour.
 
-- `src/result.ts` recognises a failed image conversion by the `Read image file [image/` text prefix of the native `read`.
+- `readImageCaption` in `src/result.ts` parses the first line `Read image file <path> [image/<type>]` of the native `read`. It recognises a failed image conversion, which Pi reports as a text block that starts with the caption line, then a newline and a message, with no image block.

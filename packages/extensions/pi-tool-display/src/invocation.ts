@@ -123,7 +123,7 @@ export function parametersText(
 
 export function resolveInvocationPath(value: string, cwd: string): string | undefined {
   if (!value) return undefined;
-  let path = expandHomePath(value.startsWith("@") ? value.slice(1) : value, homedir());
+  let path = expandHomePath(value, homedir());
   if (process.platform === "win32") path = windowsDrivePath(path);
 
   if (path.startsWith("file://")) {

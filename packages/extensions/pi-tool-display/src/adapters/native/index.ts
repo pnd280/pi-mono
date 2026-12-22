@@ -2,13 +2,14 @@ import { formatDuration } from "@pi-mono/libs/tui/duration";
 import { z } from "zod";
 
 import type { ToolDisplayAdapter, ToolFamily } from "../../contracts.ts";
+import { invocationParts } from "../../invocation.ts";
 import { pathSummaryItem, writeCategory } from "../../run-summary.ts";
-import { nativeFilePath, nativeInvocationParts, normalizeNativePathSpaces } from "./invocation.ts";
+import { nativeFilePath } from "./invocation.ts";
 import { nativeReadAdapter } from "./read.ts";
 import { nativeResultParts, nativeResultNotices } from "./result-presentation.ts";
 
 const directoryArgsSchema = z.object({
-  path: z.string().transform(normalizeNativePathSpaces).optional()
+  path: z.string().optional()
 });
 const searchArgsSchema = directoryArgsSchema.extend({ pattern: z.string() });
 
@@ -32,7 +33,7 @@ function createNativeAdapter(name: NativeToolName): ToolDisplayAdapter {
   return {
     id: `pi:${name}`,
     family,
-    invocation: (args) => nativeInvocationParts(name, args, family),
+    invocation: (args) => invocationParts(name, args, family),
     summaryItems(args, context) {
       if (family === "shell" || family === "search") return undefined;
 
@@ -76,7 +77,7 @@ function createNativeAdapter(name: NativeToolName): ToolDisplayAdapter {
 
             return [
               {
-                parts: nativeInvocationParts(name, args, family),
+                parts: invocationParts(name, args, family),
                 scope: { kind: "directory", value: directory.data.path || "." }
               }
             ];

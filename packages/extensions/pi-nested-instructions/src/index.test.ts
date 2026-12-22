@@ -25,9 +25,9 @@ async function nestedWorkspace() {
     await writeFile(file, content);
   };
 
-  const skill = (name: string) =>
+  const skill = (name: string, dir = "pkg") =>
     write(
-      `pkg/.agents/skills/${name}/SKILL.md`,
+      `${dir}/.agents/skills/${name}/SKILL.md`,
       `---\nname: ${name}\ndescription: NESTED ${name.toUpperCase()} SKILL\n---\n${name.toUpperCase()} SKILL BODY\n`
     );
 
@@ -55,13 +55,13 @@ const nonSystemTexts = (context: Context | undefined) =>
 
 it("registers nested skills before the first prompt, lists them after the notice, and refreshes both at reload in a trusted project", async () => {
   const { workspace, write, skill } = await nestedWorkspace();
-  await write("pkg/AGENTS.md", "OLD PKG RULES");
-  await write("pkg/deep/file.ts", "source");
-  await skill("demo");
+  await write("@pkg/AGENTS.md", "OLD PKG RULES");
+  await write("@pkg/deep/file.ts", "source");
+  await skill("demo", "@pkg");
 
   const { faux, requests } = recordRequests([
     fauxAssistantMessage("loaded"),
-    fauxAssistantMessage([fauxToolCall("read", { path: "pkg/deep/file.ts" }, { id: "a" })]),
+    fauxAssistantMessage([fauxToolCall("read", { path: "@pkg/deep/file.ts" }, { id: "a" })]),
     fauxAssistantMessage("read"),
     fauxAssistantMessage("refreshed")
   ]);
@@ -85,24 +85,24 @@ it("registers nested skills before the first prompt, lists them after the notice
   expect(afterPrompt).toHaveLength(3);
   expect(afterPrompt[0]).toBe("source");
   expect(afterPrompt[1]).toContain(
-    '<project_instructions path="pkg/AGENTS.md">\nOLD PKG RULES\n</project_instructions>'
+    '<project_instructions path="@pkg/AGENTS.md">\nOLD PKG RULES\n</project_instructions>'
   );
   expect(afterPrompt[2]).toMatch(/<name>demo<\/name>\n\s*<description>NESTED DEMO SKILL</);
   expect(getCurrentSystemPrompt(requests[2]?.messages ?? [])).not.toContain("NESTED DEMO SKILL");
 
-  await write("pkg/AGENTS.md", "NEW PKG RULES");
-  await skill("extra");
+  await write("@pkg/AGENTS.md", "NEW PKG RULES");
+  await skill("extra", "@pkg");
   await session.reload();
   await session.prompt("Continue");
   const afterReload = nonSystemTexts(requests[3]).slice(afterRead.length);
   expect(afterReload).toHaveLength(3);
   expect(afterReload[0]).toContain(
-    "the instruction files in pkg changed. This file replaces the earlier instructions"
+    "the instruction files in @pkg changed. This file replaces the earlier instructions"
   );
   expect(afterReload[0]).toContain(
-    '<project_instructions path="pkg/AGENTS.md">\nNEW PKG RULES\n</project_instructions>'
+    '<project_instructions path="@pkg/AGENTS.md">\nNEW PKG RULES\n</project_instructions>'
   );
-  expect(afterReload[1]).toContain("the skills in pkg changed. This list replaces");
+  expect(afterReload[1]).toContain("the skills in @pkg changed. This list replaces");
   expect(afterReload[1]).toMatch(/<name>demo<\/name>[\s\S]*<name>extra<\/name>/);
   expect(afterReload[2]).toBe("Continue");
   expect(errors).toEqual([]);

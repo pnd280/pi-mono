@@ -39,8 +39,7 @@ function resolveInput(value: string, base: string, expandHome = true): string {
 
 function nativePath(value: string | null | undefined): string | undefined {
   if (value == null) return undefined;
-  let normalized = value.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ").replace(/^@/, "");
-  if (process.platform === "win32") normalized = windowsDrivePath(normalized);
+  const normalized = process.platform === "win32" ? windowsDrivePath(value) : value;
 
   return normalized.startsWith("file://") ? fileURLToPath(normalized) : normalized;
 }
